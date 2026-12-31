@@ -43,6 +43,17 @@ describe('a burnt card built again', () => {
     same(anew, first);
   }, 60_000);
 
+  it('is the same when other cards are built in the middle of it, in the same builder', async () => {
+    const p = await burnt(), b = new SceneBuilder(), input = engine.renderInput(p), whole = new SceneBuilder().build(input);
+    const other = { ...input, project: { ...input.project, burn: undefined }, layers: input.layers.slice(0, 1) };
+    const steps = b.buildSteps(input);
+    for (let n = 0; ; n++) {
+      const r = steps.next();
+      if (r.done) { same(r.value, whole); return; }
+      if (n % 25 === 5) b.build(other);
+    }
+  }, 60_000);
+
   it('keeps only a few, the last asked for longest', () => {
     const few = new KeptFew<number>(2), [a, b, c] = [{}, {}, {}];
     let made = 0;

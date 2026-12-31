@@ -4,15 +4,33 @@
  * made from one is megabytes.
  */
 export class KeptFew<T> {
-  private list: { of: object; name: string; made: T }[] = [];
+  private list: Kept<T>[] = [];
   constructor(private readonly most: number) {}
 
   get(of: object, name: string, make: () => T): T {
+    return (this.has(of, name) ?? this.add(of, name, make())).made;
+  }
+  /** The same for what is made in steps (util/steps.ts). */
+  *steps(of: object, name: string, make: () => Generator<void, T>): Generator<void, T> {
+    return (this.has(of, name) ?? this.add(of, name, yield* make())).made;
+  }
+
+  private has(of: object, name: string): Kept<T> | undefined {
     const i = this.list.findIndex((q) => q.of === of && q.name === name);
     // (asked again: the last to go)
-    const e = i < 0 ? { of, name, made: make() } : this.list.splice(i, 1)[0];
+    if (i >= 0) this.list.push(...this.list.splice(i, 1));
+    return i < 0 ? undefined : this.list[this.list.length - 1];
+  }
+  private add(of: object, name: string, made: T): Kept<T> {
+    const e = { of, name, made };
     this.list.push(e);
     if (this.list.length > this.most) this.list.shift();
-    return e.made;
+    return e;
   }
+}
+
+interface Kept<T> {
+  of: object;
+  name: string;
+  made: T;
 }

@@ -7,6 +7,7 @@ import { ragAt } from '../../burn/rag';
 import { distanceToSeeds } from '../../geometry/edt';
 import { fbm2D } from '../../geometry/noise';
 import { CHAR_FACE_MM } from '../material/charSide';
+import { finish } from '../../util/steps';
 import { smoothed } from './heightfield';
 import type { Mesh3D, Scene3D } from './types';
 
@@ -201,9 +202,16 @@ const PUSHED_UP = 0.3;
  * Null: nothing bends.
  */
 export function curlOf(fire: Fire, W: number, H: number, on: Iterable<ArrayLike<number>>, lies: boolean, key: string): Curl | null {
+  return finish(curlSteps(fire, W, H, on, lies, key));
+}
+/** Rows of the lattice that curlSteps does between two rests. */
+const ROWS = 48;
+/** The same in steps: a card with ten pieces took a tenth of a second for it. */
+export function* curlSteps(fire: Fire, W: number, H: number, on: Iterable<ArrayLike<number>>, lies: boolean, key: string): Generator<void, Curl | null> {
   const S = LATTICE_MM, w = Math.ceil(W / S) + 1, h = Math.ceil(H / S) + 1, d = new Float32Array(w * h), out = new Float32Array(w * h);
   let any = false;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    if (!i && j % ROWS === ROWS - 1) yield;
     const v = Math.min(CURL_MM + 1, Math.max(0, fire(i * S, -j * S)));
     d[j * w + i] = v;
     if (v < CURL_MM) any = true;
@@ -214,9 +222,11 @@ export function curlOf(fire: Fire, W: number, H: number, on: Iterable<ArrayLike<
     let was = d[l * next];
     for (let i = 0; i < len; i++) { const k = l * next + i * step, v = d[k]; d[k] = (was + 2 * v + (i < len - 1 ? d[k + step] : v)) / 4; was = v; }
   }
+  yield;
   const held = new Uint8Array(w * h);
-  let holds = false;
+  let holds = false, things = 0;
   for (const t of on) for (let q = 0; q < t.length; q += 6) {
+    if (!q && ++things % 4 === 0) yield;
     const [ax, ay, bx, by, cx, cy] = [t[q] / S, -t[q + 1] / S, t[q + 2] / S, -t[q + 3] / S, t[q + 4] / S, -t[q + 5] / S], area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     const i0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), i1 = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx))), j0 = Math.max(0, Math.ceil(Math.min(ay, by, cy))), j1 = Math.min(h - 1, Math.floor(Math.max(ay, by, cy)));
     if (!area) continue;
@@ -225,9 +235,12 @@ export function curlOf(fire: Fire, W: number, H: number, on: Iterable<ArrayLike<
       if (u >= 0 && v >= 0 && u + v <= 1) { held[j * w + i] = 1; holds = true; }
     }
   }
+  yield;
   const far = holds ? distanceToSeeds(held, w, h) : null, rag = [0, 0, 0, 0];
+  yield;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const k = j * w + i;
+    if (!i && j % ROWS === ROWS - 1) yield;
     if (d[k] >= CURL_MM) continue;
     ragAt(i * S, j * S, rag);
     const v = curlMm(d[k], rag[3], rag[2]) * (far ? smooth(HELD_MM[0], HELD_MM[1], far[k] * S) : 1);

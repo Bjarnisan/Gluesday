@@ -1014,6 +1014,8 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
   marks (`burn/result.ts`), each burnt piece (`build/burnPiece.ts`), the card's own colours (`render/burnCard.ts`), what is left beyond a burnt edge
   (`render/burntShape.ts`). Each is one generator, which a worker runs to its end and a page without workers runs in steps, so the bits are the same
   (`burn/__tests__/worker.test.ts`). Large arrays are copied in steps and then handed over. A draw that lacks one of them says so (`Renderer.lack`).
+- **3D paper after a burn** is built in steps while the card from before stays in the picture (`ThreeRenderer.rebuilt`, `three/render/held.ts` `burntSince`), and not before the
+  burnt pieces are there. It is thrown away when the card changes meanwhile. The live view of the fire leaves when the new card is in the picture.
 - **Meanwhile the edit counts as made** (`state/unfinished.ts`): the store has it worked out on the page at once and written before any other edit,
   undo, redo or another card, and so does every press of the hand or a key except on what is marked `data-unfinished-ok` (picking a piece, the match).
   Burns are written in the order they were made, with what was picked then (`updateProject` `asOf`). Tests: `burn/__tests__/meanwhile.test.ts`.

@@ -64,7 +64,7 @@ import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { pressPoms } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
-import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
+import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -550,9 +550,9 @@ export class SceneBuilder {
 
   /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
   private *pause(): Generator<void, void> {
-    const { crease, photo, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this;
+    const { crease, photo, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest } = this;
     yield;
-    Object.assign(this, { crease, photo, kept, strips, lies, folds, cardMm, holes, through, rim, size });
+    Object.assign(this, { crease, photo, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest });
   }
   private *inParts<T>(work: Generator<void, T>): Generator<void, T> {
     for (;;) {
@@ -606,6 +606,7 @@ export class SceneBuilder {
     const rim = (this.rim = rimOf(project)), room = 2 + Math.ceil((beyondCard(project)?.px ?? 0) / ppm);
     this.air = hasHoles(project.burn) ? { key: `air|${hashSeed(project.burn!.data)}|${rim?.key ?? ''}`, rings: this.cardRings(project, W, H), bare: layoutOf(project).surround === 'cut' } : null;
     const size = (this.size = [W, H] as [number, number]);
+    if (this.air) yield* this.pause();
     const inCard = rim ? (x: number, y: number) => rim.inside(x, y) > 0 : (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
     // (the room round the card for what sticks out grows by whole cells of one lattice. What lies within 2 mm of the card is laid on the
     // ground of a card with no room, the same with room or without, and has no room in its keys: a piece taken over the edge, or put on the
@@ -821,7 +822,15 @@ export class SceneBuilder {
     // (the rim of a burnt hole curls, and the films on the card with it. A photo does that itself, in finer triangles; the pages of a folded card are
     // made elsewhere, and stay flat there)
     const fire = photo || project.opening ? undefined : charredBy(project, W, H).charred;
-    const all = fire && [...sheets, ...solids].map((s) => s.meshVersion).join(), curl = fire && CURLS.get(fire, all!, () => curlOf(fire, W, H, gluedOn({ sheets, solids }), true, all!));
+    // (where the hole ends, how far every spot is from it, how it bends: each by itself, or the page stood still for all three)
+    if (fire) {
+      yield* this.pause();
+      const at = firedRings({ ...project, burn: fireOf(project.burn) }, W, H, true)?.[0]?.[0];
+      yield* this.pause();
+      if (at) fire(at[0], at[1]);
+      yield* this.pause();
+    }
+    const all = fire && [...sheets, ...solids].map((s) => s.meshVersion).join(), curl = fire && (yield* this.inParts(CURLS.steps(fire, all!, () => curlSteps(fire, W, H, gluedOn({ sheets, solids }), true, all!))));
     const bent = curl && sheets.find((s) => s.kind === 'card');
     // (thinned in steps: a large sheet cut up near a burn does not hold the page)
     if (curl && bent) bent.mesh = yield* this.inParts(thinSteps(bent.mesh, fire, 0, curl, BENT_MM, bent.material.thicknessMm));
