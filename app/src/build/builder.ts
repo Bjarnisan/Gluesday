@@ -405,6 +405,11 @@ export class LayerBuilder {
     return !!d && !d.preview && d.key === buildKey(project, layer);
   }
 
+  /** Did the last try to make this layer go wrong (a picture that is not there)? Then nothing of it is on its way. */
+  failed(layerId: string): boolean {
+    return (this.states.get(layerId)?.failedKey ?? null) !== null;
+  }
+
   /** Number of layers waiting for a build (queued, building, or showing only a preview). */
   pendingCount(): number {
     let n = 0;

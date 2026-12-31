@@ -12664,6 +12664,7 @@ Said on the review page about our 16 cards of the two blind tests.
 - A click or key that reaches the panel in between makes it catch up first, so it never changes the piece before. Focus and what a screen reader hears stay. The panel is also made ready once in a free moment after opening.
 - From the press to the next picture, middle of five, PC with the RTX 3080: first click 160 ms, now 72; another piece 88, now 32. Page slowed four times, crowded card: first click 536, now 160; another piece 232, now 88; a drag of a piece not picked before 280, now 88.
 - Weak: the panel comes sooner only at the first click at rest (176, now 94 ms; slowed and crowded 717, now 436). For another piece it takes as long as before, and right after opening on a slowed page it comes later (892, now 1029 ms). Not timed on the ARM computer.
+- A piece just laid down is picked before the worker has cut it, by a click, a marquee and in the list, and can be dragged at once: by the drawn line of a shape, the subject of a cut-out photo with its margin (its box until the mask is read), the box of a print or lettering. What lies under it is not picked instead. The line round it becomes the cut line when that is there (`engine/planned.ts`; `engine/__tests__/planned.test.ts`, `tests/ui/pickatonce.mjs`).
 - Test: `ui/panels/__tests__/panelPick.test.ts`, `tests/ui/outlinefirst.mjs`.
 
 **NFR-186 - A photo is on the card at once when it is laid down** - *Met* (owner: "It needs to be smooth and quick to work on the card") - deduced

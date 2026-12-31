@@ -56,6 +56,7 @@ import { log } from '../diag/log';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
+import { onPlanned, plannedOf, type Planned } from './planned';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
@@ -1730,6 +1731,11 @@ export class Engine {
 
   // ---- hit testing / geometry ------------------------------------------------------------------
 
+  /** The lines a piece is going to be cut along (planned.ts), as long as there is no cut of it; null also for one that cannot be made. */
+  planned(p: Project, l: Layer): Planned | null {
+    return this.builder.latest(l.id) || this.builder.failed(l.id) ? null : plannedOf(p, l);
+  }
+
   /** Top-most visible, unlocked layer under the canvas point (piece cut outlines, tape strips, glue strokes). */
   hitTest(x: number, y: number, opts: { includeLocked?: boolean } = {}): string | null {
     const p = this.project;
@@ -1758,7 +1764,12 @@ export class Engine {
         continue;
       }
       const built = this.builder.latest(l.id);
-      if (!built) continue;
+      if (!built) {
+        // just laid down and still being cut: it lies on top all the same
+        const is = this.planned(p, l);
+        if (is && onPlanned(is, ...mat3Apply(mat3Invert(layerMatrix(l, null)), x, y))) return l.id;
+        continue;
+      }
       const inv = mat3Invert(layerMatrix(l, built));
       const [lx, ly] = mat3Apply(inv, x, y);
       for (const piece of built.pieces) if (pointInRings(piece.rings, lx, ly)) return l.id;
