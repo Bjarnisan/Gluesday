@@ -84,15 +84,15 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
 /** (three/foldShadows.ts) The folds of a crumpled card, for the materials with GD_FOLDS. */
 type Ridge = { gdRidge: { value: THREE.Texture | null }; gdRidgeAt: { value: THREE.Vector2 } };
 
-function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null, ridge: Ridge): Look {
+function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null, ridge: Ridge | null): Look {
   // (a card made since Project.burnedAs shows in 3D paper that it was crumpled or is old, as in the other views)
   const own = s.kind === 'card' && card?.burnedAs ? { wrinkle: 0.65 * card.background.paper.wrinkle, aging: card.background.paper.aging } : {};
   const p = paperMaterialsForSheet(s, { envDiffuse: false, ...own, texture: card?.finish.paperTexture,natureOf: card ? (paper, colour) => sheetNature(card, paper, colour) : undefined });
   for (const m of [p.front, p.back]) m.defines = { ...m.defines, GD_GAIN: '1.05' };
-  if (s.ridged) {
+  if (ridge && (s.kind === 'card' || s.kind === 'paper')) {
     const inner = p.front.onBeforeCompile.bind(p.front);
     p.front.defines = { ...p.front.defines, GD_FOLDS: '' };
-    p.front.onBeforeCompile = (sh, r) => (inner(sh, r), void Object.assign(sh.uniforms, ridge));
+    p.front.onBeforeCompile = (sh, r) => (inner(sh, r), void Object.assign(sh.uniforms, ridge, { gdFolded: { value: s.ridged ? 1 : 0 } }));
   }
   return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null, p.front.userData.paperUniforms as FaceColour), through: throughOf(p.front), dispose: () => p.dispose() };
 }
@@ -236,12 +236,12 @@ export class SheetSet {
       const film = films.get(sheet.id);
       if (sheet.material.decal && !film) return;
       seen.add(sheet.id);
-      const key = film ? film.key : `${sheet.materialVersion} ${kind} ${card?.finish.paperTexture ?? 1}${sheet.ridged ? ' folds' : ''}`;
+      const key = film ? film.key : `${sheet.materialVersion} ${kind} ${card?.finish.paperTexture ?? 1}${sheet.ridged ? ' folds' : scene.ridges ? ' no folds' : ''}`;
       let e = this.entries.get(sheet.id);
       if (!e || e.key !== key || e.meshVersion !== sheet.meshVersion) {
         changed = true;
         const geometry = e && e.meshVersion === sheet.meshVersion ? e.mesh.geometry : geometryOf(sheet);
-        const look = e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass, card, this.ridge);
+        const look = e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass, card, scene.ridges ? this.ridge : null);
         if (e) {
           this.group.remove(e.mesh);
           if (e.shadow) this.casters.remove(e.shadow);
