@@ -607,6 +607,8 @@ export interface CraftLayer extends LayerBase {
   cordV?: 2;
   /** Pipe cleaner and tinsel: 2 = the twist's bundles stand clear of one another, and red or blue film flashes red or blue (craftbox/pipe.ts). Absent = as before. */
   pipeV?: 2;
+  /** The fur of a pipe cleaner that stands (model/newMarks.ts PIPE_MARK): broad enough to be dense in a photo. Absent = the thin fur of before 31 Dec 2026. */
+  furV?: 2;
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
   sewV?: 2;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
