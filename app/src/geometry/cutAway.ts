@@ -7,6 +7,7 @@ import { marchingSquares } from './contour';
 import { sdfFromCoverage } from './edt';
 import { bounds, pointInRings, segmentIntersection, type Ring } from './polygon';
 import { rasterizeCoverage } from './raster';
+import { finish } from '../util/steps';
 
 /** Samples per mm: of the distance to an outline, and of an outline that a cut breaks open. */
 const NEAR_PX = 4, CUT_PX = 10;
@@ -28,18 +29,25 @@ export function liesWithin(inner: readonly Ring[], paper: readonly Ring[]): bool
   return true;
 }
 
-/** Both outlines as coverage on one grid over the paper, joined point by point, and traced again. */
-function joined(paper: readonly Ring[], other: readonly Ring[], left: (paper: number, other: number) => number): Ring[] {
+/** Both outlines as coverage on one grid over the paper, joined point by point, and traced again. In steps: a whole card is some 90 ms. */
+function* joinedSteps(paper: readonly Ring[], other: readonly Ring[], left: (paper: number, other: number) => number): Generator<void, Ring[]> {
   const b = bounds(paper), k = Math.min(CUT_PX, Math.sqrt(MOST / Math.max(1, (b.maxX - b.minX + 1) * (b.maxY - b.minY + 1))));
   const x0 = b.minX - 2 / k, y0 = b.minY - 2 / k, w = Math.ceil((b.maxX - x0) * k) + 2, h = Math.ceil((b.maxY - y0) * k) + 2;
   const px = (rings: readonly Ring[]): Ring[] => rings.map((r) => r.map(([x, y]) => [(x - x0) * k, (y - y0) * k]));
-  const all = rasterizeCoverage(px(paper), w, h), by = rasterizeCoverage(px(other), w, h);
+  const all = rasterizeCoverage(px(paper), w, h);
+  yield;
+  const by = rasterizeCoverage(px(other), w, h);
+  yield;
   for (let i = 0; i < all.length; i++) all[i] = left(all[i], by[i]);
+  yield;
   return marchingSquares(all, w, h, 0.5, { minVertices: 4 }).map((r) => r.map(([x, y]) => [x / k + x0, y / k + y0]));
 }
+const joined = (...a: Parameters<typeof joinedSteps>): Ring[] => finish(joinedSteps(...a));
 
+const without = (p: number, h: number): number => Math.min(p, 1 - h);
 /** What is left of the paper without the hole. */
-export const cutAway = (hole: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, hole, (p, h) => Math.min(p, 1 - h));
+export const cutAway = (hole: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, hole, without);
+export const cutAwaySteps = (hole: readonly Ring[], paper: readonly Ring[]): Generator<void, Ring[]> => joinedSteps(paper, hole, without);
 /** What is left of the paper inside `keep`. */
 export const keptInside = (keep: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, keep, Math.min);
 

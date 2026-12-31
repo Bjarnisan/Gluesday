@@ -15,7 +15,7 @@ import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { fireOf, decodeBurn, hasHoles, sampleBurn, type BurnMap } from '../../model/burn';
 import { cardHoles } from '../../holes/drawn';
-import { cutAway, distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
+import { cutAway, cutAwaySteps, distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
 import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
 import { bounds, pointInRing, rdp, type Ring } from '../../geometry/polygon';
@@ -572,9 +572,9 @@ export class SceneBuilder {
 
   /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
   private *pause(): Generator<void, void> {
-    const { crease, photo, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest } = this;
+    const { crease, photo, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest } = this;
     yield;
-    Object.assign(this, { crease, photo, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest });
+    Object.assign(this, { crease, photo, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest });
   }
   private *inParts<T>(work: Generator<void, T>): Generator<void, T> {
     for (;;) {
@@ -689,6 +689,8 @@ export class SceneBuilder {
     this.hotNear = [];
     this.hotRest = [];
     this.lain = [];
+    this.lainAs = [];
+    this.opens = new Map();
     let topMm = cardThick;
     const inks: Ink3D[] = [];
     /** Tape and other films do not lift what is glued on after them; the post's ink lies on them all the same. */
@@ -749,6 +751,7 @@ export class SceneBuilder {
             continue;
           }
         }
+        if (this.air && ((!piece && (rl.layer.kind === 'glue' || rl.layer.kind === 'glitter')) || isSolidGlue(rl, piece, piece ? 'under' : 'layer', !!photo))) yield* this.inParts(this.openSteps(wholeCard(W, H)));
         const specs = piece ? this.specs(rl, piece, F, W, H, out).map((s) => this.holed(s)) : (shaped ? this.filmSpecs(rl, F, W, H, ppm, out) : this.flatSpec(rl, F, W, H)).map((s) => this.holed(s));
         // (a piece laid on hot glue is held by that: none of its own glue is there, no smears beside it and nothing under it)
         // (the photo knows it from the press; every view from the strokes that run under the piece, glue/onHot.ts)
@@ -786,7 +789,7 @@ export class SceneBuilder {
           yield* this.pause();
           if (spec.kind !== 'film') stampAll(top, coverOf(spec, 0.5 * ground.cell), knownOf(top));
           const version = hit.version ?? String(hashSeed(key));
-          if (spec.kind !== 'film' && this.air && !spec.decal) this.lain.push(spec.rings.map((r) => r.map(([u, v]) => toWorld(spec.frame, u, v))));
+          if (spec.kind !== 'film' && this.air && !spec.decal) this.lain.push(spec.rings.map((r) => r.map(([u, v]) => toWorld(spec.frame, u, v)))), this.lainAs.push([spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f].join());
           if (spec.kind !== 'film') placed.push({ ...box, version });
           else films.push({ top, cover: coverOf(spec, 0.5 * ground.cell), version });
           topMm = Math.max(topMm, highest(mesh.position));
@@ -936,7 +939,7 @@ export class SceneBuilder {
   /** Where glue ends: at the edge of the card, and at the windows that were cut through it. */
   private glueEnds(): Pick<Rim, 'key' | 'inside'> | null {
     const { rim, through, air, size } = this;
-    const open = air ? this.openOf([[[0, 0], [size[0], 0], [size[0], -size[1]], [0, -size[1]]]]) : [];
+    const open = air ? this.openOf(wholeCard(...size)) : [];
     if (!through.length && !open.length) return rim;
     const hole = open.length ? distanceTo(open) : null;
     return {
@@ -953,16 +956,27 @@ export class SceneBuilder {
    * (Standard shows none), whatever lies under the card.
    */
   private openOf(paper: Ring[]): Ring[] {
-    const { air } = this;
-    if (!air) return [];
-    let open = cutAway(air.rings, paper);
-    for (const piece of this.lain) {
-      if (!open.length) break;
-      const a = bounds(piece), b = bounds(open);
-      if (a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY) open = cutAway(piece, open);
-    }
-    return open;
+    return finish(this.openSteps(paper));
   }
+  /**
+   * The same in steps. Every blob of glue asks, and each piece glued on takes its part out of what the ones before it left: so the answer is carried on
+   * from where it was. (Begun anew each time, a full card took ten seconds for each blob.)
+   */
+  private *openSteps(paper: Ring[]): Generator<void, Ring[]> {
+    const { air, lain, lainAs, opens } = this;
+    if (!air) return [];
+    const name = paper.map((r) => r.join()).join(';');
+    let at = opens.get(name);
+    if (!at) opens.set(name, (at = { n: 0, open: yield* OPENS.steps(air.rings, name, () => cutAwaySteps(air.rings, paper)) }));
+    for (; at.n < lain.length && at.open.length; at.n++) {
+      const piece = lain[at.n], a = bounds(piece), b = bounds(at.open), was = at.open;
+      if (a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY) at.open = yield* OPENS.steps(was, lainAs[at.n], () => cutAwaySteps(piece, was));
+    }
+    return at.open;
+  }
+  /** What is still open of each `paper` asked for, after so many of `lain`; and by what each of those is known. */
+  private opens = new Map<string, { n: number; open: Ring[] }>();
+  private lainAs: string[] = [];
 
   /**
    * What is glued behind the card, as far as a window shows it. Like the tissue it lies inside the card's thickness, where only the hole gives it
@@ -2079,6 +2093,9 @@ export function charredBy(project: Project, W: number, H: number): Pick<SheetMat
 const CHARRED = new KeptFew<(x: number, y: number) => number>(3);
 /** How the rim bends (curlOf), by the fire, and the meshes of all that lies on the card. */
 const CURLS = new KeptFew<Curl | null>(3);
+/** What pieces glued on leave of an outline (SceneBuilder.openSteps), each by the outline and the piece. */
+const OPENS = new KeptFew<Ring[]>(260);
+const wholeCard = (W: number, H: number): Ring[] => [[[0, 0], [W, 0], [W, -H], [0, -H]]];
 /** Films of glue where they end at a hole (SceneBuilder.film). */
 const FILMS = new KeptFew<Ring[]>(64);
 
