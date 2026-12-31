@@ -9219,6 +9219,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - Check: Craft wave screen recording and V-snapshots.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/craft/{craft,craftRuntime,makerSignal,wave}.ts` compute and publish the values (installed in `ThemeProvider.tsx`, View > App look); tests in `ui/craft/__tests__/`, `tests/ui/craft.mjs`.  Missing: no stylesheet reads any --craft-* look variable, so the app's paper does not change with skill; only the pointers and the wave do.
 - 27 Dec 2026: Still so (see UI-34).
+- 31 Dec 2026: The kit reads `--pk-tilt` and three more made from the skill (`paperCssVars`), so its paper does change. How the wave is played changed (NFR-091): a piece turns to its new cut by the kit's own transition while it lifts; the root and the pointer change together, half way. `tests/ui/craft.mjs --no-draw`: all passed, before and after.
 
 **UI-36 · Skill wave duration** — *Met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -12736,7 +12737,12 @@ Said on the review page about our 16 cards of the two blind tests.
 - PC, card with nine photos, 1920x1130 at 150 %, two rounds each: 21 and 23 pictures a second before, 36 and 38 after. Between two pictures without a whole drawing 36 ms before, 18 after (one screen frame). After a whole drawing still 70 to 90 ms. ARM computer, the owner's card: 42 to 52 pictures in a zoom before, 70 to 85 after, in the same 2.1 s; the card is drawn whole 14 to 18 times in one zoom there.
 - Moving the view and dragging did not have this: there the browser hands over the mouse before the frame's turn.
 - The way of the eye when a card in 3D paper is laid flat had it too (`tiltMove.ts`): 14 and 7 pictures on the way before, 25 and 26 after (demo card, PC). Tilting it up: no clear change.
-- Test: `engine/__tests__/glidePace.test.ts`; `tests/perf/zoomdraws.mjs`.
+- What the page itself does in the stops of a zoom, 31 Dec (`tests/perf/zoomstops.mjs`: a card of 80 pieces made by script, with letters, tape, glue, glitter, thread and foil; cloud container, 1920x1130 at 150 %, nothing drawn, so that only the page's part is left). Only the first zoom after the card is opened stops it; later ones have nothing over 30 ms, and 40 scraps on the desk add nothing. The first close view held two things that need not be in it:
+  - the glare of the whole card, where the zoom began less than 4 s after the last picture (made ahead only then): 22 to 27 ms of the page's time, and a whole drawing for the graphics card. A zoom that goes in and lands at 0.8 of the first close view's scale or nearer now has it made between two of its pictures (`Renderer.glareOnTheWay`). It is drawn once, as before: `tests/zoom/counts.mjs` gives the same counts in all its rows (demo, crowded, desk);
+  - in 3D paper the largest lift of every piece, looked for in all its texels: 34 ms. The worker that makes the piece tells it now (`build/lift.ts`).
+  - Longest stop in that first zoom, fresh starts by turns: Standard 53 and 55 ms before, 37 and 41 now (33 of them the browser's own, at the first notch; ours 17 to 29); 3D paper 88 to 105 before (5 starts), 54 to 76 now (6 starts). The picture at rest at 130 %, drawn in software, with the glare made on the way and beside the close view: 0 of 7.9 million values differ on the sample card, 0 of 9.4 million on one of 24 pieces. 3D paper was not compared that way (minutes a picture in software).
+  - Left. The page: in 3D paper three.js hands over 80 pieces for each of four passes, 35 to 50 ms the first time, about 15 later. The graphics card: the stops of 0.15 to 0.4 s in Standard are one drawing of the whole window for the coming step, as measured on the ARM computer; they are not touched here, only no longer lengthened by the glare in the same picture.
+- Test: `engine/__tests__/glidePace.test.ts`, `three/render/__tests__/glareAhead.test.ts`, `build/__tests__/pieceJobs.test.ts`; `tests/perf/zoomdraws.mjs`.
 
 **NFR-195 - The first moves of a drag do not wait for the graphics card** - *Partial* (close up a stop of 0.02 to 0.09 s is left; not timed on the ARM computer) - deduced (owner: "It needs to be smooth and quick to work on the card")
 

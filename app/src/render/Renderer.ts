@@ -112,6 +112,7 @@ import { SpillCardPass } from './spillCard';
 import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
+import { maxLift } from '../build/lift';
 import { meanColor, pieceSides } from '../build/pieceColour';
 import { colouredThrough } from '../model/paperSides';
 import { FLOC_CELL, FLOC_SUM, flocAmounts } from '../sheet/flocs';
@@ -181,6 +182,8 @@ const NO_RIM = (): (() => void) => () => {};
 const RENDER_LATER = ['render-piece', 'render-table'];
 /** The view's glare is made ahead (Renderer.glowAhead) once the hand has been away or still this long at fit: not at every rest after an edit. */
 const GLOW_AHEAD_MS = 4000;
+/** ... and between two pictures of a zoom that goes in and lands this close to the view frame's first scale (1). */
+const GLARE_NEAR = 0.8;
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
@@ -1404,7 +1407,7 @@ export class Renderer {
     const base = this.sceneKey({ ...input, layers: [] }, reg.scale, 0).map((v) => (p.peels && v === p.peels ? undefined : v));
     // (what presses on a scanner's glass is as high as the highest paper)
     if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
-    const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill'), flakes: placesOf };
+    const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * maxLift(q.fields), skill: effectiveDefault(p, 'skill'), flakes: placesOf };
     const boxes = layerBoxes(input.layers, set);
     return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), carries: groundCarries(input.layers, boxes, set), hot: this.hotNow(input), at: { ...reg } };
   }
@@ -2145,19 +2148,6 @@ export class Renderer {
     return input.layers.some((rl) => rl.layer.kind === 'tape' || rl.layer.kind === 'glue');
   }
 
-  /** The largest lift field value (0..1) of a built piece, scanned once per built piece (the lift raises a corner's step height). */
-  protected pieceLift = new WeakMap<BuiltPiece, number>();
-  protected maxLiftOf(p: BuiltPiece): number {
-    let v = this.pieceLift.get(p);
-    if (v === undefined) {
-      v = 0;
-      const f = p.fields;
-      for (let i = 3; i < f.length; i += 4) if (f[i] > v) v = f[i];
-      this.pieceLift.set(p, v);
-    }
-    return v;
-  }
-
   /**
    * The hair reach (mm, with the quad margin) this scene really needs: the farthest hair of any piece's tool on its paper (and of the
    * card's own edge) at the current strength, not the 2.7 mm worst case of a watercolour tear at Edge fibres 2. 0 with Edge fibres 0.
@@ -2208,7 +2198,7 @@ export class Renderer {
       if (rl.layer.kind === 'tape') tapes.push({ kind: rl.layer.tape, liftMm: 0.35 + 0.9 * (rl.layer.look.glue?.lift ?? 0.3) });
       if (!rl.built || rl.layer.kind === 'tape' || rl.layer.kind === 'glue') continue;
       for (const p of rl.built.pieces) {
-        steps.push(rl.baseHeightMm + rl.elevationMm + p.elevationMm + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + LIFT_MM * this.maxLiftOf(p));
+        steps.push(rl.baseHeightMm + rl.elevationMm + p.elevationMm + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + LIFT_MM * maxLift(p.fields)); // (the lift raises a corner's step)
         if (p.look.glue.type === 'tape-corners') corners.push(0.35 + 0.9 * p.look.glue.lift);
       }
     }
@@ -2251,6 +2241,7 @@ export class Renderer {
    * programs are still compiling, one of the 3D modes, or a capture with a raster of its own, which does not depend on the zoom).
    */
   renderGlide(input: RenderInput, view: ViewState, to: Landing): RenderResult | null {
+    this.glareOnTheWay(viewScale(view.zoom, view.dpr), viewScale(to.zoom, view.dpr));
     if (this.constructor !== Renderer || !this.ready || captureRaster(layoutOf(input.project), renderedCapture(input.project))) return null;
     const S = viewScale(view.zoom, view.dpr), St = viewScale(to.zoom, view.dpr), last = this.lastResult;
     if (last?.mode === 'view') {
@@ -2542,18 +2533,38 @@ export class Renderer {
   protected straightOnScreen(): boolean {
     return true;
   }
+  /**
+   * A zoom goes in before the glare was made ahead, and is near the close view (a notch of the wheel is a twentieth): it is made between two
+   * pictures, in a turn of its own. The first close view made it beside itself, and that picture took twice as long (the page's part of it as well as
+   * the chip's). It is drawn once either way; where the zoom stops short of 1 it would have been made GLOW_AHEAD_MS later.
+   */
+  private glareOnTheWay(now: number, landing: number): void {
+    if (!(landing > now && landing >= GLARE_NEAR) || !this.glowSoon || this.glareTurn) return;
+    this.glareTurn = setTimeout(() => {
+      this.glareTurn = 0;
+      this.makeGlare();
+    }, 0);
+  }
+  private glareTurn: ReturnType<typeof setTimeout> | 0 = 0;
   private glowNow(): void {
-    const s = this.glowSoon;
     this.glowTimer = 0;
-    if (!s || this.kit.gl.isContextLost() || this.lastResult?.mode === 'view' || !this.straightOnScreen()) return;
+    if (!this.glowSoon) return;
     if (this.kit.hand() !== 0 || this.kit.pendingCount) return void (this.glowTimer = setTimeout(() => this.glowNow(), GLOW_AHEAD_MS));
+    if (this.makeGlare()) this.glowAheadMade++;
+  }
+  /** The glare of `glowSoon`, now. False: the card is not on screen that way any more. */
+  private makeGlare(): boolean {
+    const s = this.glowSoon;
+    if (!s || this.kit.gl.isContextLost() || this.lastResult?.mode === 'view' || !this.straightOnScreen()) return false;
+    clearTimeout(this.glowTimer);
+    this.glowTimer = 0;
     this.glowSoon = null;
     // (whole, not mended from what it was: the picture the zoom then shows is exact)
     this.viewGlowCache = null;
     if (this.glowFrame) this.glowFrame.held = null;
     const fr = layoutOf(s.input.project).frameRect, w = fr[2] - fr[0], h = fr[3] - fr[1], S = 1.0001;
     this.viewGlow(s.input, fr, { scale: S, fullW: Math.round(w * S), fullH: Math.round(h * S) } as ViewRegion, s.info);
-    this.glowAheadMade++;
+    return true;
   }
 
   /**
@@ -2972,7 +2983,7 @@ export class Renderer {
     for (const p of built.pieces) {
       yield* this.cache.ahead(p, ...coverage(p, pxPerMm, built.buildScale));
       // (and what a drawing would first look up in all of its texels)
-      this.maxLiftOf(p);
+      maxLift(p.fields);
       yield;
       meanColor(p);
       yield;

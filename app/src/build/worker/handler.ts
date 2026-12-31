@@ -10,11 +10,12 @@ import { drawFillBase, pieceRect, rasterizeFields, rasterizeFinish, rasterizePie
 import { getPaperType } from '../../model/papers';
 import { DeferredMask, resampleMask, type MaskBytes } from '../maskResample';
 import { buildSprite } from '../../craftbox/sprites';
-import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type FromWorker, type LastAsk, type ToWorker, type WireLast, type WireSource } from './protocol';
+import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wireToPiece, type FromWorker, type LastAsk, type ToWorker, type WireLast, type WirePiece, type WireSource } from './protocol';
 import { wornParts } from '../cornerPiece';
 import { packMap, shadowSize } from '../../render/shadowMap';
 import { keptPieces } from '../keptPiece';
 import { makeRelief } from './makeRelief';
+import { maxLift } from '../lift';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
 const MAX_HELD = 256;
@@ -28,14 +29,17 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   const held = new Map<number, { src: PieceSource; cut: CutResult; pxPerMm: number; stage?: RasterStage }>();
   const now = () => performance.now();
 
+  /** (looked up here, where it holds nobody) */
+  const wire = (p: BuiltPiece): WirePiece => ({ ...pieceToWire(p), lift: maxLift(p.fields) });
+
   /** The finished piece, with its last steps where they are asked for. */
   function reply(id: number, p: BuiltPiece, ask: LastAsk | undefined, t0: number): void {
-    const piece = pieceToWire(p), transfer = pieceTransfer(piece);
+    const piece = wire(p), transfer = pieceTransfer(piece);
     let last: WireLast | undefined;
     if (ask) {
       const worn = ask.worn > 0 ? wornParts(p, { pxPerMm: ask.pxPerMm, chance: ask.worn }) : null;
       const shade = packMap((worn ?? p).fields, p.width, p.height, ...shadowSize(p.paper, ask.shade.pxPerMm, ask.shade.buildScale));
-      last = { shade, worn: worn && { fields: worn.fields, worn: worn.worn, albedo: worn.albedo, soft: worn.soft, version: worn.version, rings: worn.rings === p.rings ? null : packRings(worn.rings) } };
+      last = { shade, ...(worn ? { lift: maxLift(worn.fields) } : {}), worn: worn && { fields: worn.fields, worn: worn.worn, albedo: worn.albedo, soft: worn.soft, version: worn.version, rings: worn.rings === p.rings ? null : packRings(worn.rings) } };
       for (const a of [shade.runs, shade.lift, ...(worn ? [worn.fields, worn.worn, worn.albedo.data, worn.soft.data] : [])]) if (a) transfer.push(a.buffer as ArrayBuffer);
     }
     post({ type: 'piece', id, piece, ...(last ? { last } : {}), ms: now() - t0 }, transfer);
@@ -110,7 +114,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       case 'kept': {
         const t0 = now();
         const from = m.pieces.map((k) => ({ ...wireToPiece(k.wire, { look: k.look } as PieceSource, getPaperType(k.paper)), ...(k.grainAngle !== undefined ? { grainAngle: k.grainAngle } : {}) }));
-        const pieces = keptPieces(from, m.opts).map(pieceToWire);
+        const pieces = keptPieces(from, m.opts).map(wire);
         post({ type: 'kept', id: m.id, pieces, ms: now() - t0 }, pieces.flatMap(pieceTransfer));
         return;
       }
