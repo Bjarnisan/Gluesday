@@ -28,7 +28,7 @@ import { canBeSticker, normalizeSticker } from '../model/sticker';
 import { normalizeAdvent } from '../model/advent';
 import { normalizeCandle, sanitizeCandleFields } from '../model/candle';
 import { normalizeShow } from '../model/show';
-import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
+import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, NEW_PIECE_MARKS, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
 import { normalizeRig, rigFromLegacy } from '../model/scene';
 import { normalizeFraming } from '../model/cardFraming';
 import { migrateFinish } from '../model/capture';
@@ -635,6 +635,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
     seen.add(id);
     const t = isObj(raw.transform) ? raw.transform : {};
     const fresh = kindDefaults(def, raw);
+    // (how a new piece is cut, glued and clipped is not a gap to fill: a piece saved without these marks was made before them, and looks it)
+    for (const mark of Object.keys(NEW_PIECE_MARKS)) delete fresh[mark];
     let layer = {
       ...fresh,
       ...raw,
