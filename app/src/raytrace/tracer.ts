@@ -26,7 +26,7 @@ import type { Quality } from './quality';
 import { wayOf, type Way } from './search';
 import { Walks } from './walks';
 import { TEST_SWITCHES } from '../testSwitches';
-import { fitOf, halvesOf, limitsOf, splitAt, SPLIT_STORAGE_BUFFERS, TOO_BIG, type Limits } from './fit';
+import { fitOf, halvesOf, limitsOf, liveTooBig, splitAt, SPLIT_STORAGE_BUFFERS, TOO_BIG, type Limits } from './fit';
 import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
 export interface TraceOptions {
@@ -119,6 +119,11 @@ export class RayTracer {
   failed: string | null = null;
   /** Error scopes round the upload, the bind group and the first pass of a photo: still to be read. */
   private scoped = false;
+  /** What the graphics card here may bind: as the last tracer found it, else asked. */
+  private static known: Limits | null = null;
+  static async limitsHere(): Promise<Limits> {
+    return (RayTracer.known ??= limitsOf((await navigator.gpu.requestAdapter())!.limits));
+  }
   /** A measuring knob (tests, and ?splittris=N in a test build): every photo tracer in halves, at this triangle (fit.ts), whatever the size. */
   static splitAnyway: number | null = TEST_SWITCHES && typeof location !== 'undefined' ? Number(/[?&]splittris=(\d+)(&|$)/.exec(location.search)?.[1]) || null : null;
   onLost: (() => void) | null = null;
@@ -198,7 +203,7 @@ export class RayTracer {
     const problem = await webgpuProblem();
     if (problem) throw new RayTraceUnavailable(problem);
     const adapter = (await navigator.gpu.requestAdapter())!;
-    const L = adapter.limits, limits = limitsOf(L);
+    const L = adapter.limits, limits = (RayTracer.known = limitsOf(L));
     split ||= RayTracer.splitAnyway !== null && quality === 'photo';
     if (split && limits.buffers < SPLIT_STORAGE_BUFFERS) throw new RayTraceUnavailable(TOO_BIG);
     const at = split ? (RayTracer.splitAnyway ?? splitAt(limits.binding)) : null;
@@ -241,12 +246,8 @@ export class RayTracer {
     const p = ready.sheets ?? packSheets(scene.meshes, sheetFlags(scene.materials), this.way);
     // (what cannot be bound is known now, before anything is drawn: never a picture of nothing)
     const fit = fitOf({ nodes: p.nodes.byteLength, tris: p.tris.byteLength, attrs: p.attrs.byteLength }, this.limits);
-    if (fit === 'too big' || (fit === 'split' && this.split === null)) throw new Error(TOO_BIG);
-    if (this.quality === 'photo' && !this.scoped) {
-      this.device.pushErrorScope('out-of-memory');
-      this.device.pushErrorScope('validation');
-      this.scoped = true;
-    }
+    if (fit === 'too big' || (fit === 'split' && this.split === null)) throw new Error(this.quality === 'photo' ? TOO_BIG : liveTooBig(fit === 'split'));
+    if (this.quality === 'photo') this.openScopes();
 
     const store = (data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer => {
       const b = this.store(data);
@@ -523,6 +524,15 @@ export class RayTracer {
     return !!s && (s.lights.length + (s.rigLights?.length ?? 0) > 0 || !!s.sky);
   }
 
+  /** Error scopes round this scene's upload, bind group and first pass (popped in step). Those of a photo given up before its first pass are
+   *  closed first: what is in them is not this scene's. */
+  private openScopes(): void {
+    if (this.scoped) for (let k = 0; k < 2; k++) this.device.popErrorScope().catch(() => null);
+    this.device.pushErrorScope('out-of-memory');
+    this.device.pushErrorScope('validation');
+    this.scoped = true;
+  }
+
   /** Pixels times samples per ms, lately. */
   get speed(): number {
     return this.rate;
@@ -593,7 +603,8 @@ export class RayTracer {
     if (this.scoped) {
       // (the upload, the bind group and this first pass: whatever the graphics card refused of them)
       this.scoped = false;
-      const [v, m] = [await this.device.popErrorScope(), await this.device.popErrorScope()];
+      // (a card lost meanwhile: nothing to say here, the restart takes over, photo/take.ts)
+      const pop = (): Promise<GPUError | null> => this.device.popErrorScope().catch(() => null), [v, m] = [await pop(), await pop()];
       const e = v ?? m;
       if (e) (console.warn('ray tracing: the graphics card refused', e.message), (this.failed ??= e.message));
     }

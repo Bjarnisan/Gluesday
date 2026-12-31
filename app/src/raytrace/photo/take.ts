@@ -120,8 +120,8 @@ export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}
     const px = await safely(picture);
     stopped();
     if (t.failed) throw new Error(REFUSED);
-    // (the last net: black all over in a scene with light is something that went wrong unseen)
-    if (px && t.lit && allBlack(px.data)) throw new Error(ALL_BLACK);
+    // (the last net: black all over in a scene with light is something that went wrong unseen. Only of a whole picture: a part may be all shade)
+    if (px && t.whole === null && t.lit && allBlack(px.data)) throw new Error(ALL_BLACK);
     if (px) return px;
   }
 }
