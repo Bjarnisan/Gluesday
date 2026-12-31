@@ -4,7 +4,7 @@ import type { MarkTool } from '../../build/marks/types';
 import { useStore } from '../../state/store';
 
 /** Usual tip width of each pen, mm. */
-export const TIP_MM: Record<MarkTool, number> = { felt: 1.4, crayon: 4, pencil: 0.9, poster: 5 };
+export const TIP_MM: Record<MarkTool, number> = { felt: 1.4, crayon: 4, pencil: 0.9, poster: 5, ballpoint: 0.45 };
 
 interface DrawState {
   on: boolean;
