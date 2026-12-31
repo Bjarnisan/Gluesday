@@ -360,7 +360,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       // (the hot glue the pieces now lie under or on is worked out again off the page: asked at once, not when the build comes to it)
       if (!held.glue) (held.glue = true), this.builder.hotGlue(input);
       if (!job) {
-        const off = this.putOff(), run = runInSteps(this.builder.buildSteps(input, { light, swell, later: off.later }), { urgency: SOON });
+        // (nothing on the screen changes until it is done: longer slices while the page is quiet)
+        const off = this.putOff(), run = runInSteps(this.builder.buildSteps(input, { light, swell, later: off.later }), { urgency: SOON, long: true });
         const next = (held.job = { job: run, key, shapes: hotSimGeneration(), built: null as Scene3D | null });
         void run.done.then((built) => {
           if (this.held?.job !== next || this.gone || !built) return;

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { finish } from '../steps';
 import { afterPaint, IDLE, StepRunner, URGENT } from '../stepRunner';
 
-/** A runner with its own clock: a step of `work` takes 2 ms, a slice is 5 ms. */
-function bench() {
+/** A runner with its own clock: a step of `work` takes 2 ms, a slice is 5 ms; `quiet`: no input waits or came lately. */
+function bench(quiet = () => false) {
   const log: string[] = [];
   let t = 0;
   const runner = new StepRunner(
@@ -18,6 +18,7 @@ function bench() {
       log.push('frame');
       await Promise.resolve();
     },
+    quiet,
   );
   function* work(name: string, n: number): Generator<void, number> {
     let sum = 0;
@@ -42,6 +43,20 @@ describe('work in steps', () => {
     expect(await runner.run(work('a', 7)).done).toBe(finish(bench().work('a', 7)));
     expect(log.join(' ')).toBe('paint a a a paint a a a paint a end a');
     expect(runner.waiting).toBe(0);
+  });
+
+  it('a long job runs slices of up to 12 ms while the page is quiet, 5 ms as soon as it is not; others always 5 ms', async () => {
+    let calm = true;
+    const { log, runner, work } = bench(() => calm);
+    await runner.run(work('a', 12), { long: true }).done;
+    expect(log.join(' ')).toBe('paint a a a a a a paint a a a a a a frame end a');
+    log.length = 0;
+    await runner.run(work('b', 6)).done;
+    expect(log.join(' ')).toBe('paint b b b paint b b b paint end b');
+    log.length = 0;
+    calm = false;
+    await runner.run(work('c', 6), { long: true }).done;
+    expect(log.join(' ')).toBe('paint c c c paint c c c paint end c');
   });
 
   it('waits for a picture on the screen when it has worked for a frame', async () => {

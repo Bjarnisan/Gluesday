@@ -28,11 +28,16 @@ export const SLICE_MS = 5;
  * before painting until nothing has been painted for 100 ms: a long line of slices showed ten pictures a second.)
  */
 export const FRAME_MS = 16;
+/** A `long` job's slices, while no input waits and none came in the last QUIET_MS. */
+export const LONG_SLICE_MS = 12;
+export const QUIET_MS = 100;
 
 export interface StepOptions {
   urgency?: number;
   /** A newer job with the same key drops this one. */
   key?: string;
+  /** Work no picture waits on but the one it makes (the card built after letting go): slices of up to LONG_SLICE_MS while the page is quiet. */
+  long?: boolean;
 }
 
 export interface StepJob<T> {
@@ -79,6 +84,7 @@ export async function afterPaint(): Promise<void> {
 interface Entry {
   urgency: number;
   key?: string;
+  long: boolean;
   steps: Generator<void, unknown>;
   state: 'waiting' | 'stepping' | 'over';
   dropped: boolean;
@@ -96,6 +102,7 @@ export class StepRunner {
     private readonly clock: () => number = () => performance.now(),
     private readonly pause: () => Promise<void> = yieldToMain,
     private readonly paint: () => Promise<void> = afterPaint,
+    private readonly quiet: () => boolean = pageQuiet,
   ) {}
 
   get waiting(): number {
@@ -108,7 +115,7 @@ export class StepRunner {
       resolve = res;
       reject = rej;
     }) as Promise<T | undefined>;
-    const e: Entry = { urgency: o.urgency ?? SOON, key: o.key, steps, state: 'waiting', dropped: false, value: undefined, resolve, reject };
+    const e: Entry = { urgency: o.urgency ?? SOON, key: o.key, long: !!o.long, steps, state: 'waiting', dropped: false, value: undefined, resolve, reject };
     if (o.key !== undefined) for (const old of this.queue.filter((q) => q.key === o.key)) this.drop(old);
     // behind the others of its urgency, before the less urgent ones
     const at = this.queue.findIndex((q) => q.urgency > e.urgency);
@@ -171,13 +178,30 @@ export class StepRunner {
     while (this.queue.length) {
       const from = this.clock();
       do this.step(this.queue[0]);
-      while (this.queue.length && this.clock() - from < this.sliceMs);
+      while (this.queue.length && (this.clock() - from < this.sliceMs || (this.queue[0].long && this.clock() - from < LONG_SLICE_MS && this.quiet())));
       if (!this.queue.length) break;
       if (this.clock() - shown < FRAME_MS) await this.pause();
       else await this.paint(), (shown = this.clock());
     }
     this.turning = false;
   }
+}
+
+let lastInput = -Infinity, listening = false;
+/**
+ * No input waits (isInputPending) and none came in the last QUIET_MS. Where the browser cannot say whether input waits: never quiet,
+ * every slice SLICE_MS.
+ */
+function pageQuiet(): boolean {
+  const sch = (globalThis.navigator as { scheduling?: { isInputPending?: (o?: { includeContinuous?: boolean }) => boolean } } | undefined)?.scheduling;
+  if (!sch?.isInputPending || typeof addEventListener === 'undefined') return false;
+  if (!listening) {
+    listening = true;
+    const seen = () => void (lastInput = performance.now());
+    for (const t of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup']) addEventListener(t, seen, { capture: true, passive: true });
+    return false;
+  }
+  return performance.now() - lastInput >= QUIET_MS && !sch.isInputPending({ includeContinuous: true });
 }
 
 /** The page's one runner: everything in line with everything else. */
