@@ -20,6 +20,9 @@ import { finishingOf } from '../raytrace/photo/finish';
 import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
+import { blankColour, PAGE_IDS } from '../model/pages';
+import { getPaperType } from '../model/papers';
+import { hasSkin } from '../model/paperSides';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
 import type { Pokes } from '../model/pokes';
@@ -47,6 +50,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Project.leggedAs': true,
+  'Project.backedAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -185,6 +189,7 @@ const SAY = {
   pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
+  backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
@@ -406,6 +411,19 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.leggedAs !== NEW_CARD_MARKS.leggedAs) {
       d.leggedAs = NEW_CARD_MARKS.leggedAs;
       if (d.opening) note('legs', 'card');
+    }
+    if (d.backedAs !== NEW_CARD_MARKS.backedAs) {
+      d.backedAs = NEW_CARD_MARKS.backedAs;
+      if (d.opening && hasSkin(getPaperType(d.background.paper.type))) {
+        // (a page with something on it had the colour written down that an empty one had: it gets the one it has now)
+        const now = d as Project;
+        for (const page of PAGE_IDS) {
+          if (page === 'front') continue;
+          const old = blankColour(was, page), face = page === d.opening.open ? d.background : d.opening.parked[page]?.face;
+          if (face && !face.imageAssetId && face.color === old) face.color = blankColour(now, page);
+        }
+        note('backs', 'card');
+      }
     }
     if (d.foiledAs !== NEW_CARD_MARKS.foiledAs) {
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
