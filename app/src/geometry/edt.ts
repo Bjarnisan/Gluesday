@@ -7,8 +7,8 @@ const INF = 1e20;
 
 /**
  * In-place 1D squared EDT of grid[offset + q*stride], q < length. f, v, z are scratch buffers.
- * Samples >= INF add no parabola (same result, much faster on sparse lines); a line without any
- * finite sample is left as it is.
+ * Samples >= INF add no parabola and a run of zeros only two (same result, much faster on lines that are
+ * mostly one or the other); a line without any finite sample is left as it is.
  */
 function edt1d(grid: Float64Array | Float32Array, offset: number, stride: number, length: number, f: Float64Array, v: Int32Array, z: Float64Array): void {
   let k = -1;
@@ -21,21 +21,32 @@ function edt1d(grid: Float64Array | Float32Array, offset: number, stride: number
       v[0] = q;
       z[0] = -INF;
       z[1] = INF;
-      continue;
+    } else {
+      const q2 = q * q;
+      let s = 0;
+      do {
+        const r = v[k];
+        s = (fq - f[r] + q2 - r * r) / (q - r) / 2;
+      } while (s <= z[k] && --k > -1);
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = INF;
     }
-    const q2 = q * q;
-    let s = 0;
-    do {
-      const r = v[k];
-      s = (fq - f[r] + q2 - r * r) / (q - r) / 2;
-    } while (s <= z[k] && --k > -1);
+    if (fq !== 0) continue;
+    // A run of zeros: only its two ends can be the nearest to anything outside it, and what lies in it stays 0. (A zero is never pushed out by
+    // a later sample, so leaving out those between changes nothing for the rest.)
+    const first = q;
+    while (q + 1 < length && grid[offset + (q + 1) * stride] === 0) f[++q] = 0;
+    if (q === first) continue;
     k++;
     v[k] = q;
-    z[k] = s;
+    z[k] = (q * q - first * first) / (q - first) / 2;
     z[k + 1] = INF;
   }
   if (k < 0) return;
   for (let q = 0, j = 0; q < length; q++) {
+    if (f[q] === 0) continue;
     while (z[j + 1] < q) j++;
     const r = v[j];
     const qr = q - r;
