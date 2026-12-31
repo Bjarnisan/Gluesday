@@ -58,7 +58,7 @@ import type { ShotSize } from './photo/session';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { lightness, metered } from './photo/meter';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
-import { refused, takeTracer, tracerFor } from './photo/ready';
+import { covers, dropAhead, refused, takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
 import { aimByLamp, aimOf, evened, onPages, PAPER, WHITE_LAMP, whiteOnPages } from './photo/standingWhite';
 import { exposureOf, flatOf, intoTurn, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
@@ -648,18 +648,20 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (await refused(this.photoTracer)) this.photoTracer = this.staged = null;
     if (this.staged && (await this.photoTracer?.tracer)?.lost) this.photoTracer = this.staged = null;
     const tracer = async (needs: ReadonlySet<Need> = new Set(), anew = false, split = false): Promise<RayTracer> => {
+      // (a card too large for one binding of its triangles: the program that reads them in halves, fit.ts, made at once with all that the card
+      // needs, so that the driver builds it once: half a minute each time on some graphics cards. Rare, and only on some of them)
+      if (split && ((await this.photoTracer?.tracer.catch(() => null))?.split == null || !covers(this.photoTracer!.needs, needs))) {
+        const had = this.photoTracer, all = new Set([...(had?.needs ?? []), ...needs]);
+        void had?.tracer.then((t) => t.dispose(), () => undefined);
+        dropAhead();
+        this.photoTracer = { needs: all, tracer: RayTracer.create('photo', all, undefined, true) };
+        this.staged = null;
+      }
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
       this.photoTracer = held;
       const t = await this.photoTracer.tracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
       if (t.lost) return (this.photoTracer = this.staged = null), needs.size && !anew ? tracer(needs, true, split) : Promise.reject(new Error(RESTARTED));
-      // (a card too large for one binding of its triangles: the program that reads them in halves, fit.ts. Rare, and only on some graphics cards)
-      if (split && t.split === null) {
-        t.dispose();
-        this.photoTracer = { needs: held.needs, tracer: RayTracer.create('photo', held.needs, undefined, true) };
-        this.staged = null;
-        return tracer(needs, anew, split);
-      }
       return t;
     };
     // (the person: the same scene with them in it, sent anew when the camera or the lamps have moved)
@@ -671,10 +673,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(lamps.key, input.project);
       const materials = someone ? [...rt.materials] : rt.materials, meshes = someone ? [...rt.meshes, ...meshOf(someone).put(materials, 0, 0, 0, 0)] : rt.meshes;
       const sheets = await heavy('sheets', { meshes, flags: sheetFlags(materials) }, on?.signal);
-      let t = await tracer(needsOf(materials));
-      const fit = fitOf({ nodes: sheets.nodes.byteLength, tris: sheets.tris.byteLength, attrs: sheets.attrs.byteLength }, t.limits);
+      // (what fits is known from the sizes and the graphics card, before a tracer is chosen)
+      const fit = fitOf({ nodes: sheets.nodes.byteLength, tris: sheets.tris.byteLength, attrs: sheets.attrs.byteLength }, await RayTracer.limitsHere());
       if (fit === 'too big') throw new Error(TOO_BIG);
-      if (fit === 'split' && t.split === null) t = await tracer(needsOf(materials), false, true);
+      const t = await tracer(needsOf(materials), false, fit === 'split');
       const todo = t.pictures(rt.textures);
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
       if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());

@@ -44,6 +44,9 @@ export async function refused(had: { tracer: Promise<{ failed: string | null; di
   return !!t?.failed && (t.dispose(), true);
 }
 
+/** The one made ahead is not wanted (a card that needs another program, tracer.ts split): its memory back at once. */
+export const dropAhead = (): void => drop();
+
 function drop(): void {
   if (!kept) return;
   clearTimeout(kept.timer);
