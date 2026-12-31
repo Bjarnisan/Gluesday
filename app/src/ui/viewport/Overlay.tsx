@@ -256,6 +256,8 @@ function OverlayImpl(props: OverlayProps) {
   for (const id of hoverIdsFor(project, hoverId, selection)) {
     const l = byId.get(id);
     const o = l && gi.visible(l) ? outlineOf(l) : null;
+    // (thread, fur and wool have a colour of their own right under the line: a light one beneath it sets it off)
+    if (o && l!.kind === 'craft') hover.push(outlinePath(o, 'vp-hover-halo', `${id}-halo`));
     if (o) hover.push(outlinePath(o, `vp-hover ${o.open ? 'is-open' : ''}`, id));
   }
 
