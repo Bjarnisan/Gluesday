@@ -7,9 +7,10 @@
  *   node tests/perf/stops.mjs --base http://127.0.0.1:5173 [--reps 5] [--only save,open] [--parts] [--hot] [--draw] [--slow 4] [--browser <chromium>] [--json out.json]
  *   node tests/perf/stops.mjs --build [the same]
  *
- *   longest   the longest time in which the page could do nothing else (ms): no key, no pointer, no frame
- *   sum       all such times together, from 8 ms up
+ *   longest   the longest time in which the page could do nothing else (ms): a key or the pointer had to wait that long
+ *   sum       all such times together, from 16 ms up (shorter than one picture on the screen, nobody sees it)
  *   over 50   how many of them were longer than 50 ms, and what they come to
+ *   picture   the longest time without a new picture on the screen (work in steps lets keys in, but the browser may put off painting for it)
  *   whole     from the press until the work was done, the pauses in it too
  * Each is the middle of --reps rounds. --parts: what the stops were made of (one more round, with the profiler running, so its numbers are
  * higher; first for the longest stop, then for all of them); --hot: the functions behind that too. --draw: the card is drawn as well (else the drawing, a graphics card's work, is left out, and
@@ -18,7 +19,8 @@
  * --base: a dev server, where React takes four to ten times as long as in the program itself. --build: the program as it is used, built into a
  * folder of its own that goes when the script ends, with the handles this script needs; no server needed.
  *
- * A stop is found with a timer that wants to run every 4 ms: when it comes late, the page stood still that long.
+ * A stop is found with a timer that wants to run every 4 ms, with the urgency of a key press: when it comes late, the page stood still that
+ * long. (A plain timer waits behind work that goes on after a pause, and would count many short steps as one long stop.)
  */
 import { chromium } from 'playwright-core';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(`--${k}`);
 const REPS = +opt('reps', 5), ONLY = opt('only', '') ? opt('only').split(',') : null, OUT = opt('json', ''), DRAW = has('draw'), PARTS = has('parts') || has('hot');
-const NAME = 'Worked on', COUNTS_FROM = 8, LONG = 50;
+const NAME = 'Worked on', COUNTS_FROM = 16, LONG = 50;
 
 /** The program built as for use, but with the handles for tests and its files under their own names, and served. */
 async function built() {
@@ -49,16 +51,18 @@ const own = has('build') ? await built() : null, BASE = String(own?.base ?? opt(
 /** In the page, before anything else: the timer that finds the stops, and the regular autosave put in our hands. */
 const PROBE = () => {
   const S = (window.__S = { on: false, stops: [], from: 0 });
-  let last = 0;
+  let last = 0, shown = 0;
+  const soon = () => void scheduler.postTask(beat, { priority: 'user-blocking', delay: 4 });
   const beat = () => {
     if (!S.on) return;
     const t = performance.now(), late = t - last - 4;
     if (late > 4) S.stops.push([last, late]);
     last = t;
-    setTimeout(beat, 4);
+    soon();
   };
-  S.start = () => { performance.mark('stops-from'); S.on = true; S.stops = []; S.from = last = performance.now(); setTimeout(beat, 4); };
-  S.stop = () => { const t = performance.now(), late = t - last - 4; if (late > 4) S.stops.push([last, late]); S.on = false; performance.mark('stops-to'); return { stops: S.stops, whole: t - S.from }; };
+  const paints = () => { if (!S.on) return; S.picture = Math.max(S.picture, performance.now() - shown); shown = performance.now(); requestAnimationFrame(paints); };
+  S.start = () => { performance.mark('stops-from'); S.on = true; S.stops = []; S.picture = 0; S.from = last = shown = performance.now(); soon(); requestAnimationFrame(paints); };
+  S.stop = () => { const t = performance.now(), late = t - last - 4; if (late > 4) S.stops.push([last, late]); S.on = false; performance.mark('stops-to'); return { stops: S.stops, picture: Math.max(S.picture, t - shown), whole: t - S.from }; };
   // (the autosave of every 20 seconds would come in the middle of something else: it runs when this script calls it)
   const own = window.setInterval;
   window.setInterval = function (fn, ms, ...rest) { if (ms === 20000) { window.__regular = fn; return 0; } return own.call(window, fn, ms, ...rest); };
@@ -141,7 +145,7 @@ const written = async (act) => {
   if (act) await act();
   await page.waitForFunction((was) => { const s = window.__projectIO.autosave.getAutosaveStats(); return (s.last?.at ?? 0) > was && !s.writing; }, last, { polling: 50, timeout: 60000 });
 };
-const pick = (n) => page.evaluate((n) => { const s = window.__store.getState(), l = s.project.layers; s.select(l.slice(-n).map((x) => x.id)); document.activeElement?.blur?.(); }, n);
+const pick = (n) => page.evaluate((n) => { const s = window.__store.getState(), l = s.project.layers; s.select(n ? l.slice(-n).map((x) => x.id) : []); document.activeElement?.blur?.(); }, n);
 const lay = async (savedName = NAME) => { await page.evaluate((n) => window.__lay(n), savedName); };
 const edit = () => page.evaluate(() => window.__edit());
 
@@ -179,7 +183,11 @@ const JOBS = [
   ['turn to that page', null, async () => { await page.evaluate(async () => (window.__stopsParts?.pages ?? await import('/src/ui/pages/pageOps.ts')).showPage('inside-right')); await frame(); await pause(300); }],
 ];
 const run = ONLY ? JOBS.filter(([n]) => ONLY.some((o) => n.toLowerCase().includes(o.toLowerCase()))) : JOBS;
-if (ONLY && run.some(([n]) => n === 'open the saved card') && !run.some(([n]) => n === 'Ctrl+S')) run.splice(run.findIndex(([n]) => n === 'open the saved card'), 0, JOBS.find(([n]) => n === 'Ctrl+S'));
+// (some need what another does first: a saved card, a copy)
+for (const [name, first] of [['first autosave after opening', 'open the saved card'], ['open the saved card', 'Ctrl+S'], ['redo, ten steps', 'undo, ten steps'], ['paste 20 pieces', 'copy 20 pieces'], ['turn to that page', 'copy a page']]) {
+  const at = run.findIndex(([n]) => n === name);
+  if (at >= 0 && !run.some(([n]) => n === first)) run.splice(at, 0, JOBS.find(([n]) => n === first));
+}
 
 /**
  * What a stop is made of: the innermost of these functions that was at work. The rest is told by its folder.
@@ -198,6 +206,8 @@ const MADE_OF = [
   [/src\/ui/, null, 'the panels (React)'],
   [/immer/, null, 'the change itself (immer)'],
   [/src\/state|zustand/, null, 'the store'],
+  [/src\/desk/, null, 'the desk round the card'],
+  [/src\/fonts/, null, 'letters drawn, to be cut'],
   [/src\/(engine|build|render|three|cut|glue|craftbox|geometry)/, null, 'the engine: what must be cut anew'],
 ];
 /** The browser's own work (drawing excepted), by the names it gives it. */
@@ -219,7 +229,7 @@ function madeOf(trace) {
       t += timeDeltas[i];
       const task = within(tasks, t);
       if (!task) return;
-      const ms = Math.min(timeDeltas[i], t - was) / 1000, own = by.get(id).callFrame, had = new Set();
+      const ms = Math.min(t - was, t - task.ts) / 1000, own = by.get(id).callFrame, had = new Set();
       let part = own.functionName === '(garbage collector)' ? 'memory cleared up' : (native.find(([list]) => within(list, t))?.[1] ?? null);
       for (let n = id; n !== undefined; n = up.get(n)) {
         const f = by.get(n).callFrame, url = (f.url ?? '').replace(/\?.*/, '');
@@ -249,17 +259,17 @@ for (let r = 0; r <= REPS + (PARTS ? 1 : 0); r++) {
     if (look) await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'toplevel', 'disabled-by-default-v8.cpu_profiler', 'v8', 'blink.user_timing'] });
     await page.evaluate(() => window.__S.start());
     await act().catch((e) => { throw new Error(`${name}: ${e.message}`); });
-    const { stops, whole } = await page.evaluate(() => window.__S.stop());
+    const { stops, picture, whole } = await page.evaluate(() => window.__S.stop());
     if (look) made[name] = madeOf(await browser.stopTracing());
-    else if (r) seen[name].push({ longest: Math.max(0, ...stops.map(([, ms]) => ms)), sum: stops.reduce((n, [, ms]) => n + (ms >= COUNTS_FROM ? ms : 0), 0), count: stops.filter(([, ms]) => ms > LONG).length, long: stops.reduce((n, [, ms]) => n + (ms > LONG ? ms : 0), 0), whole }); // (the first round warms up)
+    else if (r) seen[name].push({ longest: Math.max(0, ...stops.map(([, ms]) => ms)), sum: stops.reduce((n, [, ms]) => n + (ms >= COUNTS_FROM ? ms : 0), 0), count: stops.filter(([, ms]) => ms > LONG).length, long: stops.reduce((n, [, ms]) => n + (ms > LONG ? ms : 0), 0), picture, whole }); // (the first round warms up)
   }
 }
 const saved = await page.evaluate(() => window.__saved?.size ?? 0), mid = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
-const table = run.map(([name]) => ({ name, ...Object.fromEntries(['longest', 'sum', 'count', 'long', 'whole'].map((k) => [k, Math.round(mid(seen[name].map((c) => c[k])))])), ...(made[name] ? { parts: most(made[name].parts, 9).map(([k, ms]) => [k, Math.round(made[name].one.parts.get(k) ?? 0), Math.round(ms)]) } : {}) }));
+const table = run.map(([name]) => ({ name, ...Object.fromEntries(['longest', 'sum', 'count', 'long', 'picture', 'whole'].map((k) => [k, Math.round(mid(seen[name].map((c) => c[k])))])), ...(made[name] ? { parts: most(made[name].parts, 9).map(([k, ms]) => [k, Math.round(made[name].one.parts.get(k) ?? 0), Math.round(ms)]) } : {}) }));
 console.log(`\nten photos of ${(photos / 1e6).toFixed(0)} MB together${saved ? `, the saved card ${(saved / 1e6).toFixed(1)} MB` : ''}; the middle of ${REPS} rounds, ms\n`);
-console.log(`${'what'.padEnd(32)}${['longest', 'sum', 'over 50', 'whole'].map((h) => h.padStart(12)).join('')}`);
+console.log(`${'what'.padEnd(32)}${['longest', 'sum', 'over 50', 'picture', 'whole'].map((h) => h.padStart(12)).join('')}`);
 for (const t of table) {
-  console.log(t.name.padEnd(32) + [t.longest, t.sum, t.count ? `${t.count}: ${t.long}` : '-', t.whole].map((v) => String(v).padStart(12)).join(''));
+  console.log(t.name.padEnd(32) + [t.longest, t.sum, t.count ? `${t.count}: ${t.long}` : '-', t.picture, t.whole].map((v) => String(v).padStart(12)).join(''));
   for (const [k, one, ms] of t.parts ?? []) console.log(`${''.padEnd(32)}${String(one).padStart(12)}${String(ms).padStart(12)}   ${k}`);
   if (has('hot')) for (const [k, ms] of most(made[t.name].hot, 60)) console.log(`${''.padEnd(32)}${String(Math.round(made[t.name].one.hot.get(k) ?? 0)).padStart(12)}${String(Math.round(ms)).padStart(12)}      ${k}`);
 }
