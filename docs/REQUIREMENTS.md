@@ -10873,7 +10873,18 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
   - The text of a glue program was put together at every draw; which papers lie on each other was asked of points outside their boxes.
   - Before / now, middle of 5: longest stop in the drag 108 (100 to 145) / none over 50 ms in 13 of 15 drags, 55 and 59 in the other two; tasks over 50 ms in all 21 / 3; first picture with a new piece in it 276 / 208 ms; pieces that move along 34 / 39 of 40; all there 1797 / 1706 ms. The picture on screen and a file after a drag are the same (0 of 1.8 and 4.5 million values differ, software drawing).
   - Left: after letting go one or two stops of 60 to 135 ms (73 to 108 before). The app puts on its own new look and its new pointers then, both for the whole page (about 15 ms each while nothing else runs), while all processors cut paper.
-- Test: `src/build/__tests__/relief.test.ts`, `src/engine/__tests__/forScreen.test.ts`, `src/ui/craft/__tests__/craftValues.test.ts`; what a stop is made of: `tests/perf/wholeskill.mjs --why` (`why.mjs`).
+- The same card (40 pieces) for what else changes every piece at once (31 Dec). Longest stop / tasks over 50 ms / first picture with a new piece / all there, middle of 3, before (the version with the turns, before the lines above) and now:
+
+  | | before | now |
+  |---|---|---|
+  | opened | 121 ms / 5 / 717 ms / 3111 ms | 67 / 1 / 633 / 3159 |
+  | another style | 135 / 12 / 375 / 3178 | 95 / 4 / 459 / 3194 |
+  | undo of a level of skill | 185 / 3 / 208 / 1188 | 62 / 1 / 180 / 1183 |
+  | redo of it | 232 / 5 / 258 / 1286 | 71 / 2 / 154 / 1226 |
+
+  - Style, undo and redo gain from the lines above. An opened card did all that is needed for the first time in its first picture (a sixth of a second): the marks where pieces were peeled off 76 ms, the glue 43, the bend of the sheet 16, the program of the marks 8 to 16. These are begun when the card is opened, in the workers or in slices (`Renderer.foresee`), and pieces new to the screen come by way of `Engine.forScreen` too. A layer that is built and not in the picture yet counts as being built (`EngineStatus.building`).
+  - Left: the app's own new look after another style or level, for the whole page. Undo makes 29 of the 40 pieces anew: more earlier builds than 256 MB are not kept.
+- Test: `src/build/__tests__/relief.test.ts`, `src/render/__tests__/foresee.test.ts`, `src/engine/__tests__/forScreen.test.ts`, `src/ui/craft/__tests__/craftValues.test.ts`; what a stop is made of: `tests/perf/wholeskill.mjs --why` (`why.mjs`).
 
 **NFR-092 · Redraw after a late shader warm-up** — *Met* · deduced
 

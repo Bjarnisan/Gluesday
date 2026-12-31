@@ -92,7 +92,8 @@ import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { rimWander } from '../model/rimWander';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
-import { drawPeels, type PeelTexture } from './peelDraw';
+import { drawPeels, peelsSoon, type PeelTexture } from './peelDraw';
+import { foreseeMarks } from './peelBake';
 import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
@@ -689,6 +690,17 @@ export class Renderer {
   /** Somebody waits for every program (a file, the Render tab): those that wait for their turn are begun now. Null: none does. */
   hurry(): Promise<void> | null {
     return this.steps?.left ? this.steps.all() : null;
+  }
+  /**
+   * A card was opened: the marks where something was peeled off, its glue and the bend of its sheet are made while its pieces are cut, and
+   * not all in the first picture (they took a sixth of a second of it).
+   */
+  foresee(project: Project): void {
+    if (this.constructor !== Renderer) return;
+    const mm = 25.4 / project.canvas.dpi;
+    if (project.peels?.length) peelsSoon(this.kit), foreseeMarks(project.peels, undefined, project.canvas.widthPx * mm, project.canvas.heightPx * mm);
+    this.glue.foresee?.(project);
+    this.sheetSoon.foresee(project, renderedCapture(project).mode === 'scanner');
   }
   takesTurns(): boolean {
     return !!this.steps?.left;

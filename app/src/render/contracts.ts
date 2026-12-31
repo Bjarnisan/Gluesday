@@ -280,6 +280,8 @@ export interface GluePassApi {
    * of all. Those of a card are begun now if they still waited for their turn.
    */
   stillFor?(project: Project | null, beside?: readonly Layer[]): Promise<void>[];
+  /** A card was opened: what can be made of its glue beside the page is begun now. */
+  foresee?(project: Project): void;
   /** Is tape, or glue, among what is still being made? */
   coming?(): ('tape' | 'glue')[];
   /** Compile/prime the glitter program once, off the card warm-up (glitter-startup-cost): on the first use of the glitter tool. */

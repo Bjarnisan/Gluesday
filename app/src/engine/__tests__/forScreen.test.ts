@@ -15,7 +15,7 @@ type Priv = {
   readied: Set<string>;
   onChip: Map<string, unknown>;
   forScreen(id: string, q: Project): BuiltLayer | undefined;
-  swapping(): boolean;
+  swaps: number;
   dropSwap(id?: string): void;
   requestRender(): void;
 };
@@ -44,18 +44,21 @@ describe('pieces cut anew, for the picture on screen', () => {
   it('a small one is in the next picture; a large one when it is on the graphics card, and a picture is asked for then', async () => {
     const { e, latest, log, frame } = rig();
     latest.set('l', built('a', 1000));
-    expect(frame()).toBe('a'); // (the first one: bringIn sees to it)
+    expect(frame()).toBeUndefined(); // (a new layer: it comes when it is there)
+    await wait(() => vi.mocked(e.requestRender).mock.calls.length === 1);
+    expect(frame()).toBe('a');
+    vi.mocked(e.requestRender).mockClear();
     latest.set('l', built('b', 100));
     expect(frame()).toBe('b');
     latest.set('l', built('c', 1000));
     expect(frame()).toBe('b');
     expect([...e.readied]).toEqual(['cp']); // (its textures are kept meanwhile)
-    expect(e.swapping()).toBe(true);
+    expect(e.swaps).toBe(1);
     expect(frame()).toBe('b');
     await wait(() => vi.mocked(e.requestRender).mock.calls.length === 1);
     expect(log.filter((l) => l === 'c 0')).toHaveLength(1);
     expect(frame()).toBe('c');
-    expect([e.swapping(), e.readied.size]).toEqual([false, 0]);
+    expect([e.swaps, e.readied.size]).toEqual([0, 0]);
   });
 
   it('several small ones share the room of a frame', () => {
@@ -68,7 +71,7 @@ describe('pieces cut anew, for the picture on screen', () => {
 
   it('one that is overtaken on its way is given up; back at the one that is seen, nothing is on its way', async () => {
     const { e, latest, log, frame } = rig();
-    const a = built('a', 1000);
+    const a = built('a', 100);
     latest.set('l', a);
     frame();
     latest.set('l', built('b', 1000));
@@ -79,7 +82,7 @@ describe('pieces cut anew, for the picture on screen', () => {
     expect([...e.readied]).toEqual(['cp']);
     latest.set('l', a);
     expect(frame()).toBe('a');
-    expect([e.swapping(), e.readied.size]).toEqual([false, 0]);
+    expect([e.swaps, e.readied.size]).toEqual([0, 0]);
     await new Promise((r) => setTimeout(r, 30));
     expect(log.filter((l) => / there/.test(l))).toEqual([]);
     expect(e.requestRender).not.toHaveBeenCalled();
@@ -87,7 +90,7 @@ describe('pieces cut anew, for the picture on screen', () => {
 
   it('a layer that is deleted, a renderer that goes and another way of drawing leave nothing behind', () => {
     const { e, latest, frame } = rig();
-    latest.set('l', built('a', 1000));
+    latest.set('l', built('a', 100));
     frame();
     latest.set('l', built('b', 1000));
     frame();

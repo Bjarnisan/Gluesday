@@ -5,6 +5,7 @@ import { PieceWorkerPool } from '../worker/pool';
 import { buildStrokeMap } from '../../glue/strokes';
 import { createGluePass } from '../../glue/gluePass';
 import { createGlueLayer, createProject } from '../../model/factory';
+import { getStyle } from '../../model/styles';
 import type { GlueLayer, GlueStroke, Project } from '../../model/types';
 import type { GLKit } from '../../render/glkit';
 import { sheetLight } from '../../render/sheetDraw';
@@ -99,6 +100,22 @@ describe('the sheet of the card on screen (SheetSoon)', () => {
     expect(alone.of(card(0.2), false)!.key).toBe(cardSheet(card(0.2))!.key);
   });
 
+  it('of a card just opened is made ahead, and taken if it is there by then; not that of another card', async () => {
+    const w = byHand(), s = new SheetSoon(w.soon), p = card(0.45, 'opened');
+    s.foresee(p, false);
+    w.asked[0].answer(made(w.asked[0].ask));
+    await settle();
+    const got = s.of(p, false)!, own = cardSheet(p)!;
+    expect(got).not.toBe(own);
+    expect([got.key, got.rim, got.corner, got.map().data]).toEqual([own.key, own.rim, own.corner, own.map().data]);
+    s.foresee(card(0.45, 'one'), false);
+    w.asked[1].answer(made(w.asked[1].ask));
+    await settle();
+    expect(s.of(card(0.45, 'two'), false)!.key).toBe(cardSheet(card(0.45, 'two'))!.key);
+    s.foresee(card(0.45, 'slow'), false);
+    expect(s.of(card(0.45, 'slow'), false)!.key).toBe(cardSheet(card(0.45, 'slow'))!.key);
+  });
+
   it('what comes too late for a card that is gone is not shown', async () => {
     const w = byHand(), s = new SheetSoon(w.soon);
     s.of(card(0.5), false);
@@ -121,11 +138,11 @@ describe('a stroke of glue in another hand', () => {
     const glue = createGluePass(kit as unknown as GLKit);
     const draw = (p: Project, layer: GlueLayer, olderWillDo: boolean) => {
       const lack = vi.fn(), n = up.length;
-      const ctx = { project: p, pxPerMm: 60 / 25.4, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], targetSize: [400, 400], target: { bind() {}, bindDrawBuffers() {} }, layers: [], style: {}, lack, olderWillDo } as never;
+      const ctx = { project: p, pxPerMm: 60 / 25.4, view: [1, 0, 0, 0, 1, 0, 0, 0, 1], targetSize: [400, 400], target: { bind() {}, bindDrawBuffers() {} }, layers: [], style: getStyle(p.styleId), lack, olderWillDo } as never;
       glue.drawGlueLayer(ctx, layer, { layer, built: null, look: {}, layerMatrix: [1, 0, 0, 0, 1, 0, 0, 0, 1], baseHeightMm: 0, elevationMm: 0 } as never);
       return { lacks: lack.mock.calls.map((c) => c[0] as string), until: lack.mock.calls[0]?.[1] as Promise<void> | undefined, layers: lack.mock.calls[0]?.[2], uploads: up.slice(n).filter((d) => d.length > 1000) };
     };
-    return { draw, up };
+    return { draw, up, glue };
   }
   const layerOf = (p: Project, more: Partial<GlueLayer> = {}): GlueLayer => ({ ...createGlueLayer(p), glue: 'pva', id: 'g', seed: 5, strokes: [stroke], ...more, laid: undefined }) as GlueLayer;
 
@@ -149,5 +166,23 @@ describe('a stroke of glue in another hand', () => {
     expect(at.draw(a, l, false)).toMatchObject({ lacks: [], uploads: [{}] });
     const longer = { ...l, strokes: [{ ...stroke, points: [...stroke.points, [140, 50]] }] } as GlueLayer;
     expect(draw(b, longer, true)).toMatchObject({ lacks: [], uploads: [{}] });
+  });
+
+  it('of a card just opened comes from the workers with its pieces: left out until it is there, never from a file', async () => {
+    vi.stubGlobal('Worker', class {});
+    inWorkers();
+    const p = card(0.3), l = layerOf(p), open = { ...p, layers: [l] } as Project, { draw, up, glue } = rig();
+    glue.foresee!(open);
+    const first = draw(open, l, true);
+    expect(first).toMatchObject({ lacks: ['the glue of a card just opened'], layers: ['g'], uploads: [] });
+    await first.until;
+    const then = draw(open, l, true), at = rig();
+    expect(then).toMatchObject({ lacks: [], uploads: [{}] });
+    expect(at.draw(open, l, false).uploads[0]).toEqual(then.uploads[0]);
+    // a file that is made at once does not wait for the worker
+    const other = rig();
+    other.glue.foresee!(open);
+    expect(other.draw(open, l, false)).toMatchObject({ lacks: [], uploads: [{}] });
+    void up;
   });
 });

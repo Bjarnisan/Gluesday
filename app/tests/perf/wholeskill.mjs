@@ -4,7 +4,7 @@
  *
  *   node tests/perf/wholeskill.mjs --base http://127.0.0.1:8766 [--what skill,level,glue,wrinkle,style,undo,redo,open] [--reps 3] [--steps 60] [--every 40] [--zoom 1]
  *                                  [--exe <a Chromium in place of Edge>] [--soft [--no-draw]] [--json out.json] [--list]
- *                                  [--why <the folder that is served> [--over 50] [--stops 5] [--deep] [--functions] [--drag-only]]
+ *                                  [--no-sum: quicker] [--why <the folder that is served> [--over 50] [--stops 5] [--deep] [--functions] [--drag-only]]
  *
  * --base is a test build (`npm run build:test`, `npm run preview:test`) or the dev server. The card is made here, always the same: the demo
  * card's pieces and more like them, 40 that follow the card's skill (shapes, two photos four times, three texts), fixed ids and seeds.
@@ -82,6 +82,7 @@ const PROBE = (nodraw) => {
       if (was) r[k] = function (input, ...a) { P.input = input; return was.call(this, input, ...a); };
     }
     P.seen = new Map();
+    P.of = new WeakMap();
     e.onFrame(() => {
       const t = performance.now();
       let anew = 0;
@@ -100,7 +101,7 @@ const PROBE = (nodraw) => {
     e.requestRender(); // (what is on screen before it begins)
     window.__store.subscribe((s, was) => { if (P.on && s.project !== was.project) P.steps.push(performance.now()); });
   };
-  P.start = () => { Object.assign(P, { on: true, builds: [], of: new WeakMap(), pics: [], steps: [], keys: 0, tasks: [], along: new Set(), old: new Set(), let: 0, last: 0, undo: window.__store.getState().past.length }); };
+  P.start = () => { Object.assign(P, { on: true, builds: [], pics: [], steps: [], keys: 0, tasks: [], along: new Set(), old: new Set(), let: 0, last: 0, undo: window.__store.getState().past.length }); };
   P.busy = () => { const s = window.__engine.getStatus(); return !!(s.warming || s.building > 0 || s.finishing); };
   /** Every byte of the pieces as they are now. */
   P.sum = (builder) => {
@@ -126,7 +127,9 @@ const b = await chromium.launch({ ...(EXE ? { executablePath: EXE } : { channel:
 async function run(what) {
   let slider;
   const page = await (await b.newContext({ viewport: { width: 1100, height: 760 } })).newPage(), errors = [];
+  const failed = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && /build failed|render failed/.test(m.text()) && failed.push(m.text().slice(0, 120)));
   await page.route('**/api/**', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
   await page.addInitScript(() => localStorage.setItem('gluesday.startView', 'full'));
   await page.addInitScript(PROBE, has('no-draw'));
@@ -152,7 +155,7 @@ async function run(what) {
   await drop();
   await page.waitForFunction((n) => window.__store.getState().project.layers.length >= n, follow, { timeout: 60000 });
   if (ZOOM > 1) await page.evaluate((z) => { const s = window.__store.getState(), u = s.ui, r = window.__engine.canvas.getBoundingClientRect(); s.setUi({ zoom: u.zoom * z, panX: r.width / 2 - (r.width / 2 - u.panX) * z, panY: r.height / 2 - (r.height / 2 - u.panY) * z }); }, ZOOM);
-  const still = () => page.waitForFunction(() => { const P = window.__whole; if (P.busy()) return void (P.stillAt = 0); P.stillAt ||= performance.now(); return performance.now() - P.stillAt > 700; }, null, { timeout: 240000, polling: 50 });
+  const still = () => page.waitForFunction(() => { const P = window.__whole; if (P.busy()) return void (P.stillAt = 0); const n = P.pics?.length ?? 0; if (n !== P.stillN) (P.stillN = n), (P.stillAt = 0); P.stillAt ||= performance.now(); return performance.now() - P.stillAt > 700; }, null, { timeout: 240000, polling: 50 });
   await still();
   if (what !== 'open') await prepare();
   async function prepare() {
@@ -206,7 +209,7 @@ async function run(what) {
     }
   }
   await still();
-  const got = await page.evaluate(() => {
+  const got = await page.evaluate((sum) => {
     const P = window.__whole, s = window.__store.getState(), first = P.steps[0], drag = P.pics.filter(([t]) => t >= first && t <= P.let).map(([t]) => t), any = P.pics.find(([t]) => t >= first);
     P.on = false;
     const gaps = [first, ...drag, P.let].map((t, i, a) => (i ? t - a[i - 1] : 0)), task = (from, to) => Math.max(0, ...P.tasks.filter(([t, d]) => t + d > from && t < to).map(([, d]) => d));
@@ -214,18 +217,18 @@ async function run(what) {
     return {
       t0: first, drag: P.let - first, end: lastNew + 600, steps: P.steps.length, over: P.tasks.filter(([t, d]) => t + d > first && d > 50).length, first: any ? any[0] - first : null, pictures: drag.length, gap: Math.max(...gaps), along: P.along.size, old: P.old.size, stop: task(first, P.let), after: task(P.let, Infinity), all: lastNew - P.let,
       begun: bs.length, quick: bs.filter((r) => r.preview).length, up: bs.filter((r) => r.up).length, waste: bs.filter((r) => ended(r) && !r.shown).length, dup: bs.length - new Set(bs.map((r) => `${r.id} ${r.key} ${r.preview}`)).size,
-      keys: P.keys, undo: s.past.length - P.undo, value: s.project.pieceDefaults, card: P.sum(window.__engine.builder), list: bs.map((r) => [r.id, r.preview ? 'quick' : 'whole', Math.round(r.t - first), Math.round(r.ended - r.t), r.up ? 'up' : r.shown ? 'shown' : 'waste']),
+      keys: P.keys, undo: s.past.length - P.undo, value: s.project.pieceDefaults, card: sum ? P.sum(window.__engine.builder) : '-', list: bs.map((r) => [r.id, r.preview ? 'quick' : 'whole', Math.round(r.t - first), Math.round(r.ended - r.t), r.up ? 'up' : r.shown ? 'shown' : 'waste']),
     };
-  });
+  }, !has('no-sum'));
   if (why) got.why = await why.end({ from: got.t0, to: has('drag-only') ? got.t0 + got.drag : got.end, over: OVER });
   // the same card made afresh: nothing of the drag may be in it
-  got.anew = await page.evaluate(async () => {
+  got.anew = has('no-sum') ? '-' : await page.evaluate(async () => {
     const b = window.__engine.builder, was = window.__whole.sum(b), p = window.__store.getState().project;
     b.clear();
     await Promise.all(p.layers.map((l) => b.ensure(p, l)));
     return window.__whole.sum(b) === was;
   });
-  got.errors = errors;
+  got.errors = [...errors, ...failed];
   if (opt('shot', '')) await page.screenshot({ path: opt('shot', '') });
   await page.context().close();
   return got;
@@ -239,7 +242,7 @@ for (const what of WHAT) {
   out[what] = rows;
   console.log(`${what.padEnd(8)}${COLS.map((c) => String(Math.round(median(rows.map((r) => r[c] ?? -1)))).padStart(9)).join('')}`);
   console.log(`    stop: ${rows.map((r) => Math.round(r.stop)).join(', ')}   after: ${rows.map((r) => Math.round(r.after)).join(', ')}   over: ${rows.map((r) => r.over).join(', ')}   along: ${rows.map((r) => r.along).join(', ')}`);
-  console.log(`    first: ${rows.map((r) => Math.round(r.first)).join(', ')}   all: ${rows.map((r) => Math.round(r.all)).join(', ')}   card: ${[...new Set(rows.map((r) => r.card))].join(' / ')}   anew the same: ${rows.every((r) => r.anew)}   ${JSON.stringify(rows[0].value)}${rows.some((r) => r.errors.length) ? `   PAGE ERRORS ${rows.flatMap((r) => r.errors).slice(0, 3).join(' | ')}` : ''}`);
+  console.log(`    first: ${rows.map((r) => Math.round(r.first)).join(', ')}   all: ${rows.map((r) => Math.round(r.all)).join(', ')}   card: ${[...new Set(rows.map((r) => r.card))].join(' / ')}   anew the same: ${rows.map((r) => r.anew).join(' ')}   ${JSON.stringify(rows[0].value)}${rows.some((r) => r.errors.length) ? `   PAGE ERRORS ${rows.flatMap((r) => r.errors).slice(0, 3).join(' | ')}` : ''}`);
   if (WHY) {
     const all = {};
     for (const r of rows) for (const [k, v] of Object.entries(r.why.table)) all[k] = (all[k] ?? 0) + v;
