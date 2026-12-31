@@ -15,6 +15,7 @@ import { seamSpec } from '../craftbox/sewn';
 import { holesOf, threadRuns } from './shape/stitches';
 import { laySlow, type LayProgress } from '../glue/hotSim/cache';
 import { dropPhotoGlue } from '../three/scene3d/glue';
+import { TEST_SWITCHES } from '../testSwitches';
 import { photoGlue, photoStrokes } from '../three/scene3d/photoGlue';
 import { builtWhole } from '../three/scene3d/whole';
 import type { StrokeJob } from '../glue/hotSim/stroke';
@@ -177,6 +178,10 @@ function cardInkOf({ project }: RenderInput): { cardInk?: number } {
   const bg = project.background.paper, paper = getPaperType(bg.type), mode = resolvePrintMode(bg, paper);
   return { cardInk: paperPbr(paper, 'front', { print: mode === 'none' ? 'photo' : mode }).inkFloor };
 }
+
+/** `?foldedglue=1` in a test build: the hot glue of a folded card in a photo is laid with the slow solver, as that of a flat card (GLU-166). Off, and
+ *  not in the program people get, until the owner has decided: it changes such a photo a little, and the wait for it a lot. */
+const FOLDED_GLUE = TEST_SWITCHES && typeof location !== 'undefined' && /[?&]foldedglue=1(&|$)/.test(location.search);
 
 /** A folded card to be photographed: its pages as cards of their own, and how it stands. */
 export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot; /** What stands on a pop-up card, and what each of them is cut from. */ risers?: { list: readonly Riser[]; inputs: readonly RenderInput[] } }
@@ -581,7 +586,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
     // (a picture of 700 px or less is a preview: its hot glue keeps the quick shapes, so its glue, pressed pieces included,
     // differs a little from the photo's, which is laid by the slow solver first)
-    const { w, h, top, rig, lamps, body, more: besides, sides, angles: ready, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest, light, on?.signal) : await this.photoFlat(input, rest, light, Math.max(width, height) > 700 ? on : undefined, on?.signal), long = Math.max(width, height);
+    const { w, h, top, rig, lamps, body, more: besides, sides, angles: ready, gain, beside, lay } = this.photoFolded ? await this.photoPosed(this.photoFolded, rest, light, on?.signal, FOLDED_GLUE && Math.max(width, height) > 700 ? on : undefined) : await this.photoFlat(input, rest, light, Math.max(width, height) > 700 ? on : undefined, on?.signal), long = Math.max(width, height);
     const from = (a: PhotoAngle, aspect: number): { camera: RtCamera; pxPerMm: number; seen: number } => {
       const camera = aim(a, w, h, top, aspect, lamps.key?.dir[0], body, this.photoFolded ? undefined : reachOf(input.project), besides), px = aspect > 1 ? long : long * aspect;
       return { camera, pxPerMm: px / (2 * Math.hypot(...camera.right) * Math.hypot(camera.eye[0] - camera.lens!.at[0], camera.eye[1] - camera.lens!.at[1], camera.eye[2] - top)), seen: footprint(camera, [w / 2, h / 2], 900) + 5 };
@@ -784,9 +789,17 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** A folded card as it stands or lies: its four pages on one sheet. */
-  private async photoPosed(f: FoldedShot, rest: () => Promise<void>, light: ShotLight, signal?: AbortSignal): Promise<Subject> {
+  private async photoPosed(f: FoldedShot, rest: () => Promise<void>, light: ShotLight, signal?: AbortSignal, lay?: PhotoHooks): Promise<Subject> {
     await this.progSoon('render-env-bake');
     const open = f.project.opening!.open, pages = this.photoDoors.length ? { ...f.pages, [open]: without(f.pages[open], this.photoDoors) } : f.pages;
+    // (FOLDED_GLUE: its glue is laid with the slow solver first, as a flat card's is; the owner has not decided yet)
+    if (lay) {
+      const all = [...Object.values(pages), ...(this.photoDoors.length ? doorInputs(f.pages[open], this.photoDoors) : []), ...(f.risers ? riserInputs(f.risers.list, f.risers.inputs) : [])], toLay = photoStrokes(all);
+      if (toLay.length) await this.layGlue(toLay, lay);
+      // (made before for the small pictures of the angles, with the quick shapes)
+      if (toLay.length || this.posedQuick) this.posedCard = this.doorsMade = this.risersMade = null;
+      this.posedQuick = false;
+    } else if (FOLDED_GLUE && !this.posedCard) this.posedQuick = true;
     if (!this.posedCard) await photoGlue(Object.values(pages), { signal });
     if (this.photoDoors.length && !this.doorsMade) await photoGlue(doorInputs(f.pages[open], this.photoDoors), { signal });
     if (f.risers && !this.risersMade) await photoGlue(riserInputs(f.risers.list, f.risers.inputs), { signal });
@@ -826,6 +839,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     };
   }
   private posedCard: FoldedCard | null = null;
+  /** Was it made with quick shapes of its glue (FOLDED_GLUE)? */
+  private posedQuick = false;
   private doorsMade: DoorScene[] | null = null;
   private risersMade: RiserScene[] | null = null;
   private photoShut: { of: RenderInput; input: RenderInput } | null = null;
@@ -874,10 +889,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // Then the card is built (again) with the laid strokes; a stroke that failed keeps its quick shape.
     const of = this.photoOf;
     if (lay && of.toLay.length) {
-      const jobs = of.toLay, told = (text: string): void => lay.progress?.({ samples: 0, of: 1, leftMs: null, speed: 0, doing: text });
-      told(`Laying the glue, 1 of ${jobs.length}`);
-      const r = await laySlow(jobs, { signal: lay.signal, progress: (p) => told(p.text) });
-      if (lay.signal?.aborted || r.stopped) throw givenUp();
+      await this.layGlue(of.toLay, lay);
       const made = await build();
       of.toLay = [];
       this.doorsMade = null; // (the doors are cut from these sheets)
@@ -885,6 +897,13 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       of.scene = made;
     }
     return (of.scene ??= await build());
+  }
+  /** Lays these strokes with the slow solver, with a line on how far it is. */
+  private async layGlue(jobs: readonly StrokeJob[], lay: PhotoHooks): Promise<void> {
+    const told = (text: string): void => lay.progress?.({ samples: 0, of: 1, leftMs: null, speed: 0, doing: text });
+    told(`Laying the glue, 1 of ${jobs.length}`);
+    const r = await laySlow(jobs, { signal: lay.signal, progress: (p) => told(p.text) });
+    if (lay.signal?.aborted || r.stopped) throw givenUp();
   }
   private photoOf: { input: RenderInput; /** Null: not made yet. */ scene: Scene3D | null; /** Hot-glue strokes the slow solver has not laid yet. */ toLay: StrokeJob[] } | null = null;
 
