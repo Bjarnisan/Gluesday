@@ -15,9 +15,10 @@ would be for new strips. Strips on cards that were saved before stay as on the l
 | `6-card-3d-paper.png` | The whole card in 3D paper |
 
 - **Before:** the strip shrinks and darkens as plastic does and hangs whole over the burnt edge.
-- **After:** the strip browns, chars and ends where the card ends. What hung free is burnt away. Clear, glitter, duct and electrical tape are as before.
+- **After:** the strip scorches like the card it lies on, a little wider: from its own colour through brown to a black, ragged end where the card ends.
+  Washi keeps its print while it darkens. What hung free is burnt away. Clear, glitter, duct and electrical tape are as before.
 
 To know when judging:
-- In the photo the browning of the masking tape is fainter and greyer than in Standard.
+- Second round: in the first one the tape hardly browned, and in the photo the brown was grey. In the photo it is now as brown as the card beside it.
 - The photos are small and grainy: they were worked out without a graphics card, with few samples. The pictures have not been seen on a real one.
-- Where the strip burnt through there is a slightly darker, shinier rim of glue. It is meant to be faint.
+- Where the glue went brown it is a little shinier. It is meant to be faint; the char itself is dull.
