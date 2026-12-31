@@ -4,7 +4,7 @@
  */
 import type { HotStringPath } from '../../glue/hotStringMap';
 import { layDown } from '../../glue/strings/fall';
-import { STEP_MM } from '../../glue/strings/thread';
+import { endMm, footMm, STEP_MM } from '../../glue/strings/thread';
 import { BODY_MM, fieldAt, type HeightField } from './glueField';
 import type { Solid3D } from './types';
 
@@ -369,34 +369,47 @@ const HAIR_STEP_MM = 0.4, HAIR_FALL = 0.45;
 const HAIR_MM = 0.2, HAIR_ROOT = 1.6, HAIR_ROOT_MM = 1.2, HAIR_END = 0.35;
 /** How milky it is where it is drawn out thinnest (share, on top of what a photo gives every thread); clear where it leaves the glue. By eye, beside frames of real threads on cardboard. */
 const HAIR_MILK = 0.6;
+/** The same for one drawn out of the melt: hardly milkier than the bead. It is seen by the line of light along it; several over each other look milky. */
+const DRAWN_MILK = 0.03;
 
 /** How thick a thread is at a share `u` of its length, `way` mm from the glue: 1 in its middle. */
 export const hairTaper = (u: number, way: number): number => (1 + HAIR_ROOT * Math.exp(-way / HAIR_ROOT_MM)) * (1 - (1 - HAIR_END) * Math.max(0, (u - 0.35) / 0.65) ** 1.4);
 
-/** How far back in the glue a thread begins, mm: its foot grows out of the bead, not beside it. */
-const ROOT_MM = 1.5;
+/** How far back in a bead a thread begins whose line starts at the bead's outline, mm; and how high the glue has to be at least for it to begin right there. */
+const ROOT_MM = 1.5, DEEP_MM = 0.35;
 /** One place of a thread: x, y, z of its middle and half its thickness, mm, and how much of it is out of the glue it grows from, 0..1. */
 type ThreadPoint = [number, number, number, number, number];
-/** A thread as the melt drew it out (glue/strings/) where it comes to lie on `ground`, and over glue it meets again.
- *  `glueAt`: the height of the glue there, over the ground. */
+/**
+ * A thread as the melt drew it out (glue/strings/) where it comes to lie on `ground`, and over glue it meets again. `glueAt`: the height of the
+ * glue there, over the ground. It begins under the skin of the glue; where it comes out it stands on a low cone that melts into the skin
+ * (footMm): the cone goes down and to the sides, not up, so there is no stump.
+ */
 export function laidThread(path: HotStringPath, at: Affine, W: number, H: number, ground: Ground, glueAt: (x: number, y: number) => number, on?: PlanOptions['on']): ThreadPoint[] {
-  const [a, b, c, d, e, f] = at, t = path.thread!, back = Math.round(ROOT_MM / STEP_MM), unit = STEP_MM / Math.sqrt(Math.abs(a * d - b * c));
+  const [a, b, c, d, e, f] = at, t = path.thread!, back = path.drop || glueAt(...path.pts[0]) >= DEEP_MM ? 0 : Math.round(ROOT_MM / STEP_MM), unit = STEP_MM / Math.sqrt(Math.abs(a * d - b * c));
   // (from where it leaves the glue back into it, the way it goes)
   const [p0, p1] = [path.pts[0], path.pts[Math.min(3, path.pts.length - 1)]], l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
-  const pts = [...Array.from({ length: back }, (_, i): [number, number] => { const k = ((back - i) * unit) / l; return [p0[0] - k * (p1[0] - p0[0]), p0[1] - k * (p1[1] - p0[1])]; }), ...path.pts];
-  const front = <T>(v: readonly T[]): T[] => [...Array.from({ length: back }, () => v[0]), ...v];
+  const more = Array.from({ length: back }, (_, i): [number, number] => { const k = ((back - i) * unit) / l; return [p0[0] - k * (p1[0] - p0[0]), p0[1] - k * (p1[1] - p0[1])]; });
+  // (only as far back as there is glue)
+  while (more.length && glueAt(...more[0]) < DEEP_MM) more.shift();
+  const pts = [...more, ...path.pts], front = <T>(v: readonly T[]): T[] => [...more.map(() => v[0]), ...v];
   const X = pts.map(([x, y]) => a * x + c * y + e), Y = pts.map(([x, y]) => b * x + d * y + f);
   // (what is past the edge of the card is not there)
   const past = X.findIndex((_, i) => !(X[i] > 0.4 && Y[i] < -0.4 && X[i] < W - 0.4 && Y[i] > 0.4 - H && (!on || on(X[i], Y[i]) > 0.4))), n = past < 0 ? X.length : past;
-  if (n < back + 4) return [];
-  const r = front(t.r), high = pts.map(([x, y]) => glueAt(x, y)), floor = X.map((_, i) => (i < n ? ground(X[i], Y[i]) : 0));
-  // (its own bead does not hold it up while it is still in it; any glue it comes to later does)
-  let out = back;
-  while (out < n && high[out] > 0) out++;
-  const z = layDown(STEP_MM, r.slice(0, n), front(t.bent), front(t.firm), floor.map((v, i) => v + (i > out ? high[i] : 0)), floor[0] + Math.max(r[0], high[0] - 1.1 * r[0]), Math.min(t.rise, 0.35));
+  if (n < more.length + 6) return [];
+  // (one that ends at the edge of the card ends in a point too)
+  const r = front(t.r).slice(0, n).map((v, i) => (past < 0 ? v : v * endMm(n - 1 - i))), high = pts.slice(0, n).map(([x, y]) => glueAt(x, y)), floor = high.map((_, i) => ground(X[i], Y[i]));
+  // (it does not sink in its own glue, but goes along under its skin)
+  let own = 0;
+  while (own < n && high[own] > 0) own++;
+  const z = layDown(STEP_MM, r, front(t.bent), front(t.firm), floor.map((v, i) => v + (i < own ? Math.max(0, high[i] - 2.3 * r[i]) : high[i])), floor[0] + Math.max(r[0], high[0] - 1.3 * r[0]), own ? Math.min(t.rise, 0.35) : 0);
+  // (as broad as the glue has room for it)
+  const room = Math.min(1, high.slice(0, own).reduce((m, v) => Math.max(m, v), 0) / 0.5);
+  let out = 0;
+  while (out < own && z[out] + r[out] <= floor[out] + high[out] + 0.01) out++;
   return Array.from({ length: n }, (_, i): ThreadPoint => {
-    const up = (z[i] + r[i] - floor[i] - high[i]) / (0.6 * r[i]);
-    return [X[i], Y[i], z[i], r[i], i > out ? 1 : Math.min(1, Math.max(0, up)) * Math.min(1, i / back)];
+    // (where it leaves no glue it has no foot either: it begins in a point, as it ends)
+    const cone = room * footMm((i - out) * STEP_MM), thin = own ? 1 : Math.min(1, 0.2 + i / 8);
+    return [X[i], Y[i], z[i] - 0.9 * cone, thin * r[i] + cone, own ? Math.min(1, Math.max(0, (i - out + 1) / 3)) : 1];
   });
 }
 
@@ -410,8 +423,7 @@ export function hairLines(paths: readonly HotStringPath[], at: Affine, W: number
   return paths.flatMap((path, pi) => {
     if (path.thread) {
       const all = laidThread(path, at, W, H, ground, glueAt, on), t = all.slice(Math.max(0, all.findIndex((q) => q[4] > 0) - 1));
-      // (milky where it is drawn out thin and froze at once, clear in its thick foot)
-      return t.length ? [t.map(([x, y, z, r]) => [x, y, z, r, HAIR_MILK * Math.min(1, Math.max(0, (0.35 - r) / 0.25))])] : [];
+      return t.length ? [t.map(([x, y, z, r]) => [x, y, z, r, DRAWN_MILK])] : [];
     }
     const full = 0.5 * Math.max(HAIR_MM, path.widthMm), pts: [number, number][] = [];
     path.pts.forEach(([x, y], i) => {

@@ -26,7 +26,9 @@ import { GlueField } from './field';
 import { countOf, messCountScale } from './painters';
 import { pointInRings } from './overlay';
 import type { OverlayMap } from './overlay';
+import { HOT_HEIGHT_MM, hotEncodeD } from './hotGlueCodec';
 import { piecesThreads } from './strings/pieces';
+import { dropHigh } from './strings/roots';
 import type { Thread } from './strings/thread';
 
 /** Version seam of the string generator (part of the seed). */
@@ -91,6 +93,8 @@ export interface HotStringPath {
   widthMm: number;
   /** Drawn out of the melt (strings/thread.ts): half as thick at each point, how it is bent by itself, mm, and how steeply it leaves the glue. */
   thread?: Omit<Thread, 'pts'>;
+  /** It leaves a small drop on the card, half so wide, mm (strings/roots.ts); it is round its first point. */
+  drop?: number;
 }
 
 /** How much of the mess slider the strings follow: none at 0, a share of the hand's count above. */
@@ -195,6 +199,17 @@ export function buildStringMap(piece: BuiltPiece, pxPerMm: number): StringMap | 
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
   const f = new GlueField({ width: Math.max(2, Math.ceil((x1 - x0) * pxPerMm)), height: Math.max(2, Math.ceil((y1 - y0) * pxPerMm)), pxPerMm, maxCells: 500_000 });
   f.setNoShape();
+  // (a drop a drawn thread leaves on the card)
+  for (const p of paths) {
+    if (!p.drop) continue;
+    const [cx, cy] = [p.pts[0][0] - x0, p.pts[0][1] - y0];
+    for (let j = 0, k = 0; j < f.h; j++) for (let i = 0; i < f.w; i++, k++) {
+      const far = Math.hypot((i + 0.5) * f.mm - cx, (j + 0.5) * f.mm - cy);
+      if (far > p.drop + 1) continue;
+      f.surf[k] = Math.max(f.surf[k], hotEncodeD(p.drop - far));
+      f.height[k] = Math.max(f.height[k], dropHigh(p.drop, far) / HOT_HEIGHT_MM, 0);
+    }
+  }
   for (const p of paths) f.stamps.push({ kind: 'hotstring', pts: p.pts.map(([x, y]) => [x - x0, y - y0] as [number, number]), widthMm: p.widthMm, ...(p.thread ? { thread: p.thread } : {}) });
   return { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: x0 * pxPerMm, y0: y0 * pxPerMm };
 }

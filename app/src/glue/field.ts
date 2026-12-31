@@ -4,6 +4,7 @@
  * at full resolution after upsampling. Coordinates of all painting primitives are in mm,
  * relative to the rect's top-left corner.
  */
+import { footMm, STEP_MM } from './strings/thread';
 import type { Ring } from '../build/types';
 import { rasterizeRings, signedDistance } from './sdf';
 import { clamp01, fbm2, noise2 } from './noise';
@@ -658,7 +659,7 @@ function applyHotString(out: Uint8ClampedArray, W: number, H: number, ppm: numbe
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const dx = px - (ax + vx * t), dy = py - (ay + vy * t);
         // (as thick as the melt left it: it is as near as its line all over its width; seen from above its foot swells out of the glue, it has no blunt end there)
-        const wide = th ? Math.min(FOOT_MM, Math.max(0, th[k] + (th[k + 1] - th[k]) * t - 0.08)) * Math.min(1, (k + t) / 3) : 0;
+        const wide = th ? Math.min(FOOT_MM, 0.8 * footMm((k + t) * STEP_MM)) * Math.min(1, (k + t) / 2) : 0;
         const d = Math.max(0, Math.sqrt(dx * dx + dy * dy) / ppm - wide);
         const v = 1 - d * inv;
         if (v <= 0) continue;

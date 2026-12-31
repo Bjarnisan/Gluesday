@@ -4,8 +4,8 @@
  *
  *     l = (E r^2 / (4 rho g))^(1/3)      some 9 mm for a hair 0.08 mm across,
  *
- * so it touches here and there, hangs over the edge of a piece of paper and between the bends it froze with, and its thick foot stands up from the
- * bead the way the nozzle left. Near the bead it is still soft as it falls (`firm`): there it gives way and lies down before
+ * so it touches here and there, hangs over the edge of a piece of paper and between the bends it froze with, and leaves the
+ * bead the way the nozzle went. Near the bead it is still soft as it falls (`firm`): there it gives way and lies down before
  * it is hard. Seen from above it lies along the line given; the height is what is worked out (small slopes). PURE.
  */
 import { GRAVITY, RHO, STIFF } from './melt';

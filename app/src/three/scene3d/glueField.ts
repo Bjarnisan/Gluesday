@@ -16,6 +16,7 @@ import { contactTan } from '../../glue/hotSim/free';
 import { atFoot, meetAt, wanderer } from '../../glue/hotSim/meet';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
 import { piecesThreads } from '../../glue/strings/pieces';
+import { dropHigh } from '../../glue/strings/roots';
 import { buildOverlayMap } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
 import { askHotMap, hotMapAsked, hotMapsDone, takeHotField, warmHotMap } from '../../glue/hotMapClient';
@@ -38,6 +39,8 @@ export interface HeightField {
   extra: Float32Array;
   /** The heights are the glue gun study's own, with their own foot at the outline: the mesh rounds nothing there. */
   true_?: boolean;
+  /** A drop so small that its mesh has to be finer than a bead's. */
+  small?: boolean;
   /** Glue over the edges of pieces (glue/hotSim/over.ts), per node, mm over the bare card: its surface, its underside, and the top of what lies there. */
   over?: { top: Float32Array; base: Float32Array; ground: Float32Array };
 }
@@ -144,6 +147,14 @@ export function pieceField(piece: BuiltPiece, what: 'under' | 'over', pxPerMm: n
   if (what === 'under') return piece.glue ? heightField({ data: piece.glue, w: piece.width, h: piece.height, cell: 1, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
   const o = buildOverlayMap(piece, pxPerMm);
   return o ? heightField({ ...o, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
+}
+
+/** The drop a drawn thread of a piece leaves (glue/strings/roots.ts), in texels of the piece. */
+export function dropField([x, y]: readonly [number, number], r: number, pxPerMm: number): HeightField {
+  const mm = 0.12, n = Math.ceil((r + 0.4) / mm), w = 2 * n + 1, d = new Float32Array(w * w), z = new Float32Array(w * w);
+  for (let j = 0, k = 0; j < w; j++) for (let i = 0; i < w; i++, k++) { const far = Math.hypot(i - n, j - n) * mm; d[k] = r - far; z[k] = dropHigh(r, far); }
+  const step = mm * pxPerMm;
+  return { w, h: w, x0: x - n * step, y0: y - n * step, step, d, z, extra: new Float32Array(w * w), true_: true, small: true };
 }
 
 /** Fields of single strokes: one more line does not make the others again. */
@@ -336,7 +347,7 @@ export function layerFields(layer: GlueLayer, pxPerMm: number, h: GlueHand): Hei
 }
 
 const inUnits = (p: HotStringPath[], k: number, x0: number, y0: number): HotStringPath[] =>
-  p.map((s) => ({ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + x0) * k, (y + y0) * k] as [number, number]), ...(s.thread ? { thread: s.thread } : {}) }));
+  p.map((s) => ({ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + x0) * k, (y + y0) * k] as [number, number]), ...(s.thread ? { thread: s.thread } : {}), ...(s.drop ? { drop: s.drop } : {}) }));
 
 /** The threads of a piece's hot glue, in texels of the piece (hotStringMap.ts buildStringMap paints the same); `wait`: they are still being drawn out (strings/pieces.ts). */
 export function pieceStrings(piece: BuiltPiece, pxPerMm: number, now = true): { paths: HotStringPath[]; wait?: Promise<void> } {

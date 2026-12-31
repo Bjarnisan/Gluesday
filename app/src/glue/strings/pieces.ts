@@ -9,6 +9,7 @@ import { hashSeed } from '../../util/random';
 import { hotArrived, hotSimSyncing } from '../hotSim/cache';
 import { hotThreads } from '../hotMapClient';
 import { stringHand, type HotStringPath } from '../hotStringMap';
+import { rooted } from './roots';
 import { threadAlong } from './thread';
 
 /** What the worker is given: today's threads of a piece, mm, their seed and the hand's curl. */
@@ -18,7 +19,7 @@ export interface ThreadWork { threads: HotStringPath[]; seed: number; curl: numb
 export const drawnThreads = (w: ThreadWork): HotStringPath[] =>
   w.threads.map((p, i) => {
     const t = threadAlong(p.pts, hashSeed(w.seed, 'drawn', i), w.curl);
-    return t ? { pts: t.pts, widthMm: p.widthMm, thread: { r: t.r, bent: t.bent, firm: t.firm, rise: t.rise } } : p;
+    return t ? { ...p, pts: t.pts, thread: { r: t.r, bent: t.bent, firm: t.firm, rise: t.rise } } : p;
   });
 
 const KEPT = 64;
@@ -27,13 +28,13 @@ const known = new Map<string, HotStringPath[] | Promise<void>>();
 const put = (key: string, v: HotStringPath[] | Promise<void>): void => { known.delete(key); known.set(key, v); if (known.size > KEPT) known.delete(known.keys().next().value!); };
 
 /** The threads to show now of `today`'s; `wait`: better ones are on their way. `now`: they have to be there at once. */
-export function piecesThreads(piece: Pick<BuiltPiece, 'look' | 'seed' | 'version' | 'key'>, pxPerMm: number, today: () => HotStringPath[], now = false): { paths: HotStringPath[]; wait?: Promise<void> } {
+export function piecesThreads(piece: Pick<BuiltPiece, 'look' | 'seed' | 'version' | 'key' | 'glue' | 'fields' | 'width' | 'height'>, pxPerMm: number, today: () => HotStringPath[], now = false): { paths: HotStringPath[]; wait?: Promise<void> } {
   if (piece.look.glue.threadV !== 1) return { paths: today() };
   const { skill } = piece.look.cut, key = threadsKey(piece, pxPerMm), hit = known.get(key); // a LADDER value, passed on
   if (Array.isArray(hit)) return { paths: hit };
   const paths = today();
   if (!paths.length) return { paths };
-  const work: ThreadWork = { threads: paths, seed: piece.seed, curl: stringHand(skill).curl };
+  const work: ThreadWork = { threads: rooted(piece, pxPerMm, paths), seed: piece.seed, curl: stringHand(skill).curl };
   const here = (): HotStringPath[] => { const v = drawnThreads(work); put(key, v); return v; };
   if (now || hotSimSyncing()) return { paths: here() };
   if (hit) return { paths, wait: hit };

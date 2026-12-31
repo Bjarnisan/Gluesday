@@ -20,7 +20,7 @@ import type { RenderInput, RenderLayer } from '../../render/contracts';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed } from '../../util/random';
 import { threadsState } from '../../glue/strings/pieces';
-import { askHotLayer, fieldAt, hotLayer, laidOf, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField, type LaidGlue, type PhotoGlueLaid, type PhotoGlueWork } from './glueField';
+import { askHotLayer, dropField, fieldAt, hotLayer, laidOf, layerFields, pieceField, pieceStrings, type GlueHand, type HeightField, type LaidGlue, type PhotoGlueLaid, type PhotoGlueWork } from './glueField';
 import { hotOwner, hotSettleKey, hotShows, hotSimGeneration, hotSimSyncing, photoShapes, shapesFor } from '../../glue/hotSim/cache';
 import { lean, type Lean } from '../../glue/hotSim/lean';
 import { dropHotMap, hotMapFailed, hotMapWorker } from '../../glue/hotMapClient';
@@ -166,6 +166,14 @@ export const WET_WHITE = { kind: 'glue', ...STUFF.milk, ior: 1.49 } as const;
 /** The height of glue at a place of its layer, over what it lies on. */
 const heightOf = (fields: readonly HeightField[]) => (x: number, y: number): number => fields.reduce((h, q) => Math.max(h, fieldAt(q, q.z, x, y, 0)), 0);
 
+/** The glue at the edge of a piece that is seen: what came out from under it, and what lies over it. */
+const under = new WeakMap<BuiltPiece, HeightField | null>();
+function besideOf(piece: BuiltPiece, ppm: number, over: readonly HeightField[]): (x: number, y: number) => number {
+  if (!under.has(piece)) under.set(piece, pieceField(piece, 'under', ppm));
+  const rim = under.get(piece), top = heightOf(over);
+  return (x, y) => Math.max(top(x, y), rim && edgeOf(piece, x, y) < 0 ? fieldAt(rim, rim.z, x, y, 0) : 0);
+}
+
 /** What was really done so far (tests, timing). */
 export const glueStats = { fields: 0, plans: 0, meshes: 0, ms: 0 };
 
@@ -289,7 +297,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     if (piece && what !== 'layer' && what !== 'flat') {
       const one = pieceField(piece, what, ppm);
       if (one) fields = [one];
-      if (type === 'hot-glue' && what === 'over') { const s = pieceStrings(piece, ppm, !site.later); strings = s.paths; if (s.wait) site.later!(s.wait); }
+      if (type === 'hot-glue' && what === 'over') { const s = pieceStrings(piece, ppm, !site.later); strings = s.paths; if (s.wait) site.later!(s.wait); fields = [...fields, ...strings.flatMap((q) => (q.drop ? [dropField(q.pts[0], q.drop, ppm)] : []))]; }
     } else if (l.kind === 'glue') {
       if (type === 'hot-glue') { const ready = site.photo ? photoReady.get(slotOf(site.input, l.id)) : undefined, hot = off ? null : ready?.key === fieldKey ? ready.hot : hotLayer(l, ppm, maker!.hand, !!site.photo), laid = off?.laid.value ?? laidOf(hot!); ({ fields, hairs: strings, sim, set, foot, shade } = laid); if (site.photo) parts = hot?.sim;
         // (made here, and only the making told the settling where the pieces lie now: not known by the name of glue that has settled there)
@@ -306,7 +314,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
     // squeezed-out glue ends just inside the edge of the paper that is going to lie on it
     const limit = piece && what === 'under' ? (x: number, y: number) => TUCK_MM - edgeOf(piece, x, y) * site.mmPer : undefined;
     const { fields } = m.heights.value, areas = fields.map((q) => q.d.reduce((n, v) => n + (v > 0 ? 1 : 0), 0) * q.step * q.step), all = areas.reduce((x, y) => x + y, 0);
-    m.plans = fields.map((q, i) => planGlue(q, { at, W, H, spacingMm: site.photo ? FINE_MM : SPACING_MM[type] ?? 0.5, maxCells: Math.max(100, ((site.photo ? FINE_CELLS : MAX_CELLS) * areas[i]) / all), limit, on: rim?.inside, fine: site.photo }));
+    m.plans = fields.map((q, i) => planGlue(q, { at, W, H, spacingMm: q.small ? 0.16 : site.photo ? FINE_MM : SPACING_MM[type] ?? 0.5, maxCells: Math.max(q.small ? 400 : 100, ((site.photo ? FINE_CELLS : MAX_CELLS) * areas[i]) / all), limit, on: rim?.inside, fine: site.photo }));
     m.planKey = planKey;
     m.meshKey = m.siteKey = '';
   }
@@ -400,7 +408,10 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       }
       return mesh ? [solid(`glue${i}`, mesh)] : [];
     });
-    const hair = m.strings.length ? meshThreads(m.strings, at, W, H, ground, { opacity, seed, origin: [e, f] }, rim?.inside, m.strings.some((q) => q.thread) ? heightOf(m.heights.value.fields) : undefined) : null;
+    const drawn = m.strings.some((q) => q.thread), glueThere = drawn ? (piece ? besideOf(piece, ppm, m.heights.value.fields) : heightOf(m.heights.value.fields)) : undefined;
+    const hair = m.strings.length ? meshThreads(m.strings, at, W, H, ground, { opacity, seed, origin: [e, f] }, rim?.inside, glueThere) : null;
+    // (a photo draws those of a piece as the clear glue they are, raytrace/fromScene3d.ts)
+    if (hair && drawn && piece && site.photo) hair.strands = hairLines(m.strings.filter((q) => q.thread), at, W, H, ground, glueThere!, rim?.inside);
     if (hair) m.solids.push(solid('hair', hair));
     m.meshKey = meshKey;
   }
