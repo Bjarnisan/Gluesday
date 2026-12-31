@@ -71,6 +71,7 @@ export const MARKS: Record<string, true | string> = {
   'GlitterLayer.metal': true,
   'TextLayer.written.e': true,
   'TextLayer.written.flow': true,
+  'TextLayer.written.bite': true,
   'StoredStroke.e': true,
   'StoredStroke.wave': true,
   'Poke.f': true,
@@ -282,6 +283,7 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     }
     if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
     if (!l.written.strokes && l.written.flow !== N.WRITTEN_FLOW) (l.written.flow = N.WRITTEN_FLOW), (newer = true);
+    if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) (l.written.bite = N.WRITTEN_BITE), (newer = true);
     if (newer) note('pens');
   }
   if (l.fromDesk?.creased !== undefined && l.fromDesk.folds !== N.FROM_DESK_FOLDS) {

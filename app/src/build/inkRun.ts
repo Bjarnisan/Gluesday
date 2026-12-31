@@ -4,7 +4,10 @@ import { getPaperType } from '../model/papers';
 import type { PaperTypeId } from '../model/types';
 import { unpackStroke, type StoredStroke } from './drawing';
 import { handStroke } from './marks/hand';
+import { hash01 } from '../render/util';
+import { grips, layGrip, onPaper, type Grip } from './marks/bite';
 import { renderInk, type Ink } from './marks/media';
+import { reliefOf } from './marks/relief';
 import type { MarkStroke } from './marks/types';
 
 /** Margin kept free along the card's edges, mm. */
@@ -25,6 +28,8 @@ export interface WriteJob {
   paper: PaperTypeId;
   /** The layer's written.e: how its lines are made (MarkStroke.edge). */
   edge?: 2 | 3 | 4;
+  /** The layer's written.bite: the pen takes hold of its sheet (marks/bite.ts). */
+  bite?: 1;
 }
 
 /** One stroke of a free drawing. */
@@ -45,6 +50,8 @@ export interface InkResult extends Ink {
   height: number;
   /** Ink bounds, layer-local build px. */
   box: [number, number, number, number];
+  /** (writing with a bite) What the pen would leave, before the paper is asked. */
+  grip?: Grip;
 }
 
 /** How far to move a span [a, b] to lie inside [lo, hi] (centred when it cannot). */
@@ -53,9 +60,14 @@ const inside = (a: number, b: number, lo: number, hi: number): number => (b - a 
 const least = (a: number[]): number => a.reduce((x, y) => Math.min(x, y), Infinity), most = (a: number[]): number => a.reduce((x, y) => Math.max(x, y), -Infinity);
 
 /** The texel rect round `box` (layer-local build px), with the strokes drawn into it. */
-function render(box: InkResult['box'], pxPerMm: number, paper: PaperTypeId, seed: number, strokes: MarkStroke[]): InkResult {
+function render(box: InkResult['box'], pxPerMm: number, paper: PaperTypeId, seed: number, strokes: MarkStroke[], bite = false): InkResult {
   const x = Math.floor(box[0]), y = Math.floor(box[1]);
   const width = Math.max(4, Math.ceil(box[2]) - x), height = Math.max(4, Math.ceil(box[3]) - y);
+  if (bite && strokes.length && grips(strokes[0].tool)) {
+    const grip = layGrip(width, height, x, y, pxPerMm, strokes);
+    const high = reliefOf({ paper, spot: [hash01(seed, 'ink', 'x') * 400, hash01(seed, 'ink', 'y') * 400], grain: [1, 0] });
+    return { ...onPaper(grip, width, height, x, y, pxPerMm, getPaperType(paper), high), grip, x, y, width, height, box };
+  }
   return { ...renderInk(width, height, x, y, pxPerMm, getPaperType(paper), seed, strokes), x, y, width, height, box };
 }
 
@@ -93,5 +105,5 @@ export function runInk(j: InkJob, onLaid?: (strokes: MarkStroke[]) => void): Ink
   const { pxPerMm } = j;
   const { strokes, box } = layWrite(j);
   onLaid?.(strokes);
-  return render([box[0] * pxPerMm, box[1] * pxPerMm, box[2] * pxPerMm, box[3] * pxPerMm], pxPerMm, j.paper, j.write.seed, strokes);
+  return render([box[0] * pxPerMm, box[1] * pxPerMm, box[2] * pxPerMm, box[3] * pxPerMm], pxPerMm, j.paper, j.write.seed, strokes, !!j.bite);
 }

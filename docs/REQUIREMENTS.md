@@ -6569,6 +6569,15 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - 29 Dec, approved by the owner on 30 Dec ("Yes, write like this"): two judges picked our cards out by the handwriting (line of one width, kinks at joins, even baseline, repeats alike). Text written from now on (`written.flow`, old cards keep their writing until Update card) is laid out by `fonts/handwriting/flow.ts`: one stroke where the pen stays down, width and ink by movement, each letter bent its own way, a line that drifts, joins from Weekend crafter up. This replaces the broad nib of Master and God-like for new text. Check: `__tests__/flow.test.ts`.
 - 30 Dec, approved by the owner ("Yes, use the thin layer"): in photos crayon and coloured pencil are a film with the grain of the paper showing through, not a raised ridge (`raytrace/films.ts`, `INK.dryHeight`); poster paint as it was. Photos of saved cards change too; the everyday view and 3D paper do not.
 
+**TXT-21 · Handwriting takes hold of the paper under it** — *Partly met* · owner: realism first
+
+- What a pen leaves and what the paper keeps of it are two things. Wax and graphite stay on the bumps one sees and leave the hollows bare, with streaks along the stroke, less at the side of the tip; a pencil line is thin, grey and shines a little. On smooth paper a line is nearly whole, on rough paper it is broken.
+- Where a line runs over the edge of a piece it breaks beside the edge, comes down a little aside and leaves more on the edge itself.
+- Only writing made from now on (`written.bite`); older writing draws the same dots until Update card. Free drawings are as they were.
+- Source: two blind judges named the writing first and second among what gave our cards away (31 Dec): a clean outline, no answer to rough paper or to a step between sheets, blotches that do not follow the bumps.
+- Check: `build/marks/__tests__/bite.test.ts` (older writing by fingerprint, gaps where the bumps are low), `build/__tests__/settle.test.ts` (the edge of a piece).
+- Evidence: `app/src/build/marks/bite.ts`, `relief.ts`, `app/src/build/settle.ts`, `app/src/raytrace/matter/grip.ts`. Missing: in 3D paper the gaps have the right share and size but not the very bumps drawn there (it has its own); writing on the envelope and behind the doors of the calendar is as before; no new blind comparison yet.
+
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
 - Free drawing on the card and over pieces with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and tip width. One undo step per stroke; strokes stored compactly with a version field; a new stroke renders only itself. Crayon is dragged along the stroke, wax and paint relief follows the lamp.

@@ -18,6 +18,7 @@ import { CREASE_WGSL } from './crease';
 import { DARK_FIBRES_WGSL } from './darkFibres';
 import { DROPS_WGSL } from './drops';
 import { FELT_WGSL } from './felt';
+import { GRIP_WGSL } from './grip';
 import { MIRROR_WGSL } from './mirror';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
 import { NOISE_SIDE, PRINT_WGSL } from './print';
@@ -345,7 +346,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + bodyTooth(M) * feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
   return e;
 }
-${GLEAM_WGSL}${MIRROR_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
+${GLEAM_WGSL}${MIRROR_WGSL}${GLITTER_WGSL}${WOOL_WGSL}/*?grip*/${GRIP_WGSL}/*!*/${CLEAR_WGSL}${CLEAR_OUT}`;
 
 /** In the noise filter: two colours on one sheet are an edge too (light scatters from one into the other, and would be smeared on). */
 export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }

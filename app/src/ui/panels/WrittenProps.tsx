@@ -1,5 +1,5 @@
 /** "Write a message": the text layer's handwriting mode (fonts/handwriting), shown inside the text tool's panel. */
-import { WRITTEN_EDGE, WRITTEN_FLOW } from '../../model/newMarks';
+import { WRITTEN_BITE, WRITTEN_EDGE, WRITTEN_FLOW } from '../../model/newMarks';
 import type { Draft } from 'immer';
 import { WRITTEN_WONKINESS } from '../../build/written';
 import type { MarkTool } from '../../build/marks/types';
@@ -47,7 +47,7 @@ export function TextModeChips({ layer }: { layer: TextLayer }) {
               delete l.written;
               return;
             }
-            l.written = { v: 1, tool: 'felt', e: WRITTEN_EDGE, flow: WRITTEN_FLOW };
+            l.written = { v: 1, tool: 'felt', e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE };
             l.colorMode = 'single';
             l.sizeMm = Math.min(l.sizeMm, MESSAGE_CAP_MM);
           },

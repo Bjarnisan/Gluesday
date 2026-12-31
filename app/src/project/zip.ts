@@ -443,6 +443,8 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   // the mark of paint that waves its sheet, on a hand-drawn stroke: any other value is dropped (= painted before: flat)
   // the mark of the hand that writes now (flow.ts): any other value is dropped (= written as before)
   if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1) delete l.written.flow;
+  // (and of writing that takes hold of its sheet: absent = drawn as before, the same on every sheet)
+  if (isObj(l.written) && l.written.bite !== undefined && l.written.bite !== 1) delete l.written.bite;
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
