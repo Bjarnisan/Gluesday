@@ -16,7 +16,7 @@ import type { RtCamera, RtMaterial, RtMesh, RtScene, RtTexture, V3 } from '../sc
 import { FLAT } from '../skin';
 import { FELT, LINEN } from './cloth';
 import { BOARDS } from './birch';
-import { OLD_BOARDS } from './boards';
+import { OLD_BOARDS } from './acacia';
 import { breathe, painted } from './heavy';
 import { KRAFT } from './kraft';
 import { MAT, matUniforms } from './matLook';
@@ -132,7 +132,7 @@ const dot3 = (a: readonly number[], b: readonly number[]): number => a[0] * b[0]
 
 export const onMat = (project: Project): boolean => project.background.surface === 'cutting-mat';
 const program = (look: Look): [name: string, vs: string, fs: string] => [`raytrace-photo-${look}`, VS, FS(look)];
-/** A card with Project.woodAs has its wooden tables from birch.ts and boards.ts (RND-232), the one under a cutting mat too. */
+/** A card with Project.woodAs has its wooden tables from birch.ts and acacia.ts (RND-232), the one under a cutting mat too. */
 const FROM_LOGS: Partial<Record<Look, Look>> = { wood: 'boards', dark: 'oldBoards' };
 const looks = (project: Project): Look[] => {
   const all: Look[] = onMat(project) ? ['wood', 'mat'] : [BY_KIND[SURFACE_KIND[project.background.surface] ?? 1] ?? 'other'];
@@ -181,7 +181,7 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
     // (one texel more all round, so that a tile goes on where its neighbour ends)
     const e = side / (px - 2), rect: Rect = [x - e, y - e, side + 2 * e, side + 2 * e], look: Look = own ? 'mat' : under, colour = await paint(rect, px, 0, look);
     await breathe();
-    out.push({ rect, tile: [x, y, side, side], colour, skin: await paint(rect, px, 1, look), mat: own, varnish: look === 'dark' || look === 'oldBoards' });
+    out.push({ rect, tile: [x, y, side, side], colour, skin: await paint(rect, px, 1, look), mat: own, varnish: look === 'dark' });
     await breathe();
   }
   return out;
