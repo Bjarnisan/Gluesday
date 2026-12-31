@@ -408,6 +408,23 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
 interface Cached<T> {
   key: string;
   value: T;
+  /** What the value is known by (meshVersion): of the key it was made for, kept while what is made anew is the same to the bit. */
+  version?: string;
+}
+
+/** The same to the bit: numbers and their arrays as stored, what holds them part by part. A function is never the same. */
+export function sameBits(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) {
+    if (!ArrayBuffer.isView(a) || !ArrayBuffer.isView(b) || a.constructor !== b.constructor || a.byteLength !== b.byteLength) return false;
+    const x = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), y = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+    return true;
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && sameBits((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
 /** A piece that was crumpled with the card bends as sharply as the card did, mm. */
@@ -717,14 +734,17 @@ export class SceneBuilder {
             // (and a hole's sides are char, not the colour of the sheet's core)
             const hole = made && piece?.byFire ? byHole(piece, F) : null, whole = !photo && !!piece?.look.cut.eaten;
             if (made && spec.kind === 'paper' && (hole || whole)) sidesFrom(made.mesh, (x, y) => (whole || hole!(x, y) < 0.6 ? 1 : 0), hole ?? undefined);
-            hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
+            const value = made ?? { mesh: EMPTY_MESH, top: null }, was = hit;
+            // (laid down anew because something changed near it, and the same to the bit: the very same mesh, top and name, so that what is
+            // worked out from them (thinned, the cover of its top, what lies on it) is found again. The new key, that it is not laid down again)
+            hit = was && sameBits(was.value, value) ? { key, value: was.value, version: was.version ?? String(hashSeed(was.key)) } : { key, value };
             this.meshes.set(spec.id, hit);
           }
           const { mesh, top } = hit.value;
           if (!mesh.index.length || !top) continue;
           yield* this.pause();
           if (spec.kind !== 'film') stampAll(top, coverOf(spec, 0.5 * ground.cell), knownOf(top));
-          const version = String(hashSeed(key));
+          const version = hit.version ?? String(hashSeed(key));
           if (spec.kind !== 'film' && this.air && !spec.decal) this.lain.push(spec.rings.map((r) => r.map(([u, v]) => toWorld(spec.frame, u, v))));
           if (spec.kind !== 'film') placed.push({ ...box, version });
           else films.push({ top, cover: coverOf(spec, 0.5 * ground.cell), version });
