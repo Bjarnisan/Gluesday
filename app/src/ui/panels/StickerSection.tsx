@@ -8,6 +8,7 @@ import { Slider, Toggle } from '../kit';
 import { Section } from './controls';
 import { Setting } from '../level/Setting';
 import { editLayers } from './layerOps';
+import { useWho } from './who';
 import { mm } from './format';
 
 /** Sets (or, with undefined, removes) the sticker of a layer: one undo step. */
@@ -27,7 +28,8 @@ export function setSticker(layerId: string, next: StickerAttr | undefined, label
 export function StickerSection(props: { layer: ImageLayer | ShapeLayer | TextLayer }) {
   const { layer } = props;
   const s = layer.sticker;
-  const change = (patch: Partial<StickerAttr>, label: string, coalesce?: string) => setSticker(layer.id, { ...(s ?? DEFAULT_STICKER), ...patch }, label, coalesce);
+  const who = useWho([layer]);
+  const change = (patch: Partial<StickerAttr>, label: string, coalesce?: string) => setSticker(who()[0], { ...(s ?? DEFAULT_STICKER), ...patch }, label, coalesce);
   return (
     <Section title="Sticker" id="sticker" level="all" sectionChanged={!!s} className="pp-sticker">
       <Setting level="more" changed={!!s}>
@@ -35,7 +37,7 @@ export function StickerSection(props: { layer: ImageLayer | ShapeLayer | TextLay
           label="Die-cut sticker"
           checked={!!s}
           hint={layer.kind === 'text' ? 'Print every letter as its own vinyl sticker with a border, cut out by a machine (clean edges at every skill)' : 'Print this piece as a vinyl sticker with a border, cut out by a machine (clean edges at every skill)'}
-          onChange={(on) => setSticker(layer.id, on ? { ...DEFAULT_STICKER } : undefined, on ? 'Make sticker' : 'Remove sticker')}
+          onChange={(on) => setSticker(who()[0], on ? { ...DEFAULT_STICKER } : undefined, on ? 'Make sticker' : 'Remove sticker')}
         />
       </Setting>
       {s && (
@@ -85,7 +87,7 @@ export function StickerSection(props: { layer: ImageLayer | ShapeLayer | TextLay
                 const next: StickerAttr = { ...s };
                 if (on) next.liner = true;
                 else delete next.liner;
-                setSticker(layer.id, next, 'Sticker backing sheet');
+                setSticker(who()[0], next, 'Sticker backing sheet');
               }}
             />
           </Setting>

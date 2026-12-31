@@ -12,6 +12,12 @@ type Node = PageNode;
 /** A canvas that draws nothing. */
 const pen: unknown = new Proxy(() => {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true, apply: () => pen });
 
+/** Keeps what React writes into an element's style. */
+const styleOf = (): Record<string, unknown> => {
+  const kept: Record<string, unknown> = {};
+  return new Proxy(kept, { get: (_, k) => (k === 'setProperty' ? (a: string, v: unknown) => void (kept[a] = v) : k === 'removeProperty' ? (a: string) => void delete kept[a] : kept[k as string]) });
+};
+
 /** The least of a DOM that react-dom needs for these two panels. */
 function standInDom() {
   const handlers = new Map<string, Set<(e: unknown) => void>>();
@@ -19,8 +25,8 @@ function standInDom() {
     const attrs = new Map<string, string>();
     const n: Node = {
       nodeName: tag.toUpperCase(), tagName: tag.toUpperCase(), nodeType: tag === '#text' ? 3 : tag === '#document' ? 9 : 1,
-      children: [], parentNode: null, style: { setProperty() {}, removeProperty() {} }, namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc,
-      scrollTop: 0, scrollHeight: 400, clientHeight: 400, offsetTop: 0, classList: { contains: () => false, add() {}, remove() {} }, offsetHeight: 40, offsetWidth: 300, isConnected: true,
+      children: [], parentNode: null, attrs, style: styleOf(), namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc,
+      blur() {}, scrollTop: 0, scrollHeight: 400, clientHeight: 400, offsetTop: 0, classList: { contains: () => false, add() {}, remove() {} }, offsetHeight: 40, offsetWidth: 300, isConnected: true,
       addEventListener() {}, removeEventListener() {}, focus() {}, contains: () => false, closest: () => null, querySelector: () => null, querySelectorAll: () => [],
       getBoundingClientRect: () => ({ left: 0, top: 0, right: 300, bottom: 40, width: 300, height: 40 }),
       getContext: () => pen,
@@ -94,7 +100,7 @@ function changed(f: Fiber, was: Fiber): void {
 }
 
 const g = globalThis as Record<string, unknown>;
-const NAMES = ['window', 'document', 'IS_REACT_ACT_ENVIRONMENT', 'HTMLIFrameElement', '__REACT_DEVTOOLS_GLOBAL_HOOK__', 'addEventListener', 'removeEventListener', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'CSS'];
+const NAMES = ['window', 'document', 'IS_REACT_ACT_ENVIRONMENT', 'HTMLIFrameElement', 'HTMLElement', '__REACT_DEVTOOLS_GLOBAL_HOOK__', 'addEventListener', 'removeEventListener', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'CSS'];
 
 export interface CountedPage {
   /** Components drawn since the last `zero`, by name; `rows`: the rows of the Layers list among them, by id. */
@@ -113,10 +119,20 @@ export interface CountedPage {
   find(is: (props: Record<string, unknown>, n: PageNode) => boolean): PageNode[];
   propsOf(n: PageNode): Record<string, unknown>;
   unmount(): Promise<void>;
+  container: PageNode;
 }
 
 /** All the text in an element. */
 export const textIn = (n: PageNode): string => (n.nodeType === 3 ? String(n.nodeValue) : typeof n.textContent === 'string' && !n.children.length ? n.textContent : n.children.map(textIn).join(''));
+
+/** An element and all in it as text: names, attributes, values, words, styles. (What is cut by a chance of React's own ids is left out.) */
+export function markup(n: PageNode, depth = 0): string {
+  const own = ['value', 'checked', 'disabled', 'nodeValue', 'tabIndex', 'className', 'title'].filter((k) => n[k] !== undefined && typeof n[k] !== 'function').map((k) => `${k}=${String(n[k])}`);
+  if (n.textContent && !n.children.length) own.push(`text=${String(n.textContent)}`); // (as in a real page: words are gone once elements stand there)
+  const attrs = [...((n.attrs as Map<string, string>) ?? [])].filter(([k]) => k !== 'id' && k !== 'aria-controls' && k !== 'aria-activedescendant').map(([k, v]) => `${k}=${v}`).sort();
+  const style = n.nodeName === 'INPUT' ? [] : Object.entries(n.style as Record<string, unknown>).filter(([, v]) => v !== '' && v !== null).map(([k, v]) => `${k}:${String(v)}`).sort();
+  return `${' '.repeat(depth)}${[n.nodeName, ...attrs, ...own, ...style].join('|')}\n${n.children.map((c) => markup(c, depth + 1)).join('')}`;
+}
 
 /** `el` is asked for once the stand-in is there: import the components in it, not above. */
 export async function mountCounted(el: () => Promise<ReactElement>): Promise<CountedPage> {
@@ -124,7 +140,7 @@ export async function mountCounted(el: () => Promise<ReactElement>): Promise<Cou
   const dom = standInDom();
   let most = 0;
   Object.assign(g, {
-    window: globalThis, document: dom.doc, IS_REACT_ACT_ENVIRONMENT: true, HTMLIFrameElement: class {}, addEventListener: dom.on, removeEventListener: dom.off,
+    window: globalThis, document: dom.doc, IS_REACT_ACT_ENVIRONMENT: true, HTMLIFrameElement: class {}, HTMLElement: class {}, addEventListener: dom.on, removeEventListener: dom.off,
     CSS: { escape: (x: string) => x }, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, requestAnimationFrame: (f: (t: number) => void) => setTimeout(() => f(0), 0), cancelAnimationFrame: (h: number) => clearTimeout(h),
     __REACT_DEVTOOLS_GLOBAL_HOOK__: {
       renderers: new Map(), supportsFiber: true, inject: () => 1, onScheduleFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
@@ -152,6 +168,7 @@ export async function mountCounted(el: () => Promise<ReactElement>): Promise<Cou
         await new Promise((ok) => setTimeout(ok, 40));
       });
     },
+    container: dom.container,
     asked: () => most,
     resetAsked: () => void (most = 0),
     find: (is) => {

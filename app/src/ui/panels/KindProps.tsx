@@ -399,6 +399,7 @@ export function ShapeProps(props: { project: Project; layer: ShapeLayer }) {
         <Button icon="scissors" onClick={() => openSnowflake(layer.id)}>Snip it again</Button>
       ) : (
       <ShapePicker
+        of={layer.id}
         value={layer.shape}
         render={(k) => (
           <Button key={k} className="pp-shape-btn" active={layer.shape === k} title={SHAPE_NAMES[k]} onClick={() => edit(layer, (l) => void (l.shape = k), 'Change shape')}>

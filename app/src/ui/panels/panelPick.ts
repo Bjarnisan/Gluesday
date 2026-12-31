@@ -119,13 +119,18 @@ function listen(on: boolean): void {
   }
 }
 
+/** What the panel is about: one piece, several, or none. */
+const about = (selection: ID[]): string => (selection.length === 1 ? selection[0] : selection.length ? 'several' : '');
+
 function onEvent(e: Event): void {
   const at = e.target as Element | null;
   // (Tab from anywhere: it may lead into the panel)
   const tab = e.type === 'keydown' && (e as KeyboardEvent).key === 'Tab';
   if (!tab && !at?.closest?.('.rp-props')) return;
+  const was = about(view.selection);
   flushSync(catchUpPanel);
-  if (at?.isConnected) return;
+  // (much of the panel stays for the next piece, but what was done to it was done with the piece before in sight)
+  if (at?.isConnected && (about(view.selection) === was || !at.closest('.pp'))) return;
   // what it was meant for went with the piece before: nothing may happen to that one. A key goes where the keyboard is now
   e.stopImmediatePropagation();
   if (e.type !== 'keydown') return;

@@ -12724,10 +12724,12 @@ Said on the review page about our 16 cards of the two blind tests.
 **NFR-203 · On a crowded card the page does only what changed** — *Partly met* (the card view is still drawn at every step of a drag; not timed on the ARM computer) · deduced
 
 - A pick, a drag, an undo or a setting draws anew only what looks different: in the list of pieces the rows whose look changes (none in a drag, none for a slider), in the panel the sections that show the changed value. The list asks the card one question at each change, however many pieces there are, and a closed menu asks none.
+- The panel stays when another piece is picked, and only what looks different is drawn. A control that holds something of the piece before (a number being typed, a knob being held, an open list) is made anew all the same, so nothing done for one piece ever gets to another.
 - Source: Owner, 27 Dec: "It needs to be smooth and quick to work on the card".
 - Check: `node tests/perf/pagework.mjs`, a card of 150 pieces, before to after, the middle of five rounds, development build, no graphics card. Subscriptions run per change 790, then 211, now 103. Components drawn: one slider moved ten steps 2730, now 892 (348 ms, now 177); the skill of the whole card with the list in sight 2000, now 138 (152 ms, now 25; rows 150, now 0); undo 133, now 83 (28 ms, now 12); a group folded 76, now 36. A drag of 60 steps: no row before or after; subscriptions 84 ms, now 37.
-- Evidence: `app/src/ui/panels/listView.ts`, `app/src/state/tapedMap.ts`, `app/src/state/peel.ts`, `app/src/ui/theme/useUiTheme.ts`; tests `app/src/ui/panels/__tests__/pageWork.test.tsx`, `app/src/ui/menus/__tests__/menuWork.test.tsx`.
-- Weak: a pick still makes the whole panel for the other piece (about 290 components).
+- Evidence: `app/src/ui/panels/listView.ts`, `app/src/state/tapedMap.ts`, `app/src/state/peel.ts`, `app/src/ui/theme/useUiTheme.ts`; tests `app/src/ui/panels/__tests__/pageWork.test.tsx`, `app/src/ui/panels/__tests__/panelStays.test.tsx`, `app/src/ui/menus/__tests__/menuWork.test.tsx`.
+- Check: a pick of another piece, script, style and layout together, in the same container: a shape after a shape 72 ms, now 33; a photo after a photo 62, now 30. Weak: a photo after a shape is no quicker (79, now 75 to 82): its own part is another one.
+- Known, from before: a number field that is only visited and left writes its rounded number (19.05 mm becomes 19.1).
 
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
