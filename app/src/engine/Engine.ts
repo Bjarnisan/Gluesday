@@ -922,7 +922,7 @@ export class Engine {
 
   private showWhenThere(r: EngineRenderer): void {
     const token = this.warmToken;
-    const card = () => (this.project ? { project: this.renderOn ? this.project : workingView(this.project), beside: extraLayers(this.project) } : null);
+    const card = () => (this.project ? { project: this.renderOn ? this.project : workingView(this.project), beside: extraLayers(this.project), S: this.view.zoom * this.view.dpr } : null);
     void r.warmFor!(card).then(() => {
       if (token !== this.warmToken || !this.warming) return;
       this.warming = false;
@@ -1626,7 +1626,7 @@ export class Engine {
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
     // (nor without the table that it lies on, or its own sheet: the picture before this one stays until that is there)
-    const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project));
+    const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project), this.project.layers.length ? undefined : extraLayers(this.project), this.view.zoom * (window.devicePixelRatio || 1));
     if (sheet) return void sheet.then(() => this.requestRender());
     this.drawing?.(this.view);
     this.swapRoom = this.first ? Infinity : SWAP_TEXELS;

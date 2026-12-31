@@ -85,10 +85,10 @@ export interface EngineRenderer {
   /** Prepare without blocking; no frame is asked for before it settles. */
   warmUp?(): Promise<void>;
   /** Before warmUp() is through: when the card that `card` gives can be drawn, whole. Absent: when warmUp() is through. */
-  warmFor?(card: () => { project: Project; beside: readonly Layer[] } | null): Promise<void>;
-  /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, sheetFor). */
-  stillFor?(project: Project, beside?: readonly Layer[]): Promise<unknown>[];
-  sheetFor?(project: Project): Promise<unknown> | null;
+  warmFor?(card: () => { project: Project; beside: readonly Layer[]; S?: number } | null): Promise<void>;
+  /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, sheetFor). `S`: zoom x dpr. */
+  stillFor?(project: Project, beside?: readonly Layer[], S?: number): Promise<unknown>[];
+  sheetFor?(project: Project, beside?: readonly Layer[], S?: number): Promise<unknown> | null;
   /** Drawing in software, programs wait for their turn (render/programSteps.ts): this card needs its own now; so does
    * this tool; somebody waits for all. */
   wantFor?(project: Project, beside?: readonly Layer[]): void;

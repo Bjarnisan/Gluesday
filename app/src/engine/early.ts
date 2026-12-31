@@ -1,6 +1,7 @@
 /**
  * The drawing programs of a new browser take seconds to make, and "How do you want to start?" is on screen before there is any card view:
  * they are begun behind that question, on a canvas of its own. The view that is chosen takes that canvas over, with all that is made.
+ * Where the card view comes at once they are begun before React puts the page together (main.tsx).
  */
 import { useRenderMode } from '../state/renderMode';
 import { engine } from './Engine';

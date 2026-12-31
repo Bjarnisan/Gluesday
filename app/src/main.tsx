@@ -13,6 +13,8 @@ import { showBareCrashPage } from './ui/diag/CrashScreen';
 import { keepFrameLater } from './ui/startFrame';
 import { tellWhenDrawn } from './ai/drawn';
 import { engine } from './engine/Engine';
+import { startEarly } from './engine/early';
+import { useQuickEntry } from './quick/entry';
 
 // the speed test for ray tracing is a page of its own (raytest/): no card is open beside it
 const RayTest = new URLSearchParams(location.search).has('raytest') ? lazy(() => import('./raytest/RayTest')) : null;
@@ -21,6 +23,9 @@ installDiagnostics(); // idempotent: ./diag/boot already ran it
 keepFrameLater(); // for the next start
 tellWhenDrawn(engine); // the helper's AI part waits for that
 watchStart(engine); // this start went well: the next one need not worry
+
+// (the drawing programs are made by other threads while React puts the page together: begun 0.15 s sooner than from the card view itself)
+if (!RayTest && useQuickEntry.getState().view === 'full') startEarly();
 
 createRoot(document.getElementById('root')!, {
   // Backstop for an error no error boundary caught (the crash screen itself failed): marks the

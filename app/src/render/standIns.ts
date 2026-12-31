@@ -24,6 +24,16 @@ export function sheetNeeds(p: Project): 'flat' | 'wrinkled' | null {
   return paper.wrinkle > 0 ? 'wrinkled' : 'flat';
 }
 
+/**
+ * A card with nothing on it: its sheet (CARD_SHEET or WRINKLED_SHEET), the light, the camera and the mat it lies on are all there is to
+ * draw, so of the programs of a start only those of Renderer's BARE are waited for. When in doubt: not bare. `S`: zoom x dpr (above 1 the
+ * card is put on the screen another way).
+ */
+export function bareCard(p: Project, beside: readonly Layer[] = [], S = 0): boolean {
+  return !p.layers.length && !beside.length && !(S > 1) && sheetNeeds(p) !== null && !p.background.imageAssetId && !p.background.shape && p.background.edge !== 'torn' &&
+    !p.peels?.length && !p.burn && !p.spill && !p.pinches && !p.crease;
+}
+
 /** Pieces cut with a craft knife: only asked for by a card that has such pieces (Diorama, Silhouette). */
 export const KNIFE_PIECE = smallPieces(TOOL_ID.knife).find((s) => s.name.startsWith('render-piece-extras'))!;
 /** The cutting tools there is a stand-in for. */
