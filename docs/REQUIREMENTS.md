@@ -13027,6 +13027,11 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - The first time an updated card is saved over its own file, that file is first copied beside it as "<name> (older look)"; if it cannot be copied, nothing is written over. Autosave writes only the browser's own store, never a saved card.
 - Test: `project/__tests__/updateCard.test.ts`.
 
+**DOC-304 - A piece of an old card keeps the cut, glue and clip it was saved with** - *Met* - deduced
+
+- A mark that is missing on a saved piece says that the piece was made before it: opening adds none (`handV`, `drawV`, `clipV`, all of `NEW_PIECE_MARKS`), nor a mark of the card. From 25 to 31 Dec it did: a card opened and saved in between keeps the newer cut.
+- Test: `project/__tests__/samples.test.ts` ("keeps the look of every piece"), over every sample card and every mark.
+
 ## Rows of 30 Dec
 
 **RND-222 · A photo is finished as a camera finishes one: white that is white, a little more contrast, sharp edges** - *Partly met* (owner: team/next-grade) · user
