@@ -1,12 +1,11 @@
 /** "Write a message": the text layer's handwriting mode (fonts/handwriting), shown inside the text tool's panel. */
-import { WRITTEN_BITE, WRITTEN_EDGE, WRITTEN_FLOW } from '../../model/newMarks';
 import type { Draft } from 'immer';
 import { WRITTEN_WONKINESS } from '../../build/written';
 import type { MarkTool } from '../../build/marks/types';
 import { isOverridden } from '../../model/look';
 import { formatSkill, SKILL_LADDER } from '../../model/skill';
 import type { HandId, Project, TextLayer } from '../../model/types';
-import { nextHand } from '../../fonts/handwriting/hands';
+import { newWriting } from '../../fonts/handwriting/hands';
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Setting } from '../level/Setting';
@@ -59,7 +58,7 @@ export function TextModeChips({ layer }: { layer: TextLayer }) {
               delete l.written;
               return;
             }
-            l.written = { v: 1, tool: 'felt', e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE, hand: nextHand(useStore.getState().project) };
+            l.written = { v: 1, tool: 'felt', ...newWriting(useStore.getState().project) };
             l.colorMode = 'single';
             l.sizeMm = Math.min(l.sizeMm, MESSAGE_CAP_MM);
           },

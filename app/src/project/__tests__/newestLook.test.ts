@@ -256,7 +256,7 @@ describe('says that pieces will stick out only where the edge cuts something off
 
 // --------------------------------------------------------------------------------------------- nobody forgets the table
 
-const DECLARED_IN = ['model/types.ts', 'model/sticker.ts', 'model/pokes.ts', 'model/burn.ts', 'model/spill.ts', 'model/pinches.ts', 'model/fromDesk.ts', 'model/cardShapes.ts', 'model/candle.ts', 'glue/tapeSkill.ts', 'build/drawing.ts', 'crumple/record.ts'];
+const DECLARED_IN = ['model/types.ts', 'model/sticker.ts', 'model/pokes.ts', 'model/burn.ts', 'model/spill.ts', 'model/pinches.ts', 'model/fromDesk.ts', 'model/cardShapes.ts', 'model/candle.ts', 'glue/tapeSkill.ts', 'build/drawing.ts', 'crumple/record.ts', 'model/advent.ts'];
 /** Records inside these are of the shape `v: 1` for ever; only their marks of looks matter. */
 const WORDS = /as (it was )?(before|in 1\.0\.0)|(saved|made|laid|drawn|poured|cut) (before|since)|before that|before there|keeps? (its|their) (old )?look|drawn as it was|as it looked|from now on|version (mark|seam)/i;
 

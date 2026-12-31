@@ -80,6 +80,9 @@ export const MARKS: Record<string, true | string> = {
   'TextLayer.written.e': true,
   'TextLayer.written.flow': true,
   'TextLayer.written.bite': true,
+  'AdventSettings.written.e': true,
+  'AdventSettings.written.flow': true,
+  'AdventSettings.written.bite': true,
   'StoredStroke.e': true,
   'StoredStroke.wave': true,
   'Poke.f': true,
@@ -132,6 +135,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.peels': 'a record of what was lifted',
   'LayerBase.sibling': 'who put it there',
   'Poke.b': 'which side the hole was poked from',
+  'AdventSettings.written': 'whose hand it is in',
   'TextLayer.written': 'how the person chose to write',
   'Project.popup': 'the choices of what stands in a pop-up',
   'Project.editMode': 'a choice',
@@ -397,6 +401,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.foiledAs !== NEW_CARD_MARKS.foiledAs) {
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
       if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) note('foilEdge', 'card');
+    }
+    const w = d.advent && (d.advent.written ??= {});
+    if (w && (w.e !== N.WRITTEN_EDGE || w.flow !== N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE)) {
+      Object.assign(w, { e: N.WRITTEN_EDGE, flow: N.WRITTEN_FLOW, bite: N.WRITTEN_BITE });
+      note('pens', 'advent');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;

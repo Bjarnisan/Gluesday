@@ -6595,6 +6595,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - A felt pen skips a little in deep hollows, creeps into soft paper, is darker where it stopped and where lines cross. A ballpoint is a thin line with a small blob at a start now and then.
 - Where a line runs over the edge of a piece it breaks beside the edge, comes down a little aside and leaves more on the edge itself.
 - Five hands besides the plain one (round, narrow, joined up, capitals, in a hurry), drawn as strokes for this program. A card picks one by its own number; who wrote on a card first goes on; another can be chosen (Handwriting, from the level More up). A small child prints, whatever hand is chosen.
+- The name on an envelope and the words behind the doors of a calendar are written so too, in the card's hand (`envelope/art.ts`, `advent/written.ts`).
 - Only writing made from now on (`written.bite`, `written.hand`); older writing draws the same dots until Update card, and keeps its hand then too. Free drawings are as they were.
 - Source: two blind judges named the writing first and second among what gave our cards away (31 Dec): a clean outline, no answer to rough paper or to a step between sheets, blotches that do not follow the bumps, one hand on every card.
 - Check: `build/marks/__tests__/bite.test.ts` (older writing by fingerprint, gaps where the bumps are low), `build/__tests__/settle.test.ts` (the edge of a piece), `fonts/handwriting/__tests__/hands.test.ts` (every character in every hand).
@@ -8924,6 +8925,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - A photo is redrawn before it goes into the file: no camera data or position (tried with a made JPEG that had both).
 - The page works by touch and keyboard, keeps still with reduced motion, draws nothing when nothing moves, remembers opened doors where the browser lets it, and asks nothing of the internet.
 - Source: the owner: "Yes, and I choose what is behind the doors".
+- The words behind the doors of a calendar made from now on are written as new writing on a card is, in the card's own hand, on the page that is sent and in a photo of the calendar; a long text on a small slip with a ballpoint, or its letters fill up. A calendar saved before keeps its pen (`AdventSettings.written`, `app/src/advent/written.ts`; `layout.test.ts`). The page's own little notes ("Not until the 17th!") keep their font.
 - Evidence: `app/src/advent/`, `model/advent.ts`, tests `advent/__tests__/layout.test.ts`; tried in headless Edge, the receiver's page also at phone size with touch. Not tried: a real phone, Safari, Firefox, a screen reader.
 
 **DOC-296 · Holes in the two print files** — *Met* · deduced
