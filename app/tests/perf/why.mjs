@@ -5,7 +5,7 @@
  *   const w = await watch(page, dist);  ... do it ...;  const { table, stops } = await w.end({ from, to, over: 50 })
  *
  * Times are the page's (performance.now()). `table`: ms by kind of work, over all tasks longer than `over`; `stops`: each of them, the longest
- * first, with its kinds and its heaviest functions (whole = with what they call, self = alone).
+ * first, with its kinds and its heaviest functions (at most 60; whole = with what they call, self = alone).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -90,7 +90,7 @@ function digest(profile, own, stops, at, dist) {
   const top = (m, n) => [...m].filter(([k, v]) => v >= 2 && !/^\((root|idle)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${Math.round(v)} ${k}`);
   const sum = new Map();
   for (const r of rows) for (const [k, v] of r.whole) sum.set(k, (sum.get(k) ?? 0) + v);
-  return { table, functions: top(sum, 70), stops: rows.sort((a, b) => b.d - a.d).map((r) => ({ t: r.t, d: r.d, kinds: r.kinds, whole: top(r.whole, 26), self: top(r.self, 10) })) };
+  return { table, functions: top(sum, 70), stops: rows.sort((a, b) => b.d - a.d).map((r) => ({ t: r.t, d: r.d, kinds: r.kinds, whole: top(r.whole, 60), self: top(r.self, 10) })) };
 }
 /** One line: the kinds, the largest first. */
 export const kindsLine = (k) => Object.entries(k).sort((a, b) => b[1] - a[1]).filter(([, v]) => v >= 1).map(([n, v]) => `${n} ${Math.round(v)}`).join(', ');

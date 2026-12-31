@@ -24,16 +24,21 @@ export function sheetNeeds(p: Project): 'flat' | 'wrinkled' | null {
   return paper.wrinkle > 0 ? 'wrinkled' : 'flat';
 }
 
-/** What the card's pieces are drawn with: nothing (it has none), the stand-in, or only the whole program. */
-export function piecesNeed(p: Project, beside: readonly Layer[] = []): 'nothing' | 'cut' | 'whole' {
-  let need: 'nothing' | 'cut' = 'nothing';
+/** Pieces cut with a craft knife: only asked for by a card that has such pieces (Diorama, Silhouette). */
+export const KNIFE_PIECE = smallPieces(TOOL_ID.knife).find((s) => s.name.startsWith('render-piece-extras'))!;
+/** The cutting tools there is a stand-in for. */
+export type SmallTool = 'scissors' | 'knife';
+
+/** The stand-ins that the card's pieces are drawn with, by tool (none: it has no pieces), or 'whole': only the whole program will do. */
+export function piecesNeed(p: Project, beside: readonly Layer[] = []): ReadonlySet<SmallTool> | 'whole' {
+  const need = new Set<SmallTool>();
   const style = getStyle(p.styleId);
   for (const l of [...p.layers, ...beside]) {
     if (l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter') continue;
     if (l.kind === 'craft') return 'whole';
-    const look = resolveLook(p, l, style);
-    if (look.cut.tool !== 'scissors' || look.paper.clearFilm) return 'whole';
-    need = 'cut';
+    const look = resolveLook(p, l, style), { tool } = look.cut;
+    if ((tool !== 'scissors' && tool !== 'knife') || look.paper.clearFilm) return 'whole';
+    need.add(tool);
   }
   return need;
 }

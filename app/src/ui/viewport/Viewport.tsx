@@ -992,7 +992,7 @@ export function Viewport() {
             engine.setInteracting(true, g.ids);
           }
           if (g.stayed) s.setUi({ status: transformPlan(st().project, st().selection).message ?? '' });
-          // (the held piece trial: what lies above it is made now, at the first move, before the piece leaves its place; a click makes nothing)
+          // (the held piece trial: what lies above it is made now, at the first move, before the piece leaves its place, unless it was made at the press: a small card, Renderer.heldSoon)
           heldPressed(g.ids);
         }
         applyMove(g, { p, sx, sy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });

@@ -8,6 +8,7 @@ import {
   CRAFT_VARS,
   DEFAULT_UI_SKILL,
   FIXED_GEOMETRY_SELECTOR,
+  READ_KNOBS,
   TODAY_LOOK_SKILL,
   craftCssVars,
   craftEase,
@@ -164,12 +165,20 @@ describe('live amounts and motion (UI-32, UI-38)', () => {
     const sheets = Object.values(import.meta.glob('/src/**/*.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>).join('\n');
     for (const n of Object.keys(craftCssVars(0, 'live'))) expect(sheets).not.toContain(n);
   });
-  it('a wave carries only the shape amounts that differ', () => {
+  it('a wave carries only the shape amounts that differ and that something is drawn by', () => {
     const [before, after] = craftShapeChange(0.5, 0.75);
-    expect(Object.keys(before)).toEqual(['--craft-tilt', '--craft-edge', '--craft-edge-along', '--craft-edge-across', '--craft-tape-neatness', '--craft-tape-tilt', '--pk-tilt', '--pk-rough', '--pk-tape-mess']);
+    expect(Object.keys(before)).toEqual(['--pk-tilt', '--pk-rough', '--pk-tape-mess']);
+    expect(Object.keys(craftShapeChange(0, 0.25)[0])).toEqual(['--craft-label-tilt', '--pk-tilt', '--pk-rough', '--pk-offset', '--pk-tape-mess']);
     for (const [k, v] of Object.entries(after)) expect(v).toBe({ ...craftCssVars(0.75), ...paperCssVars(0.75) }[k]);
     for (const [k, v] of Object.entries(before)) expect(v).toBe({ ...craftCssVars(0.5), ...paperCssVars(0.5) }[k]);
     expect(craftShapeChange(1, 1)).toEqual([{}, {}]);
+  });
+  it('every shape amount that a style reads is among those: a piece that waits for the wave would have the new one too early', () => {
+    const files = Object.entries(import.meta.glob(['/src/**/*.{css,ts,tsx}', '!/src/**/__tests__/**', '!/src/**/*.test.*'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>);
+    // (comments name some of them)
+    const text = files.map(([, t]) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')).join('\n');
+    const read = CRAFT_VARS.filter((v) => new RegExp(`var\\(${v.name}\\b(?!-)`).test(text)).map((v) => v.knob);
+    expect(read).toEqual([...READ_KNOBS]);
   });
   it('only the easing follows skill, never a duration', () => {
     expect(craftEase(0)).toMatch(/^steps\(/);

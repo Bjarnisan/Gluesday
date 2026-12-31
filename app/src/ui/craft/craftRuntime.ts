@@ -64,9 +64,9 @@ export function installCraftLook(): () => void {
   document.head.appendChild(style);
 
   // --- the look, and the wave between two looks
-  /** What the pointer is drawn for: it changes once per change of skill, half way through the wave (SKL-67). */
+  /** What the root wears and the pointer is drawn for: it changes once per change of skill, half way through the wave, with the rest of the root (SKL-67). */
   let pointerSkill = currentUiSkill();
-  let stopWave: (() => void) | null = null;
+  let stopWave: ((another?: boolean) => void) | null = null;
   const pointersNow = () => writePointers(pointerSkill);
   const setPointer = (skill: number) => {
     pointerSkill = skill;
@@ -76,19 +76,23 @@ export function installCraftLook(): () => void {
   const wear = (skill: number) => {
     stopWave?.();
     stopWave = null;
+    dress(skill);
+  };
+  const dress = (skill: number) => {
     writeLook(skill);
     setPointer(skill);
   };
-  const wave = (from: number, to: number) => {
+  const wave = (to: number) => {
     if (prefersReducedMotion() || document.hidden) {
       wear(to);
       return;
     }
-    // never two at once (UI-39): the running wave jumps to its end, and the new one starts from there
-    stopWave?.();
+    // never two at once (UI-39): the running wave ends, and the new one starts from what the root wears (one that is stopped before its middle
+    // never got there, and the pointer changes once for both)
+    stopWave?.(true);
     // (the drawings are made while nothing else is happening, so the change itself is only a few properties)
     window.requestIdleCallback?.(() => cursorSet(to, getUiTheme(useStore.getState().ui.theme), useCraftPrefs.getState().pointerSize), { timeout: 100 });
-    stopWave = playWave({ from, to, origin: waveOrigin(), wear: () => writeLook(to), onMidpoint: () => setPointer(to), onEnd: () => (stopWave = null) });
+    stopWave = playWave({ from: pointerSkill, to, origin: waveOrigin(), wear: () => dress(to), onEnd: () => (stopWave = null) });
   };
 
   const signal = createMakerSignal(
@@ -101,7 +105,7 @@ export function installCraftLook(): () => void {
       },
     },
     (s) => {
-      if (s.kind === 'wave') wave(s.from, s.to);
+      if (s.kind === 'wave') wave(s.to);
       else if (s.kind === 'snap') wear(s.to);
       else writeVars(craftCssVars(s.to, 'live'));
     },

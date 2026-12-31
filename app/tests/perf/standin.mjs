@@ -1,10 +1,11 @@
 /**
  * The finished picture on screen drawn by the stand-ins of a first start (src/render/standIns.ts), against the whole piece program's.
  *
- *   node tests/perf/standin.mjs --base http://127.0.0.1:8795 [--warp] [--shots <folder>] [--soft] [--exe <a Chromium in place of Edge>] [--cards wrinkled]
+ *   node tests/perf/standin.mjs --base http://127.0.0.1:8795 [--warp] [--shots <folder>] [--soft] [--exe <a Chromium in place of Edge>] [--cards wrinkled|knife]
  *
  * For a program built with `vite build --mode testbuild` and served by the helper. Cards: empty, a star cut by hand, a photo, the sample card, and
- * six with a wrinkled sheet (new ones have their wrinkles as folds, those of earlier versions another way; --cards wrinkled: these only). The same still card is drawn whole, whole again (the control), by the stand-ins, and whole at last.
+ * six with a wrinkled sheet (new ones have their wrinkles as folds, those of earlier versions another way; --cards wrinkled: these only), and four with
+ * pieces cut with a craft knife (--cards knife). The same still card is drawn whole, whole again (the control), by the stand-ins, and whole at last.
  * Allowed for the stand-ins (the owner, 29 Dec: "Yes, use the small programs at the start", told: 2 steps, about 200 of 3 million values): at most
  * 2 steps of 255, in at most 70 of a million values. The whole program against itself is held to the same. An exported picture made while the stand-ins are on
  * must be equal to one made without. Ends with 1 otherwise. On an RTX 3080 the whole program itself now and then draws up to 200 values
@@ -133,11 +134,11 @@ const drop = async (bytes, like) => {
   await there.catch(async (e) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'standin-stuck.png') }); throw e; });
 };
 /** The plain card with one photo of the sample card, cut with scissors (or none), on a sheet like this. */
-const onSheet = async (paper, folds, photos = 1) => {
+const onSheet = async (paper, folds, photos = 1, pieces = null) => {
   const z = unzipSync(new Uint8Array(readFileSync(SAMPLE))), project = JSON.parse(strFromU8(z['project.json']));
   const photo = project.layers.find((l) => l.kind === 'image');
   photo.look = { ...photo.look, cut: { ...photo.look?.cut, tool: 'scissors' } };
-  project.layers = photos ? [photo] : [];
+  project.layers = pieces ? pieces(project.layers) : photos ? [photo] : [];
   project.finish.showSurface = false;
   project.background.paper = { ...project.background.paper, ...paper };
   project.background.color = paper.tint ?? '#f5f5f5';
@@ -152,7 +153,7 @@ if (!ONLY) {
   await drop(readFileSync(SAMPLE), null);
   await card('the sample card', ['render-piece-card', 'render-piece-extras-0']);
 }
-for (const [name, paper, folds, photos] of [
+if (ONLY !== 'knife') for (const [name, paper, folds, photos] of [
   ['a sheet as in Kindergarten', { type: 'construction', tint: '#2f6d3f', wrinkle: 0.1 }, 2, 0],
   ['the same with a photo', { type: 'construction', tint: '#2f6d3f', wrinkle: 0.1 }, 2, 1],
   ['a sheet as in Matisse', { type: 'watercolor', tint: '#f5f1e6', wrinkle: 0.03 }, 2, 1],
@@ -162,6 +163,16 @@ for (const [name, paper, folds, photos] of [
 ]) {
   await onSheet(paper, folds, photos);
   await card(name, ['render-piece-wrinkled', ...(photos ? ['render-piece-extras-0'] : [])]);
+}
+const knife = (l, look = {}) => ({ ...l, look: { ...l.look, ...look, cut: { ...l.look?.cut, tool: 'knife', ...look.cut } } }), CUT = ['shape', 'image', 'text'];
+if (ONLY !== 'wrinkled') for (const [name, paper, pieces, also] of [
+  ['the sample card cut with a craft knife', { type: 'cardstock', wrinkle: 0 }, (all) => all.map((l) => (CUT.includes(l.kind) ? knife(l) : l)), []],
+  ['the same by small hands', { type: 'cardstock', wrinkle: 0 }, (all) => all.map((l) => (CUT.includes(l.kind) ? knife(l, { cut: { skill: 0 } }) : l)), []],
+  ['foil, cardboard and tissue cut with a craft knife', { type: 'cardstock', wrinkle: 0 }, (all) => all.filter((l) => CUT.includes(l.kind)).map((l, i) => knife(l, { paper: { ...l.look?.paper, type: ['foil', 'cardboard', 'tissue'][i % 3] } })), []],
+  ['a knife and scissors on a wrinkled sheet', { type: 'construction', tint: '#2f6d3f', wrinkle: 0.1 }, (all) => all.filter((l) => l.kind === 'shape' || l.kind === 'image').map((l, i) => knife(l, { cut: { tool: i % 2 ? 'scissors' : 'knife' } })), ['render-piece-wrinkled', 'render-piece-extras-0']],
+]) {
+  await onSheet(paper, 2, 1, pieces);
+  await card(name, ['render-piece-extras-1', ...also]);
 }
 await b.close();
 console.log(failed ? 'FAILED' : 'all right');

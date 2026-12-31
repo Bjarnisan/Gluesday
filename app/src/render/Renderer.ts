@@ -103,7 +103,7 @@ import { ProgramSteps } from './programSteps';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
-import { CARD_SHEET, CUT_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
+import { CARD_SHEET, CUT_PIECE, KNIFE_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
 import { withFire } from '../holes/drawn';
 import { afterFire, keepBeyond, knowsBeyond, pastTheEdge, wholeCard } from './burntShape';
 import { askFire } from '../burn/ask';
@@ -113,6 +113,7 @@ import { SpillCardPass } from './spillCard';
 import { spillRelief } from '../spill/relief';
 import { cardSheet, type CardSheet } from '../sheet/card';
 import type { LiftedCorner } from '../sheet/sheet';
+import { maxLift } from '../build/lift';
 import { meanColor, pieceSides } from '../build/pieceColour';
 import { colouredThrough } from '../model/paperSides';
 import { FLOC_CELL, FLOC_SUM, flocAmounts } from '../sheet/flocs';
@@ -183,6 +184,10 @@ const NO_RIM = (): (() => void) => () => {};
 const RENDER_LATER = ['render-piece', 'render-table'];
 /** The view's glare is made ahead (Renderer.glowAhead) once the hand has been away or still this long at fit: not at every rest after an edit. */
 const GLOW_AHEAD_MS = 4000;
+/** A card of at most so many layers has the pictures of a held piece made at the press (Renderer.heldSoon). */
+const HELD_SMALL = 24;
+/** ... and between two pictures of a zoom that goes in and lands this close to the view frame's first scale (1). */
+const GLARE_NEAR = 0.8;
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
 const LEAN_PIECE = !legacyTornRequested();
 /** The full piece program is compiled in the background this long after the warm-up (the first frame is on screen by then). */
@@ -473,9 +478,9 @@ export class Renderer {
   private wholeWait: Promise<void> | null = null;
   private sheetWait: Promise<void> | null = null;
   private cutWait: Promise<void> | null = null;
-  /** The same for a wrinkled sheet; undefined: no card has asked for it (askWrinkled). */
-  private wrinkledWait: Promise<void> | null | undefined;
-  private askWrinkled: (() => void) | null = null;
+  /** The same for those that only some cards need, asked for by such a card (ownStandIn). */
+  private ownWaits = new Map<SmallPiece, Promise<void> | null>();
+  private askOwn: ((s: SmallPiece) => Promise<void>) | null = null;
   /** Drawing in software, what the first picture does not need is made one after another (programSteps.ts). Null: all is handed over at once. */
   private steps: ProgramSteps | null = null;
   /** Draws on screen in place of the whole piece program until that is there (pieceProgram). */
@@ -643,11 +648,7 @@ export class Renderer {
     if (small) {
       this.sheetWait = standIn(CARD_SHEET).then(() => void (this.sheetWait = null));
       this.cutWait = standIn(CUT_PIECE).then(() => void (this.cutWait = null));
-      this.askWrinkled = () => {
-        this.askWrinkled = null;
-        this.wrinkledWait = standIn(WRINKLED_SHEET).then(() => void (this.wrinkledWait = null));
-        void this.wrinkledWait.then(() => this.laterCame?.());
-      };
+      this.askOwn = standIn;
     }
     // (the whole piece program never waits for its turn: the first drag needs it, for the pictures of what lies above the piece in hand)
     const [whole, table] = rest.map((p) => {
@@ -682,18 +683,19 @@ export class Renderer {
    */
   stillFor(project: Project, beside: readonly Layer[] = []): Promise<unknown>[] {
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return [];
-    const sheet = this.sheetFor(project), need = piecesNeed(project, beside), pieces = need === 'nothing' ? null : this.wholeOr(need === 'cut' ? this.cutWait : undefined);
+    const need = this.askStandIns(project, beside), sheet = this.sheetFor(project);
+    const pieces = need === 'whole' ? [this.wholeOr(undefined)] : [...need].map((tool) => this.wholeOr(tool === 'knife' ? this.ownWaits.get(KNIFE_PIECE) : this.cutWait));
     return [
       ...(this.firstDone ? [] : [this.firstWarm!]),
       ...(sheet ? [sheet] : []),
-      ...(pieces ? [pieces] : []),
+      ...pieces.filter((w) => w !== null),
       ...(this.glue.stillFor?.(project, beside) ?? []),
       ...(project.layers.some((l) => l.kind === 'glitter') && !this.glitterThere ? [this.primeGlitter()] : []),
     ];
   }
   /** A card was opened: what it is drawn with is begun now, if it still waited for its turn (stillFor). */
   wantFor(project: Project, beside: readonly Layer[] = []): void {
-    if (!this.warmDone) this.sheetFor(project); // (a wrinkled sheet asks for its stand-in)
+    if (this.wholeWait) this.askStandIns(project, beside); // (the wrinkled sheet and the craft knife have theirs only where they are needed)
     if (!this.steps?.left) return;
     this.steps.hold();
     this.stillFor(project, beside);
@@ -728,9 +730,23 @@ export class Renderer {
       return this.tableWait;
     }
     const need = sheetNeeds(project);
-    // (made only for a card that has such a sheet: every other start would be the slower for it)
-    if (need === 'wrinkled' && this.wholeWait) this.askWrinkled?.();
-    return this.wholeOr(need === 'flat' ? this.sheetWait : need === 'wrinkled' ? this.wrinkledWait : undefined);
+    return this.wholeOr(need === 'flat' ? this.sheetWait : need === 'wrinkled' ? this.ownWaits.get(WRINKLED_SHEET) : undefined);
+  }
+  /** A stand-in that is made only for a card that needs it: every other start would be the slower for it. */
+  private ownStandIn(s: SmallPiece): void {
+    if (this.ownWaits.has(s) || !this.wholeWait || !this.askOwn) return;
+    const wait = this.askOwn(s).then(() => void this.ownWaits.set(s, null));
+    this.ownWaits.set(s, wait);
+    void wait.then(() => this.laterCame?.());
+  }
+  /** This card is on its way to the screen: those that only it needs are begun. None where a piece on it waits for the whole program anyway. */
+  private askStandIns(project: Project, beside: readonly Layer[]): ReturnType<typeof piecesNeed> {
+    const need = piecesNeed(project, beside);
+    if (need !== 'whole') {
+      if (sheetNeeds(project) === 'wrinkled') this.ownStandIn(WRINKLED_SHEET);
+      if (need.has('knife')) this.ownStandIn(KNIFE_PIECE);
+    }
+    return need;
   }
   /** What is still to be waited for: the whole piece program or a stand-in, whichever comes first (`standIn` null: it is there; undefined: none fits). */
   private wholeOr(standIn: Promise<void> | null | undefined): Promise<void> | null {
@@ -778,7 +794,7 @@ export class Renderer {
     };
     const now = card();
     if (this.steps) need(); // (its own are begun beside those of every card)
-    else if (now) this.sheetFor(now.project); // (a wrinkled sheet asks for its stand-in)
+    else if (now) this.askStandIns(now.project, now.beside);
     await this.firstWarm;
     for (;;) {
       const wait = need();
@@ -1464,7 +1480,7 @@ export class Renderer {
     const base = this.sceneKey({ ...input, layers: [] }, reg.scale, 0).map((v) => (p.peels && v === p.peels ? undefined : v));
     // (what presses on a scanner's glass is as high as the highest paper)
     if (renderedCapture(p).mode === 'scanner') base.push(sceneMaxH(input, 0));
-    const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * this.maxLiftOf(q), skill: effectiveDefault(p, 'skill'), flakes: placesOf };
+    const set: Setting = { pxPerMm, cardThickMm, shadowSoftness: input.style.shadowSoftness, shadow: this.sceneLight(input, cardThickMm).light.rig!.shadow, liftMm: (q) => 1.01 * LIFT_MM * maxLift(q.fields), skill: effectiveDefault(p, 'skill'), flakes: placesOf };
     const boxes = layerBoxes(input.layers, set);
     return { base, peels: p.peels, layers: input.layers, boxes, solids: solidBoxes(input.layers, boxes, pxPerMm), slants: layerSlants(input.layers, set), carries: groundCarries(input.layers, boxes, set), hot: this.hotNow(input), at: { ...reg } };
   }
@@ -1602,12 +1618,13 @@ export class Renderer {
     if (box) this.heldStrip(input, r, f, ha, box);
   }
   /** A strip of the pictures: the scene drawn there twice, what lies above onto 0 and onto 1 (Renderer.drawScene), and the frame put back. */
-  private heldStrip(input: RenderInput, r: Region, f: Frame, ha: HeldAbove, kept: Box): void {
+  private heldStrip(input: RenderInput, r: Region, f: Frame, ha: HeldAbove, kept: Box, exact = false): void {
     // (drawn as far round the strip as the scene looks round a pixel: what reads round it sees what lies there, and only the strip is kept)
     const m = (this.heldApron ??= { scale: r.scale, px: this.looksRound(input, r.scale).scene }).scale === r.scale ? this.heldApron.px : (this.heldApron = { scale: r.scale, px: this.looksRound(input, r.scale).scene }).px;
     const box: Box = [Math.max(0, kept[0] - m), Math.max(0, kept[1] - m), Math.min(f.w, kept[2] + m), Math.min(f.h, kept[3] + m)];
-    // (the whole frame at once: nothing is put aside, the frame's scene is put together again from the pictures afterwards)
-    const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, all = w === f.w && h === f.h && ha.canLay(), aside = all ? null : this.asideFor(w, h), here: Box = [0, 0, w, h];
+    // (the whole frame at once: nothing is put aside, the frame's scene is put together again from the pictures afterwards. `exact`: it is put
+    // aside, as no picture may follow that would draw the frame exactly again, and a frame that is not exact makes none for the next piece)
+    const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, all = !exact && w === f.w && h === f.h && ha.canLay(), aside = all ? null : this.asideFor(w, h), here: Box = [0, 0, w, h];
     const kx = r.w / (r.cx1 - r.cx0), ky = r.h / (r.cy1 - r.cy0);
     // (only the layers that reach into the strip: below it too, for the heights what lies above stands on)
     const near = f.held ? this.reachesInto(f.held.boxes, { ...r, cx0: r.cx0 + x0 / kx, cy0: r.cy0 + y0 / ky, cx1: r.cx0 + x1 / kx, cy1: r.cy0 + y1 / ky, w, h }) : null;
@@ -1621,6 +1638,7 @@ export class Renderer {
     this.noteMemory();
     if (aside) this.putIn(f, aside, box, here, false);
     let ok = false;
+    this.heldDrawn = true;
     try {
       for (const onto of [0, 1] as const) {
         ha.making!.onto = onto;
@@ -1631,6 +1649,7 @@ export class Renderer {
       }
       ok = true;
     } finally {
+      this.heldDrawn = false;
       this.heldPlan = null;
       this.dropUnder(under);
       this.heldKeep = 0;
@@ -1653,8 +1672,12 @@ export class Renderer {
   private heldKeep = 0;
   /** Where a picture of what lies above starts and keeps the scene (heldStrip): null, all of it. */
   private heldPlan: { from: number; keepAt: number } | null = null;
+  /** Such a picture is being drawn: on the sheet that is on screen, which is there (sheetOf), not worked out again. */
+  private heldDrawn = false;
   private heldInput: RenderInput | null = null;
   private heldTimer: { stop(): void } | null = null;
+  /** Tried once in this press (heldSoon). */
+  private heldTried = false;
   private heldOff = onHeldPicked(() => this.heldSoon());
   private heldPressOff = onHeldPressed(() => ((this.heldMade = this.heldPast = this.heldOut = false), this.heldAllNow()));
   /** The pictures were made at the press: not made again before the first picture of the drag is drawn. */
@@ -1667,28 +1690,30 @@ export class Renderer {
   heldAllMs: number[] = [];
   /**
    * At the first move of a drag: what is still to be made of its pictures is made now, in one go over the whole frame (no apron, the chip's fixed
-   * part once), before the piece leaves its place (a quick grab and pull; a click makes nothing). Not when the last picture is not the exact one: then as before.
+   * part once), before the piece leaves its place (a quick grab and pull). Not when the last picture is not the exact one: then as before. `press`: the
+   * button is down and nothing has moved yet (a small card, heldSoon). True: they were made.
    */
-  private heldAllNow(later = false): void {
+  private heldAllNow(later = false, press = false): boolean {
     const f = this.heldAt?.f, r = this.heldAt?.r, input = this.heldInput, ha = this.heldAbove;
     // (`later`: a picture of the drag that went the earlier way, its scene just drawn (heldAfter): made from it, whether it is shown yet or not)
-    if (!heldTrialOn() || !this.holdsPictures() || !f || !r || !input || !ha || this.kit.gl.isContextLost() || (!later && !this.heldShown(f))) return;
-    if (this.kit.pendingCount || (!later && (f.loose || !f.sceneKey))) return void (this.heldWaits[later ? 'later' : 'press'] = (this.heldWaits[later ? 'later' : 'press'] ?? 0) + 1);
-    if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input) || ha.ready()) return;
-    if (this.heldMade || this.heldOut) return void (this.heldWaits[this.heldOut ? 'out' : 'again'] = (this.heldWaits[this.heldOut ? 'out' : 'again'] ?? 0) + 1);
+    if (!heldTrialOn() || !this.holdsPictures() || !f || !r || !input || !ha || this.kit.gl.isContextLost() || (!later && !this.heldShown(f))) return false;
+    if (this.kit.pendingCount || (!later && (f.loose || !f.sceneKey))) return (this.heldWaits[later ? 'later' : 'press'] = (this.heldWaits[later ? 'later' : 'press'] ?? 0) + 1), false;
+    if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input) || ha.ready()) return false;
+    if (this.heldMade || this.heldOut) return (this.heldWaits[this.heldOut ? 'out' : 'again'] = (this.heldWaits[this.heldOut ? 'out' : 'again'] ?? 0) + 1), false;
     // (a piece that reaches past the part of the frame that is drawn grows it at the first move outwards: what would be made for this frame
     // is thrown away then. Made at a later picture, for the frame as it is then. Only drawn at view scale (zoom x dpr above 1), where the
     // making is dear; with the whole card in view it is cheap and pays for itself in the pictures laid over between the growths)
     const v = this.drawnView, c = !later && v && v.zoom * v.dpr > 1 && this.pieceBoxOf(f, r, ha.runNow()) ? this.heldCard : null, s = this.drawnShown;
     if (c && s && (c[0] < s[0] || c[1] < s[1] || c[2] > s[2] || c[3] > s[3]))
-      return void ((this.heldPast = true), (this.heldWaits.past = (this.heldWaits.past ?? 0) + 1));
+      return (this.heldPast = true), (this.heldWaits.past = (this.heldWaits.past ?? 0) + 1), false;
     const t0 = performance.now(), box = ha.nextStrip(f.w, f.h, () => this.pieceBoxOf(f, r, ha.runNow()), f.h);
-    if (!box) return;
-    this.heldMade = !later;
-    this.heldStrip(input, r, f, ha, box);
+    if (!box) return false;
+    this.heldMade = !later && !press;
+    this.heldStrip(input, r, f, ha, box, press);
     this.heldAllMs.push(performance.now() - t0);
     // (a piece without pictures of its own was made with the frame put aside: that goes again)
     if (ha.ready()) (this.heldReach = { scale: r.scale, px: this.looksRound(input, r.scale).capture }), this.dropAside();
+    return true;
   }
   /** The chip's mark after the last strip: the next waits until it is through with it, so strips never pile up in the chip. */
   private heldFence: WebGLSync | null = null;
@@ -1709,6 +1734,13 @@ export class Renderer {
       const busy = this.heldFence && gl.getSyncParameter(this.heldFence, gl.SYNC_STATUS) !== gl.SIGNALED;
       // (pressed or dragging: the hand comes first, the pictures of the drag get the chip; a click's pick goes on as soon as it is let go)
       const wait = this.kit.hand(true) === 2 ? 'hand' : busy ? 'chip' : this.kit.pendingCount ? 'pending' : f.loose ? 'loose' : !f.sceneKey ? 'scene' : '';
+      // (a small card: made between the press and the first move, a tenth of a second in which nothing else goes on. A click makes them so too,
+      // and the piece it picks would have had them made strip by strip)
+      if (wait !== 'hand') this.heldTried = false;
+      else if (!busy && !this.heldTried && input.layers.length <= HELD_SMALL) {
+        this.heldTried = true;
+        if (this.heldAllNow(false, true)) return;
+      }
       if (wait) this.heldWaits[wait] = (this.heldWaits[wait] ?? 0) + 1;
       // (a picture that is not the exact one, a drag's: the exact one that follows it asks again, heldFor)
       if (wait === 'loose' || wait === 'scene') return;
@@ -2205,19 +2237,6 @@ export class Renderer {
     return input.layers.some((rl) => rl.layer.kind === 'tape' || rl.layer.kind === 'glue');
   }
 
-  /** The largest lift field value (0..1) of a built piece, scanned once per built piece (the lift raises a corner's step height). */
-  protected pieceLift = new WeakMap<BuiltPiece, number>();
-  protected maxLiftOf(p: BuiltPiece): number {
-    let v = this.pieceLift.get(p);
-    if (v === undefined) {
-      v = 0;
-      const f = p.fields;
-      for (let i = 3; i < f.length; i += 4) if (f[i] > v) v = f[i];
-      this.pieceLift.set(p, v);
-    }
-    return v;
-  }
-
   /**
    * The hair reach (mm, with the quad margin) this scene really needs: the farthest hair of any piece's tool on its paper (and of the
    * card's own edge) at the current strength, not the 2.7 mm worst case of a watercolour tear at Edge fibres 2. 0 with Edge fibres 0.
@@ -2268,7 +2287,7 @@ export class Renderer {
       if (rl.layer.kind === 'tape') tapes.push({ kind: rl.layer.tape, liftMm: 0.35 + 0.9 * (rl.layer.look.glue?.lift ?? 0.3) });
       if (!rl.built || rl.layer.kind === 'tape' || rl.layer.kind === 'glue') continue;
       for (const p of rl.built.pieces) {
-        steps.push(rl.baseHeightMm + rl.elevationMm + p.elevationMm + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + LIFT_MM * this.maxLiftOf(p));
+        steps.push(rl.baseHeightMm + rl.elevationMm + p.elevationMm + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + LIFT_MM * maxLift(p.fields)); // (the lift raises a corner's step)
         if (p.look.glue.type === 'tape-corners') corners.push(0.35 + 0.9 * p.look.glue.lift);
       }
     }
@@ -2311,6 +2330,7 @@ export class Renderer {
    * programs are still compiling, one of the 3D modes, or a capture with a raster of its own, which does not depend on the zoom).
    */
   renderGlide(input: RenderInput, view: ViewState, to: Landing): RenderResult | null {
+    this.glareOnTheWay(viewScale(view.zoom, view.dpr), viewScale(to.zoom, view.dpr));
     if (this.constructor !== Renderer || !this.ready || captureRaster(layoutOf(input.project), renderedCapture(input.project))) return null;
     const S = viewScale(view.zoom, view.dpr), St = viewScale(to.zoom, view.dpr), last = this.lastResult;
     if (last?.mode === 'view') {
@@ -2602,18 +2622,38 @@ export class Renderer {
   protected straightOnScreen(): boolean {
     return true;
   }
+  /**
+   * A zoom goes in before the glare was made ahead, and is near the close view (a notch of the wheel is a twentieth): it is made between two
+   * pictures, in a turn of its own. The first close view made it beside itself, and that picture took twice as long (the page's part of it as well as
+   * the chip's). It is drawn once either way; where the zoom stops short of 1 it would have been made GLOW_AHEAD_MS later.
+   */
+  private glareOnTheWay(now: number, landing: number): void {
+    if (!(landing > now && landing >= GLARE_NEAR) || !this.glowSoon || this.glareTurn) return;
+    this.glareTurn = setTimeout(() => {
+      this.glareTurn = 0;
+      this.makeGlare();
+    }, 0);
+  }
+  private glareTurn: ReturnType<typeof setTimeout> | 0 = 0;
   private glowNow(): void {
-    const s = this.glowSoon;
     this.glowTimer = 0;
-    if (!s || this.kit.gl.isContextLost() || this.lastResult?.mode === 'view' || !this.straightOnScreen()) return;
+    if (!this.glowSoon) return;
     if (this.kit.hand() !== 0 || this.kit.pendingCount) return void (this.glowTimer = setTimeout(() => this.glowNow(), GLOW_AHEAD_MS));
+    if (this.makeGlare()) this.glowAheadMade++;
+  }
+  /** The glare of `glowSoon`, now. False: the card is not on screen that way any more. */
+  private makeGlare(): boolean {
+    const s = this.glowSoon;
+    if (!s || this.kit.gl.isContextLost() || this.lastResult?.mode === 'view' || !this.straightOnScreen()) return false;
+    clearTimeout(this.glowTimer);
+    this.glowTimer = 0;
     this.glowSoon = null;
     // (whole, not mended from what it was: the picture the zoom then shows is exact)
     this.viewGlowCache = null;
     if (this.glowFrame) this.glowFrame.held = null;
     const fr = layoutOf(s.input.project).frameRect, w = fr[2] - fr[0], h = fr[3] - fr[1], S = 1.0001;
     this.viewGlow(s.input, fr, { scale: S, fullW: Math.round(w * S), fullH: Math.round(h * S) } as ViewRegion, s.info);
-    this.glowAheadMade++;
+    return true;
   }
 
   /**
@@ -3032,7 +3072,7 @@ export class Renderer {
     for (const p of built.pieces) {
       yield* this.cache.ahead(p, ...coverage(p, pxPerMm, built.buildScale));
       // (and what a drawing would first look up in all of its texels)
-      this.maxLiftOf(p);
+      maxLift(p.fields);
       yield;
       meanColor(p);
       yield;
@@ -3174,7 +3214,7 @@ export class Renderer {
   }
 
   /** `shown`: for the desk round the picture that is on screen: the sheet that is in it. */
-  private sheetOf(project: Project, shown = false): CardSheet | null {
+  private sheetOf(project: Project, shown = this.heldDrawn): CardSheet | null {
     const underLid = renderedCapture(project).mode === 'scanner';
     if (!(this.onScreen || shown) || !this.deferFullPiece) return cardSheet(project, underLid);
     const s = this.sheetSoon.of(project, underLid), { wait } = this.sheetSoon;
