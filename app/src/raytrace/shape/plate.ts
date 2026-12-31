@@ -10,6 +10,7 @@
  */
 import { fbm2D } from '../../geometry/noise';
 import { GAP_MM, makeGrid, sampleGrid, smoothed, soften, type Grid } from '../../three/scene3d/heightfield';
+import { settle } from './settle';
 import { YIELD } from './yields';
 
 export interface Plate {
@@ -43,37 +44,16 @@ const LONG = 8, SHORT = 3;
 const SMALL = 8;
 
 /** One grid: `rounds` steps. `Y`: what the bends pull with (xx, yy, xy), kept between grids. */
-function* settle(p: Plate, Y: Float32Array, rounds: number): Generator<void, void> {
-  const { w, h, cell, z, low, to, hold, press, limit } = p, n = w * h, c2 = 1 / (cell * cell), q = 0.25 * c2;
+function steps(p: Plate, Y: Float32Array, rounds: number): Generator<void, void> {
+  const { w, h, cell, z, low, to, hold, press, limit } = p, n = w * h, c2 = 1 / (cell * cell), pressed = new Float64Array(n), held = new Float64Array(n), by = new Float64Array(n);
   // (the second derivatives and their transpose make nothing more than 32 / cell^4 times larger)
-  const L = 5.8 * c2, lean = p.lean ?? LEAN, tau = lean / L, sig = 1 / (lean * L), was = z.slice(), pull = new Float32Array(n);
-  for (let r = 0; r < rounds; r++) {
-    // what the bends pull at each point: the transpose of the second derivatives
-    pull.fill(0);
-    for (let j = 1; j + 1 < h; j++) for (let i = 1; i + 1 < w; i++) {
-      const k = j * w + i, a = Y[3 * k] * c2, b = Y[3 * k + 1] * c2, c = 2 * Y[3 * k + 2] * q;
-      pull[k - 1] += a; pull[k + 1] += a; pull[k - w] += b; pull[k + w] += b; pull[k] -= 2 * (a + b);
-      pull[k + w + 1] += c; pull[k - w - 1] += c; pull[k + w - 1] -= c; pull[k - w + 1] -= c;
-    }
-    for (let k = 0; k < n; k++) {
-      const old = z[k];
-      let v = (old - tau * (pull[k] + (low[k] > NONE ? press : 0)) + tau * hold[k] * to[k]) / (1 + tau * hold[k]);
-      if (v < low[k]) v = low[k];
-      z[k] = v;
-      was[k] = 2 * v - old;
-    }
-    for (let j = 1; j + 1 < h; j++) for (let i = 1; i + 1 < w; i++) {
-      const k = j * w + i, m = was[k];
-      const xx = Y[3 * k] + sig * c2 * (was[k - 1] + was[k + 1] - 2 * m), yy = Y[3 * k + 1] + sig * c2 * (was[k - w] + was[k + w] - 2 * m), xy = Y[3 * k + 2] + sig * q * (was[k + w + 1] + was[k - w - 1] - was[k + w - 1] - was[k - w + 1]);
-      // along the two ways it bends: weaker by what is elastic, and never more than the paper can stand
-      const mid = 0.5 * (xx + yy), d = 0.5 * (xx - yy), s = Math.sqrt(d * d + xy * xy), top = limit[k], soft = 1 / (1 + sig);
-      let e1 = (mid + s) * soft, e2 = (mid - s) * soft;
-      e1 = e1 > top ? top : e1 < -top ? -top : e1; e2 = e2 > top ? top : e2 < -top ? -top : e2;
-      const nm = 0.5 * (e1 + e2), f = s > 1e-12 ? (0.5 * (e1 - e2)) / s : 0;
-      Y[3 * k] = nm + d * f; Y[3 * k + 1] = nm - d * f; Y[3 * k + 2] = xy * f;
-    }
-    if (r % 12 === 11) yield;
+  const L = 5.8 * c2, lean = p.lean ?? LEAN, tau = lean / L, sig = 1 / (lean * L);
+  for (let k = 0; k < n; k++) {
+    pressed[k] = low[k] > NONE ? press : 0;
+    held[k] = tau * hold[k] * to[k];
+    by[k] = 1 + tau * hold[k];
   }
+  return settle({ w, h, z, low, limit, Y, press: pressed, held, by, c2, tau, sig }, rounds);
 }
 
 /** Every second point. `most`: the highest near it (what one lies on must not get lost between the points), else the mean. */
@@ -115,7 +95,7 @@ export function* rest(p: Plate, rounds: readonly number[] = [160, 260, 420, 600]
         for (let e = 0; e < 3; e++) Y[3 * k + e] = tap(y, W, H, i / 2, j / 2, 3, e);
       }
     }
-    yield* settle(q, Y, small ? SMALL * rounds[level] : rounds[level]);
+    yield* steps(q, Y, small ? SMALL * rounds[level] : rounds[level]);
     return Y;
   };
   yield* run(p, 0);
