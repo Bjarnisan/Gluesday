@@ -210,6 +210,9 @@ function waxGrain(c: Ctx, st: MarkStroke, path: Sample[], f: Foot, seed: number)
   const col = hexLin(st.color), deep = deeper(col);
   const speck = noise2(seed + 2), clump = noise2(seed + 3), lanes = noise1(seed + 4), fine = noise2(seed + 6), slow = noise1(seed + 5);
   const hand = handOf(st, path, seed), rough = hand.rough, half = st.widthMm / 2;
+  // (edge 4: this stick's end, as it is turned in the hand, leaves coarser or finer specks than the last stroke did, and the paper's own bumps,
+  //  the same for every stroke, count for more beside them)
+  const own = st.edge === 4, grain = own ? 0.78 + 0.5 * mulberry32(seed + 43)() : 1, bumps = own ? 0.56 : 0.46;
   const unsteady = 0.45 + 1.1 * rough; // (a flawless hand keeps a little of the lanes: they are the tip's, not the hand's)
   // (on very rough stock its big bumps alone would leave white patches, not specks)
   const coarse = 0.2 * Math.max(0, c.rough - 0.6);
@@ -224,7 +227,7 @@ function waxGrain(c: Ctx, st: MarkStroke, path: Sample[], f: Foot, seed: number)
     const press = f.prs[fk] * Math.min(1, full * 1.4) * (1 + 0.2 * rough)
       + 0.19 * lane * unsteady + 0.14 * hand.tone(s) * (0.2 + 1.8 * rough) + 0.1 * rest + 0.34 * rough * rough * slow(s / 5 + 7);
     // how high this dot of paper stands: its own tooth, and finer hollows that the drag draws out across the way the hand went
-    const H = (0.46 - coarse) * c.hgt[k] + (0.38 + coarse) * speck(s * 3.3, mm * 1.7 + 31) + 0.16 * fine((x * 0.6 - y * 0.8) * 7.3, (x * 0.8 + y * 0.6) * 7.3);
+    const H = (bumps - coarse) * c.hgt[k] + (0.84 - bumps + coarse) * speck(s * 3.3 * grain, mm * 1.7 * grain + 31) + 0.16 * fine((x * 0.6 - y * 0.8) * 7.3, (x * 0.8 + y * 0.6) * 7.3);
     // the wax reaches down as far as the pressure and what is already there let it; smooth stock has little to skip, rough card much
     const th = 0.8 - 0.56 * press - 0.07 * Math.min(1, f.prev[fk]) - 0.1 * Math.min(1, c.thick[k]) - 0.3 * Math.max(0, 0.6 - c.rough)
       + 0.14 * Math.max(0, c.rough - 0.6) + 0.14 * (clump(x * 0.8, y * 0.8) - 0.5);
@@ -297,7 +300,7 @@ function pencilGrain(c: Ctx, st: MarkStroke, path: Sample[], f: Foot, seed: numb
 
 function crayon(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const edge = noise2(seed + 1);
-  const grainy = st.edge === 3;
+  const grainy = st.edge === 3 || st.edge === 4;
   const f = footprint(c, path, st.widthMm / 2, 0.3, 0.3, (x, y) => [(edge(x * 2.3, y * 2.3) - 0.5) * 0.45, (edge(y * 2.3 + 40, x * 2.3) - 0.5) * 0.45], st.nib, grainy);
   if (!f) return;
   const col = hexLin(st.color);
@@ -355,7 +358,7 @@ function crayon(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
 
 function pencil(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const edge = noise2(seed + 1);
-  const grainy = st.edge === 3;
+  const grainy = st.edge === 3 || st.edge === 4;
   const rag = grainy ? 0.28 : 0.15;
   const f = footprint(c, path, st.widthMm / 2 + (grainy ? 0.08 : 0), grainy ? 0.5 : 0.75, grainy ? 0.25 : 0.35, (x, y) => [(edge(x * 4, y * 4) - 0.5) * rag, (edge(y * 4 + 9, x * 4) - 0.5) * rag], st.nib, grainy);
   if (!f) return;
@@ -430,7 +433,7 @@ function felt(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   //  slowly; what is fine about it comes from the fibres, below)
   const fine = !!st.edge;
   // (edge 3: each pass of the hand on its own, see passes())
-  const hand = st.edge === 3 && !st.clean ? passes(path, seed) : null;
+  const hand = (st.edge === 3 || st.edge === 4) && !st.clean ? passes(path, seed) : null;
   if (hand) path = hand.path;
   const f = footprint(c, path, st.widthMm / 2 + (st.clean ? 0 : (fine ? 0.14 : 0.18) * c.absorb), (st.clean ? 0.08 : fine ? 0.16 : 0.2) + (fine ? 0.22 : 0.45) * c.absorb, 0.1, st.clean ? null : fine ? (x, y) => [
     (wick(x * 1.1, y * 1.1) - 0.5) * reach * 0.45,
@@ -529,7 +532,7 @@ function paintFlat(c: Ctx, st: MarkStroke, path: Sample[], f: Foot, seed: number
 
 function poster(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   const edge = noise2(seed + 1);
-  const flat = st.edge === 3;
+  const flat = st.edge === 3 || st.edge === 4;
   const rag = (flat ? 0.3 : 0.7) * Math.min(1, st.widthMm / 4.5); // a small brush has a finer edge
   const f = footprint(c, path, st.widthMm / 2, 0.12, 0.35, st.clean ? null : (x, y) => [(edge(x * 1.1, y * 1.1) - 0.5) * rag, (edge(y * 1.1 + 4, x * 1.1) - 0.5) * rag], st.nib, flat);
   if (!f) return;
@@ -553,6 +556,17 @@ function poster(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
 }
 
 const MEDIA = { crayon, felt, pencil, poster };
+
+/**
+ * No two strokes weigh the same (edge 4): a hand bears down more on one than on the next, and eases and leans along each. Only for wax and
+ * pencil, and not where a pen told its own pressure. A flawless hand keeps a little of it: no one presses like a machine.
+ */
+function weigh(path: Sample[], st: MarkStroke, seed: number): Sample[] {
+  if (st.edge !== 4 || (st.tool !== 'crayon' && st.tool !== 'pencil') || (st.drawn && st.points[0]?.length > 2)) return path;
+  const rough = st.clean ? 0 : 1 - (st.skill ?? 0.5), r = mulberry32(seed + 41), slow = noise1(seed + 42);
+  const stroke = 1 + (r() * 2 - 1) * (st.clean ? 0.04 : 0.09 + 0.09 * rough);
+  return path.map((p) => ({ ...p, p: Math.max(0.05, Math.min(1, p.p * stroke * (1 + (0.04 + 0.1 * rough) * slow(p.s / 13)))) }));
+}
 
 /** The paper's heights under a w x h rect (and its character), for running strokes over it. */
 function prepare(w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, spot: readonly [number, number], grainAngle: number): Ctx {
@@ -599,7 +613,8 @@ function draw(c: Ctx, strokes: MarkStroke[]): void {
   c.ink.fill(0);
   strokes.forEach((st, index) => {
     const path = handStroke(st, index);
-    if (path.length) MEDIA[st.tool](c, st, path, (st.seed ?? 1) * 977 + index * 53);
+    const seed = (st.seed ?? 1) * 977 + index * 53;
+    if (path.length) MEDIA[st.tool](c, st, weigh(path, st, seed), seed);
   });
 }
 
@@ -617,13 +632,16 @@ export interface Ink {
 export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, seed: number, strokes: MarkStroke[]): Ink {
   const n = w * h;
   const multiply = strokes[0]?.tool === 'felt';
-  const c = prepare(w, h, ox, oy, pxPerMm, paper, [hash01(seed, 'ink', 'x') * 400, hash01(seed, 'ink', 'y') * 400], 0);
+  // (edge 4: the bumps lie where they lie on the card, not where this stroke's own rect begins, so that all strokes meet the same ones)
+  const onCard = strokes.some((s) => s.edge === 4);
+  const x = hash01(seed, 'ink', 'x') * 400 + (onCard ? ox / pxPerMm : 0), y = hash01(seed, 'ink', 'y') * 400 + (onCard ? oy / pxPerMm : 0);
+  const c = prepare(w, h, ox, oy, pxPerMm, paper, [x, y], 0);
   const enc = (v: number) => Math.pow(clamp01(v), 1 / 2.2) * 255;
   const rgba = new Uint8ClampedArray(n * 4);
   const map = new Uint8ClampedArray(n * 4);
   // (wax, pencil and paint drawn from now on are run once, keeping account of what shows through. What was saved before is run as it was, twice,
   // so that not a byte of it moves)
-  const once = !multiply && strokes.every((s) => s.edge === 3);
+  const once = !multiply && strokes.every((s) => s.edge === 3 || s.edge === 4);
   c.img.fill(once ? 0 : 1);
   if (once) c.through = new Float32Array(n).fill(1);
   draw(c, strokes);

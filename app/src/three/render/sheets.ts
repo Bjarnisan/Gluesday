@@ -105,6 +105,35 @@ export function throughOf(front: THREE.Material): THREE.Color | undefined {
  */
 export const afterCard = (r: THREE.WebGLRenderer): void => r.getContext().flush();
 
+/**
+ * Whether every triangle of [start, start + count) of an index faces away from a camera that looks straight down (counter-clockwise
+ * from above is facing it: three.js's front). Such a part, drawn one-sided, gives no pixel in a picture from above. Nearly edge-on
+ * counts as facing up.
+ */
+export function facesDown(pos: ArrayLike<number>, index: ArrayLike<number>, start: number, count: number): boolean {
+  for (let t = start; t + 2 < start + count; t += 3) {
+    const a = 3 * index[t], b = 3 * index[t + 1], c = 3 * index[t + 2];
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1];
+    // (all but edge-on: the chip rounds the corners in 32 bits, to about 1e-7 of how far they are from 0, and must not find it facing up)
+    const far = 1 + Math.max(Math.abs(pos[a]), Math.abs(pos[a + 1]), Math.abs(pos[b]), Math.abs(pos[b + 1]), Math.abs(pos[c]), Math.abs(pos[c + 1]));
+    if (!(ux * vy - uy * vx < -1e-5 * far * (Math.abs(ux) + Math.abs(uy) + Math.abs(vx) + Math.abs(vy)))) return false;
+  }
+  return true;
+}
+
+/** The groups of a geometry that face down (facesDown), kept while its positions are the same. */
+const downOf = new WeakMap<THREE.BufferGeometry, { version: number; parts: number[] }>();
+function downParts(g: THREE.BufferGeometry): number[] {
+  const p = g.attributes.position as THREE.BufferAttribute, ix = g.index, had = downOf.get(g);
+  if (had && had.version === p.version) return had.parts;
+  const parts = ix ? g.groups.flatMap((q, i) => (facesDown(p.array, ix.array, q.start, q.count) ? [i] : [])) : [];
+  downOf.set(g, { version: p.version, parts });
+  return parts;
+}
+
+/** Drawn instead of a part that gives no pixel (SheetSet.hideDown). */
+const skipped = new THREE.MeshBasicMaterial({ visible: false });
+
 export class SheetSet {
   readonly group = new THREE.Group();
   /** The shadow casters, a scene of their own. */
@@ -326,6 +355,31 @@ export class SheetSet {
     draw(this.casters);
     set(false);
   };
+
+  /**
+   * A picture from straight above (the top-down passes, never the shadow maps: those draw the casters): the parts that face down and
+   * are drawn one-sided give no pixel there, but cost their vertices and a call each, so they are left out (on: true) and put back
+   * (on: false). Only where the mesh is not turned over or tilted by its matrix.
+   */
+  hideDown(on: boolean): void {
+    if (!on) {
+      for (const [mesh, i, m] of this.hidden) mesh.material[i] = m;
+      this.hidden = [];
+      return;
+    }
+    for (const e of this.entries.values()) {
+      const { mesh } = e;
+      mesh.updateWorldMatrix(true, false);
+      const w = mesh.matrixWorld.elements;
+      // (seen along z the matrix may only move, scale and turn the mesh in its plane: no tilt into xy, no mirror)
+      if (!Array.isArray(mesh.material) || w[8] !== 0 || w[9] !== 0 || !(w[0] * w[5] - w[4] * w[1] > 0)) continue;
+      for (const i of downParts(mesh.geometry)) {
+        const g = mesh.geometry.groups[i], m = mesh.material[g.materialIndex ?? i];
+        if (m && m.visible && m.side === THREE.FrontSide) (this.hidden.push([mesh, g.materialIndex ?? i, m]), (mesh.material[g.materialIndex ?? i] = skipped));
+      }
+    }
+  }
+  private hidden: [THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>, number, THREE.Material][] = [];
 
   /** Before the shadow maps of pass `n`. */
   startPass(n: number): void {

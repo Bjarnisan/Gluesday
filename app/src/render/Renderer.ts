@@ -319,6 +319,11 @@ export interface Region {
   fullH: number;
   /** A part of a picture that is there already (Renderer.patchScene). */
   part?: boolean;
+  /**
+   * A frame grown under the hand (render, 3D paper): the frame at rest, for the camera look to take its numbers from (where it is
+   * centred, how wide it is, where its grain lies), and how far (target px) its corner lies inside this one. The grown part continues it.
+   */
+  rest?: { frameRect: readonly number[]; imageRect: readonly number[]; fullW: number; fullH: number; dx: number; dy: number };
   /** ... drawn into it: nothing outside this box changes (render/window.ts). */
   cut?: Box;
 }
@@ -354,7 +359,7 @@ const SCANNER_VOID_MM = 60;
 /** Highest paper surface (mm above the table) of a scene: the scanner glass, the camera's 'front' focus. */
 function sceneMaxH(input: RenderInput, cardThick: number): number {
   let maxH = cardThick;
-  for (const { layer: l, baseHeightMm } of input.layers) if (l.kind === 'craft') maxH = Math.max(maxH, cardThick + baseHeightMm + 0.6 + craftTopMm(l.craft, l.sizeMm) * Math.abs(l.transform.scale));
+  for (const { layer: l, baseHeightMm } of input.layers) if (l.kind === 'craft') maxH = Math.max(maxH, cardThick + baseHeightMm + 0.6 + craftTopMm(l.craft, l.sizeMm, l.handle) * Math.abs(l.transform.scale));
   for (const rl of input.layers) if (rl.built) for (const p of rl.built.pieces) maxH = Math.max(maxH, cardThick + rl.baseHeightMm + rl.elevationMm + p.elevationMm + p.paper.thicknessMm);
   return maxH;
 }
@@ -1431,7 +1436,7 @@ export class Renderer {
     return null;
   }
   /** The frame at rest and its grid, for that (render). */
-  private restGrid: (Grid & { sq: number; W: number; H: number }) | null = null;
+  private restGrid: (Grid & { sq: number; W: number; H: number; imageRect: readonly number[] }) | null = null;
   /** Is the last picture this frame's? (the pictures are made, and laid over, only on the frame that is on the screen) */
   private heldShown(f: Frame): boolean {
     return this.lastResult?.texture === f.out.textures[0];
@@ -1890,9 +1895,13 @@ export class Renderer {
     // (3D paper, a hand at work: a frame that a piece over the edge grows keeps the grid of the frame at rest, grown outward by whole
     // alignPx, so the card keeps each sample's and mip's place and does not shimmer; at rest, and on files, the frame is as above)
     const { widthPx: W, heightPx: H } = input.project.canvas, g = this.restGrid, hold = this.holdsGrid();
-    if (hold === false) this.restGrid = { rect, sq, W, H, fullW, fullH, sx, sy };
+    let rest: Region['rest'];
+    if (hold === false) this.restGrid = { rect, sq, W, H, fullW, fullH, sx, sy, imageRect: layout.imageRect };
     // (not for a look with a raster of its own: that is a picture of the frame as it is, drawn over all of the target)
-    else if (hold && g && !captureRaster(layout, renderedCapture(input.project)) && g.sq === sq && g.W === W && g.H === H && rect.some((v, i) => v !== g.rect[i])) ({ rect, fullW, fullH, sx, sy } = grownGrid(g, rect, align));
+    else if (hold && g && !captureRaster(layout, renderedCapture(input.project)) && g.sq === sq && g.W === W && g.H === H && rect.some((v, i) => v !== g.rect[i])) {
+      ({ rect, fullW, fullH, sx, sy } = grownGrid(g, rect, align));
+      rest = { frameRect: g.rect, imageRect: g.imageRect, fullW: g.fullW, fullH: g.fullH, dx: Math.round((g.rect[0] - rect[0]) * sx), dy: Math.round((g.rect[1] - rect[1]) * sy) };
+    }
     // (the screen: only the part of the frame that has anything in it, a tile of the whole on the same grid)
     const shown = this.shownOf(input, rect);
     const [tileX, endX] = alignedSpan(shown[0] - rect[0], shown[2] - rect[0], sx, align);
@@ -1902,7 +1911,7 @@ export class Renderer {
     const texRect: [number, number, number, number] = [rect[0] + tileX / sx, rect[1] + tileY / sy, rect[0] + (tileX + padW) / sx, rect[1] + (tileY + padH) / sy];
     const f = this.frameFor(padW, padH);
     const gl = this.kit.gl;
-    let reg: Region = { cx0: texRect[0], cy0: texRect[1], cx1: texRect[2], cy1: texRect[3], w: padW, h: padH, scale: sx, tileX, tileY, fullW, fullH };
+    let reg: Region = { cx0: texRect[0], cy0: texRect[1], cx1: texRect[2], cy1: texRect[3], w: padW, h: padH, scale: sx, tileX, tileY, fullW, fullH, ...(rest ? { rest } : {}) };
     // (the region the pictures of a held piece were made for, if it is this one: one object, as the view frame's)
     const was = this.heldAt;
     if (was?.whole && was.f === f && sameRegion(was.r, reg)) reg = was.r;
@@ -3901,7 +3910,8 @@ export class Renderer {
       return;
     }
     this.optical().run(
-      { acc: f.acc, w: reg.w, h: reg.h, tileX: reg.tileX, tileY: reg.tileY, fullW: reg.fullW, fullH: reg.fullH, seed: captureSeed(project, renderedCapture(project)) },
+      // (a frame grown under the hand: the look of the frame at rest, continued: reg.rest)
+      { acc: f.acc, w: reg.w, h: reg.h, tileX: reg.tileX - (reg.rest?.dx ?? 0), tileY: reg.tileY - (reg.rest?.dy ?? 0), fullW: reg.rest?.fullW ?? reg.fullW, fullH: reg.rest?.fullH ?? reg.fullH, seed: captureSeed(project, renderedCapture(project)), ...(reg.rest ? { glowShift: [reg.rest.dx, reg.rest.dy] as [number, number] } : {}) },
       f.out,
       u,
       glow,
@@ -3914,12 +3924,12 @@ export class Renderer {
   /** The capture parameter vector of a frame (pure; its key decides whether the capture passes re-run). */
   protected uniformsFor(input: RenderInput, reg: Region, info: SceneInfo) {
     const project = input.project;
-    const frameW = reg.fullW;
+    const frameW = reg.rest?.fullW ?? reg.fullW;
     const layout = layoutOf(project);
     const c = renderedCapture(project);
     return captureUniforms(c, {
       ...info, scale: reg.scale, pxPerMm: project.canvas.dpi / 25.4, frameW,
-      frameRect: layout.frameRect, imageRect: layout.imageRect, seed: captureSeed(project, c), legacy: legacyLook(project.finish),
+      frameRect: reg.rest?.frameRect ?? layout.frameRect, imageRect: reg.rest?.imageRect ?? layout.imageRect, seed: captureSeed(project, c), legacy: legacyLook(project.finish),
     });
   }
 

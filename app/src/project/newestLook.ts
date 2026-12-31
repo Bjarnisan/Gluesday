@@ -38,6 +38,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.finishedAs': true,
   'Project.dustedAs': true,
   'Project.curledAs': true,
+  'Project.rimmedAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -83,6 +84,7 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.lips': 'never saved: worked out from drawV',
   'CutParams.steered': 'never saved: worked out from drawV',
   'CutParams.unevenRim': 'never saved: worked out from drawV',
+  'CutParams.smallRound': 'never saved: worked out from drawV',
   'CutParams.eaten': 'never saved: worked out from burnedAs',
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',
@@ -162,6 +164,7 @@ const SAY = {
   photo: () => 'Photos of the card are whiter and sharper, as a camera finishes them.',
   dust: () => 'Photos of the card show a trace of dust, as real paper does.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
+  rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -341,6 +344,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.curledAs !== NEW_CARD_MARKS.curledAs) {
       d.curledAs = NEW_CARD_MARKS.curledAs;
       if (d.opening) note('curl', 'card');
+    }
+    if (d.rimmedAs !== NEW_CARD_MARKS.rimmedAs) {
+      d.rimmedAs = NEW_CARD_MARKS.rimmedAs;
+      if (d.opening || lists(d as Project).some(({ layer }) => isPiece(layer))) note('rims', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;

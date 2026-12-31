@@ -37,7 +37,7 @@ export function bothSides(positions: Float32Array, index: Uint32Array, half: num
 }
 
 /** One fibre is lighter than the pile it makes: light goes from fibre to fibre and loses some at each. */
-const pileOf = (c: V3): V3 => { const most = Math.max(c[0], c[1], c[2], 0.01), k = Math.min(1.9, (0.93 / most) ** 0.85); return c.map((v) => v * k) as V3; };
+export const pileOf = (c: V3, up = 1.9): V3 => { const most = Math.max(c[0], c[1], c[2], 0.01), k = Math.min(up, (0.93 / most) ** 0.85); return c.map((v) => v * k) as V3; };
 
 /** The dye of the film, linear: what it mirrors is its own colour, a very little of it white. */
 function dyeOf(c: V3): V3 {

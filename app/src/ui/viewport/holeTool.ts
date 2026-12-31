@@ -7,6 +7,7 @@ import type { Layer, Project, Vec2 } from '../../model/types';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
 import { randomSeed } from '../../util/random';
 import { effectiveDefault } from '../../state/pieceDefaults';
+import { setHoleSheets } from '../../state/handleHoles';
 import { useStore } from '../../state/store';
 import { mended, punched } from '../../desk/dots';
 import { holeTool, makeHoles, mendHoles, pokeThrough, rowPoints, type Sheet } from '../../holes/make';
@@ -15,7 +16,7 @@ import { useToolPrefs } from '../panels/toolPrefs';
 /** Too hard (a pom-pom: too thick) for a pin or a punch. */
 const hard = (l: Layer): boolean => l.kind === 'craft' && (l.craft === 'button' || l.craft === 'eyes' || l.craft === 'pin' || l.craft === 'pompom');
 /** What a hole can be in: paper, writing, tape and wool. (Glue and glitter end at a hole in the card.) */
-const canHold = (l: Layer): boolean => l.kind === 'tape' || l.kind === 'image' || l.kind === 'text' || l.kind === 'shape' || (l.kind === 'craft' && !hard(l) && l.craft !== 'pins');
+const canHold = (l: Layer): boolean => l.kind === 'tape' || l.kind === 'image' || l.kind === 'text' || l.kind === 'shape' || (l.kind === 'craft' && !hard(l) && l.craft !== 'pins' && !l.handle);
 
 function sheets(p: Project): Sheet[] {
   const gi = groupIndex(p), out: Sheet[] = [];
@@ -28,6 +29,9 @@ function sheets(p: Project): Sheet[] {
   }
   return out;
 }
+
+// (a pipe cleaner handle gets its holes in the store: state/handleHoles.ts)
+setHoleSheets(sheets);
 
 const cardRings = (p: Project): Vec2[][] => cardOutline(p)?.rings ?? [[[0, 0], [p.canvas.widthPx, 0], [p.canvas.widthPx, p.canvas.heightPx], [0, p.canvas.heightPx]]];
 

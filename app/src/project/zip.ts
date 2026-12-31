@@ -17,6 +17,7 @@ import { normalizeSnow } from '../snowflake/geometry';
 import { strFromU8, strToU8, unzipSync, zipSync, type UnzipFileInfo, type Zippable } from 'fflate';
 import type { AssetMeta, CraftKind, CraftLayer, ID, Layer, PhotoAdjust, Project, ShapeKind, Vec2 } from '../model/types';
 import { CRAFT_DEFAULTS, CRAFT_KINDS, isPipe, sizeRange } from '../craftbox/model';
+import { HANDLE_MM, LEAN_MAX } from '../craftbox/handle';
 import { PIECES } from '../craftbox/goldBreak';
 import { MOST_HOLES } from '../craftbox/pins';
 import { normalizeMoveTag } from '../mech/tag';
@@ -445,7 +446,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
-  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8) delete l.drawV;
+  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8 && l.drawV !== 9) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.holeV !== undefined && glue.holeV !== 2) delete glue.holeV;
@@ -579,6 +580,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (json.dustedAs === 1) p.dustedAs = 1;
   delete p.curledAs;
   if (json.curledAs === 1) p.curledAs = 1;
+  delete p.rimmedAs;
+  if (json.rimmedAs === 1) p.rimmedAs = 1;
   if (json.burnedAs === 2 || json.burnedAs === 3) p.burnedAs = json.burnedAs;
   if (json.edgeSeen === 1) p.edgeSeen = 1;
 
@@ -850,6 +853,11 @@ function sanitizeCraft(l: CraftLayer): void {
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' || l.yarn === 'tinsel' ? l.yarn : 'wool';
   else delete l.yarn;
+  const h = l.handle;
+  if (h !== undefined) {
+    if (!isPipe(l.yarn) || !isObj(h)) delete l.handle;
+    else l.handle = { heightMm: Math.min(HANDLE_MM.max, Math.max(HANDLE_MM.min, num(h.heightMm, 40))), lean: Math.min(LEAN_MAX, Math.max(-LEAN_MAX, num(h.lean, 40))), ends: h.ends === 'flat' ? 'flat' : 'twisted', ...(Array.isArray(h.holes) && h.holes.some(Number.isFinite) ? { holes: h.holes.filter(Number.isFinite).slice(0, 8).map((n) => n >>> 0) } : {}) };
+  }
   if (l.craft === 'pompom') l.pom = l.pom === 'fluffy' ? 'fluffy' : 'tinsel';
   else delete l.pom;
   const [least, most] = sizeRange(l.craft, l.yarn);

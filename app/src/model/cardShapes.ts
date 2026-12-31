@@ -7,7 +7,7 @@
  * stretched one would look wrong: it is as large as fits, in the middle.
  */
 import { groupIndex } from './groups';
-import type { Background, Layer, Project, Vec2 } from './types';
+import type { Background, CraftLayer, Layer, Project, Vec2 } from './types';
 
 export const CARD_SHAPE_VERSION = 1;
 /** The hole size of a new stamp edge: holes and teeth in the proportion of a real stamp's perforation. */
@@ -244,9 +244,12 @@ export const normalizeOverEdge = (raw: unknown): OverEdge | undefined => (raw ==
 /** Glue, glitter and what is written end at the card's edge, whatever is chosen: there is nothing beyond it to lie on. */
 export const canStickOut = (l: Pick<Layer, 'kind'>): boolean => l.kind === 'image' || l.kind === 'text' || l.kind === 'shape' || l.kind === 'craft' || l.kind === 'tape';
 
+/** A pipe cleaner that stands up: scissors along the card's edge pass under it. */
+const isHandle = (l: Pick<Layer, 'kind'>): boolean => l.kind === 'craft' && !!(l as CraftLayer).handle;
+
 type Card = { background: Pick<Background, 'overEdge'> };
 /** Does this piece reach over the card's edge, when it lies there? Its own choice, else the card's. */
-export const sticksOut = (p: Card, l: Pick<Layer, 'kind' | 'overEdge'>): boolean => canStickOut(l) && (l.overEdge ?? p.background?.overEdge ?? 'cut') === 'out';
+export const sticksOut = (p: Card, l: Pick<Layer, 'kind' | 'overEdge'>): boolean => isHandle(l) || canStickOut(l) && (l.overEdge ?? p.background?.overEdge ?? 'cut') === 'out';
 
 /**
  * The card while a hand holds pieces: those are whole wherever they are, also on a card (or for a piece) that trims at the edge,
@@ -289,12 +292,20 @@ function halfSize(l: Layer, pxPerMm: number): Vec2 {
       return [(longest * (1 + l.letterSpacing) * cap * sx) / 2, ((1 + (lines.length - 1) * l.lineSpacing) * cap * sy) / 2];
     }
     case 'craft': {
+      if (l.handle && l.path?.length) return handleBox(l, pxPerMm, sx, sy);
       const r = (l.sizeMm * pxPerMm) / 2, far = (i: 0 | 1) => r + Math.max(0, ...(l.path ?? []).map((q) => Math.abs(q[i])));
       return [far(0) * sx, far(1) * sy];
     }
     default:
       return [0, 0];
   }
+}
+
+/** (its arch lies past its feet, on one side of them only; the box is taken even on both) */
+function handleBox(l: CraftLayer, pxPerMm: number, sx: number, sy: number): Vec2 {
+  const h = l.handle!, a = l.path![0], b = l.path![l.path!.length - 1], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, out = (1.12 * h.heightMm * Math.sin((h.lean * Math.PI) / 180) + Math.sign(h.lean) * l.sizeMm) * pxPerMm, wide = 1.5 * l.sizeMm * pxPerMm;
+  const at = [a, b, [a[0] + (dy / d) * out, a[1] - (dx / d) * out], [b[0] + (dy / d) * out, b[1] - (dx / d) * out]], far = (i: 0 | 1): number => wide + Math.max(...at.map((q) => Math.abs(q[i])));
+  return [far(0) * sx, far(1) * sy];
 }
 
 /** The room around the card, in shares of its short side: few steps, so that the picture does not grow with every pixel of a drag. */

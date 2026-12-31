@@ -122,6 +122,8 @@ export interface CutParams {
   steered?: true;
   /** Never stored: from drawV 7. The pale cut side is wide here and gone there (model/rimWander.ts), and a light letter cut out of dark print is cut at the letter. */
   unevenRim?: true;
+  /** Never stored: from drawV 9. From Weekend crafter up a round piece of a few mm is a round, not a polygon (cut/smallRound.ts). */
+  smallRound?: true;
 }
 
 export interface PaperParams {
@@ -255,7 +257,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
   handV?: 1 | 2;
-  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
@@ -418,7 +420,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3; flow?: 1 };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1 };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
   /**
@@ -572,6 +574,18 @@ export type CraftKind = 'cotton' | 'button' | 'eyes' | 'yarn' | 'pin' | 'thread'
 /** How a needle's thread lies on top. */
 export type StitchKind = 'running' | 'back' | 'cross';
 
+/** A pipe cleaner that stands up from the card, its feet at the first and the last point of its path (craftbox/handle.ts). */
+export interface PipeHandle {
+  /** From the card to the furthest point of its arch. */
+  heightMm: number;
+  /** Degrees from upright: more than 0 to the left of the way from its first foot to its last, less to the right. */
+  lean: number;
+  /** Behind the card: wound round its own legs, or bent flat. */
+  ends: 'twisted' | 'flat';
+  /** The holes that were made for it (Poke.n), in the card and in what lies there: they go where it goes, and with it. */
+  holes?: number[];
+}
+
 /** Where a card broke that is mended with gold, layer-local canvas px (craftbox/goldBreak.ts). */
 export interface GoldMend {
   v: 2;
@@ -602,6 +616,8 @@ export interface CraftLayer extends LayerBase {
   color: string;
   /** Yarn only: twisted cord, or soft knitting wool. */
   yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
+  /** Pipe cleaner and tinsel only: it stands up as a handle. Absent = it lies on the card. */
+  handle?: PipeHandle;
   /** Pom-pom only: with thin strips of metal film in it, or plain fluff (craftbox/pompom.ts). */
   pom?: 'tinsel' | 'fluffy';
   /** Drawn line (yarn, drawn cotton) in layer-local canvas px around the transform's x / y. */
@@ -1259,6 +1275,8 @@ export interface Project {
   dustedAs?: 1;
   /** A card made since the leaves of a standing card bend a little, in photos and 3D paper (ui/pages/card3d/leafBend.ts). Absent = they stand straight. */
   curledAs?: 1;
+  /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. */
+  rimmedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

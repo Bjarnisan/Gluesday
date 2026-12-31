@@ -51,9 +51,9 @@ describe('crayon, coloured pencil and poster paint', () => {
   });
 
   it('marks new strokes', () => {
-    expect(packStroke('crayon', '#000000', 4, [[0, 0]], 0.5, 1).e).toBe(3);
-    expect(packStroke('poster', '#000000', 4, [[0, 0]], 0.5, 1).e).toBe(3);
-    expect(packStroke('pencil', '#000000', 1, [[0, 0]], 0.5, 1).e).toBe(3);
+    expect(packStroke('crayon', '#000000', 4, [[0, 0]], 0.5, 1).e).toBe(4);
+    expect(packStroke('poster', '#000000', 4, [[0, 0]], 0.5, 1).e).toBe(4);
+    expect(packStroke('pencil', '#000000', 1, [[0, 0]], 0.5, 1).e).toBe(4);
   });
 
   it('leaves the paper showing in a light stroke of wax, and fills it when pressed', () => {

@@ -98,6 +98,9 @@ export interface SheetMaterial {
   backUp: boolean;
   /** Cut tool: 'torn' edges are thinned towards the outline in the geometry and show the core across `tornBandMm`. */
   cut: CutToolId | 'clean';
+  /** Its cut rim is uneven in a final picture (SheetSpec.rims): 'pale', one pale colour from edge to edge, or 'printed', where the side shows the
+   *  white of the core beside the print. */
+  rims?: 'pale' | 'printed';
   tornBandMm: number;
   /** 0..1: how far a dull knife or punch pushed the top face down along the cut (cut/scale.ts bladeLip). Absent = not at all. */
   lip?: number;
@@ -227,6 +230,8 @@ export interface Solid3D {
   skin?: Skin3D;
   /** A pom-pom (pom.ts): which part of it, and per vertex how light its fibre is and how far out (1: the rim of the heart). Fur and film are thin strips with ONE side. */
   pom?: { part: 'inside' | 'fur' | 'film'; shade: Float32Array; tinsel: boolean };
+  /** A pipe cleaner that stands up as a handle (handle.ts); in a view that is drawn all the time it is shaded as a pom-pom is (`pom`). */
+  stem?: { part: 'body' | 'hairs' | 'wire'; tinsel: boolean };
   /** Linear RGB, roughness 0..1, opacity 0..1 (1 = opaque), index of refraction. */
   color: RGB3;
   roughness: number;

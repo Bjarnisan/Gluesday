@@ -37,13 +37,13 @@ const jitter = (r: Ring) => {
 describe('the mark', () => {
   it('is on new pieces, reaches the cut, and a piece without it has none', () => {
     const p = createProject(), l = createShapeLayer(p, 'star');
-    expect(l.drawV).toBe(8);
+    expect(l.drawV).toBe(9);
     expect(resolveLook(p, l).cut.v).toBe(2);
     expect(resolveLook(p, l).glue.v).toBe(3); // (the glitter-glue curl and the slide on glossy paper are drawn the new way)
     delete l.drawV;
     expect(resolveLook(p, l).cut.v).toBeUndefined();
     expect(resolveLook(p, l).glue.v).toBeUndefined();
-    const bad = { ...l, drawV: 9 } as unknown as typeof l;
+    const bad = { ...l, drawV: 10 } as unknown as typeof l;
     sanitizeLayerOptionals(bad);
     expect('drawV' in bad).toBe(false);
   });

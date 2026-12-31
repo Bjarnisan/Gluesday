@@ -37,6 +37,7 @@ import { snipSmallHoles } from './snipHoles';
 import { offSquareRing } from './offSquare';
 import { straightSnips } from './handSnips';
 import { STEER_FROM, steeredSnips } from './steered';
+import { cutSmallRounds } from './smallRound';
 import { layLips } from './lips';
 import { lumpMm, roughLine } from './roughLine';
 import { tornCut } from './torn';
@@ -243,6 +244,8 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   }
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
   if (tool === 'scissors' && cut.v === 2 && !src.lettering) snipSmallHoles(res, lineRings, src.outline, pxPerMm, seed, ladder);
+  // a round of a few mm is turned through the blades, not snipped into a polygon (pieces made from now on, drawV 9: cut/smallRound.ts)
+  if (cut.smallRound && tool === 'scissors' && !src.lettering) cutSmallRounds(res, lineRings, { pxPerMm, ladder, rough, close: cut.marginFill === 'subject', seed });
   // the folded-over slivers go where the edge ended up (pieces made from now on, drawV 5)
   if (tool === 'scissors' && cut.lips && res.flaps.length) res.flaps = layLips(res.flaps, res.rings, pxPerMm, seed);
   res.meta = { skill: ladder, ladder, r: skill, seed: seed % 100000, ...(res.meta ?? {}) };
