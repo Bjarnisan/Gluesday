@@ -54,7 +54,7 @@ export interface ClearMatter {
   /** Film: how high its own crepe wrinkles are; 0 = it has none. */
   crepe: number;
 }
-export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated';
+export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated' | 'evened' | 'board';
 export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-film' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-hot-shade' | 'glue-air' | 'tape-clear' | 'tape-flat' | 'tape-masking' | 'tape-washi' | 'tape-glitter' | 'tape-glitter-2' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
@@ -114,6 +114,10 @@ export const glueMatter = (look: string, brushed = false): ClearId | undefined =
 export const MATTER: Record<PaperId, PaperMatter> = {
   /** Construction paper: long, barely pressed, unevenly dyed groundwood. */
   woolly: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.1, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.042, 0.5] },
+  /** Construction paper as measured (cards with the mark measuredAs): the same dyed pulp, its grain fine and nearly even. */
+  evened: { kind: 'paper', mat: 'fine', relief: 0.1, dye: 0.035, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.008, 0.42], smooth: true },
+  /** Grey board as measured: pressed hard, its recycled fibres all but one grey. */
+  board: { kind: 'paper', mat: 'fine', relief: 0.07, dye: 0.015, freeMm: 0.02, gloss: 0.36, f0: 0.016, felt: [0.008, 0.42], smooth: true },
   /** Printer paper: short fibres, chalk between them, pressed smooth (smoother than card, as in three/material/params.ts SMOOTH_TOOTH). */
   plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019, felt: [0.0115, 0.4], smooth: true },
   /** Card: the same, denser. */
@@ -150,8 +154,10 @@ export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): PaperI
 /** How much denser a sheet is where its strands or flecks lie (three/material/index.ts STRAND_BLOCKS says the same as light held back). */
 const DENSER: Partial<Record<string, number>> = { washi: 1.3, recycled: 0.7, laid: 0.35 };
 
+/** Measured flecks: per cm2, paler, darker, and the share of the paler in whole hundredths with the orange share after the point. */
+const FLECK_FLOATS = 4;
 /** Floats per material in the photo shader's own table (body.ts Matter). */
-export const MATTER_FLOATS = 12 + NATURE_FLOATS + AGE_FLOATS + 4 + CREASE_FLOATS;
+export const MATTER_FLOATS = 12 + NATURE_FLOATS + AGE_FLOATS + FLECK_FLOATS + 4 + CREASE_FLOATS;
 /**
  * Dyed construction paper: how much of its felt a photo shows. It is seen by its dye, hardly by its ridges (reference 08 kids-cutout-collage-flowers beside the
  * same card of ours, both 2.7 dots a mm: with all of the felt our green, red and orange were 1.2 to 1.8 times as rough as the real sheets from 0.35 to 2.4 mm, without it 0.9 to 1.25;
@@ -183,6 +189,8 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0, dyed = m.matter === 'woolly' && !white && !!nature;
     out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1) * (dyed ? DYED_FELT : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : q.round ? -2 : q.pebble ? -1 : 0, dyed ? 1 : 0])], k * MATTER_FLOATS);
     if (m.age) (out[k * MATTER_FLOATS + 13] = m.age.much), out.set(m.age.at, k * MATTER_FLOATS + 12 + NATURE_FLOATS);
+    const f = m.paper?.flecks;
+    if (f) out.set([f.perCm2, f.paler, f.darker, Math.round(100 * f.share) + Math.min(0.99, f.orange)], k * MATTER_FLOATS + 12 + NATURE_FLOATS + AGE_FLOATS);
   });
   return out;
 }

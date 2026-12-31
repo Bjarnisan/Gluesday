@@ -9,6 +9,7 @@
  * Light that enters one face and is not reflected or absorbed leaves the OTHER face diffusely (RtMaterial.transmit),
  * which the tracer does by moving the ray through the sheet: the inside of the sheet is never traced.
  */
+import type { Flecks } from '../model/measuredPaper';
 import type { Mark } from './matter/nature';
 import type { Nature, White } from '../model/pulp';
 import type { PaperTypeId } from '../model/types';
@@ -237,6 +238,8 @@ export interface RtPaper {
   seed: number;
   /** Photo quality: what this sheet is like, and what happened to it (matter/nature.ts). */
   nature?: Nature;
+  /** Measured coloured paper (model/measuredPaper.ts): the flecks on it. */
+  flecks?: Flecks;
   /** White paper: its own white (model/pulp.ts), and how much glue below shows through it (0..1). */
   white?: White & { dabs: number };
   marks?: Mark[];

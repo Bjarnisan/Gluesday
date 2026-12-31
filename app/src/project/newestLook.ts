@@ -15,7 +15,9 @@ import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
 import { layoutOf } from '../render/capture/caps';
 import { cardPaperOf, resolveLook } from '../model/look';
 import { groupIndex } from '../model/groups';
+import { MEASURED_GREY_BOARD } from '../model/measuredPaper';
 import * as N from '../model/newMarks';
+import { getPaperType } from '../model/papers';
 import { finishingOf } from '../raytrace/photo/finish';
 import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
@@ -44,6 +46,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.rimmedAs': true,
   'Project.mirroredAs': true,
   'Project.fibredAs': true,
+  'Project.measuredAs': true,
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Project.leggedAs': true,
@@ -192,6 +195,7 @@ const SAY = {
   foil: () => 'Foil in photos of the card mirrors the room round it.',
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
+  sheets: () => 'Coloured paper and grey board look as real sheets do.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
@@ -408,6 +412,14 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.fibredAs !== NEW_CARD_MARKS.fibredAs) {
       d.fibredAs = NEW_CARD_MARKS.fibredAs;
       note('fibres', 'card');
+    }
+    if (d.measuredAs !== NEW_CARD_MARKS.measuredAs) {
+      d.measuredAs = NEW_CARD_MARKS.measuredAs;
+      const measured = (id: string): boolean => id === 'construction' || id === 'greyboard';
+      const g = d.background;
+      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) note('sheets', 'card');
+      // (a card of grey board keeps its colour in itself: the board's own goes along, a chosen one stays)
+      if (g.paper.type === 'greyboard' && !g.paper.tint && g.color === getPaperType('greyboard').baseColor) g.color = MEASURED_GREY_BOARD;
     }
     if (d.tracedAs !== NEW_CARD_MARKS.tracedAs) {
       d.tracedAs = NEW_CARD_MARKS.tracedAs;

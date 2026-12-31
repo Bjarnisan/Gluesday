@@ -3303,6 +3303,13 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `model/pulp.ts` looseOf, `raytrace/matter/nature.ts` looseFibres, `raytrace/matter/body.ts`, `raytrace/matter/darkFibres.ts`, `sheet/nature.ts`; test `model/__tests__/looseFibres.test.ts`.
 - Open: not blind tested. The grain under the fibres varies far more than on the real sheets measured (about 30 % of dots more than 5 % lighter or darker than around them, against 2 to 3 % on flat blue reference photos of low resolution).
 
+**PAP-077 · Coloured paper and grey board as measured** — *Partly met* (owner has not seen it) · user (31 Dec, photos of real sheets)
+
+- In a photo, construction paper has a fine, nearly even grain and short, straight, faint flecks, as many and as strong as the sheet of that colour has (blue has orange ones). Grey board is lighter and warmer, with little grain. Only cards with the mark `measuredAs`: new ones, and old ones after "Update". Goes further than the calmer streaks the owner approved on 30 Dec; the owner decides from before and after.
+- Check: photo of a card with red, pink, green, blue, black and yellow paper and grey board, whole and close; a card saved before draws the same dots as before.
+- Evidence: `model/measuredPaper.ts`, `raytrace/matter/table.ts` evened and board, `raytrace/matter/nature.ts` flecked; test `model/__tests__/measuredPaper.test.ts`; an older card's photo compared, identical.
+- Open: black has no grey sheen and comes out darker than the real sheet. The grain of pink and black is still above the real one. The grey board's colour is from one set of photos; in Standard and 3D paper only its colour changes.
+
 ### Superseded in PAP
 
 - **PAP-21 · Thin papers opaque by default** (deduced) — superseded by GLU-027. Was: Thin papers stay opaque by default (no show-through of what lies beneath). Source: work log 4 §7 (design decisions); work log 5 §7. Note: Check against U014 texture bleed-through via glue wetting, which may supersede this in part. GLU-027 (faint dry show-through) is designed, not built.
