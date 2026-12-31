@@ -8833,6 +8833,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-290 · Poke holes through the card and what is glued on it** — *Partly met* · user
 
 - Holes, the third choice of the Cut tool (key O): Pin, Awl, Pencil, Hole punch, one size. A click makes a hole, a drag a row. It goes through the pieces that lie there and through the card; what lies behind shows (table, cutting mat, inside page). Design: docs/HOLES.md.
+- Holes made before a card is folded, poked or burnt, are on the page behind from the first moment, and go to their new place there when the fold is changed from side to top or back (`foldCard` in `app/src/model/pages.ts`; `holes/__tests__/make.test.ts`). A card that was folded before keeps what it has until its fold is changed.
 - A hole belongs to the sheet it is in: it moves, turns, is copied and deleted with it. "Take away" removes single holes; undo works on every step.
 - Shown in Standard, saved pictures, PDF, 3D paper and photos.
 - Source: owner, 25 Dec 2026: "And I want to be able to puncture holes. How clean the hole is depends on skill".
