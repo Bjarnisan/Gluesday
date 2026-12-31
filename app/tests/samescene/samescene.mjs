@@ -16,8 +16,12 @@ const old = treeOf(arg('against', 'main')), browser = await browserOf();
 const sides = await Promise.all([serve(old.app, browser, 5271), serve(APP, browser, 5272)]), left = [...names];
 let bad = 0, all = 0;
 const lane = async () => {
-  const pages = await Promise.all(sides.map((s) => s.page()));
-  for (let name; (name = left.shift()); ) await compare(name, pages);
+  for (let name; (name = left.shift()); ) {
+    // (pages of its own for every card: a page keeps what it made, and four of them with the packed card on top filled 16 GB)
+    const pages = await Promise.all(sides.map((s) => s.page()));
+    await compare(name, pages);
+    await Promise.all(pages.map((p) => p.context().close()));
+  }
 };
 const compare = async (name, pages) => {
   const t0 = Date.now();
