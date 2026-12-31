@@ -6574,10 +6574,11 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - What a pen leaves and what the paper keeps of it are two things. Wax and graphite stay on the bumps one sees and leave the hollows bare, with streaks along the stroke, less at the side of the tip; a pencil line is thin, grey and shines a little. On smooth paper a line is nearly whole, on rough paper it is broken.
 - A felt pen skips a little in deep hollows, creeps into soft paper, is darker where it stopped and where lines cross. A ballpoint is a thin line with a small blob at a start now and then.
 - Where a line runs over the edge of a piece it breaks beside the edge, comes down a little aside and leaves more on the edge itself.
-- Only writing made from now on (`written.bite`); older writing draws the same dots until Update card. Free drawings are as they were.
-- Source: two blind judges named the writing first and second among what gave our cards away (31 Dec): a clean outline, no answer to rough paper or to a step between sheets, blotches that do not follow the bumps.
-- Check: `build/marks/__tests__/bite.test.ts` (older writing by fingerprint, gaps where the bumps are low), `build/__tests__/settle.test.ts` (the edge of a piece).
-- Evidence: `app/src/build/marks/bite.ts`, `relief.ts`, `app/src/build/settle.ts`, `app/src/raytrace/matter/grip.ts`. Missing: in 3D paper the gaps have the right share and size but not the very bumps drawn there (it has its own); writing on the envelope and behind the doors of the calendar is as before; no new blind comparison yet.
+- Five hands besides the plain one (round, narrow, joined up, capitals, in a hurry), drawn as strokes for this program. A card picks one by its own number; who wrote on a card first goes on; another can be chosen (Handwriting, from the level More up). A small child prints, whatever hand is chosen.
+- Only writing made from now on (`written.bite`, `written.hand`); older writing draws the same dots until Update card, and keeps its hand then too. Free drawings are as they were.
+- Source: two blind judges named the writing first and second among what gave our cards away (31 Dec): a clean outline, no answer to rough paper or to a step between sheets, blotches that do not follow the bumps, one hand on every card.
+- Check: `build/marks/__tests__/bite.test.ts` (older writing by fingerprint, gaps where the bumps are low), `build/__tests__/settle.test.ts` (the edge of a piece), `fonts/handwriting/__tests__/hands.test.ts` (every character in every hand).
+- Evidence: `app/src/build/marks/bite.ts`, `relief.ts`, `app/src/build/settle.ts`, `app/src/raytrace/matter/grip.ts`, `app/src/fonts/handwriting/hands.ts`. Missing: in 3D paper the gaps have the right share and size but not the very bumps drawn there (it has its own); writing on the envelope and behind the doors of the calendar is as before; no new blind comparison yet.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 

@@ -394,6 +394,8 @@ export interface ImageLayer extends LayerBase {
 export type TextColorMode = 'single' | 'alternate' | 'palette-random' | 'custom';
 
 /** Cut-out lettering: every glyph becomes its own paper piece. */
+/** Whose handwriting it is (fonts/handwriting/hands.ts). 'plain' = absent = the one hand there was. */
+export type HandId = 'plain' | 'round' | 'narrow' | 'school' | 'capitals' | 'hurried';
 export interface TextLayer extends LayerBase {
   kind: 'text';
   /** Die-cut sticker (model/sticker.ts): every letter becomes its own die-cut sticker piece. Absent = not a sticker. */
@@ -422,7 +424,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1; bite?: 1 };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1; bite?: 1; hand?: HandId };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
   /**

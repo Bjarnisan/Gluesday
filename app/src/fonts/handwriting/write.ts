@@ -7,6 +7,7 @@ import type { MarkStroke, MarkTool } from '../../build/marks/types';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { expand, glyphFor } from './alphabet';
 import { layoutFlow } from './flow';
+import type { HandId } from '../../model/types';
 
 export interface WriteOptions {
   text: string;
@@ -32,6 +33,8 @@ export interface WriteOptions {
   wonkiness: number;
   /** The hand that writes now (flow.ts). Absent = as writing was laid out before it. */
   flow?: 1;
+  /** Whose hand (hands.ts; only with `flow`). Absent = the one hand there was. */
+  hand?: HandId;
   /** Colour of the n-th written letter. */
   colorOf: (letter: number) => string;
 }

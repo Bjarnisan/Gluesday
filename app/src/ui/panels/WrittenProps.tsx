@@ -5,7 +5,9 @@ import { WRITTEN_WONKINESS } from '../../build/written';
 import type { MarkTool } from '../../build/marks/types';
 import { isOverridden } from '../../model/look';
 import { formatSkill, SKILL_LADDER } from '../../model/skill';
-import type { Project, TextLayer } from '../../model/types';
+import type { HandId, Project, TextLayer } from '../../model/types';
+import { nextHand } from '../../fonts/handwriting/hands';
+import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Setting } from '../level/Setting';
 import { startDrawing } from '../viewport/drawStore';
@@ -21,6 +23,15 @@ const PENS: { value: MarkTool; label: string; hint: string }[] = [
   { value: 'crayon', label: 'Crayon', hint: 'Waxy, skips over the paper’s grain' },
   { value: 'pencil', label: 'Pencil', hint: 'A thin coloured pencil' },
   { value: 'poster', label: 'Paint', hint: 'Thick poster paint with a brush' },
+];
+
+const WHOSE: { value: HandId; label: string; hint: string }[] = [
+  { value: 'plain', label: 'Plain print', hint: 'Simple letters, each on its own' },
+  { value: 'round', label: 'Round', hint: 'Wide, upright, round letters' },
+  { value: 'narrow', label: 'Narrow', hint: 'Tall, narrow letters that lean' },
+  { value: 'school', label: 'Joined up', hint: 'Loops and joins, as learnt at school' },
+  { value: 'capitals', label: 'Capitals', hint: 'Small capitals all the way' },
+  { value: 'hurried', label: 'In a hurry', hint: 'Low and quick, the ends run off' },
 ];
 
 /** A message is written much smaller than a cut-out title. */
@@ -48,7 +59,7 @@ export function TextModeChips({ layer }: { layer: TextLayer }) {
               delete l.written;
               return;
             }
-            l.written = { v: 1, tool: 'felt', e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE };
+            l.written = { v: 1, tool: 'felt', e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE, hand: nextHand(useStore.getState().project) };
             l.colorMode = 'single';
             l.sizeMm = Math.min(l.sizeMm, MESSAGE_CAP_MM);
           },
@@ -111,6 +122,12 @@ export function WrittenControls({ project, layer, swatches }: { project: Project
           />
         </div>
       </Setting>
+      {layer.written!.flow && (
+        <Setting level="more">
+          <div className="pp-sub">Handwriting</div>
+          <ChoiceChips<HandId> ariaLabel="Handwriting" value={layer.written!.hand ?? 'plain'} columns={3} options={WHOSE} onChange={(v) => edit(layer, (l) => void (l.written!.hand = v), 'Handwriting')} />
+        </Setting>
+      )}
       <Setting level="more">
         <Slider label="Line spacing" fx="lineSpacing" value={layer.lineSpacing} min={1} max={3} step={0.05} format={(v) => `${v.toFixed(2)}×`} hint="Gap between the lines" onChange={(v) => edit(layer, (l) => void (l.lineSpacing = v), 'Line spacing', 'lines')} />
       </Setting>
