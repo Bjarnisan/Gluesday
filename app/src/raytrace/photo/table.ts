@@ -15,7 +15,8 @@ import { cutToOutline, matEdge, matOutline } from '../mat';
 import type { RtCamera, RtMaterial, RtMesh, RtScene, RtTexture, V3 } from '../scene';
 import { FLAT } from '../skin';
 import { FELT, LINEN } from './cloth';
-import { BOARDS, OLD_BOARDS } from './boards';
+import { BOARDS } from './birch';
+import { OLD_BOARDS } from './boards';
 import { breathe, painted } from './heavy';
 import { KRAFT } from './kraft';
 import { MAT, matUniforms } from './matLook';
@@ -131,7 +132,7 @@ const dot3 = (a: readonly number[], b: readonly number[]): number => a[0] * b[0]
 
 export const onMat = (project: Project): boolean => project.background.surface === 'cutting-mat';
 const program = (look: Look): [name: string, vs: string, fs: string] => [`raytrace-photo-${look}`, VS, FS(look)];
-/** A card with Project.woodAs has its wooden tables from boards.ts (RND-232), the one under a cutting mat too. */
+/** A card with Project.woodAs has its wooden tables from birch.ts and boards.ts (RND-232), the one under a cutting mat too. */
 const FROM_LOGS: Partial<Record<Look, Look>> = { wood: 'boards', dark: 'oldBoards' };
 const looks = (project: Project): Look[] => {
   const all: Look[] = onMat(project) ? ['wood', 'mat'] : [BY_KIND[SURFACE_KIND[project.background.surface] ?? 1] ?? 'other'];

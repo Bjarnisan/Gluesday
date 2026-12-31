@@ -13075,9 +13075,9 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 **RND-232 · The wooden tables of a photo look like real wood** - *Partly met* (two judges: "tables smeared, grain as short dashes, black cracks in the dark wood") · deduced
 
-- Pale and dark wood are boards cut from a log (`raytrace/photo/boards.ts`): year lines that run on, arches on flat sawn boards, close straight lines on quarter sawn ones, a knot here and there; short faint pores along the fibres; a thin finish with uneven sheen and hair scratches. No cup rings and no dark nicks. The boards' places and, within 2 %, their mean colour, shine and roughness are as before.
+- Pale wood is a glued birch top (`raytrace/photo/birch.ts`): staves 4 cm wide in pieces of 3 to 12 widths, each its own tone from cream to honey, soft faint year lines, a long arch on about one piece in six, strong figure on one in six (mostly in the shine), tiny knots away from the card, short pith dashes, satin varnish. Dark wood is boards cut from a log (`raytrace/photo/boards.ts`): year lines that run on and arches, short faint pores, a few broad faint bands. No cup rings and no dark nicks. Mean colour, shine and roughness of each table are within 1 % of the older ones.
 - Only cards with `Project.woodAs` (new ones; an older card through "Update to the newest look"). Without the mark the older tables' programs, to the bit. The Standard and 3D paper views have tables of their own and are not changed.
-- Source: blind test of our photos against real ones.
+- Source: blind test of our photos against real ones; numbers and observations from a real glued birch top.
 - Check: `raytrace/photo/__tests__/boards.test.ts`, `project/__tests__/newestLook.test.ts`.
-- Not met yet: the owner has not seen it; no new blind test; some boards' lines are more regular than real ones; the dark wood has less figure than a real walnut top.
-- Evidence: two cards of the blind test before and after, by window and lamp, 3000 px. Table textures: mean linear colour within 1.5 % of the older tables; painting them takes the same time (about 1 s of a 90 s photo).
+- Not met yet: the owner has not seen it; no new blind test; the birch is less yellow than the real top (its mean colour was kept as before, so that white paper beside it does not change) and its figure and scratches are weaker; the dark wood has not yet been redone from the real oiled board (broad colour bands, pores that turn with the grain, strips of different tones, matt).
+- Evidence: cards 02 (standing), 09 and 14 of the blind test before and after, by day and lamp, 3000 px. White card paper in the finished photo within 1 of 255 levels; painting the tables takes the same time (about 1 s of a 90 s photo).
