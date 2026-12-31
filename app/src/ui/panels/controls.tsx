@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Field, Panel, TextInput, textOf } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import type { SectionLevel } from '../level/levels';
+import { useAnew } from '../kit/anew';
 import { MoreSettings } from '../level/MoreSettings';
 import { useScopeInfo } from '../level/scopeContext';
 import { resetNote } from '../level/wording';
@@ -68,7 +69,7 @@ export function numFieldName(label: ReactNode, suffix?: string): string | undefi
  * "120" no longer jumps through 1 and 12 on the way); Escape puts the old value back. The arrow keys
  * step and commit at once (Shift: ten steps). Built from the kit TextInput.
  */
-export function NumField(props: {
+interface NumFieldProps {
   label: ReactNode;
   value: number;
   onChange: (v: number) => void;
@@ -80,7 +81,14 @@ export function NumField(props: {
   hint?: string;
   /** Spoken name (default: the label text plus the unit, "X (mm)"). */
   ariaLabel?: string;
-}) {
+}
+
+/** (for another piece it is another field: what was typed for the piece before is not carried over, kit/anew.ts) */
+export function NumField(props: NumFieldProps) {
+  return <NumFieldBox key={useAnew()} {...props} />;
+}
+
+function NumFieldBox(props: NumFieldProps) {
   const digits = props.digits ?? 1;
   const fmt = (v: number) => (Number.isFinite(v) ? String(Number(v.toFixed(digits))) : '');
   const [text, setText] = useState(fmt(props.value));

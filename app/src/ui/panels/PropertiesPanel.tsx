@@ -3,7 +3,7 @@
  * sections. Multi-selection edits apply to all selected pieces. OWNER: panels/viewport agent.
  */
 import { isSnipped } from '../../snowflake/ops';
-import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { GlueLayer, Layer, LookOverrides, PieceLook, Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { mirrorLayer, setScaleEdit } from '../../state/recutRules';
@@ -15,6 +15,7 @@ import { edgeGeometry, stretchSingle } from '../viewport/stretch';
 import { getStyle, STYLES } from '../../model/styles';
 import { mmToPx, pxToMm } from '../../model/units';
 import { Button, Panel, Select, Slider, Toggle } from '../kit';
+import { AnewContext } from '../kit/anew';
 import { canStickOut, sticksOut } from '../../model/cardShapes';
 import { crossesEdge, setPieceOverEdge } from '../cardShape/ops';
 import { OVER_EDGE_ONE } from '../cardShape/words';
@@ -40,6 +41,7 @@ import { Setting } from '../level/Setting';
 import { LevelRoot } from '../level/LevelRoot';
 import { heightSectionLevel, isDepthStyle } from './heightLevel';
 import { deg as fmtDeg, mm } from './format';
+import { WhoContext } from './who';
 
 const r2d = (r: number) => (r * 180) / Math.PI;
 const d2r = (d: number) => (d * Math.PI) / 180;
@@ -87,33 +89,33 @@ type LookProps = { project: Pick<Project, 'styleId' | 'pieceDefaults'>; layers: 
  */
 export const lookEqual = (a: LookProps, b: LookProps) => a.project.styleId === b.project.styleId && a.project.pieceDefaults === b.project.pieceDefaults && sameLooks(a.layers, b.layers);
 
-const sameValues = (a: object, b: object): boolean => {
+const sameValues = (a: object, b: object, but?: string): boolean => {
   const ka = Object.keys(a) as (keyof typeof a)[];
-  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+  return ka.length === Object.keys(b).length && ka.every((k) => k in b && (k === but || a[k] === b[k]));
 };
 /**
- * The pieces' looks differ, but not in what these parts of the panel show: the values in force are the same, and so is what the piece has of
- * its own there (the marks "differs from the style"). A slider in Cut then leaves Paper and Glue alone, unless it really changes them (a
- * neater hand takes better paper and glue).
+ * The same pieces; or one piece and another one (whom a control edits is asked when it is used: who.ts) of the same `sort`: what the part of
+ * the panel makes of the kind of piece.
  */
-function sameShown(a: LookProps, b: LookProps, own: keyof LookOverrides, shows: (look: PieceLook) => object): boolean {
-  if (a.project.styleId !== b.project.styleId || a.project.pieceDefaults !== b.project.pieceDefaults || (a.project as Project).sheets !== (b.project as Project).sheets) return false;
-  return (
-    a.layers.length === b.layers.length &&
-    a.layers.every((l, i) => {
-      const m = b.layers[i];
-      if (l.id !== m.id || l.kind !== m.kind || l.seed !== m.seed || (l.kind === 'text' && m.kind === 'text' && l.fontId !== m.fontId)) return false;
-      if (l.look === m.look) return true;
-      if (l.look[own] !== m.look[own]) return false;
-      return sameValues(shows(effectiveLook(a.project, l)), shows(effectiveLook(b.project, m)));
-    })
-  );
+const alike = (a: readonly Layer[], b: readonly Layer[], sort: (l: Layer) => unknown = () => ''): boolean => a.length === b.length && a.every((l, i) => (a.length === 1 ? sort(l) === sort(b[i]) : l.id === b[i].id));
+/**
+ * The pieces' looks differ, but not in what this part of the panel shows: the values in force are the same, and so is what the piece has of
+ * its own there (the marks "differs from the style"). A slider in Cut then leaves Paper and Glue alone, unless it really changes them (a
+ * neater hand takes better paper and glue), and another piece that is cut and glued alike leaves all of them. (The seed of the cut is
+ * nowhere shown.)
+ */
+function sameShown(a: LookProps, b: LookProps, own: keyof LookOverrides, shows: (look: PieceLook) => object, sort: (l: Layer) => unknown): boolean {
+  if (a.project.styleId !== b.project.styleId || a.project.pieceDefaults !== b.project.pieceDefaults || (a.project as Project).sheets !== (b.project as Project).sheets || !alike(a.layers, b.layers, sort)) return false;
+  return a.layers.every((l, i) => {
+    const m = b.layers[i];
+    return l === m || (sameValues(l.look[own] ?? {}, m.look[own] ?? {}, 'seed') && sameValues(shows(effectiveLook(a.project, l)), shows(effectiveLook(b.project, m)), 'seed'));
+  });
 }
-const CutSectionM = memo(CutSection, (a, b) => lookEqual(a, b) || sameShown(a, b, 'cut', (look) => look.cut));
+const CutSectionM = memo(CutSection, (a, b) => lookEqual(a, b) || sameShown(a, b, 'cut', (look) => look.cut, (l) => l.kind));
 // (the White border slider stands in this section and reads the layer itself, not its look)
-const PaperSectionM = memo(PaperSection, (a, b) => (lookEqual(a, b) || sameShown(a, b, 'paper', (look) => look.paper)) && a.layers.every((l, i) => (l as { printBorderMm?: number }).printBorderMm === (b.layers[i] as { printBorderMm?: number }).printBorderMm));
+const PaperSectionM = memo(PaperSection, (a, b) => (lookEqual(a, b) || sameShown(a, b, 'paper', (look) => look.paper, (l) => l.kind === 'image')) && a.layers.every((l, i) => (l as { printBorderMm?: number }).printBorderMm === (b.layers[i] as { printBorderMm?: number }).printBorderMm));
 // (how hard a piece is pressed down goes by the skill it is cut with, until it is set)
-const GlueSectionM = memo(GlueSection, (a, b) => lookEqual(a, b) || sameShown(a, b, 'glue', ({ glue, cut: { skill: ladder } }) => ({ ...glue, pressing: glue.pressing ?? defaultPressing(ladder) })));
+const GlueSectionM = memo(GlueSection, (a, b) => lookEqual(a, b) || sameShown(a, b, 'glue', ({ glue, cut: { skill: ladder } }) => ({ ...glue, pressing: glue.pressing ?? defaultPressing(ladder) }), (l) => l.kind === 'shape'));
 
 type KindP<L extends Layer> = { project: Project; layer: L };
 function kindEqual<L extends Layer>(a: KindP<L>, b: KindP<L>): boolean {
@@ -132,9 +134,9 @@ const ImagePropsM = memo(
 );
 
 // (these three show one field of their own each)
-const StickerSectionM = memo(StickerSection, (a, b) => a.layer.id === b.layer.id && a.layer.kind === b.layer.kind && a.layer.sticker === b.layer.sticker);
-const GrainSectionM = memo(GrainSection, (a, b) => a.layers.length === b.layers.length && a.layers.every((l, i) => l.id === b.layers[i].id && l.grainAngle === b.layers[i].grainAngle));
-const BehindSectionM = memo(BehindSection, (a, b) => a.layers.length === b.layers.length && a.layers.every((l, i) => l.id === b.layers[i].id && isBehind(l) === isBehind(b.layers[i])));
+const StickerSectionM = memo(StickerSection, (a, b) => a.layer.kind === b.layer.kind && !a.layer.sticker === !b.layer.sticker && sameValues(a.layer.sticker ?? {}, b.layer.sticker ?? {}));
+const GrainSectionM = memo(GrainSection, (a, b) => alike(a.layers, b.layers) && a.layers.every((l, i) => l.grainAngle === b.layers[i].grainAngle));
+const BehindSectionM = memo(BehindSection, (a, b) => alike(a.layers, b.layers) && a.layers.every((l, i) => isBehind(l) === isBehind(b.layers[i])));
 
 /** "Keep proportions" of the Width / Height fields: a session preference (on at the start), shared by every piece. */
 let keepProportionsPref = true;
@@ -236,7 +238,7 @@ function TransformSection(props: { project: Project; layer: Layer; /** What movi
       )}
       {!glue && !tape && layer.kind !== 'craft' && (
         <Setting level="simple">
-        <CostZone layer={layer} resize>
+        <CostZone key={layer.id} layer={layer} resize>
         <Slider
           label="Size"
           fx="size"
@@ -274,7 +276,7 @@ function TransformSection(props: { project: Project; layer: Layer; /** What movi
       </Setting>
       {!glue && (
         <Setting level="simple">
-        <CostZone layer={layer}>
+        <CostZone key={layer.id} layer={layer}>
         <Slider
           label="Rotation"
           fx="rotation"
@@ -366,9 +368,28 @@ function HeightSection(props: { project: Project; layers: Layer[] }) {
 const HeightSectionM = memo(
   HeightSection,
   (a, b) =>
-    a.project.styleId === b.project.styleId && a.layers.length === b.layers.length && a.layers.every((l, i) => l.id === b.layers[i].id && l.elevationMm === b.layers[i].elevationMm) &&
+    a.project.styleId === b.project.styleId && alike(a.layers, b.layers) && a.layers.every((l, i) => l.elevationMm === b.layers[i].elevationMm) &&
     effectiveElevationMm(a.project, a.layers[0]) === effectiveElevationMm(b.project, b.layers[0]),
 );
+
+/**
+ * The panel stays when another piece is picked, for what is the same: making a whole panel anew for every pick took most of the time a pick
+ * takes. What holds something of the piece before is made anew all the same (kit/anew.ts; the words and the craft box as a whole). Two
+ * things have to be as if everything were: the keyboard is no longer in the panel (else the arrow keys would set a setting of the new
+ * piece, where they move that piece), and nothing glides from the old piece's look to the new one's.
+ */
+function useStay(body: RefObject<HTMLDivElement | null>, piece: string): void {
+  const was = useRef(piece);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (was.current === piece || !el) return void (was.current = piece);
+    was.current = piece;
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && el.contains(at)) at.blur();
+    // (asked for, not switched off for all: a rule for every element of the panel took as long as making it anew)
+    for (const a of el.getAnimations?.({ subtree: true }) ?? []) if (a instanceof CSSTransition) a.finish();
+  }, [body, piece]);
+}
 
 export function PropertiesPanel() {
   const { project, selection } = usePanelView(); // (one frame behind the outline on the card)
@@ -381,6 +402,11 @@ export function PropertiesPanel() {
     const sc = anchor.current?.closest('.rp-props');
     if (sc) sc.scrollTop = 0;
   }, [kindKey]);
+  const piece = layers.length === 1 ? layers[0].id : 'multi';
+  const body = useRef<HTMLDivElement>(null);
+  useStay(body, piece);
+  const [who] = useState(() => ({ id: piece }));
+  useLayoutEffect(() => void (who.id = piece), [who, piece]);
   const marker = <span ref={anchor} className="pp-anchor" aria-hidden />;
   if (!layers.length) {
     return (
@@ -402,19 +428,21 @@ export function PropertiesPanel() {
   // (a snipped snowflake is already cut: no cut tool runs over it)
   const toCut = pieces.filter((l) => !isSnipped(l));
   return (
-    <div className="pp" key={single?.id ?? 'multi'}>
+    <AnewContext.Provider value={piece}>
+    <WhoContext.Provider value={who}>
+    <div className="pp" key={single ? 'one' : 'multi'} ref={body}>
       <LevelRoot id="props" sectionOrder={FOOTNOTE_ORDER}>
       {marker}
       <GroupCard project={project} selection={selection} />
       {!(single?.kind === 'text' && single.written) && !(single && (isWindow(single) || isBehind(single))) && <HoldNote project={project} layers={layers} />}
       {hasMechanism(project.layers) && (
         <Suspense fallback={null}>
-          <MechPanel project={project} layers={layers} />
+          <MechPanel key={piece} project={project} layers={layers} />
         </Suspense>
       )}
       {!(single && isWindow(single)) && <JumpStrip layers={layers} />}
       {/* the kind's own section first: the beginner's primary input (the text box, the shape, the photo) */}
-      {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}
+      {single?.kind === 'text' && <TextPropsM key={piece} project={project} layer={single} />}
       {single?.kind === 'image' && <ImagePropsM project={project} layer={single} />}
       {single?.kind === 'shape' && <ShapePropsM project={project} layer={single} />}
       {(single?.kind === 'image' || single?.kind === 'shape' || single?.kind === 'text') && !isWindow(single) && <StickerSectionM layer={single} />}
@@ -422,8 +450,8 @@ export function PropertiesPanel() {
       {papers.length > 0 && papers.length === layers.length && <BehindSectionM layers={papers} />}
       {single?.kind === 'tape' && <TapePropsM layer={single} />}
       {single?.kind === 'glue' && <GluePropsM layer={single} />}
-      {single?.kind === 'glitter' && <GlitterProps layer={single} />}
-      {single?.kind === 'craft' && (single.craft === 'post' ? <PostRow project={project} /> : <CraftProps layer={single} />)}
+      {single?.kind === 'glitter' && <GlitterProps key={piece} layer={single} />}
+      {single?.kind === 'craft' && (single.craft === 'post' ? <PostRow key={piece} project={project} /> : <CraftProps key={piece} layer={single} />)}
       {PROPS_SECTION_ORDER.map((s) =>
         s === 'paper' ? (
           papers.length > 0 && <PaperSectionM key={s} project={project} layers={papers} />
@@ -441,5 +469,7 @@ export function PropertiesPanel() {
       {single && <div className="pp-kind-note">{KIND_LABEL[single.kind]}</div>}
       </LevelRoot>
     </div>
+    </WhoContext.Provider>
+    </AnewContext.Provider>
   );
 }

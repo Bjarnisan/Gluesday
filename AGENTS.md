@@ -54,6 +54,8 @@ The type check names every table that lacks a row. These are the places it does 
 - **A menu entry:** `ui/menus/MenuBar.tsx`, what it does in `ui/menus/actions.ts`; on a right click `ui/viewport/ContextMenu.tsx`. The
   exact list is in `ui/menus/__tests__/menuBarItems.test.tsx`.
 - **A setting of a piece:** `ui/panels/KindProps.tsx` or `ui/panels/LookSections.tsx`, with a level (`ui/level/Setting.tsx`).
+- **A control in the properties of a piece:** the panel stays when another piece is picked. What it edits is asked when it is used
+  (`ui/panels/who.ts`); a control with a state of its own begins anew by `ui/kit/anew.ts`. `ui/panels/__tests__/panelStays.test.tsx` asks.
 - **Something a row of the Layers list shows:** `ui/panels/listView.ts` (the rows ask the store nothing themselves; what it leaves out of
   `sameForRow` and the facts is not drawn when it changes). `ui/panels/__tests__/pageWork.test.tsx` holds how much is drawn.
 - **Something that shows on the card:** all three views, or say which are left out. `three/scene3d/__tests__/everyKind.test.ts` and

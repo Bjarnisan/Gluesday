@@ -134,6 +134,8 @@ const JOBS = [
   ['skill of the card', async () => { await page.evaluate(() => window.__store.getState().select([])); await slider('Skill', 'style'); }, () => page.evaluate(async () => (await import('/src/state/pieceDefaults.ts')).setPieceDefault('skill', window.__store.getState().project.pieceDefaults?.skill === 0.8 ? 0.3 : 0.8))],
   ['the same, list seen', async () => { await page.evaluate(() => window.__store.getState().setUi({ rightTab: 'layers' })); await pause(600); }, () => page.evaluate(async () => (await import('/src/state/pieceDefaults.ts')).setPieceDefault('skill', window.__store.getState().project.pieceDefaults?.skill === 0.8 ? 0.3 : 0.8))],
 ];
+// (--only: these alone; what is dragged is let go too)
+if (ONLY) { const some = JOBS.filter(([n]) => ONLY.some((o) => n.includes(o)) || (n === 'let go' && ONLY.some((o) => 'drag, 60 steps'.includes(o)))); JOBS.length = 0; JOBS.push(...some); }
 const cdp = has('hot') ? await page.context().newCDPSession(page) : null;
 if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 100 }); }
 const seen = Object.fromEntries(JOBS.map(([n]) => [n, []]));
@@ -142,7 +144,7 @@ for (let r = 0; r <= (cdp ? 1 : REPS); r++) {
     if (ready) await ready();
     if (!name.startsWith('drag') && name !== 'let go') await still();
     await pause();
-    const hot = cdp && r === 1 && (!ONLY || ONLY.some((o) => name.includes(o)));
+    const hot = cdp && r === 1;
     if (hot) await cdp.send('Profiler.start');
     await page.evaluate(() => window.__C.reset());
     await act();
