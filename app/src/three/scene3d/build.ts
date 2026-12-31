@@ -50,7 +50,7 @@ import type { SheetFolds } from '../../sheet/folds';
 import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { paintSwell, type PaintSwell } from '../../spill/paintRelief';
-import { bendRadiusMm, CELL_MM, clearOf, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
+import { bendRadiusMm, CELL_MM, clearOf, covered, type Covered, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { askHotGlue, dropHotGlue, glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
@@ -408,6 +408,23 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
 interface Cached<T> {
   key: string;
   value: T;
+  /** What the value is known by (meshVersion): of the key it was made for, kept while what is made anew is the same to the bit. */
+  version?: string;
+}
+
+/** The same to the bit: numbers and their arrays as stored, what holds them part by part. A function is never the same. */
+export function sameBits(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) {
+    if (!ArrayBuffer.isView(a) || !ArrayBuffer.isView(b) || a.constructor !== b.constructor || a.byteLength !== b.byteLength) return false;
+    const x = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), y = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+    return true;
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && sameBits((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
 /** A piece that was crumpled with the card bends as sharply as the card did, mm. */
@@ -466,6 +483,8 @@ export class SceneBuilder {
     return (x, y) => Math.max(0, z(x, y));
   }
   private tris = new Map<string, Cached<Tri2D | null>>();
+  /** For each top of a mesh: where it covers the ground (heightfield.ts stamp). It goes with the top. */
+  private covered = new WeakMap<Grid, Covered>();
   private meshes = new Map<string, Cached<{ mesh: Mesh3D; top: Grid | null; pads?: Solid3D['mesh'] | null }>>();
   /** What the last build did (tests, status). */
   stats = { meshed: 0, triangulated: 0, ms: 0 };
@@ -602,7 +621,13 @@ export class SceneBuilder {
     // (the ground of a card with no room, and the one with it; what is laid down on either is laid down on both, one cell for one cell)
     const inner = lands[0], outer = lands[lands.length - 1], { ground, groundAt } = outer;
     const landOf = (b: { x0: number; y0: number; x1: number; y1: number }): Land => (b.x0 >= -2 && b.x1 <= W + 2 && b.y0 >= -H - 2 && b.y1 <= 2 ? inner : outer);
-    const stampAll = (top: Grid, covers: (x: number, y: number) => boolean): void => { for (const l of lands) stamp(l.ground, top, covers); };
+    const stampAll = (top: Grid, covers: (x: number, y: number) => boolean, known?: Covered): void => { for (const l of lands) stamp(l.ground, top, covers, known); };
+    // (where a piece's top covers the ground is asked once for that top and lattice: kept with the top, which is kept with its mesh under the mesh's key)
+    const knownOf = (top: Grid): Covered => {
+      let k = this.covered.get(top);
+      if (!k || k.cell !== ground.cell) this.covered.set(top, (k = covered(top, ground.cell)));
+      return k;
+    };
     // (the live pictures paint windows over the finished card: candle/pass.ts)
     this.through = [];
     this.holes = photo ? (input.candle?.windows ?? []).filter((q) => (q.rl.layer.opacity ?? 1) > 0.001 && q.rl.built).map((q) => photo.hole({
@@ -665,7 +690,7 @@ export class SceneBuilder {
         if (rl.layer.kind === 'craft' && rl.built?.craft) {
           const s = rl.built.craft;
           const posted = rl.layer.craft === 'post';
-          if (posted) for (const f of films) stampAll(f.top, f.cover);
+          if (posted) for (const f of films) stampAll(f.top, f.cover, knownOf(f.top));
           // (a button is not cut in two: beside a card with a shape it is not there, unless it may stick out)
           if (rim && !out && rim.inside(F.e, F.f) < 0) continue;
           const cx = F.e, cy = F.f, far = Math.hypot(Math.max(-s.x0, s.x0 + s.w) * F.sx, Math.max(-s.y0, s.y0 + s.h) * F.sy);
@@ -709,14 +734,17 @@ export class SceneBuilder {
             // (and a hole's sides are char, not the colour of the sheet's core)
             const hole = made && piece?.byFire ? byHole(piece, F) : null, whole = !photo && !!piece?.look.cut.eaten;
             if (made && spec.kind === 'paper' && (hole || whole)) sidesFrom(made.mesh, (x, y) => (whole || hole!(x, y) < 0.6 ? 1 : 0), hole ?? undefined);
-            hit = { key, value: made ?? { mesh: EMPTY_MESH, top: null } };
+            const value = made ?? { mesh: EMPTY_MESH, top: null }, was = hit;
+            // (laid down anew because something changed near it, and the same to the bit: the very same mesh, top and name, so that what is
+            // worked out from them (thinned, the cover of its top, what lies on it) is found again. The new key, that it is not laid down again)
+            hit = was && sameBits(was.value, value) ? { key, value: was.value, version: was.version ?? String(hashSeed(was.key)) } : { key, value };
             this.meshes.set(spec.id, hit);
           }
           const { mesh, top } = hit.value;
           if (!mesh.index.length || !top) continue;
           yield* this.pause();
-          if (spec.kind !== 'film') stampAll(top, coverOf(spec, 0.5 * ground.cell));
-          const version = String(hashSeed(key));
+          if (spec.kind !== 'film') stampAll(top, coverOf(spec, 0.5 * ground.cell), knownOf(top));
+          const version = hit.version ?? String(hashSeed(key));
           if (spec.kind !== 'film' && this.air && !spec.decal) this.lain.push(spec.rings.map((r) => r.map(([u, v]) => toWorld(spec.frame, u, v))));
           if (spec.kind !== 'film') placed.push({ ...box, version });
           else films.push({ top, cover: coverOf(spec, 0.5 * ground.cell), version });
