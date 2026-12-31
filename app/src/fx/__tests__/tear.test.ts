@@ -12,6 +12,9 @@ import type { Corner, Outcome, OutcomeInput, Pt } from '../types';
 import { pieceFootprint, tornMark } from '../../model/peelMarks';
 import { peelsOfEdit } from '../../state/peel';
 
+/** The tears of a card go by its own number and its pieces': one card, always the same. (Of a new number each time, about one in a thousand has no tear among 60 pieces.) */
+const card = (): Project => ({ ...createProject({ styleId: 'cutglue' }), id: 'p_tears', createdAt: 1_700_000_000_000, updatedAt: 1_700_000_000_000 });
+
 const base: TearInput = { kind: 'paper', glued: true, glue: 'glue-stick', paper: 'printer', skill: 0.5 };
 const odds = (o: Partial<TearInput> = {}) => tearOdds({ ...base, ...o });
 const total = (o: Partial<TearInput> = {}) => odds(o).small + odds(o).half;
@@ -49,7 +52,7 @@ describe('how often', () => {
 const input: OutcomeInput = { kind: 'paper', mode: 'stuck', glued: true, glue: 'glue-stick', paper: 'printer', wMm: 60, hMm: 50, skill: 0.5, pace: 0, frustration: 0, seed: 1 };
 
 describe('the desk decides the half', () => {
-  const proj = createProject({ styleId: 'cutglue' });
+  const proj = card();
   const piece = (i: number): Layer => ({ ...createShapeLayer(proj, 'heart', '#c33'), id: `p${i}`, seed: i + 1 });
 
   it('the animation follows what the desk says', () => {
@@ -131,7 +134,7 @@ const areaOf = (rings: Pt[][]): number =>
   Math.abs(rings.reduce((s, r) => s + r.reduce((a, [x, y], i) => a + x * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * y, 0) / 2, 0));
 
 describe('the torn patch on the card', () => {
-  const proj = createProject({ styleId: 'cutglue' });
+  const proj = card();
   const piece = (i: number): Layer => ({ ...createShapeLayer(proj, 'heart', '#c33'), id: `p${i}`, seed: i + 1 });
 
   it('a delete that tears leaves one more fibre-tear mark, at full strength; a move does not', () => {
@@ -148,6 +151,18 @@ describe('the torn patch on the card', () => {
       expect(peelsOfEdit(prev, moved, false).filter((m) => m.strength === 1)).toHaveLength(0);
     }
     expect(torn).toBeGreaterThan(0);
+  });
+  it('that holds for other cards too, and each of them has a tear among so many pieces', () => {
+    for (let c = 0; c < 40; c++) {
+      const prev = { ...proj, id: `p_tears_${c}` };
+      let torn = 0;
+      for (let i = 0; i < 60; i++) {
+        const layer = piece(i), t = tearOf({ ...prev, layers: [layer] }, layer, prev.updatedAt);
+        expect(peelsOfEdit({ ...prev, layers: [layer] }, { ...prev, layers: [] }, false).filter((m) => m.kind === 'fibre-tear' && m.strength === 1).length).toBe(t ? 1 : 0);
+        if (t) torn++;
+      }
+      expect(torn, `card ${c}`).toBeGreaterThan(0);
+    }
   });
   it('a small rip marks the corner opposite the one pulled; half marks a strip across', () => {
     const f = pieceFootprint(piece(1), proj.canvas.dpi)!;
