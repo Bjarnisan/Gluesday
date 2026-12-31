@@ -5,25 +5,23 @@
  * out of a group, and the keys of treeKeys.ts do the same from the keyboard. The Card row stays below the tree.
  * OWNER: panels/viewport agent.
  */
-import { handSkill } from '../../model/tasks';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuState } from '../viewport/ContextMenu';
 import { piecesOf, ungroupTargets } from '../../model/groups';
 import { isBehind, isWindow } from '../../model/candle';
-import type { ID, Layer, Project } from '../../model/types';
+import type { ID, Layer } from '../../model/types';
 import { useListPick } from './panelPick';
 import { deletePicked, groupSelection, moveRelative, putInGroupAbove, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
-import { getClosedGroups, setGroupClosed, useGroupUi, visibleRows, type VisibleRow } from '../../state/groupUi';
-import { useStore, type AppState } from '../../state/store';
-import { useShallow } from 'zustand/react/shallow';
+import { getClosedGroups, setGroupClosed, visibleRows, type VisibleRow } from '../../state/groupUi';
+import { useStore } from '../../state/store';
 import { ARRANGE_HINT, arrangeCard, canArrange } from '../../state/arrange';
 import { Button, Icon, IconButton, Panel, type IconName } from '../kit';
 import { LevelScope } from '../level/LevelScope';
 import { Setting } from '../level/Setting';
 import { GroupRow } from './GroupRow';
 import { LayerThumb } from './LayerThumb';
-import { DUPLICATE_HINT, duplicateSelection, editLayers, KIND_LABEL, restackSelection, sameLayerExceptTransform } from './layerOps';
+import { DUPLICATE_HINT, duplicateSelection, editLayers, KIND_LABEL, restackSelection } from './layerOps';
 import { dropPlan, dropZone, type DropPlan, type DropZone } from './dropPlan';
 import { Cell, RowButton, RowName, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
 import {
@@ -45,46 +43,12 @@ import { DROP_BEHIND, TREE_ARIA_LABEL, eyeAriaLabel, eyeTitle, lockAriaLabel, lo
 import { EXIT_MS, useExitList } from '../kit/useExit';
 import { useToolPrefs } from './toolPrefs';
 import { mmNum } from './format';
-import { pieceHold, tapedTo } from './holdState';
-import { TUG_BADGE_RISK, tugRisk } from '../../model/glueCure';
-import { getPaperType } from '../../model/papers';
-import { resolveLook } from '../../model/look';
+import { sameForRow, useListView, type RowFacts } from './listView';
 import './layersTree.css';
 
 const openCardStyle = () => useStore.getState().setUi({ rightTab: 'style' });
 
 const KIND_ICON: Record<Layer['kind'], IconName> = { image: 'image', text: 'text', shape: 'shape', tape: 'tape', glue: 'glue', glitter: 'glitter', craft: 'craftbox' };
-
-/** What a row shows of a layer: everything but its position (tape thumbs show their angle, stretched pieces their stretch). */
-function sameForRow(a: Layer, b: Layer): boolean {
-  if (!sameLayerExceptTransform(a, b)) return false;
-  return (a.kind !== 'tape' || a.transform.rotation === b.transform.rotation) && a.transform.aspect === b.transform.aspect;
-}
-
-/**
- * The project's layers, but the same array as long as only positions changed — so dragging a
- * piece around the card doesn't re-render the whole layer list 60 times a second.
- */
-function useListLayers(): Layer[] {
-  const ref = useRef<Layer[] | null>(null);
-  const select = useCallback((s: AppState) => {
-    const next = s.project.layers;
-    const prev = ref.current;
-    if (prev && (prev === next || (prev.length === next.length && prev.every((l, i) => sameForRow(l, next[i]))))) return prev;
-    ref.current = next;
-    return next;
-  }, []);
-  return useStore(select);
-}
-
-/**
- * The rows of the list. `visibleRows` returns the very same array while only positions change (a drag frame), so a drag
- * re-renders nothing here.
- */
-function useTreeRows(): readonly VisibleRow[] {
-  useGroupUi((s) => s.rev);
-  return useStore((s) => visibleRows(s.project, getClosedGroups(s.project)));
-}
 
 let anchorId: ID | null = null;
 
@@ -95,6 +59,7 @@ let anchorId: ID | null = null;
 interface RowProps {
   layer: Layer;
   row: VisibleRow;
+  facts: RowFacts;
   dpi: number;
   pick: PickState;
   renaming: boolean;
@@ -112,6 +77,7 @@ interface RowProps {
 const rowPropsEqual = (a: RowProps, b: RowProps) =>
   sameForRow(a.layer, b.layer) &&
   a.row === b.row &&
+  a.facts === b.facts &&
   a.dpi === b.dpi &&
   a.pick === b.pick &&
   a.renaming === b.renaming &&
@@ -122,22 +88,11 @@ const rowPropsEqual = (a: RowProps, b: RowProps) =>
   a.lockedBy === b.lockedBy &&
   a.handlers === b.handlers;
 
-/** How likely a glued piece tears through when lifted, in For keeps (0 otherwise). */
-function tugOf(project: Project, l: Layer): number {
-  if (project.editMode !== 'keeps' || (l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape')) return 0;
-  const look = resolveLook(project, l);
-  const skill = handSkill(look, 'tidiness'); // (a ladder value; the tidiness level where the card gives one)
-  return tugRisk(getPaperType(look.paper.type), look.glue.type, skill);
-}
-
 const LayerRow = memo(function LayerRow(props: RowProps) {
   const { layer: l, row, pick } = props;
   const shown = l.name || KIND_LABEL[l.kind];
-  // (one look at the store per row, not five: a crowded card has a few hundred rows, and every change of the card asks each of them)
-  // taped (model/tapeHold.ts): the strip is another layer, so the row asks the card (a word: a piece moved draws no row anew)
-  // DOC-098: in For keeps, a glued piece that would probably tear through when lifted wears a small badge (a number: cheap to select)
-  const [styleId, pieceDefaults, editMode, taped, tug] = useStore(useShallow((s) => [s.project.styleId, s.project.pieceDefaults, s.project.editMode, tapedTo(s.project, l), tugOf(s.project, l)] as const));
-  const hold = pieceHold({ styleId, pieceDefaults, editMode, tapedTo: taped }, l);
+  // (nothing here asks the store: the list has one subscription for all rows, listView.ts)
+  const { hold, mayTear } = props.facts;
   // (to 0.05 mm, the Height slider's step: 0.15 + 0.5 = 0.65, not 0.7)
   const bump = (d: number) => editLayers([l.id], (x) => void (x.elevationMm = Math.max(0, Math.round((x.elevationMm + d) * 20) / 20)), 'Height', `h-${l.id}`);
   const toggleVisible = () => editLayers([l.id], (d) => void (d.visible = !d.visible), l.visible ? 'Hide' : 'Show');
@@ -204,7 +159,8 @@ const LayerRow = memo(function LayerRow(props: RowProps) {
           {isWindow(l) ? 'window' : 'behind'}
         </span>
       )}
-      {tug > TUG_BADGE_RISK && (
+      {/* DOC-098: in For keeps, a glued piece that would probably tear through when lifted wears a small badge */}
+      {mayTear && (
         <span className="lp-tug" data-testid="tug-badge" title="Peels off, may tear: thin paper and strong glue">
           may tear
         </span>
@@ -285,10 +241,7 @@ function dropOf(plan: DropPlan | null): RowDrop | null {
 }
 
 export function LayersPanel() {
-  const layers = useListLayers();
-  const rows = useTreeRows();
-  const dpi = useStore((s) => s.project.canvas.dpi);
-  const groups = useStore((s) => s.project.groups);
+  const { layers, rows, facts, groups, dpi } = useListView();
   const selection = useListPick(); // (waits while a hand holds something on the card)
   const renamingId = useToolPrefs((s) => s.renamingId);
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -585,12 +538,14 @@ export function LayersPanel() {
                   return <GroupRow key={row.id} row={row} {...common} hiddenBy={row.hiddenByGroup ? holder(row, 'visible') : null} lockedBy={row.lockedByGroup ? holder(row, 'locked') : null} />;
                 }
                 const layer = byId.get(row.id);
-                if (!layer) return null;
+                const its = facts.get(row.id);
+                if (!layer || !its) return null;
                 return (
                   <LayerRow
                     key={row.id}
                     layer={layer}
                     row={row}
+                    facts={its}
                     dpi={dpi}
                     hasGroups={hasGroups}
                     hiddenBy={row.hiddenByGroup ? holder(row, 'visible') : null}

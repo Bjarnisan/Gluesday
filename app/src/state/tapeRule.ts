@@ -14,6 +14,7 @@ import { liftedBy, tapeLiftMarks } from '../model/peelMarks';
 import { holdsOf, measureHolds, pieceRingsMm, tapedSets } from '../model/tapeHold';
 import type { ID, Layer, PeelMark, Project, TapeLayer } from '../model/types';
 import { reportTug, storedMode } from './mode';
+import { tapedMap } from './tapedMap';
 
 /** The piece is somewhere else (any distance at all: a slow drag must not creep), or was lifted by a turn, flip or resize. */
 function moved(prev: Layer, next: Layer): boolean {
@@ -38,8 +39,10 @@ function putBack(from: Layer, layer: Layer): Layer {
 /** Holds the taped pieces, or takes the rest of their set along. The same project object when tape had no say. */
 export function holdByTape(prev: Project, next: Project): Project {
   if (prev.layers === next.layers) return next;
+  // (nothing that tape holds was touched, as in most edits: it has no say. Looked at place by place: a piece that is the same object did not move)
+  const taped = tapedMap(prev);
+  if (!taped.size || !prev.layers.some((l, i) => next.layers[i] !== l && taped.has(l.id))) return next;
   const sets = tapedSets(prev);
-  if (!sets.length) return next;
   const mode = storedMode(prev);
   const gi = groupIndex(prev);
   const after = new Map(next.layers.map((l) => [l.id, l] as const));
@@ -103,7 +106,8 @@ function rigid(a: TapeLayer, b: TapeLayer, ids: readonly ID[], was: ReadonlyMap<
 
 /** Writes on every strip that was just laid, or moved, what it holds where it lies now. */
 export function layTape(prev: Project, next: Project): Project {
-  if (prev.layers === next.layers) return next;
+  // (every strip lies where it lay and says what it holds: nothing to write)
+  if (prev.layers === next.layers || !next.layers.some((l, i) => l.kind === 'tape' && (!l.holds || prev.layers[i] !== l))) return next;
   const was = new Map(prev.layers.map((l) => [l.id, l] as const));
   const now = new Map(next.layers.map((l) => [l.id, l] as const));
   let touched = false;

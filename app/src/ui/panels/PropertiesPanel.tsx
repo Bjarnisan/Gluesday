@@ -4,11 +4,12 @@
  */
 import { isSnipped } from '../../snowflake/ops';
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { GlueLayer, Layer, Project } from '../../model/types';
+import type { GlueLayer, Layer, LookOverrides, PieceLook, Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { mirrorLayer, setScaleEdit } from '../../state/recutRules';
 import { isPieceLayer } from '../../build/builder';
 import { effectiveElevationMm, engine } from '../../engine/Engine';
+import { defaultPressing } from '../../glue/contact';
 import { layerFrame } from '../viewport/geometry';
 import { edgeGeometry, stretchSingle } from '../viewport/stretch';
 import { getStyle, STYLES } from '../../model/styles';
@@ -25,11 +26,11 @@ import { GrainSection } from './GrainSection';
 import { GlitterProps } from '../../glitter/ui/GlitterProps';
 import { CraftProps } from '../../craftbox/ui';
 import { PostRow } from '../../post/PostRow';
-import { editLayers, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
+import { editLayers, effectiveLook, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
 import { CostZone } from './CostZone';
-import { COST_WORDS, moveCost } from '../../state/moveCost';
+import { COST_WORDS, moveCost, type MoveCost } from '../../state/moveCost';
 import { BehindSection } from '../candle/CandleControls';
 import { isBehind, isWindow } from '../../model/candle';
 import { hasMechanism } from '../../mech/tag';
@@ -85,10 +86,34 @@ type LookProps = { project: Pick<Project, 'styleId' | 'pieceDefaults'>; layers: 
  * while untouched (immer), so an identity check is enough.
  */
 export const lookEqual = (a: LookProps, b: LookProps) => a.project.styleId === b.project.styleId && a.project.pieceDefaults === b.project.pieceDefaults && sameLooks(a.layers, b.layers);
-const CutSectionM = memo(CutSection, lookEqual);
+
+const sameValues = (a: object, b: object): boolean => {
+  const ka = Object.keys(a) as (keyof typeof a)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+};
+/**
+ * The pieces' looks differ, but not in what these parts of the panel show: the values in force are the same, and so is what the piece has of
+ * its own there (the marks "differs from the style"). A slider in Cut then leaves Paper and Glue alone, unless it really changes them (a
+ * neater hand takes better paper and glue).
+ */
+function sameShown(a: LookProps, b: LookProps, own: keyof LookOverrides, shows: (look: PieceLook) => object): boolean {
+  if (a.project.styleId !== b.project.styleId || a.project.pieceDefaults !== b.project.pieceDefaults || (a.project as Project).sheets !== (b.project as Project).sheets) return false;
+  return (
+    a.layers.length === b.layers.length &&
+    a.layers.every((l, i) => {
+      const m = b.layers[i];
+      if (l.id !== m.id || l.kind !== m.kind || l.seed !== m.seed || (l.kind === 'text' && m.kind === 'text' && l.fontId !== m.fontId)) return false;
+      if (l.look === m.look) return true;
+      if (l.look[own] !== m.look[own]) return false;
+      return sameValues(shows(effectiveLook(a.project, l)), shows(effectiveLook(b.project, m)));
+    })
+  );
+}
+const CutSectionM = memo(CutSection, (a, b) => lookEqual(a, b) || sameShown(a, b, 'cut', (look) => look.cut));
 // (the White border slider stands in this section and reads the layer itself, not its look)
-const PaperSectionM = memo(PaperSection, (a, b) => lookEqual(a, b) && a.layers.every((l, i) => (l as { printBorderMm?: number }).printBorderMm === (b.layers[i] as { printBorderMm?: number }).printBorderMm));
-const GlueSectionM = memo(GlueSection, lookEqual);
+const PaperSectionM = memo(PaperSection, (a, b) => (lookEqual(a, b) || sameShown(a, b, 'paper', (look) => look.paper)) && a.layers.every((l, i) => (l as { printBorderMm?: number }).printBorderMm === (b.layers[i] as { printBorderMm?: number }).printBorderMm));
+// (how hard a piece is pressed down goes by the skill it is cut with, until it is set)
+const GlueSectionM = memo(GlueSection, (a, b) => lookEqual(a, b) || sameShown(a, b, 'glue', ({ glue, cut: { skill: ladder } }) => ({ ...glue, pressing: glue.pressing ?? defaultPressing(ladder) })));
 
 type KindP<L extends Layer> = { project: Project; layer: L };
 function kindEqual<L extends Layer>(a: KindP<L>, b: KindP<L>): boolean {
@@ -96,7 +121,8 @@ function kindEqual<L extends Layer>(a: KindP<L>, b: KindP<L>): boolean {
 }
 const TextPropsM = memo(TextProps, kindEqual);
 // (shape sizes are shown as on the card, i.e. × scale)
-const ShapePropsM = memo(ShapeProps, (a, b) => kindEqual(a, b) && a.layer.transform.scale === b.layer.transform.scale && a.layer.transform.aspect === b.layer.transform.aspect);
+// (of its look only the sheet it is cut from: for the colour)
+const ShapePropsM = memo(ShapeProps, (a, b) => kindEqual(a, a.layer.look.paper === b.layer.look.paper ? { ...b, layer: { ...b.layer, look: a.layer.look } } : b) && a.layer.transform.scale === b.layer.transform.scale && a.layer.transform.aspect === b.layer.transform.aspect);
 const TapePropsM = memo(TapeProps, (a, b) => sameLayerExceptTransform(a.layer, b.layer));
 const GluePropsM = memo(GlueProps, (a, b) => sameLayerExceptTransform(a.layer, b.layer));
 const ImagePropsM = memo(
@@ -104,6 +130,11 @@ const ImagePropsM = memo(
   (a, b) =>
     kindEqual(a, b) && a.layer.transform.scale === b.layer.transform.scale && a.layer.transform.aspect === b.layer.transform.aspect && a.project.assets === b.project.assets,
 );
+
+// (these three show one field of their own each)
+const StickerSectionM = memo(StickerSection, (a, b) => a.layer.id === b.layer.id && a.layer.kind === b.layer.kind && a.layer.sticker === b.layer.sticker);
+const GrainSectionM = memo(GrainSection, (a, b) => a.layers.length === b.layers.length && a.layers.every((l, i) => l.id === b.layers[i].id && l.grainAngle === b.layers[i].grainAngle));
+const BehindSectionM = memo(BehindSection, (a, b) => a.layers.length === b.layers.length && a.layers.every((l, i) => l.id === b.layers[i].id && isBehind(l) === isBehind(b.layers[i])));
 
 /** "Keep proportions" of the Width / Height fields: a session preference (on at the start), shared by every piece. */
 let keepProportionsPref = true;
@@ -183,14 +214,13 @@ function SizeFields(props: { project: Project; layer: Layer }) {
 }
 
 /** (a piece over the card's edge: CUT-193) */
-function TransformSection(props: { project: Project; layer: Layer }) {
-  const { project, layer } = props;
+function TransformSection(props: { project: Project; layer: Layer; /** What moving it costs (state/moveCost.ts), when it is stuck down. */ peels: MoveCost | undefined; /** It reaches over the card's edge as it is cut now. */ crosses: boolean }) {
+  const { project, layer, peels, crosses } = props;
   const t = layer.transform;
   const dpi = project.canvas.dpi;
   const ids = [layer.id];
   const set = (recipe: (l: Layer) => void, label: string, key: string) => editLayers(ids, (l) => recipe(l as Layer), label, `xf-${key}`);
   const glue = layer.kind === 'glue';
-  const peels = moveCost(project, ids)?.cost;
   const tape = layer.kind === 'tape';
   const deg = Math.round(r2d(t.rotation) * 10) / 10;
   // glue layers: the transform is just an offset of the painted strokes; show their middle instead
@@ -285,13 +315,19 @@ function TransformSection(props: { project: Project; layer: Layer }) {
       )}
       {/* (in Simple only while it matters: the piece reaches over the edge) */}
       {canStickOut(layer) && (
-        <Setting level="more" changed={!!layer.overEdge} keepWhen={!!layer.overEdge || crossesEdge(project, layer)}>
+        <Setting level="more" changed={!!layer.overEdge} keepWhen={!!layer.overEdge || crosses}>
           <Select label="Over the card’s edge" value={sticksOut(project, layer) ? 'out' : 'cut'} options={OVER_EDGE_ONE} onChange={(v) => setPieceOverEdge(ids, v)} />
         </Setting>
       )}
     </Section>
   );
 }
+
+/**
+ * Place, size and turn read the piece (not how it is cut, printed or glued: what that means for a move comes in as `peels`), the card's
+ * size and its edge; the size in mm comes from the built piece (SizeFields asks for that itself).
+ */
+const TransformSectionM = memo(TransformSection, (a, b) => a.peels === b.peels && a.crosses === b.crosses && a.project.id === b.project.id && a.project.canvas === b.project.canvas && a.project.background === b.project.background && a.layer.transform === b.layer.transform && sameLayerExceptTransform(a.layer, { ...b.layer, look: a.layer.look } as Layer));
 
 function HeightSection(props: { project: Project; layers: Layer[] }) {
   const { project, layers } = props;
@@ -326,7 +362,13 @@ function HeightSection(props: { project: Project; layers: Layer[] }) {
   );
 }
 
-const HeightSectionM = memo(HeightSection, (a, b) => lookEqual(a, b) && a.layers.every((l, i) => l.elevationMm === b.layers[i].elevationMm));
+// (of a look only what it is stuck down with, and that is in the height it comes to)
+const HeightSectionM = memo(
+  HeightSection,
+  (a, b) =>
+    a.project.styleId === b.project.styleId && a.layers.length === b.layers.length && a.layers.every((l, i) => l.id === b.layers[i].id && l.elevationMm === b.layers[i].elevationMm) &&
+    effectiveElevationMm(a.project, a.layers[0]) === effectiveElevationMm(b.project, b.layers[0]),
+);
 
 export function PropertiesPanel() {
   const { project, selection } = usePanelView(); // (one frame behind the outline on the card)
@@ -375,9 +417,9 @@ export function PropertiesPanel() {
       {single?.kind === 'text' && <TextPropsM project={project} layer={single} />}
       {single?.kind === 'image' && <ImagePropsM project={project} layer={single} />}
       {single?.kind === 'shape' && <ShapePropsM project={project} layer={single} />}
-      {(single?.kind === 'image' || single?.kind === 'shape' || single?.kind === 'text') && !isWindow(single) && <StickerSection layer={single} />}
-      {papers.length > 0 && <GrainSection layers={papers} />}
-      {papers.length > 0 && papers.length === layers.length && <BehindSection layers={papers} />}
+      {(single?.kind === 'image' || single?.kind === 'shape' || single?.kind === 'text') && !isWindow(single) && <StickerSectionM layer={single} />}
+      {papers.length > 0 && <GrainSectionM layers={papers} />}
+      {papers.length > 0 && papers.length === layers.length && <BehindSectionM layers={papers} />}
       {single?.kind === 'tape' && <TapePropsM layer={single} />}
       {single?.kind === 'glue' && <GluePropsM layer={single} />}
       {single?.kind === 'glitter' && <GlitterProps layer={single} />}
@@ -389,7 +431,7 @@ export function PropertiesPanel() {
           toCut.length > 0 && <CutSectionM key={s} project={project} layers={toCut} />
         ) : s === 'position' ? (
           // (a glitter layer has no position: its deposit is in absolute card mm and it is skipped by every move)
-          single ? single.kind !== 'glitter' && <TransformSection key={s} project={project} layer={single} /> : <GroupPosition key={s} project={project} selection={selection} />
+          single ? single.kind !== 'glitter' && <TransformSectionM key={s} project={project} layer={single} peels={moveCost(project, [single.id])?.cost} crosses={canStickOut(single) && crossesEdge(project, single)} /> : <GroupPosition key={s} project={project} selection={selection} />
         ) : s === 'glue' ? (
           papers.length > 0 && <GlueSectionM key={s} project={project} layers={papers} />
         ) : (
