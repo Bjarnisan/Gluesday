@@ -10834,6 +10834,9 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from work log 3 §2: Dragging a slider must not queue dozens of expensive cut rebuilds.
 - Check: Fire 20 edits in 100 ms; the builder performs one build of the final state.
 - Evidence: test 'coalesces rapid changes…' (`build/__tests__/builder.test.ts:82`).
+- The skill of the whole card moves every piece along (31 Dec). It was slow on a card of 40 pieces: the photos went again and again before the other pieces, which got one look at the second step of the drag after it had ended, and the first step began 40 whole builds for nothing. Now the pieces take turns (`LayerBuilder.takeTurns`). Measured with `tests/perf/wholeskill.mjs` in a cloud container (4 processors, 3 piece workers, the graphics card's part left out), a drag of 2.4 s, middle of 3, before / now: first picture with a newly cut piece 925 / 275 ms; pieces that changed during the drag 7 / 27 of 40; all there after letting go 2690 / 1863 ms; builds begun 142 / 73; pieces that still showed a value passed by after letting go 40 / 2; longest stop of the page 108 / 131 ms (89 to 166 from run to run, both ways). Zoomed in three times: 1239 / 411, 2958 / 2027 ms. The finished card is the same to the byte, and the drag is one undo step.
+- The same helps every setting that touches all pieces, with nothing added for it (same card, before / now). The wrinkles of all picked pieces, dragged: first picture 628 / 268 ms, pieces that changed 7 / 40, all there 2763 / 1686 ms. One click on a level of skill: first 566 / 361, all 2847 / 2855 ms (all of it is work that has to be done). One click on a glue for every piece: first 209 / 167, all 2046 / 1848 ms.
+- Test: `src/build/__tests__/takeTurns.test.ts`, `src/engine/__tests__/onScreenPx.test.ts`; times: `tests/perf/wholeskill.mjs`. Not measured with a graphics card.
 
 **NFR-084 · Half resolution during gestures** — *Met* · deduced
 
@@ -12803,6 +12806,24 @@ Said on the review page about our 16 cards of the two blind tests.
 - One more round with that correction: 3.5 s in a new browser, 1.33 again, 1.46 after an update, 0.17 after the question.
 - By hand in a new browser: Restore of unsaved work, the crash note after the browser was ended hard (both ways to restore), a file dropped in the first seconds, a piece whose cut is changed to pinking shears (its shadow is seen, the piece comes with the long program, the note says so), a card in the quick view.
 - Not tried: Chrome (not installed on this PC).
+- Stand-ins for more cutting tools: looked at, none built (31 Dec, `tests/perf/standincost.mjs`). Measured in software only (SwiftShader, a new profile each, middle of 3, the first two rows of 5); Direct3D drops unused code better, so the numbers that decide are still to be taken on a PC. The whole program: 1.9 to 2.0 s there, 219 KB on disk.
+
+  | | plain piece: made, saved | any piece: made, saved | the whole one later by |
+  |---|---|---|---|
+  | the card's sheet, flat (made today) | | 906 ms, 53 % | 254 ms |
+  | the card's sheet, slightly wrinkled | | 935 ms, 52 % | 325 ms |
+  | scissors (made today) | 1368, 31 % | 1656, 17 % | 374 |
+  | torn | 1198, 40 % | 1459, 26 % | 345 |
+  | deckle scissors | 1381, 30 % | 1676, 16 % | 350 |
+  | folded | 1403, 29 % | 1674, 16 % | 359 |
+  | burnt | 1458, 27 % | 1867, 6 % | 432 |
+  | laser | 1566, 21 % | 1842, 7 % | 209 |
+  | craft knife | 1577, 21 % | 1858, 6 % | 334 |
+  | pinking shears | 1583, 20 % | 1871, 6 % | 430 |
+
+  On disk 186 to 193 KB for a sheet, 199 plain, 216 any piece. The program to download gets no larger: all are made from the same text.
+- Which cards could gain: of the 11 styles six have a slightly wrinkled card (Kindergarten, Zine, Scrapbook, Victorian, Rustic, Matisse), and their sheet alone waits for the long program. For them, and so for the styles that cut with deckle scissors, a laser or fire, a stand-in for the tool gains nothing. The craft knife is the tool of two styles with a flat sheet (Diorama, Silhouette). No style tears by itself.
+- So, if any: first the wrinkled sheet (as cheap as the flat one; with it Kindergarten, Zine and Matisse, all cut with scissors, would need nothing more), then the craft knife, asked for only by a card that has such pieces. Whether the wrinkled one draws the same picture is not looked at yet.
 - Without a graphics card (31 Dec, SwiftShader, Chromium 1243, 4 processors, a new profile, middle of 3). The browser makes a program there at its first real draw, on the processor, one behind the other. All 42 were handed over and drawn once in one go, so the card's picture stood behind programs it does not use, and the page with it. Now only what every card needs comes at once, without the tiny first draw; the rest one at a time when it is quiet (`render/programSteps.ts`). In seconds, before / now:
 
   | | empty card | sample card | crowded card |

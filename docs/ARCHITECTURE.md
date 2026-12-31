@@ -609,6 +609,10 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 - A heavy layer (last full build of 140 ms or more, `PREVIEW_MIN_MS`) that the user edits in a gesture is rebuilt at
   half build scale ("preview"), then at full scale once edits pause for 220 ms (`IDLE_MS`) or the pointer is released.
   `ensure()` and `Engine.whenIdle()` resolve on full builds only, so exports and the harness never see a preview.
+- Where more layers are to be made anew than can be worked on at once (the skill of the whole card), they take turns
+  (`takeTurns`): one layer more than there are workers at a time, each begun with the value of that moment. While the hand is
+  at work each gets previews only, those in sight, the one with the fewest first and then the one that changes most on the
+  screen for its work (`Engine.onScreenPx`, the workers' time for its last build). New layers do not stand in line.
 
 ### Workers
 

@@ -338,6 +338,7 @@ export class Engine {
       if (s.building) return;
       for (const [id, it] of [...this.burntSoon]) if (it.withAll) this.burntSoon.delete(id), this.requestRender();
     });
+    if (opts.viewport !== false) this.builder.inSight = (l) => this.onScreenPx(l.id);
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
     onCreasesReady(() => this.requestRender());
     onHotGlueReady(() => this.requestRender()); // a hot-glue stroke's shape has come from its worker: draw it
@@ -1885,6 +1886,17 @@ export class Engine {
     const built = this.builder.latest(l.id);
     if (!built) return null;
     return worldBox(built, layerMatrix(l, built));
+  }
+
+  /** How many screen px of the box round a layer are in the view; 0: none, it is out of sight. */
+  private onScreenPx(layerId: string): number {
+    const b = this.layerBounds(layerId), { zoom, panX, panY, viewportW, viewportH, orbit } = this.view;
+    if (!b) return 1;
+    const w = (b.x1 - b.x0) * zoom, h = (b.y1 - b.y0) * zoom;
+    // (seen from the side, or not shown yet: all of it counts)
+    if (orbit || !(viewportW > 0 && viewportH > 0)) return Math.max(1, w * h);
+    const across = Math.min(viewportW, b.x1 * zoom + panX) - Math.max(0, b.x0 * zoom + panX), down = Math.min(viewportH, b.y1 * zoom + panY) - Math.max(0, b.y0 * zoom + panY);
+    return across > 0 && down > 0 ? across * down : 0;
   }
 
   /** Waits until all visible layers have a full (non-preview) build of the current project state. */
