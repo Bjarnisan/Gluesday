@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { cutPiece } from '..';
+import { trimThorns } from '../snipJoins';
 import { createProject, createShapeLayer } from '../../model/factory';
 import { resolveLook } from '../../model/look';
 import type { CutParams, CutToolId, Vec2 } from '../../model/types';
@@ -66,6 +67,15 @@ describe('patterned scissors: the joins between snips', () => {
   it('below it the new cut is another line', () => {
     for (const tool of ['pinking', 'deckle'] as const)
       for (const skill of [0, 0.5, 0.75]) expect(line(cut(SHAPES.rect, tool, skill, 3, TEN).rings), `${tool} ${skill}`).not.toEqual(line(cut(SHAPES.rect, tool, skill, 3, NINE).rings));
+  });
+
+  it('a thorn thinner than paper holds comes off, the tip of a tooth stays', () => {
+    // a 20 mm square with a tooth of a right angle on top, and on its right side a needle .3 mm wide and 2 mm long
+    const mm = (x: number, y: number): Vec2 => [x * MM, y * MM];
+    const ring: Vec2[] = [mm(0, 0), mm(8, 0), mm(10, -2), mm(12, 0), mm(20, 0), mm(20, 9), mm(22, 9.15), mm(20, 9.3), mm(20, 20), mm(0, 20)];
+    const out = trimThorns(ring, MM, 0.5);
+    expect(Math.min(...out.map((p) => p[1]))).toBeCloseTo(-2 * MM, 6);
+    expect(Math.max(...out.map((p) => p[0]))).toBeLessThan(20.6 * MM);
   });
 
   it('no outline crosses itself, on large pieces and on small ones', () => {

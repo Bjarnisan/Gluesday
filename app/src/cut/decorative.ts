@@ -162,7 +162,7 @@ export function pinkingCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   p.hand = decoHand(ring, ctx, k, 'pinking', seed, rf);
   const tseed = hashSeed(ctx.seed, 'teeth', ring.length);
   const phaseAt = joins?.phaseAt ?? phaseTrack(hashSeed(ctx.seed, 'pphase', ring.length), sigma);
-  if (joins) p.snipShape = joins.snipShape;
+  joins?.take(p);
   // per-tooth amplitude jitter and chewed / skipped teeth, by the tooth's index along the outline
   p.profile = (j, u, strokeLen) => {
     const x = u / period + phaseAt(j, strokeLen, period);
@@ -175,7 +175,8 @@ export function pinkingCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
     }
     return tri(x) * amp * a;
   };
-  return strokeCut(ring, p, rng, seed);
+  const res = strokeCut(ring, p, rng, seed);
+  return joins ? joins.finish(res) : res;
 }
 
 export function deckleCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
@@ -226,9 +227,10 @@ export function deckleCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   const sigma = Math.max(row(k, 'J', DECO.phaseErr) * rf, PHASE_FLOOR * k.ps);
   const joins = handJoins(ring, ctx, 'deckle', bs);
   const phaseAt = joins?.phaseAt ?? phaseTrack(hashSeed(ctx.seed, 'dphase', ring.length), sigma);
-  if (joins) p.snipShape = joins.snipShape;
+  joins?.take(p);
   const pPx = periodMm * mm * bs;
   const depth = 1 - 0.15 * (1 - Math.min(1, k.s / 0.75)) * k.h;
   p.profile = (j, u, strokeLen) => profileAt(u / pPx + phaseAt(j, strokeLen, pPx) * 1) * mm * bs * depth;
-  return strokeCut(ring, p, rng, seed);
+  const res = strokeCut(ring, p, rng, seed);
+  return joins ? joins.finish(res) : res;
 }
