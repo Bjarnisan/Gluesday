@@ -116,24 +116,31 @@ function stepped(g: Grip, owner: Uint8Array, w: number, h: number, mm: number, s
 }
 
 interface Settled {
+  /** What everything under it was and where, as cheap to ask as it can be: this is asked for every frame. */
+  asked: string;
+  /** What of that reached the writing. */
   key: string;
   piece: BuiltPiece;
 }
 const settled = new WeakMap<BuiltPiece, Settled>();
+const numbers = new WeakMap<object, number>();
+let last = 0;
+/** The same number for the same object. */
+const numberOf = (o: object): number => numbers.get(o) ?? (numbers.set(o, ++last), last);
 
 /** The same writing, on its sheets. `below`: what was laid before it. `keep`: a hand is moving something, what there is will do. */
 export function settledInk(project: Project, rl: RenderLayer, below: readonly RenderLayer[], keep: boolean): RenderLayer {
   const built = rl.built!, had = built.pieces.map((p) => (p.ink?.grip ? settled.get(p) : undefined));
   if (!built.pieces.some((p) => p.ink?.grip)) return rl;
   if (keep) return had.some(Boolean) ? { ...rl, built: withPieces(built, built.pieces.map((p, i) => had[i]?.piece ?? p)) } : rl;
-  const pxPerMm = project.canvas.dpi / 25.4;
+  const pxPerMm = project.canvas.dpi / 25.4, bed = [project.id, project.background.paper.type, rl.layerMatrix.join(), ...below.map((q) => `${q.layer.id} ${q.built ? numberOf(q.built.pieces) : ''} ${q.layerMatrix.join()} ${q.elevationMm} ${q.layer.opacity}`)].join('|');
+  if (built.pieces.every((p, i) => !p.ink?.grip || had[i]?.asked === bed)) return { ...rl, built: withPieces(built, built.pieces.map((p, i) => had[i]?.piece ?? p)) };
   return { ...rl, built: withPieces(built, built.pieces.map((p, i) => {
     if (!p.ink?.grip) return p;
     const m = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), hosts = hostsOf(below, p, m, pxPerMm);
     const key = [project.id, project.background.paper.type, m.join(), ...hosts.map((q) => [q.paper, ...q.spot, ...q.grain, ...q.toMm, q.step, q.rings.length, q.rings[0]?.length].join())].join('|');
-    if (had[i]?.key === key) return had[i]!.piece;
-    const piece = settle(project, p, m, hosts, pxPerMm, key);
-    settled.set(p, { key, piece });
+    const piece = had[i]?.key === key ? had[i]!.piece : settle(project, p, m, hosts, pxPerMm, key);
+    settled.set(p, { asked: bed, key, piece });
     return piece;
   })) };
 }
