@@ -180,6 +180,9 @@ export interface BuiltPiece {
     dry?: boolean;
     /** Drawn on a piece and going with it: its layer, and the 3x3 from this layer's local px to that layer's. */
     on?: { id: string; m: number[] };
+    /** What the pen would leave before the paper is asked (build/marks/bite.ts). albedo and map show it on the paper under its middle, until
+     *  build/settle.ts has laid it on the very sheets that are there; a photo asks its own bumps (raytrace/films.ts). */
+    grip?: import('./marks/bite').Grip;
   };
 }
 

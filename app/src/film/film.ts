@@ -26,7 +26,7 @@ import { resolveLook } from '../model/look';
 import { allLayers, type PageId } from '../model/pages';
 import type { ID, Layer, Project } from '../model/types';
 import { carryPose, easeInOut, glueZigzag, liftShadow, liftView, lineUpTo, peelFold, pressPose, seeded, type Pt } from '../motion/handMotion';
-import type { ToolId } from '../hands/tools';
+import { penOf, type ToolId } from '../hands/tools';
 import { getPaperType } from '../model/papers';
 import { asCut, asStraight } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
@@ -1027,7 +1027,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       const id = layer.id;
       const label = `${motionOf(layer)} ${nameOf(layer)}`;
       const tool = layer.kind === 'text' ? layer.written?.tool : undefined;
-      tracing = tool === 'crayon' ? 'crayon' : tool === 'pencil' ? 'pencil' : layer.kind === 'text' ? 'felt' : 'paper';
+      tracing = tool === 'crayon' ? 'crayon' : tool === 'pencil' || tool === 'ballpoint' ? 'pencil' : layer.kind === 'text' ? 'felt' : 'paper';
       const strokes = motionOf(layer) === 'strokes';
       if (strokes) shown.set(id, beat.from ?? 0);
       if (strokes && !beat.from) present.delete(id);
@@ -1042,7 +1042,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       // (a sewing hand has only the very ends of its fingers there)
       if (at) look([withHand(at, handMm, layer.kind === 'craft' && (layer.craft === 'thread' || layer.craft === 'yarn') ? 'hand' : 'tool')], CLOSER);
       const frames = beat.style === 'short' ? 5 : traceFrames(layer, strokes ? ways.length : undefined);
-      if (layer.kind === 'text' && layer.written) pen = { tool: layer.written.tool, colour: layer.written.strokes?.[beat.from ?? 0]?.c ?? layer.letterColors[0] ?? '#3a3a3a' };
+      if (layer.kind === 'text' && layer.written) pen = { tool: penOf(layer.written.tool), colour: layer.written.strokes?.[beat.from ?? 0]?.c ?? layer.letterColors[0] ?? '#3a3a3a' };
       laid = layer.kind === 'craft';
       await trail(before, after, ways, frames, label, s && layer.kind === 'glitter' ? s.colour : undefined);
       pen = null;

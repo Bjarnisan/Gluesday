@@ -2,6 +2,7 @@
  * Tape, glue, glitter, ink and everything without a shape of its own for the tracer. The 3D paper mode's DecalPainter paints each one once with the app's own passes; here
  * the picture is read back, cut to the part that is painted, and kept as long as the painter keeps it.
  */
+import { FELT_FULL } from '../build/marks/bite';
 import type { GluePassApi } from '../render/contracts';
 import type { GLKit } from '../render/glkit';
 import { DecalPainter, type DecalSource } from '../three/render/decals';
@@ -17,6 +18,8 @@ export interface RtFilm {
   tex: RtTexture;
   /** How it mirrors, over the same crop (skinByte); none = it does not, or its glints are painted. */
   skin?: RtTexture;
+  /** Writing whose paper is asked by the shader (matter/grip.ts): `tex` is what a full touch leaves, `skin` how hard the tip bore down there. */
+  grip?: NonNullable<NonNullable<Ink3D['piece']['ink']>['grip']>['tool'];
   /** The part of the sheet's uv the picture covers: x, y, width, height. Outside it there is nothing. */
   crop: [number, number, number, number];
   /** Which cells of an N x N grid over the whole uv have paint in or beside them. */
@@ -93,6 +96,40 @@ export function flakeSkin(tex: RtTexture, mm: number): RtTexture {
   return skin;
 }
 
+/**
+ * Writing with a bite (build/marks/bite.ts) for a photo: the picture is what a full touch of the tip leaves on this sheet, the skin says in its first
+ * channel how hard the tip bore down and in its last two how it mirrors. How much of it the bumps of the sheet let through is for the shader.
+ */
+function gripFilm(q: Ink3D, g: NonNullable<NonNullable<Ink3D['piece']['ink']>['grip']>): RtFilm | null {
+  const { width: W, height: H } = q.piece, n = W * H, out = new Uint8Array(n * 4), skin = new Uint8Array(n * 4), under = q.under.map(toSrgb), lin = [0, 0, 0], ink = [0, 0, 0];
+  const lead = g.tool === 'pencil', much = lead ? GRAPHITE.shine : 0.5 * INK.shine, alpha = Math.round(255 * (lead ? GRAPHITE.rough : 0.42) ** 2);
+  for (let i = 0; i < n; i++) {
+    if (!g.press[i]) continue;
+    const o = i * 4;
+    if (g.tool === 'felt') {
+      const T = [0, 1, 2].map((j) => 1 + (Math.pow(g.rgba[o + j] / 255, (2.2 * g.rgba[o + 3]) / 255 / FELT_FULL) - 1) * q.opacity), rest = Math.min(...T);
+      if (1 - rest < 0.004) continue;
+      for (let j = 0; j < 3; j++) out[o + j] = Math.round(255 * Math.min(1, toSrgb(q.under[j] * (T[j] - rest))));
+      out[o + 3] = Math.round(255 * (1 - rest));
+      skin[o] = Math.round(255 * toSrgb(g.press[i] / 255));
+      skin[o + 3] = 255;
+      continue;
+    }
+    for (let j = 0; j < 3; j++) ink[j] = g.rgba[o + j] / 255;
+    const A = overInLight(ink, under, q.under, (g.rgba[o + 3] / 255) * q.opacity, lin);
+    if (A < 0.004) continue;
+    for (let j = 0; j < 3; j++) out[o + j] = Math.round(255 * Math.min(1, toSrgb(lin[j] * (lead ? 1 : INK.gain))));
+    out[o + 3] = Math.round(255 * A);
+    skin[o] = Math.round(255 * toSrgb(g.press[i] / 255));
+    skin[o + 2] = Math.round(255 * toSrgb(0.5 * much));
+    skin[o + 3] = alpha;
+  }
+  const film = cutFilm(out, W, H, skin);
+  return film && { ...film, grip: g.tool };
+}
+/** Graphite: grey flakes that lie flat and mirror a little. */
+const GRAPHITE = { shine: 1.7, rough: 0.6 } as const;
+
 const inkFilms = new WeakMap<object, { key: string; film: RtFilm | null }>();
 /**
  * Handwriting and drawing as a film. The app lays ink over paper in sRGB, the tracer in linear light: the coverage is worked out for the
@@ -100,10 +137,15 @@ const inkFilms = new WeakMap<object, { key: string; film: RtFilm | null }>();
  * and paint have the relief and the shine of their mark map (three/render/markLook.ts INK); crayon and pencil (piece.ink.dry) are a film a few
  * hundredths of a mm high, so of their relief only INK.dryHeight.
  */
-export function inkFilm(q: Ink3D): RtFilm | null {
-  const { piece } = q, key = [q.opacity, ...q.under, ...q.toUv.slice(0, 4)].join('|');
+export function inkFilm(q: Ink3D, photo = false): RtFilm | null {
+  const { piece } = q, asked = photo ? piece.ink!.grip : undefined, key = [q.opacity, ...q.under, ...q.toUv.slice(0, 4), !!asked].join('|');
   const old = inkFilms.get(piece);
   if (old?.key === key) return old.film;
+  if (asked) {
+    const film = gripFilm(q, asked);
+    inkFilms.set(piece, { key, film });
+    return film;
+  }
   const { data } = piece.albedo, { width: W, height: H } = piece, n = W * H, out = new Uint8Array(n * 4);
   const under = q.under.map(toSrgb), { map, multiply: felt } = piece.ink!, skin = felt ? undefined : new Uint8Array(n * 4);
   // slope per texel of the map -> slope per mm of the card (toUv: mm, y up -> uv)

@@ -48,7 +48,7 @@ describe('what a card needs of the shader', () => {
 
   it('whatever the guess leaves out is there before a picture is drawn', async () => {
     const every: Record<Need, RtMaterial> = {
-      clear: { ...sheet, matter: 'glue-dry' }, crepe: { ...sheet, matter: 'tape-masking' }, marks: { ...sheet, matter: 'ink-wax' }, chips: { ...sheet, matter: 'glitter' },
+      clear: { ...sheet, matter: 'glue-dry' }, crepe: { ...sheet, matter: 'tape-masking' }, marks: { ...sheet, matter: 'ink-wax' }, grip: { ...sheet, matter: 'ink-wax', grip: { on: 0, tool: 'crayon', rough: 0.5 } }, chips: { ...sheet, matter: 'glitter' },
       foil: { ...sheet, paper, metal: 0.9 }, mirror: { ...sheet, paper, metal: 0.9, mirrors: true }, coat: { ...sheet, paper, coat: { sigmaUm: 0.2, alpha: 0.1, peelSlope: 0, peelTileMm: 1 } },
       dots: { ...sheet, paper, print: { kind: 'screen' } as RtMaterial['print'] }, solid: { ...sheet, opacity: 0.5 }, wool: { ...sheet, matter: 'wool' },
       leaf: { ...sheet, leaf: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] },

@@ -21,6 +21,8 @@ export const GLITTER_METAL = 2 as const;
 export const WRITTEN_EDGE = 4 as const;
 /** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts). */
 export const WRITTEN_FLOW = 1 as const;
+/** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
+export const WRITTEN_BITE = 1 as const;
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */
 export const PAINT_WAVE = 1 as const;
 /** A poked hole: the paper itself bent and torn (holes/form.ts). */

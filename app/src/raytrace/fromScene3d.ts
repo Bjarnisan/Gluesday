@@ -23,6 +23,7 @@ import { cutFilm, flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './fi
 import { paleFibres, sheetMaterials } from './materials';
 import { BRUSHED_WET, DRIED, HOT, WET, brushedOut, domed } from './matter/bead';
 import { creaseTexture } from './matter/crease';
+import { roughOf } from '../build/marks/bite';
 import { bubbleMesh, threadMesh } from './matter/field';
 import { driedStick } from './matter/stick';
 import { glueMatter, tapeMatter } from './matter/table';
@@ -324,6 +325,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const kind = o.tape?.get(s.layerId ?? '');
     return realTape(withoutPaintedHairs(painted, wideMm, kind === 'clear'), kind, wideMm, s.material.seed);
   };
+  /** Felt pen and ballpoint: ink in the paper, with no skin of its own (that of a pen with a bite says how hard it bore down). */
+  const soaks = (film: RtFilm): boolean => !film.skin || film.grip === 'felt';
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
   const addFilm = (s: Sheet3D, painted: RtFilm, ink?: Ink3D): void => {
     const film = photo && s.kind === 'tape' && !ink ? tapeFilm(s, painted) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : marked && !ink && s === peels ? marked.film : painted;
@@ -341,7 +344,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     let step = ink ? 1 : 0;
     if (ink || s.kind === 'film') {
       // (felt-tip only filters the light, so strokes of it may lie in any order: the lowest height that is free)
-      const dye = !!ink && !film.skin, met = placed.filter((p) => p.box[0] < box[2] && box[0] < p.box[2] && p.box[1] < box[3] && box[1] < p.box[3]);
+      const dye = !!ink && soaks(film), met = placed.filter((p) => p.box[0] < box[2] && box[0] < p.box[2] && p.box[1] < box[3] && box[1] < p.box[3]);
       for (const p of met) if (!dye || !p.dye) step = Math.max(step, p.step + 1);
       if (dye) { const taken = new Set(met.map((p) => p.step)); while (taken.has(step)) step++; }
       step = Math.min(step, FILM_MOST);
@@ -352,9 +355,11 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (the painted relief of tape and glue is in their colour already)
     if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : o.tape?.has(s.layerId ?? '') ? 'tape' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
     // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
-    if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
+    if (ink && photo) Object.assign(material, !soaks(film) ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     // (crayon and pencil are so thin that the grain of the paper shows through their shine and shade: matter/clear.ts, extra.y)
     if (ink?.piece.ink!.dry && photo) material.grain = 1;
+    // (it asks the bumps of the sheet it is on: matter/grip.ts)
+    if (film.grip && faces.has(s.id)) material.grip = { on: faces.get(s.id)!, tool: film.grip, rough: roughOf(s.material.paper.id) };
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId), o.tapeReal?.has(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
     // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts; any
     // other film is multiplied by its colour)
@@ -445,12 +450,14 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     }
   };
 
+  /** The material of a sheet's front, for what is written on it. */
+  const faces = new Map<string, number>();
   /** Ink on the sheets below number `n`, in the order it was written. */
   const inks = [...sc.inks].sort((a, b) => a.above - b.above);
   let inked = 0;
   const addInks = (n: number): void => {
     for (; inked < inks.length && inks[inked].above <= n; inked++) {
-      const q = inks[inked], s = sc.sheets.find((x) => x.id === q.sheet), film = s && inkFilm(q);
+      const q = inks[inked], s = sc.sheets.find((x) => x.id === q.sheet), film = s && inkFilm(q, photo);
       if (film) addFilm(s, film, q);
     }
   };
@@ -479,6 +486,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (the card's picture may be larger than the card: its creases are not)
     if (broken) printed.creases = { texture: tex(creaseTexture(broken)), core: broken.opened ? openedFibres(look.wall.color) : look.wall.color, ...(pic ? { uv: [-pic.offset[0] / pic.scale[0], 1 / pic.scale[0], -pic.offset[1] / pic.scale[1], 1 / pic.scale[1]] } : {}) };
     const front = add(behind(printed, look.back)), back = add(behind(look.back, printed)), wall = add(look.wall);
+    faces.set(s.id, front);
     const ms = sheetMeshes(s);
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     // (where the card's own skin was torn off there is no picture and no coating)
