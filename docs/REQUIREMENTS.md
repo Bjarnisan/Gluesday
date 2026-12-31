@@ -13012,6 +13012,12 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Kept in the glue's record (`spots.things`, record version 2) beside the bright spots; survives save and reopen; follows the photo; comes with a duplicate.
 - Backend: `backend/ai/alike.py`, `POST /api/segment/alike`. Test: `glitter/__tests__/spots.test.ts`, `backend/tests/alike_test.py`.
 
+**GLU-192 - A needle hole fits its thread** - *Partial* - user
+
+- New sewing (mark `fitV`, on sewn lines, words and seams): from Weekend crafter up the hole is narrower than the thread (0.72 of it), the thread stays full where it goes down, the two back stitches at a corner of a drawn line share one hole, and the paper round it is shaded as pressed in (Standard and 3D paper only). Careless hands tear their holes as before. No black dot beside the thread at a bend. Stitch length and the look of thread and cord are as they were; a laid cord is unchanged. Sewing saved without the mark is made as before.
+- Short still: in a photo the paper is not really dented; at the very end of a line a little of the hole shows past the thread; a laid cord drawn with a few sharp points bends softly in a photo but in corners in Standard and 3D paper.
+- Test: `craftbox/__tests__/threadFit.test.ts`.
+
 **DOC-301 - The card view says which Gluesday this is** - *Met* (not yet judged) - user
 
 - "I should be able to see cuttent version in the viewer". A small slip in the top corner of the card view: the program's version and the day and time it was built (updates come several times a day); the full id when pointed at; a click copies it. Not in saved or printed pictures.

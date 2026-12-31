@@ -202,6 +202,8 @@ export interface GlueParams {
   sewV?: 2;
   /** With sewV 2: a careless hand's holes are torn, laced holes (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
+  /** With sewV 2: 1 = the needle hole fits its thread and two stitches share the hole at a corner (craftbox/thread.ts). Absent = as before. */
+  fitV?: 1;
   /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0.
    * 3 (drawV 8): 2, and a glue stick's strokes go as a hand's do (glue/stickHand.ts). */
   v?: 2 | 3;
@@ -609,6 +611,8 @@ export interface CraftLayer extends LayerBase {
   sewV?: 2;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
+  /** With sewV 2: 1 = the needle hole fits its thread and two stitches share the hole at a corner (craftbox/thread.ts). Absent = as before. */
+  fitV?: 1;
   kind: 'craft';
   /** Layer version. */
   v: 1;

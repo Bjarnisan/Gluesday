@@ -208,22 +208,24 @@ export function fromScene3D(sc: Scene3D, o: AdapterOptions): RtScene {
 
 /** What is seen through a needle hole; linear. */
 const UNDER = [0.12, 0.092, 0.07] as const;
+/** And what shows beside a thread that fills its hole (CraftLayer.fitV): paper bent down into it, in shade, not the dark under the card. */
+const PRESSED = [0.42, 0.39, 0.34] as const;
 /** holes: of a sewn thing, the clean needle holes (a careless hand's are real holes in the paper, shape/laced.ts), as shapes lying on what is sewn. */
-type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; holes?: Flat }>;
+type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; holes?: Flat; fit?: true }>;
 type Flat = Pick<RtMesh, 'positions' | 'normals' | 'indices'>;
 
 /** A clean hole: a shallow bowl, its walls turned inward, so that the light finds an edge. */
-function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number): Flat {
+function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, low = false): Flat {
   const p: number[] = [], nor: number[] = [], ix: number[] = [];
   const add = ([x, y]: readonly [number, number], up: number): void => { const [X, Y] = to(x, y); p.push(X, Y, ground(X, Y) + up); };
   for (const h of holes) {
     if (h.lip > 0) continue;
     const n = h.ring.length, mid: [number, number] = [h.ring.reduce((v, q) => v + q[0], 0) / n, h.ring.reduce((v, q) => v + q[1], 0) / n];
     const c = p.length / 3;
-    add(mid, 0.035);
+    add(mid, low ? 0.012 : 0.035);
     nor.push(0, 0, 1);
     for (const q of h.ring) {
-      add(q, 0.095);
+      add(q, low ? 0.035 : 0.095);
       const [X, Y] = to(mid[0], mid[1]), [U, V] = to(q[0], q[1]), far = Math.hypot(X - U, Y - V) || 1;
       nor.push((0.6 * (X - U)) / far, (0.6 * (Y - V)) / far, 0.8);
     }
@@ -258,7 +260,8 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
       if (under?.look.pipe !== undefined) for (const m of [under.body, under.hairs]) pressUnder(m, lines, ground, y.look.sizeMm / 2);
     }
     if (y.look.thread) {
-      if (y.holes) made.get(s)!.holes = holeMeshes(y.holes(), y.to, ground);
+      if (y.holes) made.get(s)!.holes = holeMeshes(y.holes(), y.to, ground, y.look.fit);
+        if (y.look.fit && made.get(s)!.holes) made.get(s)!.fit = true;
       return [s];
     }
     const glue = squeezedGlue(lines, y.look.sizeMm, y.look.seed, asIs, ground, sc.widthMm, sc.heightMm).map((mesh, i): Solid3D => ({ ...WET_WHITE, ...(lines.some((l) => l.dried) ? DRY_WHITE : {}), id: `${s.id}#glue-${i}`, layerId: s.layerId, above, mesh, meshVersion: s.meshVersion }));
@@ -430,7 +433,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       // (a pipe cleaner's bare wire: dull steel)
       if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push(pipeWire(!!yarn.look.tinsel)) - 1 });
-      if (yarn.holes?.indices.length) out.push({ ...yarn.holes, material: materials.push({ color: [...UNDER], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 }) - 1 });
+      if (yarn.holes?.indices.length) out.push({ ...yarn.holes, material: materials.push({ color: [...(yarn.fit ? PRESSED : UNDER)], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 }) - 1 });
       return;
     }
     const film = softSkin(skin, photo && !skin.wool), top = s.mesh.topCount ?? index.length;

@@ -145,6 +145,8 @@ export interface CraftSpec {
   yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
   /** Cord as it is made today (CraftLayer.cordV). */
   cord?: 2;
+  /** Needle and thread: the holes fit (CraftLayer.fitV). */
+  fitV?: 1;
   /** Pipe cleaner or tinsel as made today (CraftLayer.pipeV). */
   pipeV?: 2;
   /** Build px around the origin. */
@@ -237,6 +239,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
       spec.v = 2;
       spec.sizeMm = threadSizeMm(layer, spec.skill);
       if (layer.holeV === 2) spec.holeV = 2;
+      if (layer.fitV === 1) spec.fitV = 1;
     }
     if (layer.word) spec.len = WORD_STITCH_MM;
   } else if (layer.craft === 'pins') // (the far side of the leaf sees them left for right; where they were pricked is the layer's own transform)

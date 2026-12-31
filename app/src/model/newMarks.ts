@@ -7,8 +7,8 @@ import type { GlueLayer, GlueTypeId } from './types';
 
 /** An explicit Pressing also presses the edges down (glue/contact.ts). */
 export const PRESSING_V = 2 as const;
-/** Sewn flat, with thread as good as the hand; a careless hand's holes are torn (craftbox/thread.ts). */
-export const STITCH_MARKS = { sewV: 2, holeV: 2 } as const;
+/** Sewn flat, with thread as good as the hand; a careless hand's holes are torn; a sure hand's are filled by the thread (craftbox/thread.ts). */
+export const STITCH_MARKS = { sewV: 2, holeV: 2, fitV: 1 } as const;
 /** Yarn, of which only cord reads it: matt cotton string with fur and undone ends (CraftLayer.cordV). */
 export const CORD_MARK = { cordV: 2 } as const;
 /** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV). */
