@@ -12721,13 +12721,13 @@ Said on the review page about our 16 cards of the two blind tests.
 - Check: ARM computer, time between pictures, new against before: whole card in view 8 to 16 ms on the packed card (was 114 to 164), 8 on the demo card (was 12 to 13), 8 to 16 on a card with much glue (was 88 to 395); at 100 % 9 to 14 packed (was 237 to 322), 23 to 38 with much glue (was 108 to 133). Known: on a card with few pieces the slowest picture at the start is 34 to 99 ms (was 22 to 78).
 - Evidence: `app/src/render/heldAbove.ts`, `app/src/render/__tests__/heldAbove.test.ts`, `app/src/render/__tests__/heldStrip.test.ts`, `app/tests/perf/heldabove.mjs`. Off for one visit with `?heldabove=0`.
 
-**NFR-203 · On a crowded card the page does only what changed** — *Partly met* (the menus and the card view still ask and draw at every change; not timed on the ARM computer) · deduced
+**NFR-203 · On a crowded card the page does only what changed** — *Partly met* (the card view is still drawn at every step of a drag; not timed on the ARM computer) · deduced
 
-- A pick, a drag, an undo or a setting draws anew only what looks different: in the list of pieces the rows whose look changes (none in a drag, none for a slider), in the panel the sections that show the changed value. The list asks the card one question at each change, however many pieces there are.
+- A pick, a drag, an undo or a setting draws anew only what looks different: in the list of pieces the rows whose look changes (none in a drag, none for a slider), in the panel the sections that show the changed value. The list asks the card one question at each change, however many pieces there are, and a closed menu asks none.
 - Source: Owner, 27 Dec: "It needs to be smooth and quick to work on the card".
-- Check: `node tests/perf/pagework.mjs`, a card of 150 pieces, before to after, the middle of five rounds, development build, no graphics card. Subscriptions run per change 790, now 211. Components drawn: one slider moved ten steps 2730, now 892 (348 ms, now 177); the skill of the whole card with the list in sight 2000, now 138 (152 ms, now 25; rows 150, now 0); undo 133, now 99 (28 ms, now 16); a group folded 76, now 36. A drag of 60 steps: no row before or after; subscriptions 84 ms, now 51.
-- Evidence: `app/src/ui/panels/listView.ts`, `app/src/state/tapedMap.ts`, `app/src/state/peel.ts`, `app/src/ui/theme/useUiTheme.ts`; test `app/src/ui/panels/__tests__/pageWork.test.tsx`.
-- Weak: a pick still makes the whole panel for the other piece (about 290 components). Two thirds of the questions left are the six menus of the menu bar, which ask even while closed.
+- Check: `node tests/perf/pagework.mjs`, a card of 150 pieces, before to after, the middle of five rounds, development build, no graphics card. Subscriptions run per change 790, then 211, now 103. Components drawn: one slider moved ten steps 2730, now 892 (348 ms, now 177); the skill of the whole card with the list in sight 2000, now 138 (152 ms, now 25; rows 150, now 0); undo 133, now 83 (28 ms, now 12); a group folded 76, now 36. A drag of 60 steps: no row before or after; subscriptions 84 ms, now 37.
+- Evidence: `app/src/ui/panels/listView.ts`, `app/src/state/tapedMap.ts`, `app/src/state/peel.ts`, `app/src/ui/theme/useUiTheme.ts`; tests `app/src/ui/panels/__tests__/pageWork.test.tsx`, `app/src/ui/menus/__tests__/menuWork.test.tsx`.
+- Weak: a pick still makes the whole panel for the other piece (about 290 components).
 
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
