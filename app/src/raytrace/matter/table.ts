@@ -54,7 +54,7 @@ export interface ClearMatter {
   /** Film: how high its own crepe wrinkles are; 0 = it has none. */
   crepe: number;
 }
-export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated' | 'evened';
+export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated' | 'evened' | 'board';
 export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-film' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-hot-shade' | 'glue-air' | 'tape-clear' | 'tape-flat' | 'tape-masking' | 'tape-washi' | 'tape-glitter' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
@@ -114,6 +114,8 @@ export const MATTER: Record<PaperId, PaperMatter> = {
   woolly: { kind: 'paper', mat: 'coarse', relief: 0.3, dye: 0.1, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.042, 0.5] },
   /** Construction paper as measured (cards with the mark measuredAs): the same dyed pulp, its grain fine and nearly even. */
   evened: { kind: 'paper', mat: 'fine', relief: 0.1, dye: 0.035, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.008, 0.42], smooth: true },
+  /** Grey board as measured: pressed hard, its recycled fibres all but one grey. */
+  board: { kind: 'paper', mat: 'fine', relief: 0.07, dye: 0.015, freeMm: 0.02, gloss: 0.36, f0: 0.016, felt: [0.008, 0.42], smooth: true },
   /** Printer paper: short fibres, chalk between them, pressed smooth (smoother than card, as in three/material/params.ts SMOOTH_TOOTH). */
   plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019, felt: [0.0115, 0.4], smooth: true },
   /** Card: the same, denser. */

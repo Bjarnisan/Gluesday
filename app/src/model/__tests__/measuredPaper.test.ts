@@ -5,8 +5,9 @@ import { sheetMaterials } from '../../raytrace/materials';
 import { handled } from '../../raytrace/matter/nature';
 import { MATTER_FLOATS, matterRows } from '../../raytrace/matter/table';
 import type { Sheet3D } from '../../three/scene3d';
-import { createProject } from '../factory';
-import { flecksOf } from '../measuredPaper';
+import { createProject, createShapeLayer } from '../factory';
+import { resolveLook } from '../look';
+import { flecksOf, MEASURED_GREY_BOARD } from '../measuredPaper';
 import { getPaperType } from '../papers';
 import type { PaperTypeId } from '../types';
 
@@ -32,15 +33,15 @@ describe('measured coloured paper', () => {
     expect('measuredAs' in unpackProject(packProject(p, [])).project).toBe(false);
   });
   it('without the mark the photo is told what it was told before', () => {
-    for (const id of ['construction', 'cardstock'] as const) {
+    for (const id of ['construction', 'greyboard', 'cardstock'] as const) {
       const before = sheetMaterials(sheet(id), { quality: 'photo' }).front;
       expect(made(id, false)).toEqual(before);
       expect(before.paper).not.toHaveProperty('flecks');
     }
     expect(made('cardstock', true)).toEqual(made('cardstock', false));
   });
-  it('with it construction paper has an even matter of its own and flecks', () => {
-    expect(made('construction', true).matter).toBe('evened');
+  it('with it construction paper and grey board have an even matter of their own and flecks', () => {
+    expect([made('construction', true).matter, made('greyboard', true).matter]).toEqual(['evened', 'board']);
     const row = matterRows([made('construction', true), made('construction', false)], ['coarse', 'fine']);
     const at = (k: number) => Array.from(row.slice(k * MATTER_FLOATS, (k + 1) * MATTER_FLOATS));
     expect(at(0)).not.toEqual(at(1));
@@ -49,5 +50,15 @@ describe('measured coloured paper', () => {
     expect(flecksOf([0.22, 0.49, 0.78]).orange).toBeCloseTo(0.4, 2);
     expect(flecksOf([0.635, 0.068, 0]).perCm2).toBeCloseTo(4.7, 1);
     expect(flecksOf([0.79, 0.63, 0.52]).perCm2).toBeCloseTo(1.3, 1);
+  });
+  it('a grey board piece of a new card is lighter, unless somebody chose its colour; of an old card it is as it was', () => {
+    const p = createProject(), l = createShapeLayer(p, 'rect', '#000000');
+    l.look = { paper: { type: 'greyboard' } };
+    expect(resolveLook(p, l).paper.tint).toBe(MEASURED_GREY_BOARD);
+    l.look = { paper: { type: 'greyboard', tint: '#112233' } };
+    expect(resolveLook(p, l).paper.tint).toBe('#112233');
+    delete p.measuredAs;
+    l.look = { paper: { type: 'greyboard' } };
+    expect(resolveLook(p, l).paper.tint).toBeNull();
   });
 });

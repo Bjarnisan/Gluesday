@@ -15,7 +15,7 @@ import type { Sheet3D } from '../three/scene3d';
 import { backPage } from './matter/backPage';
 import { looseOf, natureOf, whiteOf } from '../model/pulp';
 import { ageOf } from './matter/age';
-import { flecksOf } from '../model/measuredPaper';
+import { BOARD_FLECKS, flecksOf } from '../model/measuredPaper';
 import { dabsOf, marksOf, pencilAt, traced, yDown } from './matter/nature';
 import { matterOf } from './matter/table';
 import { paperDetailOf, withOwn } from './paper';
@@ -256,8 +256,10 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     if (paper && nature) (paper.nature = o.fibred ? { ...nature, loose: looseOf(o.card!, m.paper.id, sheet) } : nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && (paper.marks = marks);
     // (measured coloured paper: a fine even grain in place of the streaked, uneven one, and its flecks by its colour)
     const even = !!o.measured && o.quality === 'photo' && !!paper && m.paper.id === 'construction';
-    if (even) {
-      paper.flecks = flecksOf(sheet);
+    const board = !!o.measured && o.quality === 'photo' && !!paper && m.paper.id === 'greyboard';
+    if (board) { delete paper.own; paper.tooth = { ...paper.tooth, slope: 0 }; }
+    if (even || board) {
+      paper.flecks = board ? BOARD_FLECKS : flecksOf(sheet);
       paper.darkFlecks = 0;
       // (dark paper shows every unevenness of its dye many times over: a dark sheet takes it less)
       const dark = Math.min(1, Math.max(0.3, (0.2126 * sheet[0] + 0.7152 * sheet[1] + 0.0722 * sheet[2]) / 0.45));
@@ -274,7 +276,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       ...(o.mirrors && o.quality === 'photo' && paper && p.metalness > 0 && !(p.flakeMm > 0) ? { mirrors: true as const } : {}),
       transmit: side === 'wall' || dense ? 0 : o.quality === 'photo' && m.paper.id === 'printer' ? Math.max(p.transmittance, COPY_T) : p.transmittance,
-      matter: even ? 'evened' : matterOf(m.paper.id, side),
+      matter: even ? 'evened' : board ? 'board' : matterOf(m.paper.id, side),
       ...(age ? { age } : {}),
       ...(smoothed && side !== 'wall' ? { smoothed } : {}),
       paper,

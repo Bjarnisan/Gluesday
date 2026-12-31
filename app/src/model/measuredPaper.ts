@@ -35,3 +35,8 @@ export function flecksOf(colour: Rgb): Flecks {
   return out;
 }
 
+/** The flecks of grey board: 4 on a cm2, most of them darker, about a tenth from the board's tone. */
+export const BOARD_FLECKS: Flecks = { perCm2: 4.5, paler: 0.19, darker: 0.19, share: 0.17, orange: 0, rough: 1 };
+
+/** Grey board of a card with the mark: lighter and warmer than the old #9a9994. In a photo it comes out half as light as white card, as the real board did. */
+export const MEASURED_GREY_BOARD = '#c3bcb4';
