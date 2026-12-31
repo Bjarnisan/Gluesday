@@ -254,23 +254,22 @@ export function* glueSolidsSteps(site: GlueSite): Generator<void, Solid3D[]> {
     slots.set(slot, m);
   }
   const planKey = [...at, W, H, ...(rim ? [rim.key] : [])].join();
+  // (what is kept is changed at the end and all at once: another builder may lay the same glue while this one waits)
+  let plans = m.plans;
   if (m.planKey !== planKey) {
     glueStats.plans++;
     // squeezed-out glue ends just inside the edge of the paper that is going to lie on it
     const limit = piece && what === 'under' ? (x: number, y: number) => TUCK_MM - edgeOf(piece, x, y) * site.mmPer : undefined;
     const areas = m.fields.map((q) => q.d.reduce((n, v) => n + (v > 0 ? 1 : 0), 0) * q.step * q.step), all = areas.reduce((x, y) => x + y, 0);
-    const plans: typeof m.plans = [];
+    plans = [];
     for (const [i, q] of m.fields.entries()) {
       yield;
       plans.push(planGlue(q, { at, W, H, spacingMm: site.photo ? FINE_MM : SPACING_MM[type] ?? 0.5, maxCells: Math.max(100, ((site.photo ? FINE_CELLS : MAX_CELLS) * areas[i]) / all), limit, on: rim?.inside, fine: site.photo }));
     }
-    m.plans = plans;
-    m.planKey = planKey;
-    m.meshKey = m.siteKey = '';
   }
   const opacity = l.opacity ?? 1;
   const siteKey = [site.version, opacity, l.seed].join('|');
-  if (m.siteKey === siteKey) {
+  if (m.planKey === planKey && m.siteKey === siteKey) {
     glueStats.ms += now() - t0;
     return m.solids;
   }
@@ -278,10 +277,11 @@ export function* glueSolidsSteps(site: GlueSite): Generator<void, Solid3D[]> {
   const ground = (X: number, Y: number) => site.ground(Math.min(Math.max(X, EDGE_MM), W - EDGE_MM), Math.min(Math.max(Y, EDGE_MM - H), -EDGE_MM));
   // (site.version changes with every piece on the card: look what really lies under the glue)
   const grounds: Float32Array[] = [];
-  for (const p of m.plans) { yield; grounds.push(p ? groundUnder(p, ground) : new Float32Array(0)); }
+  for (const p of plans) { yield; grounds.push(p ? groundUnder(p, ground) : new Float32Array(0)); }
   const under = Float32Array.from(m.strings.flatMap((s) => s.pts.map(([x, y]) => ground(...site.toWorld(x, y)))));
   const meshKey = [opacity, l.seed, hashOf(under), ...grounds.map(hashOf)].join('|');
-  if (m.meshKey !== meshKey) {
+  let solids = m.solids;
+  if (m.planKey !== planKey || m.meshKey !== meshKey) {
     glueStats.meshes++;
     const version = String(hashSeed(fieldKey, planKey, meshKey));
     const seed = hashSeed(piece ? piece.seed : l.seed, 'glue3d') % 1000;
@@ -291,8 +291,8 @@ export function* glueSolidsSteps(site: GlueSite): Generator<void, Solid3D[]> {
     });
     let threadsOut = false;
     const pale = !!site.photo && !!maker?.hand.over;
-    const solids: Solid3D[] = [];
-    for (const [i, p] of m.plans.entries()) {
+    solids = [];
+    for (const [i, p] of plans.entries()) {
       yield;
       const mesh = p && (yield* meshGlueSteps(p, grounds[i], { look, wet, opacity, seed, origin: [e, f], ...(m!.set ? { set: true } : {}), ...(m!.foot !== undefined ? { foot: m!.foot } : {}), ...(m!.shade ? { shade: true } : {}), ...(look === 'glitter' && !piece && l.kind === 'glue' && l.laid?.gel ? { clear: true, ...(l.laid.gel === 2 ? { sparse: true } : {}) } : {}), ...(film ? { film: true, ...(wet && l.kind === 'glue' && l.strokes[i] && brushedStroke(l.strokes[i].points, l.strokes[i].widthMm * ppm) ? { brushed: true } : {}) } : {}) }));
       if (mesh && m!.sim) mesh.sim = true;
@@ -363,12 +363,10 @@ export function* glueSolidsSteps(site: GlueSite): Generator<void, Solid3D[]> {
     yield;
     const hair = m.strings.length ? meshThreads(m.strings, at, W, H, ground, { opacity, seed, origin: [e, f] }, rim?.inside) : null;
     if (hair) solids.push(solid('hair', hair));
-    m.solids = solids;
-    m.meshKey = meshKey;
   }
-  m.siteKey = siteKey;
+  Object.assign(m, { plans, planKey, solids, meshKey, siteKey });
   glueStats.ms += now() - t0;
-  return m.solids;
+  return solids;
 }
 
 /**
