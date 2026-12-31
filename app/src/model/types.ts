@@ -1277,6 +1277,8 @@ export interface Project {
   curledAs?: 1;
   /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. */
   rimmedAs?: 1;
+  /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. */
+  mirroredAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */
