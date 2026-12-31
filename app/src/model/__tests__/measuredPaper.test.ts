@@ -1,0 +1,53 @@
+/** Coloured paper and grey board as measured (PAP-077): only cards with the mark measuredAs; others are drawn as before. */
+import { describe, expect, it } from 'vitest';
+import { packProject, unpackProject } from '../../project/zip';
+import { sheetMaterials } from '../../raytrace/materials';
+import { handled } from '../../raytrace/matter/nature';
+import { MATTER_FLOATS, matterRows } from '../../raytrace/matter/table';
+import type { Sheet3D } from '../../three/scene3d';
+import { createProject } from '../factory';
+import { flecksOf } from '../measuredPaper';
+import { getPaperType } from '../papers';
+import type { PaperTypeId } from '../types';
+
+function sheet(id: PaperTypeId): Sheet3D {
+  const paper = getPaperType(id), face = [0.22, 0.49, 0.78];
+  return {
+    kind: 'piece', layerId: 'l', materialVersion: id,
+    piece: { key: 'k', look: { paper: { type: id, printMode: 'none' }, glue: { type: 'none' }, cut: { skill: 0.5 } } },
+    material: { paper, seed: 7, gloss: paper.gloss, thicknessMm: paper.thicknessMm, faceColor: face, backColor: face, coreColor: face, backUp: false, albedo: null, fields: null, mmPerTexel: 0.1, tornBandMm: 0 },
+    mesh: { position: new Float32Array(0), paperMm: new Float32Array(0), edgeMm: new Float32Array(0) },
+  } as unknown as Sheet3D;
+}
+const made = (id: PaperTypeId, measured: boolean) => sheetMaterials(sheet(id), { quality: 'photo', measured }).front;
+
+describe('measured coloured paper', () => {
+  it('a new card has the mark, it is saved and opened, and an old card stays without it', () => {
+    const p = createProject();
+    expect(p.measuredAs).toBe(1);
+    expect(handled(p).measured).toBe(true);
+    expect(unpackProject(packProject(p, [])).project.measuredAs).toBe(1);
+    delete p.measuredAs;
+    expect(handled(p).measured).toBe(false);
+    expect('measuredAs' in unpackProject(packProject(p, [])).project).toBe(false);
+  });
+  it('without the mark the photo is told what it was told before', () => {
+    for (const id of ['construction', 'cardstock'] as const) {
+      const before = sheetMaterials(sheet(id), { quality: 'photo' }).front;
+      expect(made(id, false)).toEqual(before);
+      expect(before.paper).not.toHaveProperty('flecks');
+    }
+    expect(made('cardstock', true)).toEqual(made('cardstock', false));
+  });
+  it('with it construction paper has an even matter of its own and flecks', () => {
+    expect(made('construction', true).matter).toBe('evened');
+    const row = matterRows([made('construction', true), made('construction', false)], ['coarse', 'fine']);
+    const at = (k: number) => Array.from(row.slice(k * MATTER_FLOATS, (k + 1) * MATTER_FLOATS));
+    expect(at(0)).not.toEqual(at(1));
+  });
+  it('gives each colour the flecks of the sheet nearest to it', () => {
+    expect(flecksOf([0.22, 0.49, 0.78]).orange).toBeCloseTo(0.4, 2);
+    expect(flecksOf([0.635, 0.068, 0]).perCm2).toBeCloseTo(4.7, 1);
+    expect(flecksOf([0.79, 0.63, 0.52]).perCm2).toBeCloseTo(1.3, 1);
+  });
+});

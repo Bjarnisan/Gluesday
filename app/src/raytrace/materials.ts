@@ -15,6 +15,7 @@ import type { Sheet3D } from '../three/scene3d';
 import { backPage } from './matter/backPage';
 import { looseOf, natureOf, whiteOf } from '../model/pulp';
 import { ageOf } from './matter/age';
+import { flecksOf } from '../model/measuredPaper';
 import { dabsOf, marksOf, pencilAt, traced, yDown } from './matter/nature';
 import { matterOf } from './matter/table';
 import { paperDetailOf, withOwn } from './paper';
@@ -216,7 +217,9 @@ function onSheet(pic: RtTexture, paper: V3, floor: number): RtTexture {
   return tex;
 }
 
-export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; /** The darkest a print on the card's picture gets, of its paper (cards with the mark printedAs); absent: the picture as it is. */ cardInk?: number; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number; mirrors?: boolean; fibred?: boolean; /** The card's pencil remains are in the pieces' pictures already (mark tracedAs): none is added here. */ drawnRemains?: boolean }, onPads = false): SheetLook {
+/** Of the slow clouds of a sheet, what a measured coloured one keeps (3 to 10 mm: real 0.5 to 1.5 %). */
+const MEASURED_CLOUDS = 0.25;
+export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; /** The darkest a print on the card's picture gets, of its paper (cards with the mark printedAs); absent: the picture as it is. */ cardInk?: number; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number; mirrors?: boolean; fibred?: boolean; /** Coloured paper as measured (mark measuredAs). */ measured?: boolean; /** The card's pencil remains are in the pieces' pictures already (mark tracedAs): none is added here. */ drawnRemains?: boolean }, onPads = false): SheetLook {
   const m = s.material;
   // light from under a raised piece, blocked where a foam pad is, would draw the pads on its face: opaque paper lets none through
   const dense = onPads && isOpaqueSheet(m.paper, m.thicknessMm);
@@ -251,6 +254,15 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
     if (paper && stiff && side === 'front') paper.crumple.slope *= STIFF_CRUMPLE;
     if (paper && nature) (paper.nature = o.fibred ? { ...nature, loose: looseOf(o.card!, m.paper.id, sheet) } : nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && (paper.marks = marks);
+    // (measured coloured paper: a fine even grain in place of the streaked, uneven one, and its flecks by its colour)
+    const even = !!o.measured && o.quality === 'photo' && !!paper && m.paper.id === 'construction';
+    if (even) {
+      paper.flecks = flecksOf(sheet);
+      paper.darkFlecks = 0;
+      // (dark paper shows every unevenness of its dye many times over: a dark sheet takes it less)
+      const dark = Math.min(1, Math.max(0.3, (0.2126 * sheet[0] + 0.7152 * sheet[1] + 0.0722 * sheet[2]) / 0.45));
+      if (paper.nature) paper.nature = { ...paper.nature, loose: 0, grain: (paper.nature.grain ?? 1) * paper.flecks.rough, floc: paper.nature.floc * MEASURED_CLOUDS * dark, dye: (paper.nature.dye ?? 1) * dark * dark, clouds: (paper.nature.clouds ?? 1) * MEASURED_CLOUDS };
+    }
     return {
       thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
       // as in three/material/index.ts: a glossy coating's sheen is not part of the paper's colour
@@ -262,7 +274,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       ...(o.mirrors && o.quality === 'photo' && paper && p.metalness > 0 && !(p.flakeMm > 0) ? { mirrors: true as const } : {}),
       transmit: side === 'wall' || dense ? 0 : o.quality === 'photo' && m.paper.id === 'printer' ? Math.max(p.transmittance, COPY_T) : p.transmittance,
-      matter: matterOf(m.paper.id, side),
+      matter: even ? 'evened' : matterOf(m.paper.id, side),
       ...(age ? { age } : {}),
       ...(smoothed && side !== 'wall' ? { smoothed } : {}),
       paper,

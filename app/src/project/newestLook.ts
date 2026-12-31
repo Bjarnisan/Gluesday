@@ -44,6 +44,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.rimmedAs': true,
   'Project.mirroredAs': true,
   'Project.fibredAs': true,
+  'Project.measuredAs': true,
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Background.overEdge': true,

@@ -89,6 +89,7 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
   rimmedAs: 'carry',
   mirroredAs: 'carry',
   fibredAs: 'carry',
+  measuredAs: 'carry',
   tracedAs: 'carry',
   foiledAs: 'carry',
 };
