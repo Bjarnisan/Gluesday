@@ -145,6 +145,8 @@ export interface Sheet3D {
   tear?: SheetTear;
   /** (final picture) It was on the card when that was crumpled: its print has cracked where Scene3D.cracks says. */
   cracked?: boolean;
+  /** (trial) It has the folds of Scene3D.ridges: the card, and what was on it when it was crumpled. */
+  ridged?: true;
   /** (final picture) Where its fibres broke: dents and creases (photo.ts Creases). */
   creases?: import('./photo').Creases;
   /** Stable: 'card', '<layerId>/<pieceKey>', with '#flap0' etc. */
@@ -272,6 +274,8 @@ export interface Leaf3D {
 }
 
 export interface Scene3D {
+  /** (trial, three/foldShadows.ts) The folds of a crumpled card, finer than the meshes: slope x, slope y (y up), height (mm), 0, every `cell` mm from its upper left corner. */
+  ridges?: { key: string; w: number; h: number; cell: number; data: Float32Array };
   /** (final picture) Where print broke in the folds of a crumpled card, over the whole card (RGBA8, colour times coverage). */
   cracks?: { width: number; height: number; data: Uint8Array };
   /** Changes when anything in the scene does. */
