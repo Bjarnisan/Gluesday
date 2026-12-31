@@ -11,6 +11,8 @@ import { noise1 } from '../../build/marks/hand';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { expand, glyphFor } from './alphabet';
 import { HANDS, type Hand } from './hands';
+import { BAR, JOINED, joinsPair, O_ON, roomFor, sureOf, wayInto, type Way } from './joins';
+import type { HandId } from '../../model/types';
 import { level, tipWidth, type Squeeze, type WriteOptions, type Written } from './write';
 
 /** Letters written another way than printed: one stroke where the pen stays down. A doubled point is a corner. */
@@ -55,6 +57,7 @@ const HAND = {
   slantOwn: [0, 0.06, 0.16, 0.08, 0], // between one person and the next
   slantVar: [0.18, 0.06, 0.095, 0.03, 0],
   join: [0, 0, 0.4, 0.92, 0.97],
+  pairs: [0, 0, 0.65, 0.95, 1], // flow 2: of the pairs this hand can join, how many it does
   dyn: [0.45, 0.35, 1.15, 1.25, 0.95], // how much width and weight follow the movement: a child bears down evenly
   gapVar: [0.5, 0.2, 0.35, 0.18, 0],
   narrow: [1, 1.02, 0.95, 0.88, 0.88],
@@ -98,6 +101,8 @@ interface Letter {
   /** size against the asked size, and mm to one glyph unit */
   m: number;
   unit: number;
+  /** The pen goes on into the next letter (flow 2). */
+  on?: boolean;
 }
 
 /** A glyph's stroke, followed closely (glyph units). */
@@ -128,8 +133,11 @@ function handFor(o: WriteOptions): Hand | null {
   return { ...h, own: {}, slant: h.slant * 0.5, wide: 0.5 + 0.5 * h.wide, gap: 1, small: 1, tall: 1, join: 0, loose: 1, flick: undefined };
 }
 
+/** How this letter is joined (flow 2): whose hand it is, and whether the pen goes on into the next one. */
+interface Joining { who: HandId; on: boolean }
+
 /** The strokes of a character as this hand writes it, and how many of them it writes at once. */
-function parts(typed: string, hand: Hand | null): { w: number; strokes: string[]; main: number; base: string; size: number } | null {
+function parts(typed: string, hand: Hand | null, how?: Joining): { w: number; strokes: string[]; main: number; base: string; size: number } | null {
   // (small capitals: a letter that has a capital is written as that, smaller; ß stays)
   const big = typed.toUpperCase(), size = hand?.capitals && big !== typed && big.length === 1 ? hand.capitals : 1, ch = size < 1 ? big : typed;
   const g = glyphFor(ch);
@@ -139,6 +147,10 @@ function parts(typed: string, hand: Hand | null): { w: number; strokes: string[]
   const plain = glyphFor(base)?.[1].split('|').length ?? strokes.length;
   let own = base === ch ? strokes.length : base === 'i' ? 1 : plain;
   let flow = (hand?.own[base] ?? FLOW[base])?.split('|');
+  // (letters that had no shape to be joined with, and an o that goes on into the next letter)
+  const o = how?.on && how.who !== 'school' && how.who !== 'hurried' ? O_ON : (hand?.own.o ?? FLOW.o);
+  if (how && (base === 'ø' || (base === 'o' && how.on))) flow = base === 'ø' ? [o, BAR] : [o];
+  else if (how) flow = ((how.who === 'school' || how.who === 'hurried' ? JOINED[how.who][base] : undefined) ?? JOINED.all[base])?.split('|') ?? flow;
   // (no dot under an accent)
   if (flow && base === 'i' && ch !== 'i') flow = flow.slice(0, 1);
   if (flow) {
@@ -146,12 +158,12 @@ function parts(typed: string, hand: Hand | null): { w: number; strokes: string[]
     own = flow.length;
   }
   // (dots, crossbars and accents come when the word is down)
-  const later = 'ijtfxÆ'.includes(base) ? 1 : own;
+  const later = (how ? 'ijtfxÆø' : 'ijtfxÆ').includes(base) ? 1 : own;
   return { w: g[0], strokes, main: Math.max(1, Math.min(later, own)), base, size };
 }
 
-function letter(ch: string, o: WriteOptions, index: number, capMm: number, m: number, hand: { slant: number; wide: number; whose: Hand | null }): Letter | null {
-  const g = parts(ch, hand.whose), who = hand.whose;
+function letter(ch: string, o: WriteOptions, index: number, capMm: number, m: number, hand: { slant: number; wide: number; whose: Hand | null }, how?: Joining): Letter | null {
+  const g = parts(ch, hand.whose, how), who = hand.whose;
   if (!g) return null;
   const r = mulberry32(hashSeed(o.seed, ch, index, 'flow'));
   const s = o.skill;
@@ -280,11 +292,15 @@ function weigh(path: Pt[], tool: MarkTool, tip: number, unit: number, skill: num
   });
 }
 
-/** The pen stays down from the end of one letter into the beginning of the next. over: that begins at its top right, so the line goes up over the letter and back. */
-function join(a: Pt[], b: Pt[], over = false): Pt[] {
+/** The pen stays down from the end of one letter into the beginning of the next. 'over': that begins at its top right, so the line goes up over the letter and back. */
+function join(a: Pt[], b: Pt[], way: Way): Pt[] {
   const p = a[a.length - 1], q = b[0];
   const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-  const c1: Pt = [p[0] + d * 0.45, p[1] + d * 0.08], c2: Pt = over ? [q[0] - d * 0.5, q[1] - d * 0.02] : [q[0] - d * 0.22, q[1] + d * 0.34];
+  const off = (of: Pt, x: number, y: number): Pt => [of[0] + d * x, of[1] + d * y];
+  const [c1, c2]: [Pt, Pt] = way === 'over' ? [off(p, 0.45, 0.08), off(q, -0.5, -0.02)]
+    : way === 'up' ? [[q[0] - d * 0.06, p[1] + d * 0.12], off(q, 0.04, 0.4)] // (along the line first, then close beside the stem)
+      : way === 'across' ? [[p[0] + (q[0] - p[0]) * 0.45, p[1] + (q[1] - p[1]) * 0.15], [q[0] - (q[0] - p[0]) * 0.3, q[1] - (q[1] - p[1]) * 0.4]]
+        : [off(p, 0.45, 0.08), off(q, -0.22, 0.34)];
   const mid: Pt[] = [];
   for (let k = 1; k < 10; k++) {
     const t = k / 10, u = 1 - t;
@@ -305,6 +321,14 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
   const joins = who?.join === undefined ? at('join', s) : who.join === 1 ? (s >= 0.7 ? 1 : 0.9) : who.join;
   const gr = mulberry32(hashSeed(o.seed, 'gaps', 'flow'));
   const jr = mulberry32(hashSeed(o.seed, 'joins'));
+  // (since flow 2 a hand joins the same pairs every time: joins.ts. A less practised writer with no joined hand of their own does so with some pairs only, always the same)
+  const whose: HandId = o.hand ?? 'plain', byPair = o.flow === 2 && joins > 0;
+  const base = (ch: string | undefined): string => (ch ?? ' ').normalize('NFD')[0];
+  const paired = (a: string, b: string | undefined, i: number): boolean => {
+    const from = base(a), into = base(b);
+    if (!byPair || !joinsPair(whose, from, into) || (whose === 'plain' && hashSeed(o.handSeed, from, into, 'pair') / 4294967296 >= at('pairs', s))) return false;
+    return s >= 0.999 || hashSeed(o.seed, i, 'joined') / 4294967296 < sureOf(whose);
+  };
   const sizeAt = (t: number) => q.all * (t <= q.from ? 1 : 1 + ((q.end - 1) * (t - q.from)) / Math.max(1e-6, 1 - q.from));
   const words = o.text.replace(/\r/g, '').split('\n').map((p) => p.split(/[ \t]+/).filter(Boolean).map((w) => [...w.normalize('NFC')].flatMap((c) => [...expand(c)])));
   const total = Math.max(1, words.flat(2).length - 1);
@@ -323,11 +347,11 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
   for (const paragraph of words) {
     for (const word of paragraph) {
       const letters: Letter[] = [];
-      for (const ch of word) {
+      word.forEach((ch, i) => {
         m = sizeAt(index / total);
-        const l = letter(ch, o, index++, capMm, m, hand);
-        if (l) letters.push(l);
-      }
+        const on = paired(ch, word[i + 1], index), l = letter(ch, o, index++, capMm, m, hand, byPair ? { who: whose, on } : undefined);
+        if (l) letters.push(byPair ? { ...l, on } : l);
+      });
       const gap = ((level('gap', s) * (who?.gap ?? 1) * capMm) / 15 + o.letterSpacing * capMm * 0.6) * m;
       const space = ((10 * capMm) / 15) * m;
       const long = letters.reduce((a, l) => a + l.width + gap, -gap);
@@ -335,7 +359,7 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
       if (width > 0) width += space * (1 + (gr() - 0.5) * (at('gapVar', s) + 0.1) * (s < 0.999 ? 1 : 0));
       let previous: Letter | null = null;
       for (const l of letters) {
-        const g = gap * (1 + (gr() - 0.5) * 2 * at('gapVar', s));
+        const g = gap * (1 + (gr() - 0.5) * 2 * at('gapVar', s)) + (previous?.on ? roomFor(whose) * capMm * m : 0);
         if (width > 0 && long > o.maxWidthMm && width + g + l.width > o.maxWidthMm) {
           flush();
           previous = null;
@@ -392,7 +416,7 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
     const base = top + cap0 + baselines[li] + (ln.width / 2) * slope;
     const drift = (x: number) => at('drift', s) * (who?.loose ?? 1) * capMm * wave(x / (3.2 * capMm) + li * 17.3 + 0.5);
     // one word: what is written at once, then its dots and bars
-    let down: (Path & { unit: number; base?: string })[] = [], after: (Path & { unit: number })[] = [], open: (Path & { unit: number; base: string }) | null = null;
+    let down: (Path & { unit: number; base?: string })[] = [], after: (Path & { unit: number })[] = [], open: (Path & { unit: number; base: string }) | null = null, before: Letter | null = null;
     const word = () => {
       for (const p of [...down, ...after]) emit(p, p.unit);
       down = [];
@@ -411,13 +435,22 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
       l.strokes.forEach((st, si) => {
         const path = { pts: st.map(move), color, n, si, m: l.m, dot: false, unit: l.unit };
         if (si >= l.main) after.push(path);
+        else if (byPair) {
+          // (not on over the end of a line, where a word was broken)
+          const from = open?.pts[open.pts.length - 1], to = path.pts[0];
+          if (si === 0 && open && from && before?.on && !item.first && open.color === color && to[0] > from[0] - 0.12 * capMm && to[0] - from[0] < 1.3 * capMm) {
+            open.pts = join(open.pts, path.pts, wayInto(whose, l.base));
+            open.base = l.base;
+          } else down.push((open = { ...path, base: l.base }));
+        }
         else if (si === 0 && open && into.includes(l.base) && from_.includes(open.base) && open.color === color && jr() < joins) {
           const from = open.pts[open.pts.length - 1], to = path.pts[0];
-          if (to[0] > from[0] - 0.05 * capMm && to[0] - from[0] < far * capMm) open.pts = join(open.pts, path.pts, !!who && 'acdgoq'.includes(l.base));
+          if (to[0] > from[0] - 0.05 * capMm && to[0] - from[0] < far * capMm) open.pts = join(open.pts, path.pts, who && 'acdgoq'.includes(l.base) ? 'over' : 'swing');
           else down.push((open = { ...path, base: l.base }));
           open.base = l.base;
         } else down.push((open = { ...path, base: l.base }));
       });
+      before = l;
     }
     word();
   });
