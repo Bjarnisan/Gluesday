@@ -15,6 +15,7 @@ import { seamSpec } from '../craftbox/sewn';
 import { holesOf, threadRuns } from './shape/stitches';
 import { laySlow, type LayProgress } from '../glue/hotSim/cache';
 import { photoGlue, photoStrokes } from '../three/scene3d/photoGlue';
+import { builtWhole } from '../three/scene3d/whole';
 import type { StrokeJob } from '../glue/hotSim/stroke';
 import { handled } from './matter/nature';
 import { allGone, hasHoles } from '../model/burn';
@@ -420,12 +421,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const pxPerMm = c ? (w * Math.max(1e-3, -c.forward[2])) / (2 * Math.hypot(...c.right) * Math.max(1, c.eye[2])) : w / view.width;
     const quality = j.quality ?? 'live', its = quality === 'photo' ? wholeInput(j.input) : j.input;
     const old = this.traced && same(this.traced.scene, j.scene) && t.stats && this.held?.quality === quality ? this.held : null;
-    const t0 = performance.now();
+    const t0 = performance.now(), left = (): boolean => this.gone || (!tile && (this.exporting || this.job !== j));
     // A photo lays its hot glue with the slow solver (glue/hotSim): its strokes are laid in workers, with a word on how far it is, then
     // what is pressed into them and their heights are worked out there too, and only then the sheets are made. Another job, or leaving,
     // stops the laying at once; a stroke that could not be laid keeps its quick shape.
     if (quality === 'photo' && !old) {
-      const toLay = photoStrokes([its]), stop = new AbortController(), left = (): boolean => this.gone || (!tile && (this.exporting || this.job !== j));
+      const toLay = photoStrokes([its]), stop = new AbortController();
       const watch = setInterval(() => { if (left()) stop.abort(); }, 200);
       try {
         if (toLay.length) {
@@ -440,7 +441,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       }
       if (left()) return;
     }
-    const scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(its, { light: j.light, photo: LIFE }) : this.builder.build(its, { light: j.light }));
+    // (the view one works in: Standard's picture is on screen until this one is traced, so it waits for its glue too)
+    const scene = old?.sheets ?? (quality === 'photo' ? this.photoBuilder.build(its, { light: j.light, photo: LIFE }) : await builtWhole(this.builder, its, { light: j.light }, breathe, left));
+    if (!scene) return;
     const t1 = performance.now();
     // (a closer look at the same card wants sharper films; one from further away keeps them. An export has its own sharpness:
     // the file must not depend on how close the user has looked)

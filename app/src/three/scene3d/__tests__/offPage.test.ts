@@ -8,7 +8,7 @@ import type { GlueLayer, Layer, Project, ShapeLayer } from '../../../model/types
 import type { RenderInput } from '../../../render/contracts';
 import type { ScenePose } from '../../../engine/renderModes';
 import type { Scene3D } from '..';
-import { differs, ended, soon, started, work, type Program } from './inPage';
+import { differs, ended, soon, started, waiting, work, type Program } from './inPage';
 
 afterAll(ended);
 afterEach(() => { work.broken = false; });
@@ -195,6 +195,40 @@ describe('the cards that stand', { timeout: 120000 }, () => {
     try { expect(differs(end, picture(popupScenes(), anew(input))), 'the pop-up').toBe(''); } finally { w.cache.hotSimSync(false); }
     make.stop();
     flat.stop();
+  });
+});
+
+describe('the ray traced view one works in', { timeout: 120000 }, () => {
+  it('has its glue from the workers and waits for it; the same bits as the page makes, also once it has settled', async () => {
+    const w = await started(), input = await inputOf(w, card(w, 2)), { builtWhole } = await import('../whole'), opts = {}, rest = async (): Promise<void> => {};
+    const builder = new w.SceneBuilder(), asked = work.asked;
+    work.held = true;
+    const quick = await builtWhole(builder, input, opts, rest, () => false);
+    expect(work.asked).toBeGreaterThan(asked);
+    expect(glueOf(quick!).length, 'never without its glue').toBeGreaterThan(1);
+    expect(differs(quick!, new w.SceneBuilder().build(anew(input), opts))).toBe('');
+    work.held = false;
+    for (const go of waiting.splice(0)) go();
+    do await soon(); while (work.busy || w.cache.slowShapePending(['glue0', 'glue1']));
+    const end = await builtWhole(builder, input, opts, rest, () => false);
+    expect(differs(end!, quick!), 'it has settled').not.toBe('');
+    expect(differs(end!, new w.SceneBuilder().build(anew(input), opts))).toBe('');
+  });
+  it('left meanwhile it ends; with workers that cannot be used the page makes the glue', async () => {
+    const w = await started(), input = await inputOf(w, card(w)), { builtWhole } = await import('../whole'), rest = async (): Promise<void> => {};
+    let left = false;
+    const waits = builtWhole(new w.SceneBuilder(), input, {}, rest, () => left);
+    left = true;
+    expect(await waits).toBe(null);
+    while (work.busy) await soon();
+    for (const how of ['dead', 'none'] as const) {
+      const v = await started(), its = await inputOf(v, card(v));
+      work.broken = how;
+      const { builtWhole: built } = await import('../whole'), made = await built(new v.SceneBuilder(), its, {}, rest, () => false);
+      expect(glueOf(made!).length, how).toBeGreaterThan(0);
+      expect(differs(made!, new v.SceneBuilder().build(anew(its), {}))).toBe('');
+      work.broken = false;
+    }
   });
 });
 
