@@ -24,7 +24,10 @@ vi.mock('../../ai/useAiStatus', () => ({ useAiStatus: () => ({ state: 'offline',
 vi.mock('../../../engine/Engine', () => ({ effectiveElevationMm: () => 0, engine: {} }));
 
 import { useStore } from '../../../state/store';
-import { createProject, createShapeLayer, createTapeLayer } from '../../../model/factory';
+import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../../model/factory';
+import { COST_OF_MOVING, costOfLook, moveCost } from '../../../state/moveCost';
+import { signText } from '../../viewport/moveWords';
+import { effectiveLook } from '../layerOps';
 import type { GlueTypeId, Project, ShapeLayer } from '../../../model/types';
 import { cardMode, pieceHold } from '../holdState';
 import { HoldNote } from '../HoldNote';
@@ -60,10 +63,28 @@ describe('pieceHold', () => {
     const p = createProject();
     expect(pieceHold(p, shapeWith(p, 'none')).tip).toMatch(/moves freely/);
     const tip = (editMode?: 'dry-fit' | 'stuck' | 'keeps') => pieceHold({ ...p, editMode }, shapeWith(p, 'pva')).tip;
-    expect(tip()).toMatch(/leaves a mark/);
-    expect(tip('stuck')).toMatch(/leaves a mark/);
+    // (school glue on a new card's paper: the sign on the card says so too)
+    expect(tip()).toMatch(/will tear the paper/);
+    expect(tip('stuck')).toMatch(/will tear the paper/);
     expect(tip('dry-fit')).toMatch(/leaves no mark/);
     expect(tip('keeps')).toMatch(/not allowed/);
+  });
+  it('the line in the panel, its tooltip and the sign on the card say the same, for every glue and every hand', () => {
+    const p: Project = { ...createProject(), editMode: 'stuck' };
+    const seen = new Set<string>();
+    for (const glue of ['glue-stick', 'pva', 'rubber-cement', 'spray', 'glitter-glue', 'hot-glue', 'foam-pads', 'tape-corners', 'stitched'] as const)
+      for (const skill of [0, 0.25, 0.5, 0.75, 0.9, 1])
+        for (const make of [() => createShapeLayer(p, 'star'), () => createTextLayer(p, 'Hello')]) {
+          const l = make();
+          l.look = { ...l.look, glue: { type: glue }, cut: { skill } };
+          const card = { ...p, layers: [l] }, cost = moveCost(card, [l.id])!.cost;
+          expect(costOfLook(effectiveLook(card, l)), `${glue} at ${skill}`).toBe(cost);
+          expect(pieceHold(card, l).tip).toContain(`Moving it ${COST_OF_MOVING[cost]}`);
+          expect(renderToStaticMarkup(<HoldNote project={card} layers={[l]} />)).toContain(`moving it ${COST_OF_MOVING[cost]}`);
+          expect(signText({ cost, resize: 'inside' })).toContain(COST_OF_MOVING[cost]);
+          seen.add(cost);
+        }
+    expect([...seen].sort()).toEqual(['clean', 'mark', 'tear']);
   });
 });
 

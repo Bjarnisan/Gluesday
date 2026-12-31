@@ -4,7 +4,7 @@
  */
 import { create } from 'zustand';
 import type { ID, PeelMark, Project } from '../../model/types';
-import { AFTER_WORDS, COST_WORDS, costOfMarks, moveCost, type MoveCost } from '../../state/moveCost';
+import { AFTER_WORDS, COST_OF_MOVING, COST_WORDS, costOfMarks, moveCost, type MoveCost } from '../../state/moveCost';
 import { useStore } from '../../state/store';
 import { toast } from '../project/overlays';
 
@@ -23,8 +23,7 @@ export const showSign = (sign: Sign): void => useMoveSign.setState({ sign });
 export const hideSign = (): void => {
   if (useMoveSign.getState().sign) useMoveSign.setState({ sign: null });
 };
-const BIG_RESIZE: Record<MoveCost, string> = { clean: 'A big resize lifts it off clean', mark: 'A big resize leaves a mark', tear: 'A big resize will tear the paper' };
-export const signText = (s: Sign): string => (s.resize ? BIG_RESIZE[s.cost] : `${COST_WORDS[s.cost]}${s.again ? ' · press again to move' : ''}`);
+export const signText = (s: Sign): string => (s.resize ? `A big resize ${COST_OF_MOVING[s.cost]}` : `${COST_WORDS[s.cost]}${s.again ? ' · press again to move' : ''}`);
 
 // ---- the arrow keys (DOC-095): the first press only says what it costs, a second one within 1.5 s moves ------------------
 

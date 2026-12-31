@@ -8,8 +8,10 @@
  */
 import { cureFraction } from '../model/glueCure';
 import { resolveLook } from '../model/look';
+import { peelKind } from '../model/peelMarks';
 import { tapedSets } from '../model/tapeHold';
-import type { GlueTypeId, ID, Layer, PeelMark, Project } from '../model/types';
+import { handSkill } from '../model/tasks';
+import type { GlueTypeId, ID, Layer, PeelMark, PieceLook, Project } from '../model/types';
 import { peelsOfEdit } from './peel';
 import { storedMode } from './mode';
 import { tapeMarksOfEdit } from './tapeRule';
@@ -17,6 +19,15 @@ import { tapeMarksOfEdit } from './tapeRule';
 export type MoveCost = 'clean' | 'mark' | 'tear';
 
 export const COST_WORDS: Record<MoveCost, string> = { clean: 'Lifts off clean', mark: 'Leaves a mark', tear: 'Will tear the paper' };
+
+/** The same in the middle of a sentence: "moving it …". One table for the sign, the panel and the status line. */
+export const COST_OF_MOVING: Record<MoveCost, string> = { clean: 'lifts it off clean', mark: 'leaves a mark', tear: 'will tear the paper' };
+
+/** What lifting a piece with this look will cost, without its place on the card: the same answer as `moveCost` gives for it alone. */
+export function costOfLook(look: PieceLook): MoveCost {
+  const kind = peelKind(look.glue.type, handSkill(look, 'tidiness'));
+  return kind === null ? 'clean' : kind === 'fibre-tear' ? 'tear' : 'mark';
+}
 
 /** DOC-095: screen px a drag must travel before a stuck piece comes free. */
 const PULL_PX: Record<GlueTypeId, number> = {

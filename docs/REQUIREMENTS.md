@@ -7534,6 +7534,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-103 · Truthful peel status and first notes** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
+- The panel's line about a stuck piece, its tooltip and what is said once it is fixed in place use the words of the sign on the card: lifts off clean, leaves a mark, or will tear the paper (`COST_OF_MOVING`, `costOfLook` in `app/src/state/moveCost.ts`; `holdState.test.tsx` asks every glue and every hand).
 - The status line after a peel is truthful and outcome-aware (what happened, the glue state, and what undo does in this mode), and a first-time note, an 'In your hand' chip with 'Stick down', a wet-glue droplet badge and a 'Peeled from here' callout for the first 3 peels explain the mode.
 - Source: Deduced from mark design §5.1-§5.3: Serves U016 for non-technical users.
 - Check: UI screenshots; status text matches predictOutcomes.
