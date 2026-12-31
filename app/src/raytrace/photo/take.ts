@@ -5,6 +5,7 @@
  */
 import type { PixelImage } from '../../engine/renderModes';
 import type { Kept, RayTracer } from '../tracer';
+import { ALL_BLACK, allBlack, REFUSED } from '../fit';
 import { blackOf } from './black';
 import { givenUp } from './heavy';
 import { AIM_MS } from './pieces';
@@ -93,6 +94,8 @@ export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}
     while (t.samples < samples) {
       if ((await safely(async () => (await t.step(AIM_MS, samples), true))) === null) continue;
       stopped();
+      // (what the graphics card refused it did not draw: stopped, and nothing is kept)
+      if (t.failed) throw new Error(REFUSED);
       if (again && keeps && t.betweenPasses && performance.now() > keepAt && t.samples < samples) {
         if ((await safely(async () => (await t.keep(kept), true))) === null) continue;
         keepAt = performance.now() + KEEP_MS;
@@ -116,6 +119,9 @@ export async function develop(t: RayTracer, samples: number, on: PhotoHooks = {}
     on.progress?.({ samples: t.samples, of: samples, leftMs: 0, speed: t.speed });
     const px = await safely(picture);
     stopped();
+    if (t.failed) throw new Error(REFUSED);
+    // (the last net: black all over in a scene with light is something that went wrong unseen)
+    if (px && t.lit && allBlack(px.data)) throw new Error(ALL_BLACK);
     if (px) return px;
   }
 }

@@ -86,6 +86,7 @@ import { cornerOf, placeRiser, raise, riserScenes, type RiserScene } from './sha
 import type { CalendarScene, CalendarShot } from './shape/calendar';
 import { addFold, bend, exposed, foldedCard, join, otherSide, stand, type CardShot, type FoldedCard, type Pages } from './shape/standing';
 import { RayTracer, sheetFlags } from './tracer';
+import { fitOf, TOO_BIG } from './fit';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
 export const SAMPLES = { view: 256, final: 256, preview: 32 } as const;
@@ -643,12 +644,19 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const key = [input, pxPerMm, seen, small && !(folded && things) && !dark ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : []), ...(take ? ['shot'] : []), ...(dark ? ['shadow', turn] : []), ...(behind ? [behind, !!angle.lit, turn] : []), ...(behind && (who || isFramed(framing)) ? ['tall'] : []), ...((dark || !small) && isFramed(framing) ? [JSON.stringify(framing)] : [])], view = { x: 0, y: 0, width: w, height: h };
     // (the graphics card was restarted since the last picture: what was on it is made again)
     if (this.staged && (await this.photoTracer?.tracer)?.lost) this.photoTracer = this.staged = null;
-    const tracer = async (needs: ReadonlySet<Need> = new Set(), anew = false): Promise<RayTracer> => {
+    const tracer = async (needs: ReadonlySet<Need> = new Set(), anew = false, split = false): Promise<RayTracer> => {
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
       this.photoTracer = held;
       const t = await this.photoTracer.tracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
-      if (t.lost) return (this.photoTracer = this.staged = null), needs.size && !anew ? tracer(needs, true) : Promise.reject(new Error(RESTARTED));
+      if (t.lost) return (this.photoTracer = this.staged = null), needs.size && !anew ? tracer(needs, true, split) : Promise.reject(new Error(RESTARTED));
+      // (a card too large for one binding of its triangles: the program that reads them in halves, fit.ts. Rare, and only on some graphics cards)
+      if (split && t.split === null) {
+        t.dispose();
+        this.photoTracer = { needs: held.needs, tracer: RayTracer.create('photo', held.needs, undefined, true) };
+        this.staged = null;
+        return tracer(needs, anew, split);
+      }
       return t;
     };
     // (the person: the same scene with them in it, sent anew when the camera or the lamps have moved)
@@ -660,7 +668,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(lamps.key, input.project);
       const materials = someone ? [...rt.materials] : rt.materials, meshes = someone ? [...rt.meshes, ...meshOf(someone).put(materials, 0, 0, 0, 0)] : rt.meshes;
       const sheets = await heavy('sheets', { meshes, flags: sheetFlags(materials) }, on?.signal);
-      const t = await tracer(needsOf(materials)), todo = t.pictures(rt.textures);
+      let t = await tracer(needsOf(materials));
+      const fit = fitOf({ nodes: sheets.nodes.byteLength, tris: sheets.tris.byteLength, attrs: sheets.attrs.byteLength }, t.limits);
+      if (fit === 'too big') throw new Error(TOO_BIG);
+      if (fit === 'split' && t.split === null) t = await tracer(needsOf(materials), false, true);
+      const todo = t.pictures(rt.textures);
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
       if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
       this.staged = null;

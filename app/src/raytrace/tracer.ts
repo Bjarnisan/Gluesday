@@ -25,6 +25,8 @@ import { Pieces } from './photo/pieces';
 import type { Quality } from './quality';
 import { wayOf, type Way } from './search';
 import { Walks } from './walks';
+import { TEST_SWITCHES } from '../testSwitches';
+import { fitOf, halvesOf, limitsOf, splitAt, SPLIT_STORAGE_BUFFERS, TOO_BIG, type Limits } from './fit';
 import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
 export interface TraceOptions {
@@ -113,6 +115,12 @@ export class RayTracer {
   height = 0;
   /** Set when the device is lost: the tracer cannot be used any more. */
   lost: string | null = null;
+  /** What the graphics card said when it refused work (a binding too large, out of memory): what it draws then is not to be kept. */
+  failed: string | null = null;
+  /** Error scopes round the upload, the bind group and the first pass of a photo: still to be read. */
+  private scoped = false;
+  /** A measuring knob (tests, and ?splittris=N in a test build): every photo tracer in halves, at this triangle (fit.ts), whatever the size. */
+  static splitAnyway: number | null = TEST_SWITCHES && typeof location !== 'undefined' ? Number(/[?&]splittris=(\d+)(&|$)/.exec(location.search)?.[1]) || null : null;
   onLost: (() => void) | null = null;
   private opts: TraceOptions = DEFAULT_TRACE;
   private scene: RtScene | null = null;
@@ -122,7 +130,7 @@ export class RayTracer {
   private lookBytes = 0;
   private room: GPUTexture | null = null;
   private imageRes: GPUBuffer[] = [];
-  private bufs: { nodes: GPUBuffer; tris: GPUBuffer; attrs: GPUBuffer; scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture; sky: GPUBuffer | null } | null = null;
+  private bufs: { nodes: GPUBuffer; tris: GPUBuffer; attrs: GPUBuffer; more: [GPUBuffer, GPUBuffer] | null; scn: GPUBuffer; atlas: GPUTexture; room: GPUTexture; sky: GPUBuffer | null } | null = null;
   private img: { acc: GPUBuffer; aux: GPUBuffer; a: GPUBuffer | null; b: GPUBuffer | null } | null = null;
   private bind: GPUBindGroup | null = null;
   private readonly matter: PhotoMatter | null = null;
@@ -160,7 +168,16 @@ export class RayTracer {
     private readonly way: Way,
     /** Way 'ahead'. */
     private readonly walks: Walks | null,
+    /** What one binding may hold, and how many storage buffers a stage may bind (fit.ts). */
+    readonly limits: Limits,
+    /** Photo: the triangles and their attributes in two halves from this one on (shaders.ts splitTris); null = in one each. */
+    readonly split: number | null = null,
   ) {
+    device.addEventListener('uncapturederror', (e) => {
+      const m = (e as GPUUncapturedErrorEvent).error?.message || 'an error';
+      console.warn('ray tracing: the graphics card refused', m);
+      this.failed ??= m;
+    });
     if (quality === 'photo') {
       this.matter = new PhotoMatter(device);
       this.rate = 500; // (a photo's sample costs many times a live one: do not start with a slice as large)
@@ -177,13 +194,20 @@ export class RayTracer {
   }
 
   /** `needs`: what the photo's shader must know (photo/needs.ts); a card that needs more is another tracer. `way`: search.ts. */
-  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = wayOf(quality)): Promise<RayTracer> {
+  static async create(quality: Quality = 'live', needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = wayOf(quality), split = false): Promise<RayTracer> {
     const problem = await webgpuProblem();
     if (problem) throw new RayTraceUnavailable(problem);
     const adapter = (await navigator.gpu.requestAdapter())!;
-    const L = adapter.limits;
+    const L = adapter.limits, limits = limitsOf(L);
+    split ||= RayTracer.splitAnyway !== null && quality === 'photo';
+    if (split && limits.buffers < SPLIT_STORAGE_BUFFERS) throw new RayTraceUnavailable(TOO_BIG);
+    const at = split ? (RayTracer.splitAnyway ?? splitAt(limits.binding)) : null;
     const device = await adapter.requestDevice({
-      requiredLimits: { maxStorageBufferBindingSize: Math.min(L.maxStorageBufferBindingSize, 1 << 30), maxBufferSize: Math.min(L.maxBufferSize, 1 << 30) },
+      requiredLimits: {
+        maxStorageBufferBindingSize: limits.binding, maxBufferSize: Math.min(L.maxBufferSize, 1 << 30),
+        // (two more for the halves; every other tracer asks for what it always asked for)
+        ...(split ? { maxStorageBuffersPerShaderStage: SPLIT_STORAGE_BUFFERS } : {}),
+      },
     });
     // (a photo's textures are seconds of work: beside the page, while the driver builds the shaders)
     const textures = quality === 'photo' ? Promise.all([matsFrom((n) => heavy('mat', { n }), breathe), paperLevelsFrom(() => heavy('paper', {}))]) : null;
@@ -193,7 +217,7 @@ export class RayTracer {
       if (bad.length) throw new Error(`${label}: ${bad.map((x) => `${x.lineNum}:${x.linePos} ${x.message}`).join('\n')}`);
       return m;
     };
-    const [t, d, p] = await Promise.all([mod(traceWgsl(quality, needs, way), 'trace'), mod(denoiseWgsl(quality), 'denoise'), mod(quality === 'photo' ? PHOTO_PRESENT_WGSL : PRESENT_WGSL, 'present')]);
+    const [t, d, p] = await Promise.all([mod(traceWgsl(quality, needs, way, at ?? undefined), 'trace'), mod(denoiseWgsl(quality), 'denoise'), mod(quality === 'photo' ? PHOTO_PRESENT_WGSL : PRESENT_WGSL, 'present')]);
     const [tp, dp, pp] = await Promise.all([
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: t, entryPoint: 'main' } }),
       device.createComputePipelineAsync({ layout: 'auto', compute: { module: d, entryPoint: 'main' } }),
@@ -201,7 +225,7 @@ export class RayTracer {
     ]);
     await Promise.all([textures, smoothedReady()]);
     const i = adapter.info;
-    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality, needs, way, quality === 'photo' && way === 'ahead' ? await Walks.create(device) : null);
+    return new RayTracer(device, [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' '), tp, dp, pp, device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), quality, needs, way, quality === 'photo' && way === 'ahead' ? await Walks.create(device) : null, limits, at);
   }
 
   /** Uploads the scene and restarts. `ready`: what of it was made beforehand, off the main thread or bit by bit. */
@@ -215,6 +239,14 @@ export class RayTracer {
     this.sceneRes.forEach((r) => r.destroy());
     this.sceneRes = [];
     const p = ready.sheets ?? packSheets(scene.meshes, sheetFlags(scene.materials), this.way);
+    // (what cannot be bound is known now, before anything is drawn: never a picture of nothing)
+    const fit = fitOf({ nodes: p.nodes.byteLength, tris: p.tris.byteLength, attrs: p.attrs.byteLength }, this.limits);
+    if (fit === 'too big' || (fit === 'split' && this.split === null)) throw new Error(TOO_BIG);
+    if (this.quality === 'photo' && !this.scoped) {
+      this.device.pushErrorScope('out-of-memory');
+      this.device.pushErrorScope('validation');
+      this.scoped = true;
+    }
 
     const store = (data: ArrayBuffer | Float32Array<ArrayBuffer>): GPUBuffer => {
       const b = this.store(data);
@@ -226,7 +258,9 @@ export class RayTracer {
     this.lookRes = [look.scn, look.atlas, look.room];
     if (this.quality === 'photo' && !scene.sky) throw new Error('A photo needs a room (scene.sky)');
     this.lookBytes = look.bytes;
-    this.bufs = { nodes: store(p.nodes), tris: store(p.tris), attrs: store(p.attrs), scn: look.scn, atlas: look.atlas, room: look.room, sky: scene.sky && this.quality === 'photo' ? store(scene.sky.table) : null };
+    const halves = this.split !== null ? halvesOf(p, this.split) : null;
+    this.bufs = {
+      nodes: store(p.nodes), tris: store(halves?.tris[0] ?? p.tris), attrs: store(halves?.attrs[0] ?? p.attrs), more: halves && [store(halves.tris[1]), store(halves.attrs[1])], scn: look.scn, atlas: look.atlas, room: look.room, sky: scene.sky && this.quality === 'photo' ? store(scene.sky.table) : null };
     this.scene = scene;
     this.fresh = this.quality === 'photo';
     this.topMm = p.topMm;
@@ -468,7 +502,7 @@ export class RayTracer {
     const b = this.bufs, r = (buffer: GPUBuffer): GPUBufferBinding => ({ buffer });
     this.bind = this.device.createBindGroup({
       layout: this.tracePipe.getBindGroupLayout(0),
-      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler, b.room.createView(), ...(b.sky ? [r(b.sky)] : [])].map((resource, binding) => ({ binding, resource })).concat(this.matter?.bindings() ?? [], this.walks ? [{ binding: 16, resource: this.walks.texture.createView() }] : []),
+      entries: [r(this.params), r(b.nodes), r(b.tris), r(b.attrs), r(b.scn), r(this.img.acc), r(this.img.aux), b.atlas.createView({ dimension: '2d-array' }), this.sampler, this.paper.createView({ dimension: '2d-array' }), this.paperSampler, b.room.createView(), ...(b.sky ? [r(b.sky)] : [])].map((resource, binding) => ({ binding, resource })).concat(this.matter?.bindings() ?? [], this.walks ? [{ binding: 16, resource: this.walks.texture.createView() }] : [], b.more ? [{ binding: 17, resource: r(b.more[0]) }, { binding: 18, resource: r(b.more[1]) }] : []),
     });
     this.restart();
   }
@@ -481,6 +515,12 @@ export class RayTracer {
     this.smooth = null;
     // (another view costs differently in other places: measured anew, from small pieces on)
     if (this.quality === 'photo') this.cut = { light: new Pieces(this.width, this.height), filter: new Pieces(this.width, this.height), camera: new Pieces(this.width, this.height) };
+  }
+
+  /** The scene has light in it: a lamp, the room's lamps or a room to light it. */
+  get lit(): boolean {
+    const s = this.scene;
+    return !!s && (s.lights.length + (s.rigLights?.length ?? 0) > 0 || !!s.sky);
   }
 
   /** Pixels times samples per ms, lately. */
@@ -550,6 +590,13 @@ export class RayTracer {
     pass.end();
     const t0 = performance.now();
     this.device.queue.submit([enc.finish()]);
+    if (this.scoped) {
+      // (the upload, the bind group and this first pass: whatever the graphics card refused of them)
+      this.scoped = false;
+      const [v, m] = [await this.device.popErrorScope(), await this.device.popErrorScope()];
+      const e = v ?? m;
+      if (e) (console.warn('ray tracing: the graphics card refused', e.message), (this.failed ??= e.message));
+    }
     await this.device.queue.onSubmittedWorkDone();
     const ms = Math.max(0.5, performance.now() - t0);
     if (!piece) this.rate = Math.max(200, this.rate * 0.5 + ((W * rows * this.spp) / ms) * 0.5);
@@ -757,7 +804,7 @@ export class RayTracer {
     // (Windows and the browser need a moment before there is a graphics card again)
     for (let k = 0; !t; k++) {
       try {
-        t = await RayTracer.create(this.quality, this.needs, this.way);
+        t = await RayTracer.create(this.quality, this.needs, this.way, this.split !== null);
       } catch (e) {
         if (k >= 5 || signal?.aborted) throw e;
         await new Promise((r) => setTimeout(r, 1000));
