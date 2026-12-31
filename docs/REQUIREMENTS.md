@@ -13021,6 +13021,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 **DOC-302 - A card with an older look can be brought up to date, seen before and after, in one undo step** - *Met* (not yet judged) - user
 
 - "I want to be able to update save files to new version and accept that there will be differences". The slip says "This card has an older look" with "Update…" (also in the File menu): what will change in plain words with counts, the card before and after in the same place, "Update the card" or "Keep the old look". Places, sizes, words, colours, skill, glue, order, seeds, photos and history stay. A gold mend and the scraps on the desk stay as they were. Opening a card changes nothing by itself. A new mark of how things are drawn must be listed in the table of `project/newestLook.ts`.
+- That pieces will stick out over the edge is said only when the edge really cuts something off one: the card's own line is compared with the lines the pieces are cut along (`cut/overEdge.ts`, `ui/version/older.ts`), and with their boxes until they are cut.
 - Test: `project/__tests__/newestLook.test.ts`, `project/__tests__/updateCard.test.ts`.
 
 **DOC-303 - Saving an updated card does not lose the old one** - *Met* (not yet judged) - deduced

@@ -5,11 +5,12 @@
 import { useEffect, useState } from 'react';
 import { buildId, buildInfo, type BuildInfo } from '../../diag/buildInfo';
 import { usePointing } from '../../glitter/spots/pointing';
-import { hasOlderLook } from '../../project/newestLook';
 import { keptOld } from '../../project/updateCard';
 import { useStore } from '../../state/store';
 import { copyText } from '../diag/LogViewer';
 import { APP_NAME } from '../kit';
+import { useEngineStatus } from '../viewport/EngineStatus';
+import { looksOlder } from './older';
 import './version.css';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -26,11 +27,14 @@ const REST_MS = 250;
 
 export function useOlderCard(): boolean {
   const project = useStore((s) => s.project);
+  const { building } = useEngineStatus();
   const [older, setOlder] = useState<{ id: string; yes: boolean }>(() => ({ id: '', yes: false }));
   useEffect(() => {
-    const t = setTimeout(() => setOlder({ id: project.id, yes: hasOlderLook(project) }), REST_MS);
+    // (asked when all pieces are cut: whether the card's edge takes something off one shows only then)
+    if (building) return;
+    const t = setTimeout(() => setOlder({ id: project.id, yes: looksOlder(project) }), REST_MS);
     return () => clearTimeout(t);
-  }, [project]);
+  }, [project, building]);
   return older.yes && older.id === project.id;
 }
 
