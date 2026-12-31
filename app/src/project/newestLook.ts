@@ -53,6 +53,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.backedAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
+  'Pinch.across': true,
   'CardShape.hole': true,
   'VhsCapture.stampFit': true,
   // pieces
@@ -189,6 +190,7 @@ const SAY = {
   pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
+  creases: (n: number) => s(n, 'A crease runs over the fold of the card.', '# creases run over the fold of the card.'),
   backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
@@ -412,6 +414,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.leggedAs = NEW_CARD_MARKS.leggedAs;
       if (d.opening) note('legs', 'card');
     }
+    for (const q of [d.pinches, ...Object.values(d.opening?.parked ?? {}).map((c) => c.pinches)])
+      for (const one of q?.list ?? []) if (one.kind === 'crease' && one.across !== N.CREASE_ACROSS) {
+        one.across = N.CREASE_ACROSS;
+        if (d.opening) note('creases', String(one.n));
+      }
     if (d.backedAs !== NEW_CARD_MARKS.backedAs) {
       d.backedAs = NEW_CARD_MARKS.backedAs;
       if (d.opening && hasSkin(getPaperType(d.background.paper.type))) {

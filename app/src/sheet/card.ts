@@ -1,6 +1,7 @@
 /** The sheet a project's card is made of (sheet.ts): its paper, its size, whose hands it went through. */
 import { getPaperType } from '../model/papers';
 import { styleDefaultOf } from '../model/pieceDefaults';
+import type { Pinch } from '../model/pinches';
 import type { PaperType, PaperTypeId, Project } from '../model/types';
 import { fibreColour, pinchShape, type PinchShape } from './pinch';
 import { bakeSheetMap, bendOf, liftedCorner, rimOf, sheetAtRest, sheetKey, type LiftedCorner, type SheetAtRest, type SheetForm, type SheetMap, type SheetSpec } from './sheet';
@@ -60,10 +61,10 @@ const PINCH_PX_PER_MM = 4;
  * The card's own creases and puckers (model/pinches.ts), in card mm, y down. Null: none, or a sheet that shows none (ink for a printer, or
  * crumpled: that sheet has another shape).
  */
-export function cardPinches(p: Project): PinchShape | null {
+export function cardPinches(p: Project, which: (q: Pinch) => boolean = () => true): PinchShape | null {
   if (!p.pinches || p.finish.pressed || p.crease) return null;
   const mm = 25.4 / p.canvas.dpi;
-  return pinchShape(p.pinches.list, (x, y) => [x * mm, y * mm]);
+  return pinchShape(p.pinches.list.filter(which), (x, y) => [x * mm, y * mm]);
 }
 
 /** How much lighter (or, on white, a trace darker) the broken fibres are than the card, as a share of its light. */

@@ -38,6 +38,8 @@ const ROUND_MM = 0.25;
 
 interface Fold {
   ax: number; ay: number; ux: number; uy: number; len: number;
+  /** It goes on so far past its two ends, mm. */
+  on: readonly [number, number];
   /** Where it runs beside the straight line from end to end, mm. */
   off(u: number): number;
   slope: number;
@@ -57,7 +59,7 @@ function folds(p: Pinch, ax: number, ay: number, bx: number, by: number): Fold[]
   const amp = mess ** 1.3 * Math.min(2.6, 0.4 + 0.02 * len), fine = 0.3 * mess ** 1.5;
   const phase = 40 * r();
   const main: Fold = {
-    ax, ay, ux: (bx - ax) / len, uy: (by - ay) / len, len,
+    ax, ay, ux: (bx - ax) / len, uy: (by - ay) / len, len, on: p.on ?? [0, 0],
     off: mess > 0 ? (u) => amp * 3.5 * fbm2D(u / 26 + phase, 0.5, seed, 1, 1) + fine * 2 * fbm2D(u / 5 + phase, 7.5, seed ^ 5, 1, 1) : () => 0,
     slope: creaseSlope(p.much),
     // (no sheet gives the same to both sides)
@@ -68,7 +70,7 @@ function folds(p: Pinch, ax: number, ay: number, bx: number, by: number): Fold[]
   // (a very clumsy hand: a second short fold that leaves the first at a slant)
   const t = 0.25 + 0.4 * r(), turn = (r() < 0.5 ? -1 : 1) * (0.3 + 0.35 * r()), l2 = len * (0.2 + 0.2 * r());
   const sx = ax + main.ux * len * t, sy = ay + main.uy * len * t, c = Math.cos(turn), s = Math.sin(turn);
-  return [main, { ...main, ax: sx, ay: sy, ux: main.ux * c - main.uy * s, uy: main.ux * s + main.uy * c, len: l2, off: (u) => amp * fbm2D(u / 9, 3.5, seed ^ 9, 1, 1), slope: 0.55 * main.slope, left: 0.6 * main.left, right: 0.6 * main.right, seed: seed ^ 0x77, faint: 0.7 }];
+  return [main, { ...main, ax: sx, ay: sy, ux: main.ux * c - main.uy * s, uy: main.ux * s + main.uy * c, len: l2, on: [0, 0], off: (u) => amp * fbm2D(u / 9, 3.5, seed ^ 9, 1, 1), slope: 0.55 * main.slope, left: 0.6 * main.left, right: 0.6 * main.right, seed: seed ^ 0x77, faint: 0.7 }];
 }
 
 /** Where a spot lies against a fold: along it, and how far to the side of its ridge. */
@@ -80,17 +82,19 @@ const place = (f: Fold, x: number, y: number): [number, number] => {
 function foldZ(f: Fold, x: number, y: number): number {
   const [u, v] = place(f, x, y);
   // (the bend goes on a little past the drawn ends, and dies there)
-  if (u < -7 || u > f.len + 7) return 0;
+  const from = u + f.on[0], left = f.len + f.on[1] - u;
+  if (from < -7 || left < -7) return 0;
   const reach = v < 0 ? f.left : f.right, d = Math.sqrt(v * v + ROUND_MM * ROUND_MM) - ROUND_MM;
   if (d >= reach) return 0;
   const high = (f.slope * 0.5 * (f.left + f.right)) / 2;
-  const taper = smooth(-7, Math.min(9, 0.45 * f.len), Math.min(u, f.len - u));
+  const taper = smooth(-7, Math.min(9, 0.45 * f.len), Math.min(from, left));
   return high * taper * (1 - d / reach) ** 2;
 }
 
 function foldLine(f: Fold, x: number, y: number): number {
   const [u, v] = place(f, x, y);
-  if (u < 0 || u > f.len || v < -1.2 || v > 1.2) return 0;
+  const from = u + f.on[0], left = f.len + f.on[1] - u;
+  if (from < 0 || left < 0 || v < -1.2 || v > 1.2) return 0;
   // where the fibres gave way: stretches of a few mm, fewer of them after a light knock; its width comes and goes
   const open = smooth(-0.12, 0.12, fbm2D(u / 3.4, 1.5, f.seed ^ 0x2b, 1, 2) + 0.24 * f.much - 0.1);
   if (!open) return 0;
@@ -98,7 +102,7 @@ function foldLine(f: Fold, x: number, y: number): number {
   const wander = (0.025 + 0.12 * f.mess) * 2 * fbm2D(u / 2.2, 9.5, f.seed ^ 0x4f, 1, 1);
   // (a fibre more or less: the edge of the line is ragged)
   const tooth = 0.07 * fbm2D(x / 0.35, y / 0.35, f.seed ^ 0x61, 1, 1);
-  const ends = smooth(0, Math.min(7, 0.3 * f.len), Math.min(u, f.len - u));
+  const ends = smooth(0, Math.min(7, 0.3 * f.len), Math.min(from, left));
   const deep = 0.45 + 0.55 * clamp01(0.5 + 1.6 * fbm2D(u / 2.1, 6.5, f.seed ^ 0x67, 1, 1));
   return clamp01((half + tooth - Math.abs(v - wander)) / 0.16 + 0.5) * open * deep * ends;
 }
@@ -108,11 +112,11 @@ function creaseShape(p: Pinch, ax: number, ay: number, bx: number, by: number): 
   if (!all.length) return null;
   const far = Math.max(...all.map((f) => Math.max(f.left, f.right))) + 8;
   // (the second fold of a clumsy hand runs off to the side: cut off there, the sheet had a step in it, and a crack)
-  const xs = all.flatMap((f) => [f.ax, f.ax + f.ux * f.len]), ys = all.flatMap((f) => [f.ay, f.ay + f.uy * f.len]);
+  const xs = all.flatMap((f) => [f.ax - f.ux * f.on[0], f.ax + f.ux * (f.len + f.on[1])]), ys = all.flatMap((f) => [f.ay - f.uy * f.on[0], f.ay + f.uy * (f.len + f.on[1])]);
   return {
     z: (x, y) => all.reduce((z, f) => Math.max(z, foldZ(f, x, y)), 0),
     line: (x, y) => all.reduce((n, f) => Math.max(n, foldLine(f, x, y) * f.faint), 0),
-    near: (x, y) => all.some((f) => { const [u, v] = place(f, x, y); return u > -5 && u < f.len + 5 && Math.abs(v) < 1.6; }),
+    near: (x, y) => all.some((f) => { const [u, v] = place(f, x, y); return u > -5 - f.on[0] && u < f.len + f.on[1] + 5 && Math.abs(v) < 1.6; }),
     box: [Math.min(...xs) - far, Math.min(...ys) - far, Math.max(...xs) + far, Math.max(...ys) + far],
   };
 }

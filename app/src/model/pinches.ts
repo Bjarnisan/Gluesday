@@ -20,6 +20,10 @@ export interface Pinch {
   skill: number;
   /** Seed. */
   n: number;
+  /** Placed since: on a folding card it runs up to the fold and over it (model/foldCreases.ts). Absent = it runs out before the fold. */
+  across?: 1;
+  /** Never saved: goes on so many mm past its first and its second end (foldCreases.ts), without being another crease for it. */
+  on?: [number, number];
 }
 
 export interface Pinches {
@@ -43,7 +47,7 @@ export function normalizePinches(v: unknown): Pinches | undefined {
     if (list.length >= MOST_PINCHES) break;
     const q = raw as Partial<Pinch> | null;
     if (!q || typeof q !== 'object' || !finite(q.x) || !finite(q.y) || !finite(q.much) || !finite(q.skill) || !finite(q.n)) continue;
-    const base = { x: q.x, y: q.y, much: clamp01(q.much), skill: clamp01(q.skill), n: q.n >>> 0 };
+    const base = { x: q.x, y: q.y, much: clamp01(q.much), skill: clamp01(q.skill), n: q.n >>> 0, ...(q.across === 1 ? { across: 1 as const } : {}) };
     if (q.kind === 'pucker') list.push({ kind: 'pucker', ...base });
     else if (q.kind === 'crease' && finite(q.x2) && finite(q.y2) && (q.x2 !== q.x || q.y2 !== q.y)) list.push({ kind: 'crease', ...base, x2: q.x2, y2: q.y2 });
   }

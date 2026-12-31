@@ -288,8 +288,11 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const amp = bentBy(pose), bend = bendOf(b, pose, amp), lean: [number, number] = [0, 0];
   // (the outside of a standing card's fold: the front is the leaf that turns)
   const crushed = page === 'front' && pose.stand > 0 ? b.crush : undefined;
+  const joint = foldPush(b, page, move);
   return (ox, oy, over, onx, ony, nz, p, n) => {
     let h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
+    const shared = joint ? joint.at(ox, oy) : 0;
+    h -= shared;
     if (mark) {
       // (the face only: the other rim of the board's cut edge belongs to the back)
       const E = 0.02, face = inner && over > -0.5 * t;
@@ -336,6 +339,28 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
       tn[0] = front ? -nx : nx; tn[1] = ny; tn[2] = front ? -nz2 : nz2;
       move(front ? Wc - x : x, y, front ? -t - h : h, tn[0], tn[1], tn[2], p, n);
     }
+    if (shared) for (let i = 0; i < 3; i++) p[i] += shared * joint!.by[i];
+  };
+}
+
+/** Within so many mm of the fold a panel goes over from its own height to what it has in common with the other. */
+const JOINT_MM = 7, JOINT_EASE = 1.12;
+/**
+ * Where a crease goes over the fold (dents.ts atFold) each of the two panels is that much out along its own normal, and half open those are two
+ * different places: so along the fold both are moved by one and the same vector, the one that gives either its height as nearly as both can have
+ * theirs (as the fold of a crumpled card, raytrace/shape/standing.ts pushed). Shut, the fold is pressed flat. Undefined: nothing crosses it.
+ */
+function foldPush(b: Book, page: PageId, move: Map3): { at: (x: number, y: number) => number; by: V3 } | undefined {
+  const out = b.dents?.[page]?.atFold;
+  if (!out) return undefined;
+  const { Wc, Hc } = bookSize(b), way = page === 'inside-left' || page === 'inside-right' ? 1 : -1, q: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
+  // (the swinging panel's normal, away from the round of the fold; the resting one's is straight up or down)
+  move(Wc / 2, -Hc / 2, 0, 0, 0, way, q, n);
+  const share = 1 / (JOINT_EASE + n[2] * way), [ex, ey] = OUTWARD[b.fold][page];
+  return {
+    // (how much of the height there is in common: that much is taken off its own, and given along `by`)
+    at: (x, y) => { const s = runOut(b, page, x, y, b.crease), w = 1 - ease(s / JOINT_MM); return w > 0 ? w * out(x - s * ex, y - s * ey) : 0; },
+    by: [share * n[0], share * n[1], share * (n[2] + way)],
   };
 }
 

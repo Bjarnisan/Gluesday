@@ -17,6 +17,7 @@ import type { GroupSet } from './groups';
 import { mirrorBurn, type BurnMap } from './burn';
 import type { SpillMap } from './spill';
 import { mirrorPokes, type Pokes } from './pokes';
+import { overTheFold } from './foldCreases';
 import type { Pinches } from './pinches';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
@@ -156,6 +157,26 @@ export function withFace(bg: Background, face: PageFace): Background {
 
 const isInside = (page: PageId): boolean => page === 'inside-left' || page === 'inside-right';
 
+const NONE: object = {}, crossed = new WeakMap<object, { other: object; page: string; list: Pinches | undefined }[]>(), withEnds = new WeakMap<object, object>();
+/** The page across the fold, on the same side of the sheet. */
+const ACROSS: Record<PageId, PageId> = { front: 'back', back: 'front', 'inside-left': 'inside-right', 'inside-right': 'inside-left' };
+/** The creases of the open page as they are drawn, with the ends of those that come over the fold (foldCreases.ts). For drawing only. The same card gives the same object. */
+export function creasesDrawn<P extends Pick<Project, 'opening' | 'pinches' | 'canvas'>>(p: P): P {
+  const o = p.opening, own = p.pinches, other = o?.parked[ACROSS[o.open]]?.pinches, { widthPx: W, heightPx: H, dpi } = p.canvas;
+  if (!o || !(own ?? other)) return p;
+  const had = withEnds.get(p);
+  if (had) return had as P;
+  const page = `${o.fold} ${o.open} ${W} ${H} ${dpi}`, key = own ?? NONE, known = crossed.get(key) ?? [];
+  let hit = known.find((k) => k.other === (other ?? NONE) && k.page === page);
+  if (!hit) {
+    hit = { other: other ?? NONE, page, list: overTheFold(own, other, { edge: HINGE_EDGE[o.fold][o.open], across: HINGE_EDGE[o.fold][ACROSS[o.open]], W, H, pxPerMm: dpi / 25.4 }) };
+    crossed.set(key, [hit, ...known].slice(0, 4));
+  }
+  const made = hit.list === own ? p : { ...p, pinches: hit.list };
+  withEnds.set(p, made);
+  return made;
+}
+
 const plain = new WeakMap<Background, Background>(), drawn = new WeakMap<object, object>();
 /**
  * A page that shows the back of a sheet with a skin (gold card, glitter card, gift wrap) as it is drawn: plain pale card, no mirror and no
@@ -226,7 +247,7 @@ export function switchPage(p: Project, page: PageId): Project {
 /** One page as an ordinary single card: what export, the spread and the 3D view render. */
 export function pageProject(p: Project, page: PageId): Project {
   if (!p.opening) return p;
-  const next = { ...switchPage(p, page) };
+  const next = { ...creasesDrawn(switchPage(p, page)) };
   if (p.backedAs && isInside(page) && hasSkin(getPaperType(next.background.paper.type))) next.background = { ...next.background, behind: true };
   if (p.crease) next.crease = { ...p.crease, view: creaseView(p.crease, page, p.opening.fold) };
   delete next.opening;
@@ -278,7 +299,7 @@ export function flattenCard(p: Project): Project {
   if (!p.opening) return p;
   // (a single card keeps its shape and what may stick out of it)
   const front = pageProject(p, 'front'), page = switchPage(p, 'front'), { shape } = page.background;
-  return { ...front, layers: page.layers, background: shape ? { ...page.background, shape: withLeaf(shape, null) } : page.background };
+  return { ...front, ...(front.pinches === page.pinches ? {} : { pinches: page.pinches }), layers: page.layers, background: shape ? { ...page.background, shape: withLeaf(shape, null) } : page.background };
 }
 
 /**
