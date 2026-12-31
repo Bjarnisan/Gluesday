@@ -11,8 +11,9 @@ import { FILM_CELLS, paintedTriangles, type RtFilm } from '../films';
 import type { RtMesh, RtTexture, V3 } from '../scene';
 import type { Scene3D, Sheet3D } from '../../three/scene3d';
 import { PEELS_ID } from '../../three/scene3d/build';
-import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, RIM_SHARE, leftAt, thinned, THINS_MM, type Curl, type Fire } from '../../three/scene3d/burntSheet';
+import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, RIM_SHARE, leftAt, thinned, thinSteps, THINS_MM, type Curl, type Fire } from '../../three/scene3d/burntSheet';
 import { toSrgb } from '../../three/render/mixing';
+import { finish } from '../../util/steps';
 
 export { leftAt, RIM_SHARE, thinned, THINS_MM, type Fire };
 
@@ -252,7 +253,10 @@ const lyingCurl = (sc: Scene3D, card: Sheet3D, fire: Fire): Curl | null => curlO
 /**
  * The scene with its card, and the films on it, thin and bent at the rim of every burnt hole; and every sheet that was cut with fire thin at its edge.
  */
-export function thinBurnt(sc: Scene3D): Scene3D {
+export const thinBurnt = (sc: Scene3D): Scene3D => finish(thinBurntSteps(sc));
+
+/** thinBurnt() in small parts: a large card with a burnt hole is cut up for seconds. */
+export function* thinBurntSteps(sc: Scene3D): Generator<void, Scene3D> {
   const card = sc.sheets.find((s) => s.kind === 'card'), fire = card?.material.charred;
   if (!sc.sheets.some((s) => s.material.charred)) return sc;
   const bent = card && fire ? (card.material.curl !== undefined ? card.material.curl : lyingCurl(sc, card, fire)) : null;
@@ -262,9 +266,14 @@ export function thinBurnt(sc: Scene3D): Scene3D {
   /** A piece cut out with fire: its edge lifts past its glue. */
   const lifted = (s: Sheet3D): Curl | null => (s.material.freshEdge && s.material.burntEdge ? edgeLift(s.material.burntEdge, boxOf(s.mesh), RIM_LIFT.piece, `edge ${s.id} ${s.meshVersion}`) : null);
   // (the marks of a folded card lie on its panel already: standing.ts marksOn)
-  const thick = card?.material.thicknessMm ?? 0, paper = card && fire && thinned(card.mesh, fire, thick, curl), own = (s: Sheet3D): boolean => s.id === PEELS_ID && !s.material.drawnAt && !!s.material.decal;
+  const thick = card?.material.thicknessMm ?? 0, paper = card && fire && (yield* thinSteps(card.mesh, fire, thick, curl)), own = (s: Sheet3D): boolean => s.id === PEELS_ID && !s.material.drawnAt && !!s.material.decal;
   // (the marks are asked for by the page as it was drawn, but they lie on the paper as it is now: by its fire both go down alike)
-  return { ...sc, sheets: sc.sheets.map((s) => (s.kind === 'paper' ? (s.material.charred ? { ...s, mesh: thinned(s.mesh, s.material.charred, s.material.thicknessMm, lifted(s)) } : s)
-    : s === card && paper ? { ...s, mesh: paper }
-      : paper && s.kind === 'film' && s.mesh.index.length ? { ...s, mesh: curl && own(s) ? marksOver(paper, s.material.decal!.rect) : thinned(s.mesh, fire!, thick, curl) } : s)) };
+  const sheets: Sheet3D[] = [];
+  for (const s of sc.sheets) {
+    if (s.kind === 'paper') sheets.push(s.material.charred ? { ...s, mesh: yield* thinSteps(s.mesh, s.material.charred, s.material.thicknessMm, lifted(s)) } : s);
+    else if (s === card && paper) sheets.push({ ...s, mesh: paper });
+    else if (paper && s.kind === 'film' && s.mesh.index.length) sheets.push({ ...s, mesh: curl && own(s) ? marksOver(paper, s.material.decal!.rect) : yield* thinSteps(s.mesh, fire!, thick, curl) });
+    else sheets.push(s);
+  }
+  return { ...sc, sheets };
 }

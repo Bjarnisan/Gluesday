@@ -35,6 +35,11 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
+| `cloud/quick-scene` (b6bd891f) | **In `team/round-65`, 31 Dec.** What 3D paper and photos are made of is worked out faster, the same to the last bit (130 scenes, sheets and trees of 13 cards compared here too). Before a photo of a packed card the page stood still for 3 s, now for half a second. |
+| `cloud/quick-settle` | Sheets that do not touch each other settle side by side in the photo workers; what was settled is kept for the next photo of the same card. |
+| `cloud/burn-3d-steps` with `cloud/paper-tape-fire` (6bfb3800) | Owner, 31 Dec 22:53, to paper tape that burns with the card: "Yes, burn it like this". 3D paper no longer stands still after a burn. Being merged. |
+| `cloud/steps-3d` | The same for crumpling, another edge, skill or style of the whole card, undo and turning a page in 3D paper. |
+| `team/next-real-papers` (c8e41706) | Owner, 31 Dec 22:54, to coloured paper and grey board made after the measured sheets: "Yes, use them". Being merged. Crumpling by thickness comes after it. |
 | `cloud/small-faults-6` (b225c978) | **In `team/round-65`, 31 Dec.** The line round a handle follows the card; made glitter comes along with a copied photo and one from the desk; a changed piece on the cutting mat keeps its place; dust of its own on every page (`dustedAs: 2`); a standing card stands on both its legs (`leggedAs: 1`); tape over the edge prints in its own colour; the quick view says that a card has an older look. To look at with a graphics card: photos of standing tents, stars and hearts, dust on four pages, the quick view with an old card. |
 | `cloud/small-faults-7` | An old card keeps its look when it is changed in the quick view; a piece can be picked before it is cut; where the strokes of decorative scissors join (asks the owner first). |
 | `cloud/save-without-stops-2` (a0213b95) | **In `team/round-65`, 31 Dec** (NFR-205). Saving and opening a crowded card in a worker and in steps; Ctrl+S during a save saves again; autosave waits for a dragging hand. To time with a graphics card: `tests/perf/stops.mjs`. |

@@ -71,58 +71,73 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
   const wide = (i: number, j: number): number => Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1]);
   const MANY = 2 ** 26, side = (i: number, j: number): number => Math.min(i, j) * MANY + Math.max(i, j), asked = new Map<number, boolean>();
   const long = (i: number, j: number): boolean => {
+    const l = wide(i, j);
+    if (!(l > fine)) return false;
     const k = side(i, j);
     let v = asked.get(k);
     if (v === undefined) {
-      const l = wide(i, j), d = l > fine ? fire((P[3 * i] + P[3 * j]) / 2, (P[3 * i + 1] + P[3 * j + 1]) / 2) - l / 2 : Infinity;
+      const d = fire((P[3 * i] + P[3 * j]) / 2, (P[3 * i + 1] + P[3 * j + 1]) / 2) - l / 2;
       asked.set(k, (v = (thick > 0 && (l > FINE_MM ? d < THINS_MM : d < RIM_MM)) || (!!curl && l > coarse && d < CURL_MM)));
     }
     return v;
   };
   /** Sides of the faces that were halved, by where they lie: the cut side below them is halved alike. */
-  const halved = new Set<string>(), spot = (i: number): string => `${Math.round(P[3 * i] * 2e3)} ${Math.round(P[3 * i + 1] * 2e3)}`, both = (i: number, j: number): string => { const x = spot(i), y = spot(j); return x < y ? `${x} ${y}` : `${y} ${x}`; };
+  const halved = new Map<number, Set<number>>(), HALF = 2 ** 24, spot = (i: number): number => (Math.round(P[3 * i] * 2e3) + HALF) * 2 * HALF + Math.round(P[3 * i + 1] * 2e3) + HALF;
+  const halve = (i: number, j: number): void => { const x = spot(i), y = spot(j), a = Math.min(x, y), l = halved.get(a); if (l) l.add(Math.max(x, y)); else halved.set(a, new Set([Math.max(x, y)])); };
+  const isHalved = (i: number, j: number): boolean => { const x = spot(i), y = spot(j); return halved.get(Math.min(x, y))?.has(Math.max(x, y)) ?? false; };
   /** Triangles cut up in rounds, the longest side of each always with the others: no slivers, no corner on a neighbour's side. */
   const refined = function* (t: number[]): Generator<void, number[]> {
+    /** Of each triangle, for the rounds to come: 1 none of its sides is too long, 2 it begins at its longest side. Neither changes while it is whole. */
+    let calm: number[] = new Array(t.length / 3).fill(0);
     for (let round = 0; round < 16; round++) {
-      const cut = new Map<number, number>();
+      // (`ends`: the points where a side to be halved ends. A triangle with fewer than two of them has none)
+      const cut = new Map<number, number>(), ends = new Uint8Array(n);
       for (let k = 0; k < t.length; k += 3) {
-        for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1); }
         if (k % (3 * STEP) === 3 * STEP - 3) yield;
+        if (calm[k / 3] & 1) continue;
+        let any = false;
+        for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1), (ends[i] = ends[j] = 1), (any = true); }
+        if (!any) calm[k / 3] |= 1;
       }
       if (!cut.size) break;
       yield;
       // (each triangle begins at its longest side; of two alike the one farther right or up, so that both faces of the sheet are cut up the same)
       const over = (i: number, j: number, l: number, p: number, q: number, m: number): boolean => Math.abs(l - m) > 1e-7 ? l > m : (P[3 * i] + P[3 * j] - P[3 * p] - P[3 * q] || P[3 * i + 1] + P[3 * j + 1] - P[3 * p + 1] - P[3 * q + 1]) > 0;
       for (let k = 0; k < t.length; k += 3) {
-        const [x, y, z] = [t[k], t[k + 1], t[k + 2]], xy = wide(x, y), yz = wide(y, z), zx = wide(z, x);
+        if (calm[k / 3] & 2) continue;
+        calm[k / 3] |= 2;
+        const x = t[k], y = t[k + 1], z = t[k + 2], xy = wide(x, y), yz = wide(y, z), zx = wide(z, x);
         if (over(y, z, yz, x, y, xy) && over(y, z, yz, z, x, zx)) { t[k] = y; t[k + 1] = z; t[k + 2] = x; } else if (over(z, x, zx, x, y, xy) && over(z, x, zx, y, z, yz)) { t[k] = z; t[k + 1] = x; t[k + 2] = y; }
       }
       for (let more = true; more; ) {
         more = false;
         for (let k = 0; k < t.length; k += 3) {
-          const first = side(t[k], t[k + 1]);
-          if (!cut.has(first) && (cut.has(side(t[k + 1], t[k + 2])) || cut.has(side(t[k + 2], t[k])))) { cut.set(first, -1); more = true; }
+          const x = t[k], y = t[k + 1], z = t[k + 2];
+          if (!ends[z] || !(ends[x] || ends[y])) continue;
+          const first = side(x, y);
+          if (!cut.has(first) && (cut.has(side(y, z)) || cut.has(side(z, x)))) { cut.set(first, -1); ends[x] = ends[y] = 1; more = true; }
         }
       }
       const mid = (i: number, j: number): number => {
         const k = side(i, j), v = cut.get(k);
         if (v === undefined || v >= 0) return v ?? -1;
-        halved.add(both(i, j));
+        halve(i, j);
         const at = between(Math.min(i, j), Math.max(i, j), 0.5);
         cut.set(k, at);
         return at;
       };
       yield;
-      const next: number[] = [];
+      const next: number[] = [], still: number[] = [];
       for (let k = 0; k < t.length; k += 3) {
         if (k % (3 * STEP) === 3 * STEP - 3) yield;
-        const x = t[k], y = t[k + 1], z = t[k + 2], m1 = mid(x, y);
-        if (m1 < 0) { next.push(x, y, z); continue; }
+        const x = t[k], y = t[k + 1], z = t[k + 2], m1 = ends[x] && ends[y] ? mid(x, y) : -1;
+        if (m1 < 0) { next.push(x, y, z); still.push(calm[k / 3]); continue; }
         const m2 = mid(y, z), m3 = mid(z, x);
-        if (m2 < 0) next.push(m1, y, z); else next.push(m1, y, m2, m1, m2, z);
-        if (m3 < 0) next.push(x, m1, z); else next.push(x, m1, m3, m3, m1, z);
+        if (m2 < 0) next.push(m1, y, z), still.push(0); else next.push(m1, y, m2, m1, m2, z), still.push(0, 0);
+        if (m3 < 0) next.push(x, m1, z), still.push(0); else next.push(x, m1, m3, m3, m1, z), still.push(0, 0);
       }
       t = next;
+      calm = still;
       yield;
     }
     return t;
@@ -134,7 +149,7 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
       // (four corners: top a, bottom a, bottom b, top b)
       const q = Math.min(m.index[k], m.index[k + 1], m.index[k + 2]), turn = [0, 1, 2, 3, 4, 5].map((c) => m.index[k + c] - q);
       const cut = (ta: number, ba: number, bb: number, tb: number): void => {
-        if (halved.has(both(ta, tb))) {
+        if (isHalved(ta, tb)) {
           const top = between(ta, tb, 0.5), low = between(ba, bb, 0.5);
           cut(ta, ba, low, top);
           cut(top, low, bb, tb);
