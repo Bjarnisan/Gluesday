@@ -15,6 +15,7 @@ import { kinked, paintPipe } from './pipe';
 import { paintTinsel } from './tinsel';
 import { handleSprite } from './handleSprite';
 import { pomSprite } from './pomSprite';
+import { cottonSprite } from './cottonSprite';
 import { seepReach, seepSpots, type Seep } from './seep';
 
 /** The random numbers of one feature (the k-th hair of stretch s): they do not depend on what was drawn before it. */
@@ -860,7 +861,7 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       if (it.handle) return handleSprite(it, it.handle, pxPerMm, fine);
       return yarn(it, pxPerMm, fine);
     case 'cotton':
-      return cotton(it, pxPerMm, fine);
+      return it.cottonV === 2 ? cottonSprite(it, pxPerMm, fine, glueSquish) : cotton(it, pxPerMm, fine);
     case 'pin':
       return pin(it, pxPerMm);
     case 'gold':
