@@ -2063,7 +2063,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/ui/cardShape/words.ts`, `asRectangle` in `app/src/model/cardShapes.ts`; `ops.test.ts`.
 - A flat print has the shape: at home with a thin line to cut along and colours that run on 3 mm past it; for a print shop with that line as a path of its own named CutContour, not printed; in the cut-out kit the card's own sheet has its outline, and pieces quite beside the card are left out. Holes and what sticks out are cut out too.
 - Check: Heart, File > Print; `node app/tests/shapes/print.mjs` writes the files for every shape. A plain or torn rectangle gives the same PDFs, byte for byte, as before.
-- Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts`.
+- Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts` (also a piece across the side of a straight card, at its corner, on a round card and on a heart: one line round both).
 - A folded print has the shape too: at home the line is on the front only and one cuts through both halves, but not along the fold; a print shop gets the outline of the unfolded card. A typed message stays inside the shape.
 - The films, the song box, the candle film, singing, the time view and the envelope have the shape too, with the pieces cut off at its edge. The Simple view keeps the shape in every choice and lays its layouts where the shape has room.
 - Check: `node app/tests/shapes/sends.mjs` makes a sheet of moments of each. In Simple view, "Another one" on a heart stays a heart.

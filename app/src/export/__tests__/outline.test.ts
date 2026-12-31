@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { bounds, pointInRing, signedArea } from '../../geometry/polygon';
+import { bounds, pointInRing, signedArea, type Ring } from '../../geometry/polygon';
+import { rasterizeCoverage } from '../../geometry/raster';
+import { drawnShape } from '../../model/cardShapes';
 import { createProject } from '../../model/factory';
 import type { Project } from '../../model/types';
 import { cutSizeMm, defaultOptions, describePlan, planExport } from '../choices';
@@ -34,6 +36,34 @@ describe('where to cut', () => {
     for (let y = 5; y < 10; y++) for (let x = 5; x < 10; x++) p.data.set([0, 0, 0, 255], 4 * (y * 200 + x));
     expect(cutRings(p, 10)).toHaveLength(2);
   });
+});
+
+describe('a piece that sticks out over the edge', () => {
+  const K = 4, RED = [180, 30, 40], BLUE = [40, 110, 180];
+  /** A red card of 50 x 70 mm with a blue star lying at (x, y) mm, as the render gives it, and what of it is card and what is star. */
+  function page(kind: 'circle' | 'heart' | null, x: number, y: number): { p: Pixels; card: Uint8Array; star: Uint8Array } {
+    const room = 20, w = (50 + 2 * room) * K, h = (70 + 2 * room) * K, on = (r: Ring[]): Uint8Array => Uint8Array.from(rasterizeCoverage(r.map((q) => q.map(([a, b]) => [a + room * K, b + room * K])), w, h), (v) => (v > 0.5 ? 1 : 0));
+    const card = on(kind ? drawnShape({ v: 1, kind }, 50 * K, 70 * K, K).rings : [[[0, 0], [50 * K, 0], [50 * K, 70 * K], [0, 70 * K]]]);
+    const star = on([Array.from({ length: 10 }, (_, i) => { const a = (Math.PI * (i - 2.5)) / 5, r = (i % 2 ? 6 : 13) * K; return [x * K + r * Math.cos(a), y * K + r * Math.sin(a)]; })]);
+    const data = new Uint8ClampedArray(4 * w * h);
+    for (let i = 0; i < w * h; i++) if (card[i] || star[i]) data.set([...(star[i] ? BLUE : RED), 255], 4 * i);
+    return { p: { data, width: w, height: h }, card, star };
+  }
+
+  for (const [name, kind, x, y] of [['the side of a straight card', null, 50, 35], ['a corner', null, 50, 0], ['a round card', 'circle', 47, 28], ['a heart', 'heart', 47, 25]] as const)
+    it(`${name}: one line round both, and 3 mm of colour, the card's beside the card and the piece's beside the piece`, () => {
+      const { p, card, star } = page(kind, x, y), rings = cutRings(p, K), both = card.reduce((n, v, i) => n + (v || star[i] ? 1 : 0), 0);
+      expect(rings).toHaveLength(1);
+      expect(Math.abs(signedArea(rings[0])) / both).toBeCloseTo(1, 2);
+      const pad = 3 * K, g = runOn(p, pad, 3, K), seeds = [card, star].map((m) => nearestSeed(m, p.width, p.height));
+      for (let j = 0; j < p.height; j++) for (let i = 0; i < p.width; i++) {
+        const n = j * p.width + i;
+        if (card[n] || star[n]) continue;
+        const [toCard, toStar] = seeds.map((s) => Math.hypot((s[n] % p.width) - i, Math.floor(s[n] / p.width) - j) / K), c = at(g, i + pad, j + pad).slice(0, 3);
+        const want = Math.min(toCard, toStar) > 3.3 ? [255, 255, 255] : Math.min(toCard, toStar) > 2.7 || Math.abs(toCard - toStar) < 1.5 ? null : toCard < toStar ? RED : BLUE;
+        if (want && c.join() !== want.join()) expect.fail(`${c.join()} at ${i / K - 20}, ${j / K - 20} mm: ${toCard} mm from the card, ${toStar} from the piece`);
+      }
+    });
 });
 
 describe('colour that runs on past the cut', () => {
