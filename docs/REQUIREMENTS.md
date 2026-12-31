@@ -13071,6 +13071,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 **DOC-303 - Saving an updated card does not lose the old one** - *Met* (not yet judged) - deduced
 
+- In the quick view every choice (words, maker, photo, colour, shape, occasion) makes the card anew; an old one keeps its look through all of them, card and pieces, until it is updated (`app/src/project/sameLook.ts`; `quick.test.ts`).
 - In the quick view a yellow note beside the card says so in its own words ("This card was made some time ago. Gluesday draws a few things better now."), and "Show me" opens the same window; it goes with "Keep the old look" and with the update (`OlderNote` in `app/src/quick/QuickApp.tsx`; `quickRaces.test.tsx`).
 - The first time an updated card is saved over its own file, that file is first copied beside it as "<name> (older look)"; if it cannot be copied, nothing is written over. Autosave writes only the browser's own store, never a saved card.
 - Test: `project/__tests__/updateCard.test.ts`.
