@@ -12756,7 +12756,7 @@ Said on the review page about our 16 cards of the two blind tests.
 - Check: ARM computer, time between pictures, new against before: whole card in view 8 to 16 ms on the packed card (was 114 to 164), 8 on the demo card (was 12 to 13), 8 to 16 on a card with much glue (was 88 to 395); at 100 % 9 to 14 packed (was 237 to 322), 23 to 38 with much glue (was 108 to 133). Known: on a card with few pieces the slowest picture at the start is 34 to 99 ms (was 22 to 78).
 - Evidence: `app/src/render/heldAbove.ts`, `app/src/render/__tests__/heldAbove.test.ts`, `app/src/render/__tests__/heldStrip.test.ts`, `app/tests/perf/heldabove.mjs`. Off for one visit with `?heldabove=0`.
 
-**NFR-203 · On a crowded card the page does only what changed** — *Partly met* (a piece of another kind takes two to three times as long; not timed on the ARM computer) · deduced
+**NFR-204 · On a crowded card the page does only what changed** — *Partly met* (a piece of another kind takes two to three times as long; not timed on the ARM computer) · deduced
 
 - A pick, a drag, an undo or a setting draws anew only what looks different: in the list of pieces the rows whose look changes (none in a drag, none for a slider), in the panel the sections that show the changed value. The list asks the card one question at each change, however many pieces there are, and a closed menu asks none.
 - The panel stays when another piece is picked, and only what looks different is drawn. A control that holds something of the piece before (a number being typed, a knob being held, an open list) is made anew all the same, so nothing done for one piece ever gets to another.
