@@ -49,6 +49,7 @@ import { finish } from '../../util/steps';
 import type { SheetFolds } from '../../sheet/folds';
 import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
+import { foldShadows, ridgesOf } from '../foldShadows';
 import { paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import { bendRadiusMm, CELL_MM, clearOf, covered, type Covered, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { askHotGlue, dropHotGlue, glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
@@ -830,6 +831,14 @@ export class SceneBuilder {
       for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
     }
 
+    // (trial, three/foldShadows.ts: the ridges of a crumpled card stand higher than what is on it, and the maps cut them off)
+    let ridges: Scene3D['ridges'];
+    if (crease && project.crease && !photo && !opts.flat && foldShadows()) {
+      for (let k = 2, z = sheets[0].mesh.position; k < z.length; k += 3) if (z[k] > topMm) topMm = z[k];
+      ridges = ridgesOf(crease, W, H);
+      for (const s of sheets) if (s.kind === 'card' || (s.kind === 'paper' && project.layers.some((l) => l.id === s.layerId && crease.creased(l)))) s.ridged = true;
+    }
+
     const light = opts.light ?? computeLight(project, { cardThickMm: cardThick });
     const rig = light.rig!;
     const cam = cameraFor(project);
@@ -838,7 +847,7 @@ export class SceneBuilder {
     (globalThis as { __sceneSeen?: (sheets: Sheet3D[], solids: Solid3D[]) => void }).__sceneSeen?.(sheets, solids);
     return {
       version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), ...solids.map((s) => `${s.id}:${s.meshVersion}`), ...inks.map((q) => [q.id, q.above, q.piece.version, ...q.toUv, q.opacity, ...q.under].join(':')), rigKey(rig))),
-      widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm, ...(folds?.cracks ? { cracks: folds.cracks } : {}), ...(room > 2 ? { roomMm: room - 2 } : {}),
+      widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm, ...(ridges ? { ridges } : {}), ...(folds?.cracks ? { cracks: folds.cracks } : {}), ...(room > 2 ? { roomMm: room - 2 } : {}),
       table: layoutOf(project).surround === 'table' || hasHoles(project.burn) || this.holes.length > 0,
       sheets, solids, inks,
       lights: areaLights(rig, W, H, cardThick),
