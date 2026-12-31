@@ -59,7 +59,7 @@ import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { pressPoms } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
-import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, thinned, type Curl } from './burntSheet';
+import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -761,11 +761,12 @@ export class SceneBuilder {
     const fire = photo || project.opening ? undefined : charredBy(project, W, H).charred;
     const curl = fire && curlOf(fire, W, H, gluedOn({ sheets, solids }), true, [...sheets, ...solids].map((s) => s.meshVersion).join());
     const bent = curl && sheets.find((s) => s.kind === 'card');
-    if (curl && bent) bent.mesh = thinned(bent.mesh, fire, 0, curl, BENT_MM, bent.material.thicknessMm);
+    // (thinned in steps: a large sheet cut up near a burn does not hold the page)
+    if (curl && bent) bent.mesh = yield* this.inParts(thinSteps(bent.mesh, fire, 0, curl, BENT_MM, bent.material.thicknessMm));
     if (curl) for (const s of sheets) if ((s.kind === 'card' || s.kind === 'film') && s.mesh.index.length) {
       // (the marks on the card's own face: between corners of their own white paper came through)
       const rect = bent && !edge && s.id === PEELS_ID && s.material.decal?.rect;
-      if (s !== bent) s.mesh = rect ? marksOver(bent!.mesh, rect) : thinned(s.mesh, fire, 0, curl, BENT_MM);
+      if (s !== bent) s.mesh = rect ? marksOver(bent!.mesh, rect) : yield* this.inParts(thinSteps(s.mesh, fire, 0, curl, BENT_MM));
       s.meshVersion += `~${hashSeed(curl.key)}`;
     }
 
@@ -778,8 +779,8 @@ export class SceneBuilder {
       const card = s.kind === 'card', key = `edge ${s.meshVersion}`, on = card ? [...gluedOn({ sheets, solids })] : [], mesh = s.mesh;
       let made: Curl | null = null;
       const lift: Curl = { key, at: (x, y) => (made ??= edgeLift(edge, boxOf(mesh), card ? RIM_LIFT.card : RIM_LIFT.piece, key, on)).at(x, y) };
-      s.mesh = thinned(s.mesh, edge, s.material.thicknessMm, lift, BENT_MM);
-      if (card) for (const f of sheets) if (f.kind === 'film' && f.mesh.index.length) f.mesh = thinned(f.mesh, edge, 0, lift, BENT_MM);
+      s.mesh = yield* this.inParts(thinSteps(s.mesh, edge, s.material.thicknessMm, lift, BENT_MM));
+      if (card) for (const f of sheets) if (f.kind === 'film' && f.mesh.index.length) f.mesh = yield* this.inParts(thinSteps(f.mesh, edge, 0, lift, BENT_MM));
       s.meshVersion += `~${hashSeed(lift.key)}`;
       // (the shadow maps end at topMm: what stands above it casts nothing)
       for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];

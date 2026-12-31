@@ -39,6 +39,16 @@ const smooth = (a: number, b: number, v: number): number => { const t = Math.min
  * already, of so many mm, and only its new points are told how thick it is where they are (half way along a side of 5 mm it is whole).
  */
 export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null = null, coarse = COARSE_MM, was = 0): Mesh3D {
+  const steps = thinSteps(m, fire, thick, curl, coarse, was);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+/** Every so many triangles or points thinSteps lets the caller go on. */
+const STEP = 8192;
+/** thinned, in steps (buildSteps): the same mesh, and the page is not held while a large sheet is cut up. */
+export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null = null, coarse = COARSE_MM, was = 0): Generator<void, Mesh3D> {
   const kept = thin.get(m), name = `${thick} ${coarse} ${was} ${curl?.key ?? ''}`;
   if (kept?.name === name) return kept.mesh;
   const src = PARTS.filter((k) => m[k]), a = Object.fromEntries(src.map((k) => [k, Array.from(m[k]!)])) as Record<(typeof PARTS)[number], number[]>, P = a.position;
@@ -72,11 +82,15 @@ export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null 
   /** Sides of the faces that were halved, by where they lie: the cut side below them is halved alike. */
   const halved = new Set<string>(), spot = (i: number): string => `${Math.round(P[3 * i] * 2e3)} ${Math.round(P[3 * i + 1] * 2e3)}`, both = (i: number, j: number): string => { const x = spot(i), y = spot(j); return x < y ? `${x} ${y}` : `${y} ${x}`; };
   /** Triangles cut up in rounds, the longest side of each always with the others: no slivers, no corner on a neighbour's side. */
-  const refined = (t: number[]): number[] => {
+  const refined = function* (t: number[]): Generator<void, number[]> {
     for (let round = 0; round < 16; round++) {
       const cut = new Map<number, number>();
-      for (let k = 0; k < t.length; k += 3) for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1); }
+      for (let k = 0; k < t.length; k += 3) {
+        for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1); }
+        if (k % (3 * STEP) === 3 * STEP - 3) yield;
+      }
       if (!cut.size) break;
+      yield;
       // (each triangle begins at its longest side; of two alike the one farther right or up, so that both faces of the sheet are cut up the same)
       const over = (i: number, j: number, l: number, p: number, q: number, m: number): boolean => Math.abs(l - m) > 1e-7 ? l > m : (P[3 * i] + P[3 * j] - P[3 * p] - P[3 * q] || P[3 * i + 1] + P[3 * j + 1] - P[3 * p + 1] - P[3 * q + 1]) > 0;
       for (let k = 0; k < t.length; k += 3) {
@@ -98,8 +112,10 @@ export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null 
         cut.set(k, at);
         return at;
       };
+      yield;
       const next: number[] = [];
       for (let k = 0; k < t.length; k += 3) {
+        if (k % (3 * STEP) === 3 * STEP - 3) yield;
         const x = t[k], y = t[k + 1], z = t[k + 2], m1 = mid(x, y);
         if (m1 < 0) { next.push(x, y, z); continue; }
         const m2 = mid(y, z), m3 = mid(z, x);
@@ -107,6 +123,7 @@ export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null 
         if (m3 < 0) next.push(x, m1, z); else next.push(x, m1, m3, m3, m1, z);
       }
       t = next;
+      yield;
     }
     return t;
   };
@@ -130,14 +147,16 @@ export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null 
         moves.set(at, -1).set(at + 1, 1).set(at + 2, 1).set(at + 3, -1);
       };
       cut(q, q + 1, q + 2, q + 3);
-    } else for (const v of refined([...m.index.subarray(g.start, g.start + g.count)])) {
+    } else for (const v of yield* refined([...m.index.subarray(g.start, g.start + g.count)])) {
       index.push(v);
       moves.set(v, g.part === 'front' ? -1 : 1);
     }
     groups.push({ part: g.part, start, count: index.length - start });
   }
   if (spare) for (const [v, way] of moves) P[3 * v + 2] -= (way * was * spare[v]) / 2;
+  yield;
   if (curl) for (let v = 0; v < n; v++) {
+    if (v % STEP === STEP - 1) yield;
     const x = P[3 * v], y = P[3 * v + 1], up = a.normal[3 * v + 2];
     if (fire(x, y) > CURL_MM + 1) continue;
     P[3 * v + 2] += curl.at(x, y);
@@ -152,8 +171,11 @@ export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null 
     const d = way > 0 ? fire(P[3 * v], P[3 * v + 1]) : Infinity;
     if (d < CURL_MM && Math.abs(a.normal[3 * v + 2]) > 0.5) a.nearFire[v] = Math.max(a.nearFire[v], 1 - (CHAR_FACE_MM * Math.max(0, d)) / CURL_MM);
   }
+  yield;
+  let done = 0;
   const E = 0.05, N = a.normal, slope = (x: number, y: number, dx: number, dy: number): number => (thick * (leftAt(fire(x + dx, y + dy)) - leftAt(fire(x - dx, y - dy)))) / (4 * E);
   for (const [v, way] of moves) {
+    if (++done % STEP === 0) yield;
     const x = P[3 * v], y = P[3 * v + 1], d = fire(x, y), up = N[3 * v + 2];
     if (!thick || d >= THINS_MM) continue;
     P[3 * v + 2] += (way * thick * (1 - leftAt(d))) / 2;
