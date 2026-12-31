@@ -7,7 +7,7 @@ import { layWorkers, takeWantedSlow } from '../../glue/hotSim/cache';
 import type { StrokeJob } from '../../glue/hotSim/stroke';
 import type { RenderInput } from '../../render/contracts';
 import { glueSites } from './build';
-import { photoGlueAsks, photoGlueCame, type PhotoGlueAsk } from './glue';
+import { photoGlueAsks, photoGlueCame, photoThreads, type PhotoGlueAsk } from './glue';
 import type { PhotoGlueLaid } from './glueField';
 
 const asksOf = (inputs: readonly RenderInput[]): PhotoGlueAsk[] => inputs.flatMap((input) => [...glueSites(input)].flatMap((site) => photoGlueAsks(site) ?? []));
@@ -21,6 +21,13 @@ export function photoStrokes(inputs: readonly RenderInput[]): StrokeJob[] {
 
 /** Works it out, with the strokes' slow shapes where they are there. Resolves when all that can come has come, or at once when `signal` stops it. */
 export function photoGlue(inputs: readonly RenderInput[], o: { signal?: AbortSignal } = {}): Promise<void> {
+  // (and the threads at the edges of its pieces, where they are drawn out of the melt: glue/strings/pieces.ts)
+  const threads = o.signal?.aborted || typeof Worker === 'undefined' ? [] : inputs.flatMap((input) => [...glueSites(input)].flatMap((site) => (site.rl.built?.pieces ?? []).flatMap((piece) => photoThreads({ ...site, piece, what: 'over' }) ?? [])));
+  const layers = layerGlue(inputs, o);
+  if (!threads.length) return layers;
+  return Promise.race([Promise.all([layers, ...threads]).then(() => {}), new Promise<void>((stop) => o.signal?.addEventListener('abort', () => stop(), { once: true }))]);
+}
+function layerGlue(inputs: readonly RenderInput[], o: { signal?: AbortSignal }): Promise<void> {
   const todo = asksOf(inputs);
   if (!todo.length || typeof Worker === 'undefined' || o.signal?.aborted) return Promise.resolve();
   const cores = (globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator?.hardwareConcurrency ?? 4;

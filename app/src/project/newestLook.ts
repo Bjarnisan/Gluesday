@@ -67,6 +67,8 @@ export const MARKS: Record<string, true | string> = {
   'GlueLayer.laid.shade': true,
   'GlueLayer.laid.gel': true,
   'GlueLayer.laid.bridge': true,
+  'GlueParams.threadV': 'the same experiment, for the threads at the edge of a piece',
+  'GlueLayer.laid.thread': 'an experiment behind a switch of the test build (glue/strings/): no card gets it before the owner has seen it',
   'GlueLayer.laid.film': true,
   'GlitterLayer.metal': true,
   'TextLayer.written.e': true,

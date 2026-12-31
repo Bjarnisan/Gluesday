@@ -1,6 +1,6 @@
 /** The hand kept with a glue smear (GlueLayer.laid): survives save and load, garbage is dropped, absent stays absent. */
 import { describe, expect, it } from 'vitest';
-import { createGlueLayer, createProject } from '../../model/factory';
+import { createGlueLayer, createProject, createShapeLayer } from '../../model/factory';
 import type { GlueLayer } from '../../model/types';
 import { normalizeProject, packProject, unpackProject } from '../zip';
 
@@ -72,5 +72,18 @@ describe('glue smear skill in the file', () => {
     expect(loaded({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1, bridge: 1 })).toEqual({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1, bridge: 1 });
     expect(loaded({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1 })).toEqual({ v: 1, skill: 0.5, over: 1, meet: 1, foot: 1, shade: 1 });
     for (const bridge of [2, true, 'x', null]) expect(loaded({ v: 1, skill: 0.5, over: 1, bridge })).toEqual({ v: 1, skill: 0.5, over: 1 });
+  });
+
+  it('keeps the mark of threads drawn out of the melt, of a smear and of a piece, and gives it to none saved without it', () => {
+    expect(loaded({ v: 1, skill: 0.5, over: 1, thread: 1 })).toEqual({ v: 1, skill: 0.5, over: 1, thread: 1 });
+    for (const thread of [2, true, 'x', null]) expect(loaded({ v: 1, skill: 0.5, over: 1, thread })).toEqual({ v: 1, skill: 0.5, over: 1 });
+    const piece = (threadV?: unknown) => {
+      const p = createProject({ styleId: 'cutglue' }), l = createShapeLayer(p, 'rect', '#336699');
+      l.look = { glue: { type: 'hot-glue', ...(threadV === undefined ? {} : { threadV: threadV as 1 }) } };
+      p.layers.push(l);
+      return normalizeProject(JSON.parse(JSON.stringify(p))).layers[0].look.glue;
+    };
+    expect(piece(1)).toEqual({ type: 'hot-glue', threadV: 1 });
+    for (const bad of [undefined, 2, true, 'x', null]) expect(piece(bad)).toEqual({ type: 'hot-glue' });
   });
 });

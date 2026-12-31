@@ -15,6 +15,7 @@ import type { StrokeShape } from '../../glue/hotSim/stroke';
 import { contactTan } from '../../glue/hotSim/free';
 import { atFoot, meetAt, wanderer } from '../../glue/hotSim/meet';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
+import { piecesThreads } from '../../glue/strings/pieces';
 import { buildOverlayMap } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
 import { askHotMap, hotMapAsked, hotMapsDone, takeHotField, warmHotMap } from '../../glue/hotMapClient';
@@ -335,10 +336,10 @@ export function layerFields(layer: GlueLayer, pxPerMm: number, h: GlueHand): Hei
 }
 
 const inUnits = (p: HotStringPath[], k: number, x0: number, y0: number): HotStringPath[] =>
-  p.map((s) => ({ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + x0) * k, (y + y0) * k] as [number, number]) }));
+  p.map((s) => ({ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + x0) * k, (y + y0) * k] as [number, number]), ...(s.thread ? { thread: s.thread } : {}) }));
 
-/** The threads of a piece's hot glue, in texels of the piece (hotStringMap.ts buildStringMap paints the same). */
-export function pieceStrings(piece: BuiltPiece, pxPerMm: number): HotStringPath[] {
+/** The threads of a piece's hot glue, in texels of the piece (hotStringMap.ts buildStringMap paints the same); `wait`: they are still being drawn out (strings/pieces.ts). */
+export function pieceStrings(piece: BuiltPiece, pxPerMm: number, now = true): { paths: HotStringPath[]; wait?: Promise<void> } {
   const rings = piece.rings.map((r) => r.map(([x, y]) => [(x - piece.x) / pxPerMm, (y - piece.y) / pxPerMm] as [number, number]));
   let area2 = 0;
   for (const r of rings)
@@ -347,5 +348,6 @@ export function pieceStrings(piece: BuiltPiece, pxPerMm: number): HotStringPath[
       area2 += a[0] * b[1] - b[0] * a[1];
     }
   const { skill } = piece.look.cut; // a LADDER value, passed on
-  return inUnits(hotStringPaths({ seed: piece.seed, skill, mess: piece.look.glue.mess, rings, areaMm2: Math.abs(area2) / 2 }), pxPerMm, 0, 0);
+  const { paths, wait } = piecesThreads(piece, pxPerMm, () => hotStringPaths({ seed: piece.seed, skill, mess: piece.look.glue.mess, rings, areaMm2: Math.abs(area2) / 2 }), now);
+  return { paths: inUnits(paths, pxPerMm, 0, 0), wait };
 }

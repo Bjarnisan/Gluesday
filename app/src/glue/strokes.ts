@@ -11,6 +11,7 @@ import { HOT_SIM_CELL, jobKey, strokeJob, type StrokeJob, type StrokeShape } fro
 import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
+import type { HotStringStamp } from './field';
 import { addCrossingPools, hotStrings, paintHotStroke } from './hotGlue';
 import { pressGroup, type PressedGroup } from './hotSim/pressed';
 import { pressField, stepProfile, type PressInput, type PressPiece, type StepProfile } from './hotPress';
@@ -704,7 +705,7 @@ export type HotMap = StrokeMap & {
   /** Strokes whose shape has not come yet (the map shows today's glue; make it again when hotSimGeneration() has changed). */
   pending?: number;
   /** The hairs drawn into the map, as lines in source px (3D makes real threads of them). */
-  hairs: { pts: [number, number][]; widthMm: number }[];
+  hairs: { pts: [number, number][]; widthMm: number; thread?: HotStringStamp['thread'] }[];
 };
 
 /** The last few maps with the study's shapes (by today's glue and the shapes), and each shape's number for that key. */
@@ -842,7 +843,7 @@ function fewer(p: [number, number][], tol: number): [number, number][] {
 }
 
 /** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
-export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean; /** And: it takes up its paper (hotSim/meet.ts). */ meet?: boolean; /** And its foot goes by it everywhere (MeetOn.foot). */ foot?: boolean; /** And it throws a soft shadow (MeetOn.shade). */ shade?: boolean; /** And a piece laid on it is pressed onto it over edges. */ bridge?: boolean };
+export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean; /** And: it takes up its paper (hotSim/meet.ts). */ meet?: boolean; /** And its foot goes by it everywhere (MeetOn.foot). */ foot?: boolean; /** And it throws a soft shadow (MeetOn.shade). */ shade?: boolean; /** And a piece laid on it is pressed onto it over edges. */ bridge?: boolean; /** And its threads are drawn out of the melt (strings/). */ thread?: boolean };
 
 /**
  * All the hot-glue strokes of one layer (or of several melted layers) in ONE map. Hot glue is a single liquid: where a bead crosses or touches an
@@ -958,7 +959,7 @@ function nozzle(g: Ground, skill: number, layerSeed: number, si: number) {
 
 /** Today's glue of these beads, apart from what is pressed into it: the same while only the shapes change. */
 const todayKeyOf = (g: Ground, pxPerMm: number, layerSeed: number, skill: number): string =>
-  `${pxPerMm}|${layerSeed}|${skill}|${g.maxX - g.minX}x${g.maxY - g.minY}|${g.items.map((s) => `${s.layerSeed}.${s.index}.${s.skill}.${s.widthMm}.${s.points.length}:${s.points.flat().join(',')}`).join('|')}`;
+  `${pxPerMm}|${layerSeed}|${skill}|${g.maxX - g.minX}x${g.maxY - g.minY}|${g.items.map((s) => `${s.thread ? 't' : ''}${s.layerSeed}.${s.index}.${s.skill}.${s.widthMm}.${s.points.length}:${s.points.flat().join(',')}`).join('|')}`;
 
 /** The jobs of the solver for these beads, as a plan asks for them. */
 export function hotJobs(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill: number): StrokeJob[] {
@@ -1182,7 +1183,7 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
     const step = withHand(stepProfile(pts, press?.below ?? [], minX, minY, hs), walk, total);
-    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat, step, extra: walk?.extra });
+    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat, step, extra: walk?.extra, ...(stroke.thread ? { threads: true } : {}) });
     for (const o of laid)
       for (const c of crossingsOf(o.pts, pts)) {
         const w = Math.min(o.halfW, halfW);
@@ -1213,7 +1214,7 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
     if (d) hangThreads(f, d); else parts = undefined;
   }
   const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm,
-    hairs: f.stamps.flatMap((s) => (s.kind === 'hotstring' ? [{ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + minX) * pxPerMm, (y + minY) * pxPerMm] as [number, number]) }] : [])),
+    hairs: f.stamps.flatMap((s) => (s.kind === 'hotstring' ? [{ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + minX) * pxPerMm, (y + minY) * pxPerMm] as [number, number]), ...(s.thread ? { thread: s.thread } : {}) }] : [])),
   };
   // (how much the paper drinks where the glue meets it, for the rim: channel 0, which hot glue's shader has no other use for)
   if (foot) soakAlong(out, foot, minX, minY, f.mm);

@@ -63,6 +63,8 @@ export interface HotStringStamp {
   pts: [number, number][];
   /** Nominal hair width in mm (0.04-0.1; the shader draws at least ~1 px). */
   widthMm: number;
+  /** As the melt drew it out (HotStringPath.thread). */
+  thread?: import('./hotStringMap').HotStringPath['thread'];
 }
 
 export type FineStamp = FingerprintStamp | StringStamp | BlobStamp | HotStringStamp;
@@ -632,11 +634,13 @@ function applyBlob(out: Uint8ClampedArray, W: number, H: number, ppm: number, s:
   }
 }
 
+/** So much wider than a hair is a drawn thread at most (HotStringStamp.thread), to each side, mm. */
+const FOOT_MM = 0.16;
 /** Hot-glue string: A = 1 - d / HOT_STR_R (distance code to the line, 1 on the line, see HotStringStamp), max-blended. */
 function applyHotString(out: Uint8ClampedArray, W: number, H: number, ppm: number, s: HotStringStamp): void {
   // the range is in texels (here: px of `out`), as in the shader (hotGlueShader.ts), so coarse maps keep a continuous ramp
   const R = HOT_STR_TEXELS / ppm;
-  const reach = HOT_STR_TEXELS + 1;
+  const th = s.thread?.r, reach = HOT_STR_TEXELS + 1 + (th ? FOOT_MM * ppm : 0);
   const inv = 1 / R;
   for (let k = 0; k + 1 < s.pts.length; k++) {
     const ax = s.pts[k][0] * ppm, ay = s.pts[k][1] * ppm;
@@ -653,7 +657,9 @@ function applyHotString(out: Uint8ClampedArray, W: number, H: number, ppm: numbe
         let t = ((px - ax) * vx + (py - ay) * vy) / L2;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const dx = px - (ax + vx * t), dy = py - (ay + vy * t);
-        const d = Math.sqrt(dx * dx + dy * dy) / ppm;
+        // (as thick as the melt left it: it is as near as its line all over its width; seen from above its foot swells out of the glue, it has no blunt end there)
+        const wide = th ? Math.min(FOOT_MM, Math.max(0, th[k] + (th[k + 1] - th[k]) * t - 0.08)) * Math.min(1, (k + t) / 3) : 0;
+        const d = Math.max(0, Math.sqrt(dx * dx + dy * dy) / ppm - wide);
         const v = 1 - d * inv;
         if (v <= 0) continue;
         const q = v * 255;

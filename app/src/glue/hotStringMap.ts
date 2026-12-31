@@ -26,6 +26,8 @@ import { GlueField } from './field';
 import { countOf, messCountScale } from './painters';
 import { pointInRings } from './overlay';
 import type { OverlayMap } from './overlay';
+import { piecesThreads } from './strings/pieces';
+import type { Thread } from './strings/thread';
 
 /** Version seam of the string generator (part of the seed). */
 export const HOT_STRING_VERSION = 2;
@@ -87,6 +89,8 @@ export interface HotStringPath {
   /** Polyline, mm, in the piece rect's coordinates (origin = its top-left corner; may leave the rect). */
   pts: [number, number][];
   widthMm: number;
+  /** Drawn out of the melt (strings/thread.ts): half as thick at each point, how it is bent by itself, mm, and how steeply it leaves the glue. */
+  thread?: Omit<Thread, 'pts'>;
 }
 
 /** How much of the mess slider the strings follow: none at 0, a share of the hand's count above. */
@@ -178,7 +182,7 @@ export function buildStringMap(piece: BuiltPiece, pxPerMm: number): StringMap | 
     area2 += a[0] * b[1] - b[0] * a[1];
   }
   const { skill } = piece.look.cut; // a LADDER value, passed on: stringHand takes the ladder (beyondHumanScale)
-  const paths = hotStringPaths({ seed: piece.seed, skill, mess: g.mess, rings, areaMm2: Math.abs(area2) / 2 });
+  const { paths } = piecesThreads(piece, pxPerMm, () => hotStringPaths({ seed: piece.seed, skill, mess: g.mess, rings, areaMm2: Math.abs(area2) / 2 }));
   if (!paths.length) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of paths) for (const [x, y] of p.pts) {
@@ -191,6 +195,6 @@ export function buildStringMap(piece: BuiltPiece, pxPerMm: number): StringMap | 
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
   const f = new GlueField({ width: Math.max(2, Math.ceil((x1 - x0) * pxPerMm)), height: Math.max(2, Math.ceil((y1 - y0) * pxPerMm)), pxPerMm, maxCells: 500_000 });
   f.setNoShape();
-  for (const p of paths) f.stamps.push({ kind: 'hotstring', pts: p.pts.map(([x, y]) => [x - x0, y - y0] as [number, number]), widthMm: p.widthMm });
+  for (const p of paths) f.stamps.push({ kind: 'hotstring', pts: p.pts.map(([x, y]) => [x - x0, y - y0] as [number, number]), widthMm: p.widthMm, ...(p.thread ? { thread: p.thread } : {}) });
   return { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: x0 * pxPerMm, y0: y0 * pxPerMm };
 }

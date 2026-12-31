@@ -3,6 +3,7 @@
  * make things and the table that brings an old card up to date (project/newestLook.ts) read these, so that the two cannot
  * drift apart. A new mark: put its value here (or in a factory) AND in the table of newestLook.ts; newestLook.test.ts asks.
  */
+import { TEST_SWITCHES } from '../testSwitches';
 import type { GlueLayer, GlueTypeId } from './types';
 
 /** An explicit Pressing also presses the edges down (glue/contact.ts). */
@@ -32,12 +33,15 @@ export const CREASE_LIT = 1 as const;
 /** A flattened-out piece from the desk: short ridges and uneven faces (build/crumpledPiece.ts). */
 export const FROM_DESK_FOLDS = 2 as const;
 
+/** `?threads=1` in a test build: hot glue laid from now on has threads as the melt draws them out (glue/strings/). Off: the owner has not decided yet. */
+export const DRAWN_THREADS = TEST_SWITCHES && typeof location !== 'undefined' && /[?&]threads=1(&|$)/.test(location.search);
+
 /** What is kept with a smear of glue as it is squeezed or brushed now, by a hand of this skill. */
 export function glueLaid(glue: GlueTypeId, skill: number): NonNullable<GlueLayer['laid']> {
   return {
     v: 1,
     skill,
-    ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const } : {}),
+    ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const, ...(DRAWN_THREADS ? { thread: 1 as const } : {}) } : {}),
     ...(glue === 'glitter-glue' ? { gel: 2 as const } : {}),
     ...(glue === 'pva' || glue === 'glue-stick' ? { film: 1 as const } : {}),
   };

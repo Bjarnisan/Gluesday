@@ -21,6 +21,7 @@ import { defaultsSkill } from './defaultsSkill';
 import { DEFAULT_STYLE_ID } from './styleIds';
 import { newId, randomSeed } from '../util/random';
 import { PAPER } from './paperColours';
+import { DRAWN_THREADS } from './newMarks';
 
 /** Classic single lamp, deliberately WITHOUT a rig (a style's lighting may bring one). */
 export const DEFAULT_LIGHTING: Lighting = { azimuthDeg: 120, elevationDeg: 50, intensity: 1, ambient: 0.4, warmth: 0.1, softness: 0.6 };
@@ -202,7 +203,7 @@ function base(p: Project, kind: LayerBase['kind'], name: string, x?: number, y?:
     transform: { x: x ?? p.canvas.widthPx / 2, y: y ?? p.canvas.heightPx / 2, rotation: rot, scale: 1, flipX: false },
     elevationMm: style.defaultElevationMm,
     opacity: 1,
-    look: {},
+    look: DRAWN_THREADS ? { glue: { threadV: 1 } } : {},
     seed,
     handV: NEW_PIECE_MARKS.handV,
   };

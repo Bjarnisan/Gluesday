@@ -202,6 +202,8 @@ export interface GlueParams {
   sewV?: 2;
   /** With sewV 2: a careless hand's holes are torn, laced holes (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
+  /** Hot glue only: 1 = its threads are as thick along the way as the melt drew them out (glue/strings/). An experiment behind a switch of the test build; absent = as before. */
+  threadV?: 1;
   /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0.
    * 3 (drawV 8): 2, and a glue stick's strokes go as a hand's do (glue/stickHand.ts). */
   v?: 2 | 3;
@@ -521,8 +523,9 @@ export interface GlueLayer extends LayerBase {
    * gel: glitter glue is a clear gel with its flakes in it, wet or dry; absent, wet glitter glue is milky.
    * 1: as many flakes as ever. 2 (all new glue): about a third of them, in small clusters and bare stretches (GLITTER_GLUE.few).
    * bridge: a piece laid on glue that runs over edges is pressed onto it there (GLU-168, glue/hotSim/pressOver.ts; only with over).
+   * thread: the threads the gun pulls are as the melt draws out, cools and falls (glue/strings/); absent, lines of one thickness on the card.
    */
-  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1 | 2; bridge?: 1; film?: 1 };
+  laid?: { v: 1; skill: number; over?: 1; meet?: 1; foot?: 1; shade?: 1; gel?: 1 | 2; bridge?: 1; film?: 1; thread?: 1 };
 }
 
 /** One pour (or the blow) of a glitter layer: the recipe, kept for a later replay (not replayed yet). */
