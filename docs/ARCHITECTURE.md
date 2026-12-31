@@ -1068,7 +1068,9 @@ Pictures are stored, everything else is deflated (`app/src/project/zip.ts`). Rea
 everything in one folder and a bare `project.json`; a missing asset is a warning, not a failure.
 `app/src/project/io.ts` saves to the backend (`Ctrl+S`, save as, open, list, delete) and falls back to a browser
 download when the backend is not running; dropping a project file opens it, dropping photos imports them
-(`project/lifecycle.ts`). On disk the backend keeps projects in `projects\` (or `CCC_PROJECTS_DIR`): a save streams to
+(`project/lifecycle.ts`). The page writes the card's description and its undo steps; the photos are read, cleaned of
+camera notes and zipped in a worker (`project/pack.ts`; on the page itself when there is no worker, with the same bytes).
+`Ctrl+S` while a save runs is followed by another save if the card has changed since that one began. On disk the backend keeps projects in `projects\` (or `CCC_PROJECTS_DIR`): a save streams to
 a temporary file, checks that it is a zip with a `project.json` and no unsafe paths, and keeps the previous version in
 `projects\.backups\`; a delete moves the file to `projects\.trash\` (newest 40 entries, 30 days).
 
@@ -1159,7 +1161,8 @@ panel came unglued", logged at error level, the rest keeps working and the sessi
 **Autosave** (`app/src/project/autosave.ts`, `idb.ts`) writes the card and its pictures to IndexedDB: one record pair
 per browser window (`autosave:<session>` and its earlier copy `autosave-prev:<session>`, rotated at most every 5
 minutes; pictures in a shared `blobs` store). It saves 2.5 s after the last change (at the latest 12 s into continuous
-editing, in an idle moment), every 20 s as a safety net, when the tab is hidden, synchronously on page hide, and as a
+editing, in an idle moment; while a hand drags something it waits until the hand is still, but not beyond those 12 s:
+`project/hand.ts`), every 20 s as a safety net, when the tab is hidden, synchronously on page hide, and as a
 checkpoint before risky work (export, generate, cutting mat, photo import, opening another card). At start-up the pairs
 of windows that are gone are checked: unsaved work is offered (the crashed window's own card first), saved or empty
 pairs are deleted, at most 10 recoverable pairs are kept.

@@ -35,6 +35,8 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
+| `cloud/save-without-stops-2` (a0213b95) | **In `team/round-65`, 31 Dec** (NFR-205). Saving and opening a crowded card in a worker and in steps; Ctrl+S during a save saves again; autosave waits for a dragging hand. To time with a graphics card: `tests/perf/stops.mjs`. |
+| `cloud/quick-list` | Undo, redo, paste and turning a page: only the rows of the pieces list that are in sight. To look at with a graphics card before it goes in: no empty rows while rolling. |
 | `team/next-real-light` (93a24af2) | **Pipe cleaner halfway: in `team/round-65`, 31 Dec** ("Halfway between the two"; RND-233, `CraftLayer.furV: 1`). Felt and the dark card go on. |
 | `team/next-real-papers` (a52031e7, c8e41706) | Coloured paper and grey board after the owner’s own papers (`measuredAs`, PAP-077). Asked on the desk 31 Dec; merged only after a yes. Crumpling by thickness is being built. |
 | `cloud/small-faults-5` (bd842a2f), `cloud/quick-cutting` (37405fe8) | **Both in `team/round-65`, 31 Dec.** To look at with a graphics card: writing on envelopes and behind calendar doors in photos, a sent calendar page, the outlines of a handle and a pom-pom over 3D paper, the nine new slider buttons; `tests/ui/cardfree.mjs`. |

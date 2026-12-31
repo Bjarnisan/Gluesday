@@ -78,7 +78,7 @@ The type check names every table that lacks a row. These are the places it does 
   (`--since main`, or file names; prints only what failed). All: `npx vitest run` (12 to 40 minutes).
 - `npm run dev`, then in the browser, all taking `--base <address>`: zoom and pan `app/tests/zoom` (see its README), speed `app/tests/perf`
   (`zoomdraws.mjs` drawings in a zoom, `behind.mjs` lag behind the pointer, `frames.mjs` a drag, `firstmoves.mjs` after loading,
-  `start.mjs` start-up, `close.mjs` closing soon after it, `wholeskill.mjs` a slider that cuts every piece anew and what its stops are made of, `programs.mjs` shaders, `gluestops.mjs` hot glue on cards that stand and in photos, `pagework.mjs` what React and the store do, no graphics card needed), stops of the page while something burns `app/tests/burn/stops.mjs`, windows and tools `app/tests/ui`, memory and size `app/tests/budget` (`heap.mjs` who holds the page's memory).
+  `start.mjs` start-up, `close.mjs` closing soon after it, `wholeskill.mjs` a slider that cuts every piece anew and what its stops are made of, `programs.mjs` shaders, `stops.mjs` how long saving, opening and undo hold the page up, `gluestops.mjs` hot glue on cards that stand and in photos, `pagework.mjs` what React and the store do, no graphics card needed), stops of the page while something burns `app/tests/burn/stops.mjs`, windows and tools `app/tests/ui`, memory and size `app/tests/budget` (`heap.mjs` who holds the page's memory).
 - Helper: `backend/dev.ps1`; its tests are plain scripts in `backend/tests`.
 
 ## Before you say it is done
