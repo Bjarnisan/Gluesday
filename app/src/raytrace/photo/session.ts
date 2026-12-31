@@ -17,6 +17,7 @@ import type { PersonKind } from './person/pose';
 import type { RtCamera } from '../scene';
 import type { Take } from './casual';
 import type { ShotLight } from './light';
+import type { Measured } from './measured';
 import { needsOfCard } from './needs';
 import { tracerSoon } from './ready';
 import { givenUp } from './heavy';
@@ -34,6 +35,8 @@ export interface ShotSize {
   wall?: boolean;
   take?: Take | null;
   light?: Partial<ShotLight>;
+  /** Light and camera as measured round a real card (measured.ts): scripts and tests only. */
+  measured?: Measured;
   /** The person's own framing (framing.ts). */
   framing?: Framing;
   /** Who takes it (person/), how much of their shadow lies on the card, and how soft it is, 0..1. */

@@ -13073,3 +13073,10 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `craftbox/__tests__/handle.test.ts`, `craftbox/__tests__/pipeCleaner.test.ts`, `raytrace/shape/__tests__/pipeOnPipe.test.ts`.
 - Evidence: one real handle beside ours, same lamp and size: middle blue 32, 60, 139 (real) and 36, 63, 120 (ours); its line within 4.5 mm of the points measured on the real one. Built on team/next-handle, not in main. Partly met: the lit rim is less bright, the knots have more lumps than the real single crossing, the wound end lies beside the leg instead of hidden under it, and the edge of the shadow is toothed.
 
+**RND-233 · Our picture of a real card, in the measured light and from the real camera, is compared with the photo of it** - *Partly met* (owner, 31 Dec: photos of one card from three places and of the room round it) · deduced
+
+- A script can give a photo a measured camera, a measured room as its light, a lamp of its own size and height, and change what was laid (how a card bends, how a handle stands) before it is traced (`ShotSize.measured`, `raytrace/photo/measured.ts`). Nothing in the program sets it, no card keeps it, and every other photo is as before.
+- Source: the comparison asked for on 31 Dec.
+- Check: by script only; the photos are private and stay on the owner's computer, so there is no test that holds them.
+- Evidence: three views, corners within 0.12 % of the width. Without the finish: felt 0.99 to 1.09 of the real brightness and table 1.01 to 1.11 (the lamp's strength was fitted, so these are not proof), blue card 0.60 to 0.89, silver tape 1.34 to 1.49, blue handle 0.62 to 0.85. Partly met: our finish is darker in the shadows than the phone (0.6 stop at 30 of 255, 1 stop at 12), glitter tape and felt have a third to a half of the real grain, and construction paper shines less towards the lamp.
+
