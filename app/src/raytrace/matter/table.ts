@@ -55,7 +55,7 @@ export interface ClearMatter {
   crepe: number;
 }
 export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated';
-export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-film' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-hot-shade' | 'glue-air' | 'tape-clear' | 'tape-flat' | 'tape-masking' | 'tape-washi' | 'tape-glitter' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
+export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-film' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-hot-shade' | 'glue-air' | 'tape-clear' | 'tape-flat' | 'tape-masking' | 'tape-washi' | 'tape-glitter' | 'tape-glitter-2' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
@@ -91,6 +91,8 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   'tape-washi': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.6, rough: 0.34, touch: 0, relief: 1, spread: 0.35, thick: 0.08, crepe: 0.05 },
   /** Paper tape covered in very fine glitter (TAP-004). milk above 0 tells it from loose glitter in the shader; thick: how wide a flake is, mm. */
   'tape-glitter': { kind: 'chips', ior: 1, eat: [0, 0, 0], milk: 1, rough: 0, touch: 0, relief: 0, spread: 0, thick: 0.15, crepe: 0 },
+  /** The same since 31 Dec 2026 (TapeLayer.flakeV): milk 2 tells the shader. */
+  'tape-glitter-2': { kind: 'chips', ior: 1, eat: [0, 0, 0], milk: 2, rough: 0, touch: 0, relief: 0, spread: 0, thick: 0.13, crepe: 0 },
   /** Drawn on the paper. Felt tip soaks in. Crayon, pencil and paint lie on top (their picture and skin say how thick and how shiny). */
   'ink-felt': { kind: 'dye', ior: 1, eat: [0, 0, 0], milk: 0, rough: 1, touch: 0, relief: 0, spread: 0, thick: 0.01, crepe: 0 },
   'ink-wax': { kind: 'wax', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.2, touch: 0, relief: 1, spread: 0, thick: 0.02, crepe: 0 },

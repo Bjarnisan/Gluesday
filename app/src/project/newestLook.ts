@@ -65,6 +65,7 @@ export const MARKS: Record<string, true | string> = {
   'CraftLayer.cottonV': true,
   'CraftLayer.holeV': true,
   'CraftLayer.fitV': true,
+  'TapeLayer.flakeV': true,
   'TapeLayer.laid': true,
   'TapeLayer.laid.v': true,
   'TapeLaid.v': true,
@@ -280,6 +281,11 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   if (l.kind === 'tape' && l.laid && !l.moves && l.laid.v < TAPE_LAID_VERSION) {
     l.laid = tapeLaid(l.laid.skill);
     note('tape');
+  }
+  // (every strip carries it, as a new one does; only glitter tape looks different for it)
+  if (l.kind === 'tape' && l.flakeV !== N.TAPE_FLAKES) {
+    l.flakeV = N.TAPE_FLAKES;
+    if (l.tape === 'glitter') note('tape');
   }
   if (l.kind === 'glue' && l.laid && !l.sibling) {
     const now = { ...l.laid, ...N.glueLaid(l.glue, l.laid.skill) };
