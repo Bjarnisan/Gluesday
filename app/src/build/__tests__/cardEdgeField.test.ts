@@ -21,14 +21,14 @@ function at(f: CardEdgeField, x: number, y: number, side: 0 | 1 | 2 | 3): number
 
 /** The real distance to the lines (+ inside), measured to every piece of them. */
 function away(rings: readonly Ring[], x: number, y: number): number {
-  let best = 1e9, inside = false;
+  let best = 1e18, inside = false;
   for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
     const [ax, ay] = r[j], [bx, by] = r[i], dx = bx - ax, dy = by - ay;
     const k = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-    best = Math.min(best, Math.hypot(x - ax - k * dx, y - ay - k * dy));
+    best = Math.min(best, (x - ax - k * dx) ** 2 + (y - ay - k * dy) ** 2);
     if (ay > y !== by > y && x < ax + ((y - ay) / dy) * dx) inside = !inside;
   }
-  return inside ? best : -best;
+  return inside ? Math.sqrt(best) : -Math.sqrt(best);
 }
 
 describe('the torn edge of the card for the graphics card', () => {

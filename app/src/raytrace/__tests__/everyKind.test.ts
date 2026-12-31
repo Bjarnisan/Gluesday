@@ -31,10 +31,11 @@ const triangles = (s: Scene3D): number =>
     .meshes.reduce((n, m) => n + m.indices.length / 3, 0);
 
 describe('everything on the card reaches the tracer', () => {
+  let all: number | undefined;
   it.each(Object.values(KINDS).flat().map((s) => s.id))('%s', (id) => {
     const not = (q: { layerId: string | null }): boolean => q.layerId !== id;
     const without = { ...scene, sheets: scene.sheets.filter(not), solids: scene.solids.filter(not), inks: scene.inks.filter(not) };
-    expect(triangles(scene)).toBeGreaterThan(triangles(without));
+    expect((all ??= triangles(scene))).toBeGreaterThan(triangles(without));
   });
 });
 

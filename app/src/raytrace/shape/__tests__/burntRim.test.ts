@@ -52,14 +52,15 @@ const warm = (f: RtFilm, u: number, v: number): number => {
 const walls = (m: Mesh3D): RtMesh => ({ positions: m.position.map((v, i) => (i % 3 === 1 ? -v : v)), normals: m.normal, indices: m.index.subarray(m.groups[2].start, m.groups[2].start + m.groups[2].count), material: 0 });
 /** Every spot of the face of `m` near one of the `holes` (rim points, y up): how far from it, and where in the film's picture. */
 function* spots(m: Mesh3D, holes: readonly [number, number][], within: number): Generator<[number, number, number]> {
-  const P = m.position, U = m.uv!, cell = new Map<string, [number, number][]>(), key = (x: number, y: number): string => `${Math.floor(x)} ${Math.floor(y)}`;
-  for (const p of holes) { const k = key(...p); cell.set(k, [...(cell.get(k) ?? []), p]); }
+  const P = m.position, U = m.uv!, cell = new Map<number, [number, number][]>(), key = (x: number, y: number): number => Math.floor(y) * 100003 + Math.floor(x);
+  for (const p of holes) { const k = key(...p), had = cell.get(k); if (had) had.push(p); else cell.set(k, [p]); }
   for (let t = 0; t < m.groups[0].count; t += 3) {
     const [a, b, c] = [m.index[t], m.index[t + 1], m.index[t + 2]];
     for (let i = 0; i <= 6; i++) for (let j = 0; i + j <= 6; j++) {
       const s = i / 6, r = j / 6, q = 1 - s - r, on = (A: Float32Array, n: number, k: number): number => q * A[n * a + k] + s * A[n * b + k] + r * A[n * c + k], x = on(P, 3, 0), y = on(P, 3, 1);
       let far = Infinity;
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const p of cell.get(key(x + dx, y + dy)) ?? []) far = Math.min(far, Math.hypot(p[0] - x, p[1] - y));
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const p of cell.get(key(x + dx, y + dy)) ?? []) far = Math.min(far, (p[0] - x) ** 2 + (p[1] - y) ** 2);
+      far = Math.sqrt(far);
       if (far <= within) yield [far, on(U, 2, 0), on(U, 2, 1)];
     }
   }
@@ -92,7 +93,7 @@ describe('the rim of a hole burnt through a card, in a photo', () => {
         expect(white, `${id} ${page}: spots lighter than char within 0.3 mm of the hole`).toBe(0);
       }
       // the cut side: all round the hole, and nowhere else
-      const [plain, burnt] = byFire(walls(front), fireOn(b, 'front', fire), WALL_MM), far = (m: RtMesh, t: number): number => Math.min(...rim.map(([x, y]) => Math.hypot(x - m.positions[3 * m.indices[t]], y + m.positions[3 * m.indices[t] + 1])));
+      const [plain, burnt] = byFire(walls(front), fireOn(b, 'front', fire), WALL_MM), far = (m: RtMesh, t: number): number => { const X = m.positions[3 * m.indices[t]], Y = m.positions[3 * m.indices[t] + 1]; let least = Infinity; for (const [x, y] of rim) least = Math.min(least, (x - X) ** 2 + (y + Y) ** 2); return Math.sqrt(least); };
       for (let t = 0; t < plain.indices.length; t += 3) expect(far(plain, t), `${id}: a pale cut side at the hole`).toBeGreaterThan(0.2);
       let round = 0;
       for (let t = 0; t < burnt.indices.length; t += 3) for (let c = 0; c < 3; c++) { const [i, j] = [burnt.indices[t + c], burnt.indices[t + ((c + 1) % 3)]], P = burnt.positions; if (Math.abs(P[3 * i + 2] - P[3 * j + 2]) < 0.02) round += Math.hypot(P[3 * i] - P[3 * j], P[3 * i + 1] - P[3 * j + 1]) / 2; }

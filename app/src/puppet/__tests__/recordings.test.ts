@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SR } from '../../sound/dsp';
 import { BEND_DOWN, BEND_UP, cents, contour, medianPitch } from '../pitch';
 import { CENTRE, clipsFor, loadRecorded, RECORDINGS, recordingSamples, type PetSize } from '../recordings';
 import { timing, TUNES, type TuneId } from '../score';
 import { measure, sing, soundTrack, sounding, type Singer } from '../sound';
+
+// Every song is sung with the same few barks: how high each is, and how it sounds moved to a note, is worked out once.
+vi.mock('../pitch', async (orig) => {
+  const real = await orig<typeof import('../pitch')>(), { keptAnswers } = await import('../../util/__tests__/keptAnswers');
+  return { ...real, contour: keptAnswers(real.contour), retune: keptAnswers(real.retune) };
+});
 
 // node:fs without @types/node (the app tsconfig is browser-only)
 const fsName = 'node:fs';

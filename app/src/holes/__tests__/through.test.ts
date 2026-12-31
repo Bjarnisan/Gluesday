@@ -61,9 +61,15 @@ function covers(m: Mesh3D, [X, Y]: Vec2): boolean {
   }
   return false;
 }
+/** The card in 3D, built once however many of its spots are asked about. */
+const scenes = new WeakMap<Project, Map<boolean, ReturnType<SceneBuilder['build']>['sheets']>>();
+function sheetsOf(p: Project, photo: boolean): ReturnType<SceneBuilder['build']>['sheets'] {
+  const known = scenes.get(p) ?? new Map(), s = known.get(photo) ?? new SceneBuilder().build(E.engine.renderInput(p), photo ? { photo: LIFE } : {}).sheets;
+  scenes.set(p, known.set(photo, s));
+  return s;
+}
 /** Which sheets (card, piece, tape) have paper at this spot. (A film is a picture of the glue under a piece: see-through where there is none.) */
-const paperAt = (p: Project, at: Vec2, photo: boolean): string[] =>
-  new SceneBuilder().build(E.engine.renderInput(p), photo ? { photo: LIFE } : {}).sheets.map((s) => ({ of: s.layerId ?? s.id, s })).filter(({ of, s }) => ['card', 'piece', 'tape'].includes(of) && s.kind !== 'film' && covers(s.mesh, at)).map(({ of }) => of).sort();
+const paperAt = (p: Project, at: Vec2, photo: boolean): string[] => sheetsOf(p, photo).map((s) => ({ of: s.layerId ?? s.id, s })).filter(({ of, s }) => ['card', 'piece', 'tape'].includes(of) && s.kind !== 'film' && covers(s.mesh, at)).map(({ of }) => of).sort();
 
 describe('a hole through everything', { timeout: 180000 }, () => {
   it.each([false, true])('3D paper and photo (photo: %s): the card, the piece and the tape are open there, and only there', async (photo) => {

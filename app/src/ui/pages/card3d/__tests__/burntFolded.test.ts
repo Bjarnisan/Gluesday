@@ -237,12 +237,26 @@ describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.
     const { position: P, index, groups, nearFire } = s.mesh;
     expect(nearFire, `${name}: how near fire came`).toBeDefined();
     let rim = 0, off = 0;
+    // (how far a point of the mesh lies from those: measured once, though several triangles meet in it)
+    const from = (at: typeof all) => {
+      const known = new Map<number, number>();
+      return (v: number): number => {
+        const had = known.get(v);
+        if (had !== undefined) return had;
+        const px = P[3 * v], py = P[3 * v + 1];
+        let least = Infinity;
+        for (const [x, y] of at) least = Math.min(least, (x - px) ** 2 + (y - py) ** 2);
+        known.set(v, Math.sqrt(least));
+        return Math.sqrt(least);
+      };
+    };
+    const toHoles = from(ofHoles), toOwn = from(own);
     for (const g of groups!.filter((q) => q.part !== 'wall'))
       for (let k = g.start; k < g.start + g.count; k++) {
-        const v = index[k], d = Math.min(...ofHoles.map(([x, y]) => Math.hypot(x - P[3 * v], y - P[3 * v + 1])));
+        const v = index[k], d = toHoles(v);
         if (d < 0.02) rim++, expect(1 - nearFire![v], `${name}: mm to the fire at its rim`).toBeLessThan(CHAR_FACE_MM - 0.05);
         // (the underside of a card that lies flat shows where its rim is bent up: it is char as far as that)
-        if (d > (curled && g.part === 'back' ? CURL_MM + 1 : 1.5) && Math.min(...own.map(([x, y]) => Math.hypot(x - P[3 * v], y - P[3 * v + 1]))) > 1.5) off++, expect(nearFire![v], name).toBe(0);
+        if (d > (curled && g.part === 'back' ? CURL_MM + 1 : 1.5) && toOwn(v) > 1.5) off++, expect(nearFire![v], name).toBe(0);
       }
     expect(rim, `${name}: face points at the rim`).toBeGreaterThan(20);
     expect(off, `${name}: face points well away from it`).toBeGreaterThan(100);
