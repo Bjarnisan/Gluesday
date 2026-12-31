@@ -3,12 +3,13 @@
  * What stops the page while a crowded card is zoomed with the wheel, or a piece of a small one is taken: the page's own long tasks, by cause.
  *
  *   node tests/perf/zoomstops.mjs --base http://127.0.0.1:8766 --why <dist dir> [--what zoom,drag] [--modes standard,three] [--reps 3]
- *                                 [--over 50] [--stops 6] [--functions] [--deep] [--lines 26] [--notches 14] [--every 60] [--size 1440x900] [--dpr 1] [--scraps 40]
+ *                                 [--over 50] [--stops 6] [--functions] [--deep] [--lines 26] [--notches 14] [--every 60] [--size 1440x900] [--dpr 1] [--scraps 40] [--hold 80]
  *                                 [--soft: without a graphics card] [--no-draw: the card is not drawn] [--exe <a Chromium in place of Edge>] [--shot <png>]
  *
  * --base: a build with source maps (`vite build --mode testbuild`), --why its folder. The card is made here (crowdedcard.mjs), the same every time:
  * 80 pieces for the zoom, the sample card for the drag. A zoom goes in by --notches at the middle of the card, rests 1.5 s, goes out again and rests. Per
  * zoom or drag: the longest stop, all of them over --over, then the time in them by kind of work (why.mjs) and the longest ones by themselves.
+ * --hold: ms between the press and the first move, as a hand has it.
  * --no-draw leaves out what a graphics card would do, which in software is most of the time: then the page's own part is left. What waits for the
  * graphics card on a real one (a program or a picture not ready when it is asked for) is not seen that way.
  */
@@ -17,7 +18,7 @@ import { crowdedCard } from './crowdedcard.mjs';
 import { watch } from './why.mjs';
 
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(`--${k}`);
-const BASE = String(opt('base', 'http://127.0.0.1:8766')).replace(/\/$/, ''), WHY = opt('why', ''), EXE = opt('exe', ''), OVER = +opt('over', 50), REPS = +opt('reps', 3), STOPS = +opt('stops', 6), N = +opt('notches', 14), EVERY = +opt('every', 60), SCRAPS = +opt('scraps', 0);
+const BASE = String(opt('base', 'http://127.0.0.1:8766')).replace(/\/$/, ''), WHY = opt('why', ''), EXE = opt('exe', ''), OVER = +opt('over', 50), REPS = +opt('reps', 3), STOPS = +opt('stops', 6), N = +opt('notches', 14), EVERY = +opt('every', 60), SCRAPS = +opt('scraps', 0), HOLD = +opt('hold', 80);
 const WHAT = opt('what', 'zoom').split(','), MODES = opt('modes', 'standard,three').split(',');
 const SIZE = String(opt('size', '1440x900')).split('x').map(Number);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,7 +70,7 @@ async function run(what, mode) {
     if (what === 'zoom') for (const dir of [-100, 100]) parts.push([dir < 0 ? 'in' : 'out', async () => { await page.mouse.move(cx, cy); for (let n = 0; n < N; n++) { await page.mouse.wheel(0, dir); await sleep(EVERY); } }]);
     else {
       const star = await page.evaluate(() => window.__store.getState().project.layers.find((l) => l.name === 'Gold star').transform), [x, y] = await at(star.x, star.y), to = i % 2 ? -1 : 1;
-      parts.push([`drag ${i + 1}`, async () => { await page.mouse.move(x, y); await sleep(100); await page.mouse.down(); for (let n = 1; n <= 20; n++) { await page.mouse.move(x + 4 * n * to, y + 2 * n * to); await sleep(16); } await page.mouse.up(); }]);
+      parts.push([`drag ${i + 1}`, async () => { await page.mouse.move(x, y); await sleep(100); await page.mouse.down(); await sleep(HOLD); for (let n = 1; n <= 20; n++) { await page.mouse.move(x + 4 * n * to, y + 2 * n * to); await sleep(16); } await page.mouse.up(); }]);
     }
     for (const [name, go] of parts) {
       const w = await watch(page, WHY), from = await page.evaluate(() => (window.__stops.length = 0, performance.now()));

@@ -1,6 +1,6 @@
 // The pictures of a held piece made in the Renderer (heldStrip): no fault leaves them half made, and a piece without pictures of its own
 // is never put together from them (render/heldAbove.ts).
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RenderLayer } from '../contracts';
 import type { GLKit } from '../glkit';
 import { HeldAbove, heldPicked } from '../heldAbove';
@@ -25,14 +25,14 @@ async function begun(see: boolean) {
 /** A Renderer with nothing but what heldStrip uses; `draw` stands for drawing the scene. */
 function renderer(draw: () => void = () => {}) {
   const seen = { aside: 0 };
-  const r = {
+  const r: Record<string, unknown> = {
     kit: kit(), floatTargets: true, heldApron: null, heldKeep: 0, reaches: null,
     looksRound: () => ({ scene: 0, capture: 0 }), noteMemory: () => {}, asideFor: () => (seen.aside++, {}), putIn: () => {},
     drawScene: draw, blit: () => {}, dropUnder: () => {}, copyHeight: () => {},
   };
-  const strip = (ha: HeldAbove, box: number[], f: Record<string, unknown>) =>
-    (Renderer.prototype as unknown as { heldStrip: (...a: unknown[]) => void }).heldStrip.call(r, { layers: ls }, { scale: 1, cx0: 0, cy0: 0, cx1: 100, cy1: 300, w: 100, h: 300 }, f, ha, box);
-  return { strip, seen };
+  const strip = (ha: HeldAbove, box: number[], f: Record<string, unknown>, exact = false) =>
+    (Renderer.prototype as unknown as { heldStrip: (...a: unknown[]) => void }).heldStrip.call(r, { layers: ls }, { scale: 1, cx0: 0, cy0: 0, cx1: 100, cy1: 300, w: 100, h: 300 }, f, ha, box, exact);
+  return { strip, seen, r };
 }
 
 describe('the pictures made in the Renderer', () => {
@@ -41,6 +41,19 @@ describe('the pictures made in the Renderer', () => {
     expect(box).toEqual([0, 0, 100, 300]);
     expect(() => strip(h, box, f)).not.toThrow();
     expect([h.making, h.ready(), h.canLay(), seen.aside]).toEqual([null, true, false, 1]);
+  });
+  it('made at the press: the frame stays exact, as no picture may follow (a click), and the next piece pressed gets its own', async () => {
+    for (const exact of [false, true]) {
+      const { h, box } = await begun(false), { strip, seen } = renderer(), f = { w: 100, h: 300, acc: { fbo: {} }, held: null } as Record<string, unknown>;
+      h.whole = () => {};
+      strip(h, box, f, exact);
+      expect([h.ready(), !!f.loose, seen.aside]).toEqual([true, !exact, exact ? 1 : 0]);
+    }
+  });
+  it('they are drawn on the sheet that is on screen, not on one worked out again', async () => {
+    const { h, box } = await begun(true), was: unknown[] = [], { strip, r } = renderer(() => void was.push(r.heldDrawn)), f = { w: 100, h: 300, acc: { fbo: {} }, held: null };
+    strip(h, box, f);
+    expect([was, r.heldDrawn]).toEqual([[true, true], false]);
   });
   it('a strip that goes wrong: the pictures go, nothing is left being made, the frame is drawn exactly again', async () => {
     const { h, box } = await begun(false), { strip } = renderer(() => { throw new Error('lost'); }), f = { w: 100, h: 300, acc: { fbo: {} }, held: null } as Record<string, unknown>;
@@ -102,6 +115,25 @@ describe('the pictures made at once in a drag (heldAllNow)', () => {
     now();
     now(true);
     expect([made.length, plain.call({})]).toEqual([0, true]);
+  });
+  it('a small card: made once while the button is down and nothing has moved, and not again at the first move; a crowded one waits for the move', async () => {
+    for (const [layers, want] of [[6, 1], [40, 0]] as const) {
+      const { r, now, made } = await drag([10, 10, 40, 40], [0, 0, 100, 300]), turns: (() => void)[] = [];
+      vi.stubGlobal('requestAnimationFrame', (f: () => void) => turns.push(f));
+      vi.stubGlobal('cancelAnimationFrame', () => {});
+      const P = Renderer.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+      Object.assign(r, { heldTimer: null, heldTried: false, heldFence: null, heldInput: { layers: Array.from({ length: layers }, (_, i) => ls[i] ?? lay(`l${i}`)) }, heldSoon: P.heldSoon, heldAllNow: P.heldAllNow, looksRound: () => ({ scene: 0, capture: 0 }), dropAside() {} });
+      (r.kit as Record<string, unknown>).hand = () => 2;
+      const ha = r.heldAbove as HeldAbove, all = (r.heldInput as { layers: typeof ls }).layers;
+      ha.begin((r.heldAt as { f: object }).f, ['b'], all, all, false, () => false);
+      await tick();
+      ha.ready = () => made.length > 0;
+      (r.heldSoon as () => void)();
+      for (let i = 0; i < 4 && turns.length; i++) turns.shift()!();
+      expect([layers, made.length, r.heldMade]).toEqual([layers, want, false]);
+      if (want) (now(), expect(made.length).toBe(1));
+    }
+    vi.unstubAllGlobals();
   });
   it('made at the press: not again before the next picture of the drag is drawn', async () => {
     const { r, now, made } = await drag([10, 10, 40, 40], [0, 0, 100, 300]);
