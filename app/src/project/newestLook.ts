@@ -46,6 +46,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.fibredAs': true,
   'Project.tracedAs': true,
   'Project.foiledAs': true,
+  'Project.leggedAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -183,6 +184,7 @@ const SAY = {
   dust: () => 'Photos of the card show a trace of dust, as real paper does.',
   pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
+  legs: () => 'Standing up, the card stands firmly on both its legs.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
@@ -400,6 +402,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.tracedAs !== NEW_CARD_MARKS.tracedAs) {
       d.tracedAs = NEW_CARD_MARKS.tracedAs;
       note('pencil', 'card');
+    }
+    if (d.leggedAs !== NEW_CARD_MARKS.leggedAs) {
+      d.leggedAs = NEW_CARD_MARKS.leggedAs;
+      if (d.opening) note('legs', 'card');
     }
     if (d.foiledAs !== NEW_CARD_MARKS.foiledAs) {
       d.foiledAs = NEW_CARD_MARKS.foiledAs;

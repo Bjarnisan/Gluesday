@@ -12464,6 +12464,7 @@ Said on the review page about our 16 cards of the two blind tests.
 - A shape chosen from now on for one of these four has that flat foot (`foot: 1`), with a switch beside the shape for a card that opens: "Flat at the bottom, so it can stand".
 - Such a card, and a star on its own tips, settles until both pages touch the table, in 3D paper as in photos. Rectangular cards stand as before.
 - Weak: a card saved before keeps its drawn outline, so its standing heart still balances on two tips until the switch is ticked. The share of the width cut flat (0.22) is a judgement, not measured on a real card.
+- Whatever the card's own number is, it stands. Of 200 numbers 78 cards that open upwards stood on two corners (112 in 3D paper), 39 stars that do, 3 hearts and 1 oval on a line. The cause was not the opening (wider made it worse) but the fold: a hand folds askew, and two stiff legs then touch with three corners at most. Now the legs give by a millimetre or so until all four corners are down (`ui/pages/card3d/legs.ts`), and an unevenly cut foot is pressed onto the table (`raytrace/shape/standing.ts`, `footing.ts`): none of 200 is left, for six outlines and both folds. Cards with the mark `leggedAs`; older ones stand as they stood until they are updated.
 - Test: `raytrace/shape/__tests__/standShaped.test.ts`.
 
 **CUT-226 · The holes under stitches are torn holes** - *Met* · stated

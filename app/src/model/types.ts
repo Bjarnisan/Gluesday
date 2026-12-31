@@ -1305,6 +1305,11 @@ export interface Project {
   tracedAs?: 1;
   /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). Absent = as before. */
   foiledAs?: 1;
+  /**
+   * A card made since it stands on both its legs: a tent whose fold is askew gives a little, so that all four corners are on the table, and an
+   * unevenly cut foot that would touch on too narrow a line is pressed down (ui/pages/card3d/legs.ts, raytrace/shape/standing.ts). Absent = as it stood.
+   */
+  leggedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */
