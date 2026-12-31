@@ -136,6 +136,58 @@ export const withCorners = (p: BuiltPiece, parts: WornParts | null): BuiltPiece 
 /** The corners of one piece, or null: none of them is worn. */
 export const wornParts = (p: BuiltPiece, o: WornOpts): WornParts | null => finish(wornSteps(p, o));
 
+/** A piece whose corners are being worn: its pictures and fields, w px wide, k px per mm. */
+interface Sheet { k: number; w: number; pad: number; unit: number; F: Float32Array; worn: Float32Array; albedo: Uint8ClampedArray; soft: Uint8ClampedArray }
+
+/** One row of what a knock took off. (The rows are functions of their own: the generator that calls them runs its own loops much slower.) */
+function cutRow({ k, w, pad, F }: Sheet, cut: Wear['cuts'][number], y: number, x0: number, x1: number): void {
+  const v = (y + 0.5) / k;
+  for (let x = x0; x < x1; x++) {
+    const u = (x + 0.5) / k, q = 4 * (y * w + x), gone = pointInRing(u, v, cut.gone);
+    // (outside the paper already, and not in what is gone: nothing to measure)
+    if (!gone && F[q] <= 0) continue;
+    const to = toLine(cut.line, u, v) * k, d = gone ? -to : to;
+    if (d < F[q]) F[q] = Math.max(-pad, d);
+  }
+}
+
+/** One row of a corner that stands up: its height, and the light on it. */
+function standRow({ k, w, unit, F, worn, albedo, soft }: Sheet, c: Worn, y: number, x0: number, x1: number): void {
+  const step = 0.5 / k, v = (y + 0.5) / k, crush = c.kind === 'crush', { long } = c, [ax, ay] = c.at, [ix, iy] = c.in;
+  // Where the paper surely lies level at a spot and `step` to every side of it, by wornHeight's own two limits (past the fold, and too far from
+  // the tip), each taken a hair further out than it is, for the rounding. Elsewhere wornHeight is asked.
+  const spare = step * 1.001 + 1e-6, past = (crush ? 1.3 : 1.07) * long + spare * Math.hypot(ix, iy), out = ((crush ? 1.6 : 2.3) * long + spare) ** 2;
+  for (let x = x0; x < x1; x++) {
+    const u = (x + 0.5) / k, q = 4 * (y * w + x), dx = u - ax, dy = v - ay;
+    const lies = dx * ix + dy * iy > past || dx * dx + dy * dy > out;
+    const high = lies ? 0 : wornHeight(c, u, v);
+    const up = Math.min(1, high / unit);
+    if (up > F[q + 3]) F[q + 3] = up;
+    if (high > worn[q + 1]) worn[q + 1] = high;
+    if (crush) {
+      // the short crease behind a crushed tip
+      const a = dx * ix + dy * iy, b = dy * ix - dx * iy;
+      const line = Math.max(0, 1 - Math.abs(a - 0.55 * long - 0.12 * b) / 0.3) * Math.max(0, 1 - Math.abs(b) / (0.6 * long));
+      if (line > 0.01) F[q + 2] = Math.max(F[q + 2], 0.2 * line);
+    } else if (lies) continue; // (level all round: the light on it is the same)
+    // (no paper there: nothing to light)
+    if (!albedo[q + 3] && F[q] < -1) continue;
+    const sx = lies ? 0 : (wornHeight(c, u + step, v) - wornHeight(c, u - step, v)) / (2 * step), sy = lies ? 0 : (wornHeight(c, u, v + step) - wornHeight(c, u, v - step)) / (2 * step);
+    // (a face that rises away from the lamp, towards lower right, is turned to it; a turned away one darkens more than the other brightens)
+    const towards = (sx + sy) * Math.SQRT1_2;
+    // (and any face that stands up sees less of the room, also one that lies along the lamp)
+    let light = 1 + LIGHT * towards * (towards > 0 ? 0.6 : 1) - ENCLOSED * Math.hypot(sx, sy);
+    // (the crushed tip itself is crinkled: small faces, some toward the lamp and some not)
+    if (crush) {
+      const near = 1 - Math.hypot(dx, dy) / (0.8 * long);
+      if (near > 0) light *= 1 + 0.14 * Math.min(1, 2 * near) * (noise(u / 0.55, v / 0.55, Math.round(c.high * 1e4)) - 0.55);
+    }
+    if (Math.abs(light - 1) < 0.004) continue;
+    light = Math.max(0.8, Math.min(1.08, light));
+    for (let ch = 0; ch < 3; ch++) (albedo[q + ch] *= light), (soft[q + ch] *= light);
+  }
+}
+
 function* wornSteps(p: BuiltPiece, o: WornOpts): Generator<void, WornParts | null> {
   const { look } = p, k = o.pxPerMm, w = p.width, h = p.height;
   // a torn edge has no such corner, a sticker is not handled paper, a pad holds the piece as a whole
@@ -156,46 +208,18 @@ function* wornSteps(p: BuiltPiece, o: WornOpts): Generator<void, WornParts | nul
     for (let i = y * w; i < (y + 1) * w; i++) worn[4 * i] = F[4 * i + 3];
     if (y % 64 === 63) yield;
   }
+  const sheet: Sheet = { k, w, pad: p.pad, unit, F, worn, albedo, soft };
   for (const cut of wear.cuts) {
     const [x0, y0, x1, y1] = box(cut.at, 2.2 * cut.reach);
     for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
-        const u = (x + 0.5) / k, v = (y + 0.5) / k, q = 4 * (y * w + x), to = toLine(cut.line, u, v) * k;
-        const d = pointInRing(u, v, cut.gone) ? -to : to;
-        if (d < F[q]) F[q] = Math.max(-p.pad, d);
-      }
+      cutRow(sheet, cut, y, x0, x1);
       yield;
     }
   }
   for (const c of wear.corners) {
-    const [x0, y0, x1, y1] = box(c.at, 2 * c.long), step = 0.5 / k;
+    const [x0, y0, x1, y1] = box(c.at, 2 * c.long);
     for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
-        const u = (x + 0.5) / k, v = (y + 0.5) / k, q = 4 * (y * w + x);
-        const high = wornHeight(c, u, v);
-        const up = Math.min(1, high / unit);
-        if (up > F[q + 3]) F[q + 3] = up;
-        if (high > worn[q + 1]) worn[q + 1] = high;
-        const sx = (wornHeight(c, u + step, v) - wornHeight(c, u - step, v)) / (2 * step), sy = (wornHeight(c, u, v + step) - wornHeight(c, u, v - step)) / (2 * step);
-        // (a face that rises away from the lamp, towards lower right, is turned to it; a turned away one darkens more than the other brightens)
-        const towards = (sx + sy) * Math.SQRT1_2;
-        // (and any face that stands up sees less of the room, also one that lies along the lamp)
-        let light = 1 + LIGHT * towards * (towards > 0 ? 0.6 : 1) - ENCLOSED * Math.hypot(sx, sy);
-        if (c.kind === 'crush') {
-          // the short crease behind a crushed tip
-          const a = (u - c.at[0]) * c.in[0] + (v - c.at[1]) * c.in[1], b = (v - c.at[1]) * c.in[0] - (u - c.at[0]) * c.in[1];
-          const line = Math.max(0, 1 - Math.abs(a - 0.55 * c.long - 0.12 * b) / 0.3) * Math.max(0, 1 - Math.abs(b) / (0.6 * c.long));
-          if (line > 0.01) F[q + 2] = Math.max(F[q + 2], 0.2 * line);
-        }
-        // (the crushed tip itself is crinkled: small faces, some toward the lamp and some not)
-        if (c.kind === 'crush') {
-          const near = 1 - Math.hypot(u - c.at[0], v - c.at[1]) / (0.8 * c.long);
-          if (near > 0) light *= 1 + 0.14 * Math.min(1, 2 * near) * (noise(u / 0.55, v / 0.55, Math.round(c.high * 1e4)) - 0.55);
-        }
-        if (Math.abs(light - 1) < 0.004 || !albedo[q + 3] && F[q] < -1) continue;
-        light = Math.max(0.8, Math.min(1.08, light));
-        for (let ch = 0; ch < 3; ch++) (albedo[q + ch] *= light), (soft[q + ch] *= light);
-      }
+      standRow(sheet, c, y, x0, x1);
       yield;
     }
   }
