@@ -63,11 +63,11 @@ fn foilSlope(m: Mat, p: vec2f, px: f32) -> vec2f {
   let k = foilPatch((q + wander) / ${FOIL_PATCH_MM.toFixed(1)}); let fM = mat2x2f(k.x, k.y, -k.y, k.x);
   let at = fM * q + k.zw * m.incl.w * 4.0;
   let bent = q + 0.55 * vec2f(vnoise(q * 0.5 + 31.0), vnoise(q * 0.5 + 87.0)) + 0.12 * vec2f(vnoise(q * 1.9 + 5.0), vnoise(q * 1.9 + 63.0));
-  var c = 0.62 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND/*?mirror*/ * select(1.0, MIRROR_ROUND, gleamFoil)/*!*/))) * fM;
+  var c = 0.62 * pSlope(pTap(at, m.incl.w, 4, max(px, FOIL_ROUND/*?mirror*/ * select(1.0, MIRROR_ROUND, calmFoil())/*!*/))) * fM;
   // (loops, not calls side by side: the driver copies what is called into every place that calls)
   for (var i = 0; i < 3; i++) {
     let f = creases(select(select(bent / 1.3, MAT_TURN * bent / 3.1, i == 1), bent / vec2f(8.5, 6.0), i == 0), select(select(91.0, 57.0, i == 1), 3.0, i == 0));
-    c += select(select(0.5 * smoothstep(0.35, 0.75, vnoise(q * 0.16 + 13.0)) * f, f * MAT_TURN, i == 1), 1.35 * f, i == 0)/*?mirror*/ * select(1.0, MIRROR_CALM, gleamFoil && i > 0)/*!*/;
+    c += select(select(0.5 * smoothstep(0.35, 0.75, vnoise(q * 0.16 + 13.0)) * f, f * MAT_TURN, i == 1), 1.35 * f, i == 0)/*?mirror*/ * select(1.0, MIRROR_CALM, i > 0 && calmFoil())/*!*/;
   }
   let e = 0.05; var h = vec3f(0.0); for (var i = 0; i < 3; i++) { h[i] = bows(q + vec2f(select(0.0, e, i == 1), select(0.0, e, i == 2))); }
   return c * m.relief.w + (h.yz - h.x) / e;

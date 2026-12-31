@@ -20,6 +20,11 @@ const MIRROR_DYE = 0.25;     // coloured foil is bright metal under a clear dye.
 const MIRROR_CALM = 0.35;    // how much of the small unrest between the creases is left: a sheet mirrors one thing over some mm, then the next
 const MIRROR_ROUND = 3.0;    // the turns between the creases are this much rounder: light runs over them, it does not jump
 const MIRROR_BOW = 1.4;      // mm: a glued sheet is not level over some cm, so its ends see different parts of the room
+/**
+ * Is this foil, and is its sheet calmer than its creases say (MIRROR_CALM, MIRROR_ROUND)? By a window only. By lamp each small turn that faces the lamp is a glint,
+ * and in a dark room the glints are most of what one sees of foil: calmed there, smooth silver came out an even dull grey.
+ */
+fn calmFoil() -> bool { return gleamFoil && scn.lights[0].p1 == 1.0; }
 const MIRROR_SHADE = 0.3;    // of a lamp's light, what goes through its shade to the sides and back
 const ROOM_ROOF = 1700.0;    // from the table to the ceiling
 const ROOM_BACK = 0.22;      // light that has gone round in the room, of what a white card on the table gets (by lamp ROOM_DARK)
