@@ -6866,6 +6866,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-018 · Normal close offers unsaved work** — *Met* · deduced
 
 - After a normal close, unsaved work is offered with the existing 'Unsaved work found!' corner note, not the crash note.
+- So it is when the tab was closed while its page stood still: the browser ends such a page after half a second and it cannot say goodbye. A small worker notes that it stood still (`app/src/diag/still.ts`; `session.test.ts`, `node app/tests/diag/closing.mjs`). It is told as a crash all the same when the page was short of memory, had just restored a card, or the same tab was loaded again. Not told: a page that breaks down in the middle of long work with none of these.
 - Source: Deduced from crash-log brief §C: Serves U013: crash wording only for real crashes.
 - Check: `crash.mjs` normal-close scenario.
 - Evidence: `app/src/ui/project/overlays.tsx:289` ('Unsaved work found!'); `app/src/diag/startup.ts:5`.
