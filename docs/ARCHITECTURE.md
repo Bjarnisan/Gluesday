@@ -387,7 +387,8 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
 - **Pom-pom** (RND-226). One generator, `craftbox/pompom.ts` (fibres and film strips from the piece's seed), three users: the painted relief
   (`pomSprite.ts`), the ball in 3D paper (`three/scene3d/pom.ts`, look in `three/render/pomLook.ts`) and in photos (`raytrace/shape/pom.ts`).
   The scene builder makes the finer mesh itself when it builds for a photo, so the ball turns with a folded card. What is glued on later
-  presses its strips down (`pressPoms`).
+  presses its strips down (`pressPoms`). While things move, 3D paper can draw a lighter copy made from the built mesh
+  (`three/render/pomQuick.ts`, `SheetSet.quickPoms`; a prototype, off unless `globalThis.__pomQuickOn = true`).
 - **A pipe cleaner as a handle** (RND-228, `CraftLayer.handle`). `craftbox/handle.ts` works out the line of the wire in 3D once (arch, and the two ends
   that are twisted on), and how hairs give way (`settled`); three users: the painted relief (`handleSprite.ts`), blades of fur in 3D paper and every
   hair in photos (`three/scene3d/handle.ts`, with the hairs of `raytrace/shape/pipe.ts`). What is glued on later does not climb it. Its two

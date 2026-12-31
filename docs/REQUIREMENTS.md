@@ -13046,6 +13046,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Source: owner, 30 Dec, on the things of a real card of theirs: "All three, the ball first".
 - Check: `craftbox/__tests__/pompom.test.ts`, `craftbox/__tests__/craftbox.test.ts`, `three/scene3d/__tests__/everyKind.test.ts`, `raytrace/__tests__/everyKind.test.ts`.
 - Evidence: one real ball beside ours, same lamp and size: middle red 169, 10, 13 (real) and 136, 12, 10 (ours); reach of the strips the same within 4 %. Built on team/next-pompom, not in main. Partly met: the side away from the lamp is darker than the real one's, there are fewer white sparks and no orange in the glow, and the rim is a little thinner.
+- Cost in 3D paper (counted, no timings): a ball of 2 cm is 24,400 triangles with tinsel and 37,000 plain, drawn in colour and in each shadow tile of every pass (2 lamps: 4 tiles) and once a picture in the height picture; not in the ring light's tops nor in the glow map. A lighter copy while the view moves or a hand is at work (`three/render/pomQuick.ts`, a third of the fur, wider; straight film bits as one; half the rings inside) is a prototype, off unless `globalThis.__pomQuickOn = true`: 8,500 and 18,100 triangles; side by side close up the tinsel one looks the same, the plain one a little darker and smoother at the rim. Check: `three/render/__tests__/pomCost.test.ts`.
 
 **RND-228 · A pipe cleaner that stands up from the card as a handle** - *Partly met* (owner, 30 Dec: good) · user
 

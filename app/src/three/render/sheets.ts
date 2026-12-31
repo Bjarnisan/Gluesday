@@ -11,6 +11,7 @@ import { park, solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
 import { flawless, sheetNature } from '../../sheet/nature';
 import type { Shape } from './held';
+import { quickGeometry, quickPlan, type QuickPlan } from './pomQuick';
 import type { Project } from '../../model/types';
 
 interface Entry {
@@ -25,6 +26,10 @@ interface Entry {
   /** The geometry as built, while a copy that the hand holds is drawn instead (held.ts); and that copy. */
   home?: THREE.BufferGeometry;
   away?: THREE.BufferGeometry;
+  /** Part of a pom-pom that stands on the card (not a handle's): it has a lighter copy while things move (pomQuick.ts). */
+  pom?: { part: 'inside' | 'fur' | 'film'; tinsel: boolean };
+  /** That copy, made when first asked for: per geometry it is made from (as built, or where a hand has it), and the one it stands in for. */
+  quick?: { plan: QuickPlan | null; made: { src: THREE.BufferGeometry; version: number; g: THREE.BufferGeometry }[]; was?: THREE.BufferGeometry };
 }
 
 /** Meshes the hand holds, by sheet or solid id, and a name for where they are (held.ts). */
@@ -266,7 +271,7 @@ export class SheetSet {
       if (s.skin?.part === 'fuzz') mesh.userData.film = true;
       this.group.add(mesh);
       this.casters.add(shadow);
-      this.entries.set(s.id, { mesh, shadow, look, key: '', meshVersion: s.meshVersion, bytes: 0 });
+      this.entries.set(s.id, { mesh, shadow, look, key: '', meshVersion: s.meshVersion, bytes: 0, ...(s.pom && !s.stem ? { pom: { part: s.pom.part, tinsel: s.pom.tinsel } } : {}) });
     }
     for (const [id, e] of this.entries)
       if (!seen.has(id)) {
@@ -381,6 +386,37 @@ export class SheetSet {
   }
   private hidden: [THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>, number, THREE.Material][] = [];
 
+  /** Whether a pom-pom stands on the card (quickPoms has something to do). */
+  get hasPoms(): boolean {
+    for (const e of this.entries.values()) if (e.pom) return true;
+    return false;
+  }
+
+  /**
+   * On: pom-poms are drawn from their lighter copies (pomQuick.ts), in colour, in the height picture and in the shadow maps, until it is
+   * called with off, which puts back what was drawn before, the very same geometry. Only round passes on screen while things move.
+   */
+  quickPoms(on: boolean): void {
+    for (const e of this.entries.values()) {
+      if (!e.pom || !e.shadow) continue;
+      if (!on) {
+        if (e.quick?.was) (e.mesh.geometry = e.shadow.geometry = e.quick.was), (e.quick.was = undefined);
+        continue;
+      }
+      if (e.quick?.was) continue;
+      const full = e.mesh.geometry, pos = full.getAttribute('position') as THREE.BufferAttribute;
+      const q = (e.quick ??= { plan: quickPlan(e.pom.part, e.pom.tinsel, full.index!.array as Uint32Array, pos.array as Float32Array), made: [] });
+      if (!q.plan) continue;
+      // (copies of geometries no longer drawn go: one as built and one where the hand has it are kept)
+      q.made = q.made.filter((m) => [full, e.home, e.away].includes(m.src) || (m.g.dispose(), false));
+      let m = q.made.find((x) => x.src === full);
+      if (!m) q.made.push((m = { src: full, version: -1, g: new THREE.BufferGeometry() }));
+      if (m.version !== pos.version) (quickGeometry(q.plan, full, m.g), (m.version = pos.version));
+      q.was = full;
+      e.mesh.geometry = e.shadow.geometry = m.g;
+    }
+  }
+
   /** Before the shadow maps of pass `n`. */
   startPass(n: number): void {
     this.pass.value = n;
@@ -437,6 +473,8 @@ export class SheetSet {
     e.mesh.geometry.dispose();
     e.away?.dispose();
     e.home?.dispose();
+    if (e.quick?.was) e.quick.was.dispose();
+    for (const m of e.quick?.made ?? []) m.g.dispose();
     this.freeLook(e.look);
     this.entries.delete(id);
   }

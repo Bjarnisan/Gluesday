@@ -30,6 +30,7 @@ import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, t
 import { SceneBuilder, hexLinear, type Scene3D, type Sheet3D } from '../scene3d';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
+import { pomQuickOn, quickNow } from './pomQuick';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY, TILE, spotsOf, glowSpot } from './lighting';
 import { changedBoxes, rect, shadowOf, sumFor } from './sumMask';
 import { EdgeRing, facesOf, type RingLight } from './ring';
@@ -878,7 +879,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   /** Brings the average of this view up to what is wanted now. */
   private accumulate(scene: Scene3D, view: string, w: number, h: number, aim: (jx: number, jy: number) => THREE.Camera, lit: Bounds2): Sum {
     const t3 = this.three;
-    const key = `${scene.version}|${this.scene?.epoch}|${view}|${w}x${h}`;
+    // (while things move, pom-poms from their lighter copies, pomQuick.ts: a sum of its own, never kept in part for a picture at rest)
+    const quick = quickNow({ on: pomQuickOn(), spread: this.want.spread, filing: this.filing, interacting: !!this.host.interacting?.(), poms: this.sheets.hasPoms });
+    const key = `${scene.version}|${this.scene?.epoch}|${view}|${w}x${h}${quick ? '|quick' : ''}`;
     const held = !!this.held && this.want.spread;
     if (!held) for (const x of this.sums.filter((q) => q.held)) this.freeSum(x);
     // (a file, an export or a photo takes no sum that was kept in part: sumMask.ts)
@@ -890,7 +893,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       const { was } = pick;
       s = was ?? this.newSum(w, h, held);
       // (the card changed in places: the sum is kept where it cannot have, and only the rest is summed again)
-      const keep = was && !held && !moving && !was.moving && this.want.spread && !this.filing && !this.pose && (globalThis as { __sumMaskOn?: boolean }).__sumMaskOn !== false ? this.maskFor(was, scene, view, lit, aim, w, h) : null;
+      const keep = was && !held && !quick && !moving && !was.moving && this.want.spread && !this.filing && !this.pose && (globalThis as { __sumMaskOn?: boolean }).__sumMaskOn !== false ? this.maskFor(was, scene, view, lit, aim, w, h) : null;
       if (keep !== 'all') {
         if (!keep) this.dropMask(s);
         s.mask = keep;
@@ -899,7 +902,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       }
       s.key = key;
       // (a pose or a hand draws its meshes elsewhere than the scene has them)
-      s.from = held || this.pose ? undefined : { scene, view, lit, looks: this.sheets.looks(), shade: this.holeShade.of, light: this.lightKey() };
+      s.from = held || this.pose || quick ? undefined : { scene, view, lit, looks: this.sheets.looks(), shade: this.holeShade.of, light: this.lightKey() };
     }
     s.used = ++this.clock;
     if (s.moving && !moving) (s.n = 0), this.dropMask(s);
@@ -908,7 +911,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const goal = this.held?.job && !this.filing ? 1 : this.want.passes;
     const fit = Math.max(1, Math.floor(HELD_MS / this.passHeld));
     const run = this.want.spread ? Math.min(goal - s.n, fit, s.n === 0 ? this.want.first ?? FIRST : STEP) : goal - s.n;
-    if (run > 0) {
+    if (run > 0) try {
+      if (quick) this.sheets.quickPoms(true);
       const t0 = performance.now();
       t3.resetState();
       t3.info.reset();
@@ -962,6 +966,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       if (this.want.spread) this.passHeld = this.info3.passMs / run;
       this.info3.triangles = t3.info.render.triangles;
       t3.resetState();
+    } finally {
+      if (quick) this.sheets.quickPoms(false);
     }
     // (the target of one sample is as large as the view and only wanted while passes are being added)
     if (this.one && s.n >= this.want.passes) {
@@ -970,6 +976,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     }
     this.info3.bytes = this.bytes3();
     this.pending = this.want.spread && s.n < goal ? { n: s.n, of: goal } : this.pending;
+    // (a picture of lighter balls is drawn again with the built ones once the hand rests, even if it is summed up)
+    if (quick) this.pending ??= { n: s.n, of: goal };
     return s;
   }
 
