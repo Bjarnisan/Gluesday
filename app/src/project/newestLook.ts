@@ -85,6 +85,7 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.steered': 'never saved: worked out from drawV',
   'CutParams.unevenRim': 'never saved: worked out from drawV',
   'CutParams.smallRound': 'never saved: worked out from drawV',
+  'CutParams.snipJoins': 'never saved: worked out from drawV',
   'CutParams.eaten': 'never saved: worked out from burnedAs',
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',

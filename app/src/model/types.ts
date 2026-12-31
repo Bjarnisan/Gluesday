@@ -124,6 +124,8 @@ export interface CutParams {
   unevenRim?: true;
   /** Never stored: from drawV 9. From Weekend crafter up a round piece of a few mm is a round, not a polygon (cut/smallRound.ts). */
   smallRound?: true;
+  /** Never stored: from drawV 10. Patterned scissors cut straight snips whose joins show a hand: the pattern misses there (cut/snipJoins.ts). */
+  snipJoins?: true;
 }
 
 export interface PaperParams {
@@ -257,7 +259,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
   handV?: 1 | 2;
-  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;

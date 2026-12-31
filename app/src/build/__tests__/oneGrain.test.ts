@@ -50,7 +50,7 @@ describe('one grain angle per piece (PAP-35, G29)', () => {
 
   it('new pieces of every kind are shaded with the grain they are cut with', async () => {
     for (const [kind, l] of layers(p)) {
-      expect(l.drawV, kind).toBe(9);
+      expect(l.drawV, kind).toBe(10);
       const { pieces, cut } = await build(p, l);
       expect(pieces.length, kind).toBeGreaterThan(0);
       for (const piece of pieces) {
