@@ -674,7 +674,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return { input, key, swell };
   }
   /** What the builder is given: a picture that is put together elsewhere has none of its pieces built here (ScenePose.apart). */
-  private toBuild = (input: RenderInput): RenderInput => (this.pose?.apart ? { ...input, layers: [] } : input);
+  private toBuild(input: RenderInput): RenderInput {
+    return this.pose?.apart ? { ...input, layers: [] } : input;
+  }
 
   /** No pictures of a held piece (Renderer.heldFor): the sheets themselves are moved here (heldScene). */
   protected override holdsPictures(): boolean {
