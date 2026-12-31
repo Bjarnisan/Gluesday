@@ -15,7 +15,7 @@ import { hash32, strHash } from './paperGeometry';
 export const THUMB_KINDS = [
   'tilt', // Wonkiness (a crooked ransom-note tile), Rotation (a chip with a tick that turns)
   'ragged', // Roughness: a torn edge with a white fibre rim
-  'cut', // Skill: a clumsy scissor cut that becomes a perfect circle
+  'cut', // Skill: a clumsy scissor cut that becomes a perfect circle; its modes: the other things a hand does, clumsy to perfect
   'crumple', // Wrinkles (creased and faceted), Handling marks (thumbprint, crease)
   'curl', // Lifted edges: a corner peels up
   'smear', // Mess, glue Amount: glue squeezed out around the chip
@@ -54,6 +54,15 @@ export const THUMB_FX = {
   rotation: { kind: 'tilt', mode: 'turn' }, // Rotation, Room rotation
   roughness: { kind: 'ragged' }, // Roughness
   skill: { kind: 'cut' }, // Skill (Cut section, cutting mat, skill mixer)
+  skillTearing: { kind: 'cut', mode: 'tear' }, // Skill of a piece torn by hand: deep rags to an even torn edge
+  skillFolding: { kind: 'cut', mode: 'fold' }, // Skill of a piece with folded edges: a flap that misses to one that fits
+  skillWriting: { kind: 'cut', mode: 'write' }, // Skill of handwriting: a scrawl to an even line
+  skillGluing: { kind: 'cut', mode: 'glue' }, // The card maker, Gluing: a puddle with a drip to a thin even rim
+  skillLettering: { kind: 'cut', mode: 'letter' }, // Lettering: a letter that stands crooked to a straight one
+  skillMaterials: { kind: 'cut', mode: 'print' }, // Materials: a streaky print to an even one
+  skillTidiness: { kind: 'cut', mode: 'tidy' }, // Tidiness: a thumbprint and a crease that go
+  skillTaping: { kind: 'cut', mode: 'tape' }, // Taping: a strip laid askew to a level one
+  skillPlacing: { kind: 'cut', mode: 'place' }, // Placing: a piece beside its place to one in it
   wrinkles: { kind: 'crumple' }, // Wrinkles
   handling: { kind: 'crumple', mode: 'handled' }, // Handling marks
   mess: { kind: 'smear' }, // Mess
@@ -216,6 +225,43 @@ const SHAPES: Partial<Record<ThumbKind, (seed: number) => Shape>> = {
   },
 };
 
+/** The shapes of modes, by kind and mode. */
+const MODE_SHAPES: Record<string, (seed: number) => Shape> = {
+  /** torn: a = the face, b = the white core that shows round it. Deep rags at 0; at 1 the same narrow white rim all round */
+  'cut:tear'(seed) {
+    const c = circle(34, 7), k = c.map((_, i) => Math.pow(hash32(seed, i), 1.3));
+    return { a: morphPolygon(scaled(c, k.map((x) => 0.9 - 0.5 * x)), scaled(c, k.map((x) => 0.84 - 0.05 * x))), b: morphPolygon(scaled(c, k.map((x) => 1.06 - 0.32 * x)), scaled(c, k.map((x) => 1 - 0.03 * x))) };
+  },
+  /** one pen stroke, two waves: uneven and running uphill at 0, all alike and level at 1 */
+  'cut:write'(seed) {
+    const n = 40, thick = 0.09, waves = 2;
+    const line = (at: (t: number) => Pt): Pt[] => {
+      const mid = Array.from({ length: n + 1 }, (_, i) => at(i / n));
+      const side = (s: number): Pt[] => mid.map(([x, y], i) => {
+        const [a, b] = [mid[Math.max(0, i - 1)], mid[Math.min(n, i + 1)]], [dx, dy] = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(dx, dy) || 1;
+        return [x - (s * thick * dy) / l, y + (s * thick * dx) / l];
+      });
+      return [...side(1), ...side(-1).reverse()];
+    };
+    const wave = (t: number): number => Math.cos(t * waves * TAU);
+    const tall = [0.14, 0.62, 0.2].map((h, i) => h + 0.1 * hash32(seed, i + 3));
+    const scrawl = (t: number): Pt => {
+      const w = t * waves, i = Math.min(waves - 1, Math.floor(w)), g = tall[i] + (tall[i + 1] - tall[i]) * (w - i);
+      return [-0.74 + 1.5 * t + 0.12 * Math.sin(t * 11 + seed), 0.3 - 0.6 * t + g * wave(t)];
+    };
+    return { a: morphPolygon(line(scrawl), line((t) => [-0.68 + 1.36 * t, 0.38 * wave(t)])) };
+  },
+  /** glue under the chip, in a box of 18 px: lumps and a drip at 0, at 1 a thin rim that is the same all round */
+  'cut:glue'(seed) {
+    const n = 28, c = circle(n);
+    const mess: Pt[] = c.map(([x, y], i) => {
+      const r = 1.2 + 0.24 * hash32(seed, i + 5) + 0.1 * Math.sin((i / n) * TAU * 3 + (seed % 7)), deg = (i / n) * 360;
+      return [x * r, y * r + (deg > 58 && deg < 104 ? 0.5 * Math.exp(-Math.pow((deg - 80) / 8, 2)) : 0)];
+    });
+    return { a: morphPolygon(mess, scaled(c, c.map(() => 1.13)), 'v', 11 / 18) };
+  },
+};
+
 const cache = new Map<ThumbFxKey, Record<string, string>>();
 
 /** The inline CSS custom properties a Slider puts on its .pk-range for this key (cached: the same object on every render). */
@@ -228,7 +274,7 @@ export function thumbFxProps(key: ThumbFxKey): Record<string, string> {
     cache.set(key, out);
     return out;
   }
-  const shape = fx.mode ? undefined : SHAPES[fx.kind]?.(strHash(key));
+  const shape = (fx.mode ? MODE_SHAPES[`${fx.kind}:${fx.mode}`] : SHAPES[fx.kind])?.(strHash(key));
   if (shape) {
     out['--fx-a'] = shape.a;
     if (shape.b) out['--fx-b'] = shape.b;

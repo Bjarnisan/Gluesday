@@ -91,7 +91,7 @@ export function WrittenControls({ project, layer, swatches }: { project: Project
   return (
     <>
       <Setting level="simple">
-        <Slider label="Skill" fx="skill" value={skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} format={formatSkill} hint="Who is writing" onChange={(v) => setSkill(v, 'written-skill')} />
+        <Slider label="Skill" fx="skillWriting" value={skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} format={formatSkill} hint="Who is writing" onChange={(v) => setSkill(v, 'written-skill')} />
         <Stops stops={SKILL_STOPS} value={skill} onPick={(v) => setSkill(v)} />
         {isOverridden(layer, 'cut', 'skill') && (
           <Button size="sm" variant="plain" onClick={() => edit(layer, (l) => void delete l.look.cut?.skill, 'Skill follows the card')}>
