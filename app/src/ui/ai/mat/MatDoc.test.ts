@@ -78,6 +78,52 @@ describe('MatDoc selections', () => {
     expect(d.items.map(count)).toEqual([4, 25, 16]);
   });
 
+  it('a kept item that is changed keeps its place, whatever happens to the others meanwhile', () => {
+    const three = () => {
+      const d = doc();
+      for (const n of [2, 3, 4]) {
+        d.applySelection(rect(d, 0, 0, n, n), 'add', 'Brush', { x0: 0, y0: 0, x1: n, y1: n });
+        d.keepItem();
+      }
+      return d;
+    };
+    const order = (d: MatDoc) => d.pieces().map(count);
+    const grow = (d: MatDoc) => d.applySelection(rect(d, 10, 10, 11, 11), 'add', 'Brush', { x0: 10, y0: 10, x1: 11, y1: 11 });
+    for (const i of [0, 1, 2]) {
+      const d = three(), want = [4, 9, 16].map((n, j) => (j === i ? n + 1 : n));
+      d.editItem(i);
+      grow(d);
+      expect(order(d)).toEqual(want); // cut out like this, or kept first
+      expect(d.items.map((_, j) => d.numberOf(j))).toEqual([1, 2, 3].filter((n) => n !== i + 1));
+      d.keepItem();
+      expect(d.items.map(count)).toEqual(want);
+      expect(d.home).toBeNull();
+      grow(d);
+      d.keepItem();
+      expect(order(d)).toEqual([...want, 1]); // the next new one is on top
+      d.undo();
+      d.undo();
+      d.undo();
+      expect([d.home, ...order(d)]).toEqual([i, ...want]);
+    }
+    // from one to the next: each goes back where it was
+    const d = three();
+    d.editItem(0);
+    d.editItem(1); // (the third)
+    expect([d.home, ...order(d)]).toEqual([2, 4, 9, 16]);
+    d.editItem(0);
+    expect([d.home, ...order(d)]).toEqual([0, 4, 9, 16]);
+    // the others are moved round it, and taken away
+    const m = three();
+    m.editItem(1);
+    m.moveItem(0, 1);
+    expect(order(m)).toEqual([9, 16, 4]);
+    m.moveItem(1, 0);
+    expect(order(m)).toEqual([4, 9, 16]);
+    m.removeItem(0);
+    expect(order(m)).toEqual([9, 16]);
+  });
+
   it('keeps items, changes and removes them, one undo step each; pieces() = the items, then the selection', () => {
     const d = doc();
     expect(d.keepItem()).toBe(false); // nothing selected: nothing to keep
@@ -89,15 +135,16 @@ describe('MatDoc selections', () => {
     d.keepItem();
     d.applySelection(rect(d, 20, 20, 25, 25), 'add', 'Brush', { x0: 20, y0: 20, x1: 25, y1: 25 });
     expect(d.pieces().map(count)).toEqual([16, 4, 25]);
-    // change item 0: it becomes the selection, the selection takes its place
+    // change item 0: it becomes the selection, and what was selected is kept where it was, on top
     d.editItem(0);
     expect(count(d.mask.data)).toBe(16);
-    expect(d.items.map(count)).toEqual([25, 4]);
+    expect(d.items.map(count)).toEqual([4, 25]);
+    expect(d.pieces().map(count)).toEqual([16, 4, 25]);
     d.removeItem(1);
-    expect(d.items.map(count)).toEqual([25]);
+    expect(d.items.map(count)).toEqual([4]);
     // undo walks back one step at a time
     d.undo();
-    expect(d.items.map(count)).toEqual([25, 4]);
+    expect(d.items.map(count)).toEqual([4, 25]);
     d.undo();
     expect(d.items.map(count)).toEqual([16, 4]);
     expect(count(d.mask.data)).toBe(25);
