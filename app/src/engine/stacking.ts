@@ -61,6 +61,8 @@ export function layerFootprints(built: BuiltLayer, m: Mat3): Footprint[] {
   return out;
 }
 
+const inBox = (b: Box, x: number, y: number): boolean => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+
 /** Even-odd point in ring set. */
 function inside(rings: readonly (readonly [number, number])[][], x: number, y: number): boolean {
   let c = false;
@@ -85,8 +87,9 @@ function segsCross(ax: number, ay: number, bx: number, by: number, cx: number, c
 /** True when two pieces' paper overlaps (not just their boxes). */
 export function footprintsOverlap(a: Footprint, b: Footprint): boolean {
   if (!boxesOverlap(a.box, b.box)) return false;
-  for (const r of a.rings) for (const [x, y] of r) if (inside(b.rings, x, y)) return true;
-  for (const r of b.rings) for (const [x, y] of r) if (inside(a.rings, x, y)) return true;
+  // (what lies outside the box lies outside the rings)
+  for (const r of a.rings) for (const [x, y] of r) if (inBox(b.box, x, y) && inside(b.rings, x, y)) return true;
+  for (const r of b.rings) for (const [x, y] of r) if (inBox(a.box, x, y) && inside(a.rings, x, y)) return true;
   // no vertex inside the other: they overlap only if two edges cross
   for (const ra of a.rings)
     for (let i = 0, j = ra.length - 1; i < ra.length; j = i++) {

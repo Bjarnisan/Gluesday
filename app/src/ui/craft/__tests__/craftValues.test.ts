@@ -157,6 +157,13 @@ describe('live amounts and motion (UI-32, UI-38)', () => {
   it('only ink, marks and shadows may follow a drag', () => {
     expect(Object.keys(craftCssVars(0, 'live'))).toEqual(['--craft-ink-mottle', '--craft-smudge', '--craft-shadow-uneven', '--craft-lift']);
   });
+  it('they are not inherited: each step of a drag would make the browser work out the style of the whole page anew', () => {
+    const css = craftStyleText(), inherits = (n: string) => new RegExp(`@property ${n} \\{[^}]*inherits: (true|false)`).exec(css)![1];
+    for (const v of CRAFT_VARS) expect([v.name, inherits(v.name)]).toEqual([v.name, String(v.when !== 'live')]);
+    // (so who comes to read one has to give it to the elements that need it, and to change this)
+    const sheets = Object.values(import.meta.glob('/src/**/*.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>).join('\n');
+    for (const n of Object.keys(craftCssVars(0, 'live'))) expect(sheets).not.toContain(n);
+  });
   it('a wave carries only the shape amounts that differ', () => {
     const [before, after] = craftShapeChange(0.5, 0.75);
     expect(Object.keys(before)).toEqual(['--craft-tilt', '--craft-edge', '--craft-edge-along', '--craft-edge-across', '--craft-tape-neatness', '--craft-tape-tilt', '--pk-tilt', '--pk-rough', '--pk-tape-mess']);

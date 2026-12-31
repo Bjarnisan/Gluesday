@@ -94,14 +94,16 @@ import { beyondHumanScale, ladderToResearch } from '../model/skill';
 import { rimWander } from '../model/rimWander';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import { printRegistrationScale, thicknessFor } from './thickness';
-import { drawPeels, type PeelTexture } from './peelDraw';
+import { drawPeels, peelsSoon, type PeelTexture } from './peelDraw';
+import { foreseeMarks } from './peelBake';
 import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
 import { ProgramSteps } from './programSteps';
+import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
-import { CARD_SHEET, CUT_PIECE, piecesNeed, plainSheet } from './standIns';
+import { CARD_SHEET, CUT_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
 import { withFire } from '../holes/drawn';
 import { afterFire, keepBeyond, knowsBeyond, pastTheEdge, wholeCard } from './burntShape';
 import { askFire } from '../burn/ask';
@@ -456,6 +458,7 @@ export class Renderer {
   private creases: CreasePass | null = null;
   private edgeWarp: EdgeWarp | null = null;
   private sheetPass: SheetPass | null = null;
+  private readonly sheetSoon = new SheetSoon();
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
   protected impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
@@ -469,6 +472,9 @@ export class Renderer {
   private wholeWait: Promise<void> | null = null;
   private sheetWait: Promise<void> | null = null;
   private cutWait: Promise<void> | null = null;
+  /** The same for a wrinkled sheet; undefined: no card has asked for it (askWrinkled). */
+  private wrinkledWait: Promise<void> | null | undefined;
+  private askWrinkled: (() => void) | null = null;
   /** Drawing in software, what the first picture does not need is made one after another (programSteps.ts). Null: all is handed over at once. */
   private steps: ProgramSteps | null = null;
   /** Draws on screen in place of the whole piece program until that is there (pieceProgram). */
@@ -636,6 +642,11 @@ export class Renderer {
     if (small) {
       this.sheetWait = standIn(CARD_SHEET).then(() => void (this.sheetWait = null));
       this.cutWait = standIn(CUT_PIECE).then(() => void (this.cutWait = null));
+      this.askWrinkled = () => {
+        this.askWrinkled = null;
+        this.wrinkledWait = standIn(WRINKLED_SHEET).then(() => void (this.wrinkledWait = null));
+        void this.wrinkledWait.then(() => this.laterCame?.());
+      };
     }
     // (the whole piece program never waits for its turn: the first drag needs it, for the pictures of what lies above the piece in hand)
     const [whole, table] = rest.map((p) => {
@@ -681,6 +692,7 @@ export class Renderer {
   }
   /** A card was opened: what it is drawn with is begun now, if it still waited for its turn (stillFor). */
   wantFor(project: Project, beside: readonly Layer[] = []): void {
+    if (!this.warmDone) this.sheetFor(project); // (a wrinkled sheet asks for its stand-in)
     if (!this.steps?.left) return;
     this.steps.hold();
     this.stillFor(project, beside);
@@ -693,6 +705,17 @@ export class Renderer {
   hurry(): Promise<void> | null {
     return this.steps?.left ? this.steps.all() : null;
   }
+  /**
+   * A card was opened: the marks where something was peeled off, its glue and the bend of its sheet are made while its pieces are cut, and
+   * not all in the first picture (they took a sixth of a second of it).
+   */
+  foresee(project: Project): void {
+    if (this.constructor !== Renderer) return;
+    const mm = 25.4 / project.canvas.dpi;
+    if (project.peels?.length) peelsSoon(this.kit), foreseeMarks(project.peels, undefined, project.canvas.widthPx * mm, project.canvas.heightPx * mm);
+    this.glue.foresee?.(project);
+    this.sheetSoon.foresee(project, renderedCapture(project).mode === 'scanner');
+  }
   takesTurns(): boolean {
     return !!this.steps?.left;
   }
@@ -703,7 +726,10 @@ export class Renderer {
       this.steps?.want((n) => n === 'render-table');
       return this.tableWait;
     }
-    return this.wholeOr(plainSheet(project) ? this.sheetWait : undefined);
+    const need = sheetNeeds(project);
+    // (made only for a card that has such a sheet: every other start would be the slower for it)
+    if (need === 'wrinkled' && this.wholeWait) this.askWrinkled?.();
+    return this.wholeOr(need === 'flat' ? this.sheetWait : need === 'wrinkled' ? this.wrinkledWait : undefined);
   }
   /** What is still to be waited for: the whole piece program or a stand-in, whichever comes first (`standIn` null: it is there; undefined: none fits). */
   private wholeOr(standIn: Promise<void> | null | undefined): Promise<void> | null {
@@ -749,7 +775,9 @@ export class Renderer {
       const c = card();
       return c ? this.stillFor(c.project, c.beside) : [];
     };
+    const now = card();
     if (this.steps) need(); // (its own are begun beside those of every card)
+    else if (now) this.sheetFor(now.project); // (a wrinkled sheet asks for its stand-in)
     await this.firstWarm;
     for (;;) {
       const wait = need();
@@ -2672,7 +2700,7 @@ export class Renderer {
       return;
     }
     // the sheet whose own edge is the edge of the picture: it shapes the shadow on the desk and the outline
-    const ownEdge = fr[0] === 0 && fr[1] === 0 && fr[2] === project.canvas.widthPx && fr[3] === project.canvas.heightPx ? this.sheetOf(project) : null;
+    const ownEdge = fr[0] === 0 && fr[1] === 0 && fr[2] === project.canvas.widthPx && fr[3] === project.canvas.heightPx ? this.sheetOf(project, true) : null;
     // (a print or a scan that lies on the desk is cut straight)
     const corner = (result.presentAs ?? lay.presentAs) === 'print' || showTable ? null : cornerOf(ownEdge, project.lighting.rig?.unevenness ?? 1);
     // (1) the WORLD pass, full frame: the mat on the table in the rig's light (render-desk). A warm-up that timed out
@@ -3000,7 +3028,14 @@ export class Renderer {
 
   /** Puts a piece that is not on the card yet on the graphics card, a texture at a time (Engine.readyAhead). */
   *piecesAhead(built: BuiltLayer, pxPerMm: number): Generator<void, void> {
-    for (const p of built.pieces) yield* this.cache.ahead(p, ...coverage(p, pxPerMm, built.buildScale));
+    for (const p of built.pieces) {
+      yield* this.cache.ahead(p, ...coverage(p, pxPerMm, built.buildScale));
+      // (and what a drawing would first look up in all of its texels)
+      this.maxLiftOf(p);
+      yield;
+      meanColor(p);
+      yield;
+    }
   }
 
   /** Free textures of piece versions not in `keep`. */
@@ -3137,8 +3172,19 @@ export class Renderer {
     return k;
   }
 
-  private sheetOf(project: Project): CardSheet | null {
-    return cardSheet(project, renderedCapture(project).mode === 'scanner');
+  /** `shown`: for the desk round the picture that is on screen: the sheet that is in it. */
+  private sheetOf(project: Project, shown = false): CardSheet | null {
+    const underLid = renderedCapture(project).mode === 'scanner';
+    if (!(this.onScreen || shown) || !this.deferFullPiece) return cardSheet(project, underLid);
+    const s = this.sheetSoon.of(project, underLid), { wait } = this.sheetSoon;
+    if (wait && !shown) {
+      this.lack('the bend of the card', wait);
+      if (!this.askedFor.has(wait)) {
+        this.askedFor.add(wait);
+        void wait.then(() => (this.invalidate(), this.laterCame?.()));
+      }
+    }
+    return s;
   }
 
   /** What draws the creases of a crumpled card, called before each layer and after the last; null for every other card. */
@@ -3786,6 +3832,7 @@ export class Renderer {
 
     const ctx: PassContext = {
       lack: (what, until, layers) => this.lack(what, until, layers),
+      olderWillDo: this.onScreen && this.deferFullPiece,
       shaped: (layers, at) => layers.forEach((id) => { const had = this.shapedNow.get(id); this.shapedNow.set(id, at && had !== null ? [...(had ?? []), at] : null); }),
       gl,
       kit,
@@ -3987,7 +4034,7 @@ export class Renderer {
       this.cardScissor();
       (this.sheetPass ??= new SheetPass(kit)).draw(this.prog('render-sheet'), sheet, {
         view, widthPx: W, heightPx: H, pxPerMm, cardH: cardThick, heights: f.hread.textures[0], setRig: (p) => this.setRig(p, rig),
-        light: sheetLight(sheet.sheet, rig, project.lighting.rig?.unevenness ?? 1), corner: onSurface ? this.corner : null,
+        light: sheetLight(sheet.sheet, rig, project.lighting.rig?.unevenness ?? 1, sheet.slopes), corner: onSurface ? this.corner : null,
       });
       beside();
     }

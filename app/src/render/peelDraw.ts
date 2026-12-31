@@ -31,6 +31,11 @@ export interface PeelCard {
   imgMap: readonly number[];
 }
 
+/** A card with marks was opened: their program is made beside the page. */
+export function peelsSoon(kit: GLKit): void {
+  kit.programAsync('render-peel', PEEL_VS, PEEL_FS).catch(() => {}); // (the draw that needs it says what is wrong)
+}
+
 /**
  * Updates the cached texture and draws; returns the cache (null = no marks). No marks = nothing drawn (bit-identical
  * frame). Leaves the blend function at premultiplied over.

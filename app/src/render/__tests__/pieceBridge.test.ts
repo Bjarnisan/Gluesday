@@ -128,10 +128,11 @@ describe('the bridge', () => {
     (t.kit as { programAsync: unknown }).programAsync = (n: string) => (t.asked.push(n), n === 'render-piece' ? new Promise(() => {}) : Promise.reject(new Error('no')));
     await b.ask(smallPieces(8)[0]);
     await b.ask(smallPieces(8)[1]);
+    await b.ask(smallPieces(8)[2]); // (the three that a flat sheet can be drawn by)
     card(b);
     expect(b.settle()).toBeInstanceOf(Promise);
-    expect(t.asked).toEqual(['render-piece-card', 'render-piece-card-8', 'render-piece']);
-    expect(say).toHaveBeenCalledTimes(2);
+    expect(t.asked).toEqual(['render-piece-card', 'render-piece-wrinkled', 'render-piece-card-8', 'render-piece']);
+    expect(say).toHaveBeenCalledTimes(3);
     say.mockRestore();
   });
 

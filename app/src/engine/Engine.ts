@@ -114,6 +114,14 @@ export function effectiveElevationMm(project: Project, layer: Layer): number {
   return e;
 }
 
+/** A layer in the picture on screen: what it shows, and what comes in its place (Engine.forScreen). */
+interface OnChip {
+  shown: BuiltLayer | null;
+  next: BuiltLayer | null;
+  job: StepJob<void> | null;
+  there: boolean;
+}
+
 interface Box {
   x0: number;
   y0: number;
@@ -124,7 +132,7 @@ interface Box {
 export interface EngineStatus {
   /** The renderer is compiling its shaders (first start); nothing is rendered meanwhile. */
   warming: boolean;
-  /** Layers waiting for a (re)build. */
+  /** Layers waiting for a (re)build, or built and on their way to the graphics card. */
   building: number;
   /** Duration of the last finished layer build (ms). */
   lastBuildMs?: number;
@@ -163,6 +171,8 @@ const REST_MS = 600;
 const REST_AWAITED_MS = 5000;
 /** Texels of pieces new to the screen that one frame takes (Engine.bringIn); about 30 ms of work. */
 const BRING_IN_TEXELS = 300_000;
+/** Texels of pieces cut anew that go to the graphics card within a frame; more than that goes there between the frames (Engine.forScreen). */
+const SWAP_TEXELS = 100_000;
 /** A zoom step so long (ms) after the last one stands alone. */
 const ZOOM_ALONE_MS = 250;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
@@ -373,7 +383,7 @@ export class Engine {
     if (want && want !== DEFAULT_RENDER_MODE) {
       this.builder.warm();
       this.listenPointers();
-      this.warming = true;
+      this.warming = this.first = true;
       this.emitStatus();
       void this.setRenderMode(want); // it cannot run here: the standard renderer takes over
       return;
@@ -539,6 +549,7 @@ export class Engine {
     this.renderer = null;
     this.gluePass = null;
     if (!keepShown) this.shown.clear();
+    this.dropSwap();
     if (keepKit) return;
     this.kit?.dispose();
     this.kit = null;
@@ -802,7 +813,7 @@ export class Engine {
 
   getStatus(): EngineStatus {
     const b = this.builder.getStatus(), coming = this.warming ? undefined : this.renderer?.coming?.();
-    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling?.() ? { finishing: true } : {}), ...(coming?.length ? { coming } : {}) };
+    return { warming: this.warming, building: b.building + this.ownPending.size + this.swaps, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling?.() ? { finishing: true } : {}), ...(coming?.length ? { coming } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -812,7 +823,7 @@ export class Engine {
 
   /** Is the picture on screen fit to be kept (a thumbnail)? Not in the first seconds of a first start (Renderer.standsIn). */
   keepable(): boolean {
-    return !this.warming && !this.renderer?.standsIn?.();
+    return !this.warming && !this.renderer?.standsIn?.() && !this.swaps;
   }
 
   /** Resolves when the graphics card has done all it was asked for so far. */
@@ -860,7 +871,7 @@ export class Engine {
       return;
     }
     const token = ++this.warmToken;
-    this.warming = true;
+    this.warming = this.first = true;
     this.emitStatus();
     let timer: ReturnType<typeof setTimeout> | 0 = 0;
     let timedOut = false;
@@ -1002,9 +1013,10 @@ export class Engine {
     const another = p.id !== this.project?.id;
     if (another) this.shown.clear();
     this.project = p;
+    if (another && this.opts.viewport !== false) this.renderer?.foresee?.(this.renderOn ? p : workingView(p));
     // (opened in the first seconds of a first start: it is shown when it can be shown whole)
     if (another && !this.warming && this.renderer?.warmFor && this.renderer.stillFor?.(this.renderOn ? p : workingView(p), extraLayers(p)).length) {
-      this.warming = true;
+      this.warming = this.first = true;
       this.emitStatus();
       this.showWhenThere(this.renderer);
     }
@@ -1025,6 +1037,7 @@ export class Engine {
     const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
     for (const id of this.lastShown.keys()) if (!ids.has(id)) this.lastShown.delete(id), this.burntSoon.get(id)?.stop.abort(), this.burntSoon.delete(id);
+    for (const id of [...this.onChip.keys()]) if (!ids.has(id)) this.dropSwap(id);
     // (a deleted hot-glue layer's slow shape is not worked out any more, nor one whose last stroke was undone; only the card on
     // screen says what is on it)
     if (this.opts.viewport !== false && !this.opts.aside) keepSettleLayers(new Set([...p.layers, ...behind].filter((l) => l.kind !== 'glue' || l.strokes.length).map((l) => l.id)));
@@ -1061,6 +1074,68 @@ export class Engine {
   /** Layers whose pieces have been on screen, and whether some still wait for their turn (bringIn). */
   private readonly shown = new Set<string>();
   private heldBack = false;
+
+  /** What the picture on screen shows of each layer, and what comes in its place as soon as it is on the graphics card (forScreen). */
+  private readonly onChip = new Map<string, OnChip>();
+  private swapRoom = SWAP_TEXELS;
+  /**
+   * The next picture is the first since the drawing programs were waited for: it takes all that is built at once. Each program stops the page
+   * at its first use, without a graphics card for seconds: the card stood there bare that long, its pieces in a second picture.
+   */
+  private first = true;
+  /** How many of them are on their way. */
+  private swaps = 0;
+
+  /**
+   * The build of a layer for the picture on screen. A new one is in it at once if it is small; else it goes to the graphics card in slices
+   * between the frames, and the one that is seen (none, if the layer is new) stays that long: the pieces of a card that are all cut
+   * anew (its skill, its style), or come with a card that is opened, held the page for up to a tenth of a second in a frame. Files
+   * always take the newest.
+   */
+  private forScreen(id: string, project: Project): BuiltLayer | undefined {
+    const built = this.builder.latest(id), had = this.onChip.get(id);
+    if (!built || this.mode !== DEFAULT_RENDER_MODE || !this.renderer?.piecesAhead) return this.dropSwap(id), built;
+    if (!had) return this.onChip.set(id, { shown: null, next: null, job: null, there: false }), this.forScreen(id, project);
+    if (had.shown === built) return this.endSwap(had), built;
+    if (had.next !== built) {
+      this.endSwap(had);
+      const texels = built.pieces.reduce((n, p) => n + p.width * p.height, 0);
+      if (texels > this.swapRoom) {
+        const job = (had.job = runInSteps(this.renderer.piecesAhead(built, project.canvas.dpi / 25.4)));
+        had.next = built;
+        this.swaps++;
+        for (const p of built.pieces) this.readied.add(p.version);
+        const there = (): void => {
+          if (had.job !== job) return;
+          had.there = true;
+          this.requestRender();
+        };
+        // (a lost graphics card: it uploads when it is drawn)
+        void job.done.then(there, there);
+        return had.shown ?? undefined;
+      }
+      this.swapRoom -= texels;
+    } else if (!had.there) return had.shown ?? undefined;
+    this.endSwap(had);
+    had.shown = built;
+    return built;
+  }
+
+  private endSwap(o: OnChip): void {
+    if (!o.next) return;
+    this.swaps--;
+    const { job, next } = o;
+    [o.next, o.job, o.there] = [null, null, false];
+    job?.cancel();
+    for (const p of next.pieces) this.readied.delete(p.version);
+  }
+
+  private dropSwap(id?: string): void {
+    for (const k of id === undefined ? [...this.onChip.keys()] : [id]) {
+      const o = this.onChip.get(k);
+      if (o) (this.onChip.delete(k), this.endSwap(o));
+    }
+  }
 
   /**
    * Layers that come on screen for the first time go to the graphics card a few in each frame, the lowest first: a card whose
@@ -1115,7 +1190,12 @@ export class Engine {
     for (const v of versions) this.readied.add(v);
     const over = (): void => {
       for (const v of versions) this.readied.delete(v);
-      if (this.burntSoon.get(id) === it) this.burntSoon.delete(id);
+      if (this.burntSoon.get(id) === it) {
+        this.burntSoon.delete(id);
+        // (all of it is there: all that burnt changes in one picture)
+        const o = this.onChip.get(id);
+        if (o) (this.endSwap(o), (o.shown = built));
+      }
       this.requestRender();
     };
     void (async () => {
@@ -1304,13 +1384,11 @@ export class Engine {
     const posted: RenderLayer[] = [];
     for (const layer of ordered) {
       if (!gi.visible(layer)) continue;
-      let built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
+      const newest = isBuiltLayer(layer) ? this.builder.latest(layer.id) : undefined, soon = onScreen ? this.burntSoon.get(layer.id) : undefined;
+      // (what burnt just now has its own way there: burntAhead)
+      const built = !newest ? null : !onScreen ? newest : soon?.built === newest ? soon.before : this.forScreen(layer.id, project) ?? null;
       if (isBuiltLayer(layer) && !built) continue;
-      if (onScreen && built) {
-        const soon = this.burntSoon.get(layer.id);
-        if (soon?.built === built) built = soon.before;
-        this.lastShown.set(layer.id, built);
-      }
+      if (onScreen && built) this.lastShown.set(layer.id, built);
       const m = layerMatrix(layer, built);
       if (isWindow(layer)) {
         windows.push({ rl: { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: m }, at: layers.length, tissue: layer.window.tissue });
@@ -1612,6 +1690,8 @@ export class Engine {
     const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project));
     if (sheet) return void sheet.then(() => this.requestRender());
     this.drawing?.(this.view);
+    this.swapRoom = this.first ? Infinity : SWAP_TEXELS;
+    this.first = false;
     const c = this.canvas;
     if (c.dataset?.blank !== undefined) delete c.dataset.blank;
     const dpr = window.devicePixelRatio || 1;

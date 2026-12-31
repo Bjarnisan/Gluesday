@@ -13,6 +13,7 @@
  * Large arrays travel as transferables (zero copy); ring sets are packed into Float64Arrays
  * (lossless, so both paths see exactly the same coordinates).
  */
+import type { ReliefAsk, ReliefMade } from '../relief';
 import type { BuiltPiece, PieceSource, PrintFrame, Raster, Ring } from '../types';
 import type { PaperTypeId, PieceLook, RGB, Vec2 } from '../../model/types';
 import type { PieceRect } from '../rasterize';
@@ -163,6 +164,8 @@ export type ToWorker =
   | { type: 'fill'; id: number; src: WireSource; rect: PieceRect; pxPerMm: number }
   /** A craft box thing (no paper): build its relief sprite. */
   | { type: 'craft'; id: number; spec: CraftSpec; pxPerMm: number; fine: number }
+  /** Something with a relief that is no piece (build/relief.ts). Reply 'relief'. */
+  | { type: 'relief'; id: number; ask: ReliefAsk }
   /** Tear pieces along a map, as build/keptPiece.ts keptPieces (a piece across the card's torn edge, build/ownTear.ts). Reply 'kept'. */
   | { type: 'kept'; id: number; pieces: KeptWire[]; opts: KeptOpts }
   /** What fire did to a piece, a craft thing or the card (burn/work.ts). The arrays in it are the worker's to keep. Reply 'burnt'. */
@@ -179,6 +182,7 @@ export type FromWorker =
   | { type: 'craft'; id: number; sprite: Sprite; ms: number }
   | { type: 'kept'; id: number; pieces: WirePiece[]; ms: number }
   | { type: 'burnt'; id: number; made: FireMade[FireAsk['what']]; ms: number }
+  | { type: 'relief'; id: number; made: ReliefMade; ms: number }
   | { type: 'error'; id: number; message: string };
 
 /** The last steps of a piece, for the worker that makes it: asked only where nothing else is put on the piece in between (build/builder.ts). */

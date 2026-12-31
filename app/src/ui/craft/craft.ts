@@ -40,7 +40,10 @@ export function uiSkillOf(o: { source: CraftSource; card: number | null; last?: 
 type Unit = '' | 'deg' | 'px';
 /**
  * When an amount may change:
- *  - 'live': also while the skill slider is being dragged (ink, marks, shadows: nothing changes shape);
+ *  - 'live': also while the skill slider is being dragged (ink, marks, shadows: nothing changes shape). They stand
+ *    on <body> and are not inherited (craftRuntime.ts, craftStyleText): written on <html>, or inherited, each step of the drag made the
+ *    browser work out the style of the whole page anew (40 to 70 ms), though nothing reads them yet. Who comes to use one gives it to
+ *    the elements that need it, not to all;
  *  - 'cut': only once the slider is let go (tilt, edges, tape: the paper is cut again).
  */
 type When = 'live' | 'cut';
@@ -212,7 +215,7 @@ export function craftStyleText(): string {
   const reg = CRAFT_VARS.map((v) =>
     v.knob === 'ease'
       ? `@property ${v.name} { syntax: '*'; inherits: true; }`
-      : `@property ${v.name} { syntax: '${v.unit === 'deg' ? '<angle>' : v.unit === 'px' ? '<length>' : '<number>'}'; inherits: true; initial-value: ${v.today}; }`,
+      : `@property ${v.name} { syntax: '${v.unit === 'deg' ? '<angle>' : v.unit === 'px' ? '<length>' : '<number>'}'; inherits: ${v.when !== 'live'}; initial-value: ${v.today}; }`,
   );
   const fixed = CRAFT_KNOBS.filter((k) => DEFS[k].when === 'cut').map((k) => `${DEFS[k].css}: ${DEFS[k].at[2]}${DEFS[k].unit};`);
   const paper = Object.entries(paperCssVars(TODAY_LOOK_SKILL)).map(([k, x]) => `${k}: ${x};`);

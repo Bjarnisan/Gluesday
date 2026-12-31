@@ -26,6 +26,8 @@ const RARE_GLUE: Fixed = {
 };
 /** The card's own sheet, flat and unglued. */
 const SHEET: Fixed = { ...RARE, ...RARE_GLUE, u_card: 1, u_hasGlue: 0, u_wrinkle: 0 };
+/** The same, slightly wrinkled: old cards have their wrinkles by `u_wrinkle`, newer ones as folds (sheet/folds.ts). */
+const { u_wrinkle: _w, u_foldAmt: _f, ...WRINKLED } = SHEET;
 
 /**
  * The stand-ins for one cutting tool, the smallest first. `u_foldAmt` is judged by its first component alone (`first`): the others only
@@ -34,6 +36,7 @@ const SHEET: Fixed = { ...RARE, ...RARE_GLUE, u_card: 1, u_hasGlue: 0, u_wrinkle
 export function smallPieces(tool: number): SmallPiece[] {
   return [
     { name: 'render-piece-card', fixed: { ...SHEET, 'u_clip.z': 0 } }, // nothing around the card: it has no cut edge
+    { name: 'render-piece-wrinkled', fixed: { ...(WRINKLED as Fixed), 'u_clip.z': 0 } },
     { name: `render-piece-card-${tool}`, fixed: { ...SHEET, u_tool: tool } },
     { name: `render-piece-plain-${tool}`, fixed: { ...RARE, ...RARE_GLUE, u_card: 0, u_tool: tool } },
     { name: `render-piece-extras-${tool}`, fixed: { u_card: 0, u_tool: tool, u_clear: 0 } },

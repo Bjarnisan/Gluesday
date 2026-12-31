@@ -12,6 +12,8 @@ import { handSkill } from '../model/tasks';
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
 import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
 import type { ProgramSteps } from '../render/programSteps';
+import { reliefSoon, type ReliefAsk } from '../build/relief';
+import { getStyle } from '../model/styles';
 import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, Layer, Project, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
@@ -35,7 +37,7 @@ import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
 import { hotCluster } from './hotMerge';
-import { buildStrokeMap, paintHere, planHotLayerMap, riseBox, settledHotWork, type HandedMap, type Rise, type HotPlan, type HotStroke, type MapWork } from './strokes';
+import { buildStrokeMap, paintHere, planHotLayerMap, riseBox, settledHotWork, type HandedMap, type Rise, type HotPlan, type HotStroke, type MapWork, type StrokeMap } from './strokes';
 import { askHotMap, dropHotMap, hotMapAsked, hotMapFailed, hotMapsDone, hotMapWorker, takeHotMap, warmHotMap } from './hotMapClient';
 import { hotMapStale, hotSettle, hotSettleKey, hotShaped, hotAnew, hotArrived, hotSimGeneration, hotSimReady, hotSimSyncing, hotSlowReady, slowShapePending } from './hotSim/cache';
 import { assemblySeed, planTapeStrips, type TapeStrip } from './tapePlan';
@@ -580,6 +582,36 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     inSteps?.want((n) => n === name);
     ctx.lack(`the shader '${name}'`, made, layer ? [layer] : undefined);
     return false;
+  }
+
+  /** Strokes that a worker makes in another hand, by their place in the layer. */
+  const reliefWait = new Map<string, Promise<void>>();
+  /** What a stroke hangs on: its key, the part of it that is the stroke itself and not the hand, and what a worker is asked for. */
+  function strokeOf(layer: GlueLayer, i: number, pxPerMm: number, mess: number, skill: number): { key: string; where: string; ask: Extract<ReliefAsk, { what: 'stroke' }> } {
+    const st = layer.strokes[i], where = `|${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${pxPerMm}|${layer.wet ? 1 : 0}|${layer.laid?.film ?? 0}|${hashPoints(st.points)}`;
+    return { key: `${mess}|${skill}${where}`, where, ask: { what: 'stroke', args: [layer.glue, st, pxPerMm, hashSeed(layer.seed, i), mess, skill, layer.wet, !!layer.laid?.film] } };
+  }
+  /** Strokes of a card that was just opened, made while its pieces are cut (foresee): `map` undefined, not there yet. */
+  const foreseen = new Map<string, { wait: Promise<void>; map?: StrokeMap | null }>();
+
+  /** Null: it has to be made here. `was`: what is drawn meanwhile, and goes when the new one is there. */
+  function strokeSoon(slot: string, was: string, key: string, ask: ReliefAsk): Promise<void> | null {
+    const made = reliefSoon(ask);
+    if (!made) return null;
+    const wait = made.then((r) => {
+      reliefWait.delete(slot);
+      // (changed, or gone, meanwhile: the next picture asks for what it needs)
+      if (r?.what === 'stroke' && strokeSlots.get(slot) === was && !gl.isContextLost()) {
+        const old = strokes.get(was), sm = r.map;
+        if (old) gl.deleteTexture(old.tex);
+        strokes.delete(was);
+        strokeSlots.set(slot, key);
+        strokes.set(key, sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: ++serial } : null);
+      }
+      hotArrived(); // (it is drawn)
+    });
+    reliefWait.set(slot, wait);
+    return wait;
   }
 
   /** Draw a glue texture (G/B/A) whose texel (0..w, 0..h) maps to canvas by `m`. */
@@ -1307,9 +1339,22 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
           return;
         }
         layer.strokes.forEach((st, i) => {
-          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${skill}|${layer.wet ? 1 : 0}|${layer.laid?.film ?? 0}|${hashPoints(st.points)}`;
+          const { key, where, ask } = strokeOf(layer, i, ctx.pxPerMm, mess, skill);
           let e = strokes.get(key);
+          // the same stroke in another hand: the one that is there stays until a worker has made the new one (build/relief.ts)
+          if (e === undefined && ctx.olderWillDo && ctx.lack) {
+            const slot = `${layer.id}|${i}`, was = strokeSlots.get(slot), old = was?.endsWith(where) ? strokes.get(was) : undefined;
+            const wait = old && (reliefWait.get(slot) ?? strokeSoon(slot, was!, key, ask));
+            if (wait) {
+              ctx.lack('the glue in another hand', wait, [layer.id]);
+              e = old;
+            }
+          }
+          const ahead = e === undefined ? foreseen.get(key) : undefined;
+          // (it comes with the pieces that are still being cut)
+          if (ahead && ahead.map === undefined && ctx.olderWillDo && ctx.lack) return ctx.lack('the glue of a card just opened', ahead.wait, [layer.id]);
           if (e === undefined) {
+            foreseen.delete(key);
             // the stroke changed (mess slider, edit): free its previous map now instead of keeping up
             // to 256 stale (multi-MB) textures around until LRU eviction
             const slot = `${layer.id}|${i}`;
@@ -1321,7 +1366,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
             }
             strokeSlots.set(slot, key);
             if (strokeSlots.size > 1024) strokeSlots.delete(strokeSlots.keys().next().value as string);
-            const sm = timed('stroke map', () => buildStrokeMap(layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i), mess, skill, layer.wet, !!layer.laid?.film));
+            const sm = ahead?.map !== undefined ? ahead.map : timed('stroke map', () => buildStrokeMap(...ask.args));
             e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0 } : null;
             strokes.set(key, e);
           }
@@ -1334,6 +1379,26 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
         evict(strokes, 256);
       } finally {
         leave(ctx);
+      }
+    },
+
+    foresee(project: Project) {
+      foreseen.clear();
+      const style = getStyle(project.styleId), k = project.canvas.dpi / 25.4;
+      for (const l of project.layers) {
+        if (l.kind !== 'glue' || l.glue === 'hot-glue' || !GLUE_TYPE_ID[l.glue]) continue;
+        const mess = glueLayerMess({ project, style }, l), skill = l.laid ? l.laid.skill : effectiveDefault(project, 'skill');
+        l.strokes.forEach((_, i) => {
+          const { key, ask } = strokeOf(l, i, k, mess, skill), made = strokes.has(key) ? null : reliefSoon(ask);
+          if (!made) return;
+          const it: { wait: Promise<void>; map?: StrokeMap | null } = { wait: made.then((r) => {
+            // (not made there after all: at the picture that needs it)
+            if (r?.what === 'stroke') it.map = r.map;
+            else foreseen.delete(key);
+            hotArrived();
+          }) };
+          foreseen.set(key, it);
+        });
       }
     },
 
@@ -1403,6 +1468,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       strokes.clear();
       hotStrs.clear();
       strokeSlots.clear();
+      foreseen.clear();
       strips.clear();
       assemblies.clear();
       if (scratch) {

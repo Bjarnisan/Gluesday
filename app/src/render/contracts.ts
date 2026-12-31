@@ -228,6 +228,8 @@ export interface PassContext {
   layers?: readonly RenderLayer[];
   /** Something is drawn in a simpler way for now, `until` it has come: a file waits for it and draws again (render/onItsWay.ts). */
   lack?: (what: string, until: Promise<unknown>, layers?: readonly string[]) => void;
+  /** It is the picture on screen: a relief in the hand of before may be drawn while the new one is made (build/relief.ts), and said so. */
+  olderWillDo?: boolean;
   /** These layers of hot glue look different from now on, wherever they are seen (`at`, canvas px: only there). */
   shaped?: (layers: readonly string[], at?: [number, number, number, number]) => void;
 }
@@ -278,6 +280,8 @@ export interface GluePassApi {
    * of all. Those of a card are begun now if they still waited for their turn.
    */
   stillFor?(project: Project | null, beside?: readonly Layer[]): Promise<void>[];
+  /** A card was opened: what can be made of its glue beside the page is begun now. */
+  foresee?(project: Project): void;
   /** Is tape, or glue, among what is still being made? */
   coming?(): ('tape' | 'glue')[];
   /** Compile/prime the glitter program once, off the card warm-up (glitter-startup-cost): on the first use of the glitter tool. */
