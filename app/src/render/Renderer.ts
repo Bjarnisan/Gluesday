@@ -82,7 +82,7 @@ import { captureMarks, marksKey } from './capture/marks';
 import { CAPTURE_MASK_FS } from './shaders/capture';
 import { captureUniforms, captureUniformsKey, type CaptureFrameInfo } from './capture/uniforms';
 import type { Tile } from './contracts';
-import { VIEW_FRAME_LINGER_MS, touchLru, viewFrameDims, viewFrameExpired } from './frameLru';
+import { VIEW_FRAME_LINGER_MS, bucketDims, touchLru, viewFrameDims, viewFrameExpired } from './frameLru';
 import {
   GLIDE_STEP, VIEW_ALIGN, VIEW_FRAME_MAX_PX, VIEW_PAN_MARGIN_MAX, acceptsScale, draftMargin, reachPx, regionCovers, regionFor, snapOrigin,
   VIEW_PAN_MIN_SLACK, glideShows, isViewScale, landingScale, panDraftScaleFor, panDraftWanted, viewPlan, viewScale, wholeScale, widestView, alignUp, alignedSpan,
@@ -422,7 +422,7 @@ export class Renderer {
    * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
    * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags: { /** The mat is worked out for every picture, as before (NFR-190). */ matAnew?: boolean; noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean; noRest: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false, noRest: false };
+  static debugFlags: { /** The mat is worked out for every picture, as before (NFR-190). */ matAnew?: boolean; noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean; noRest: boolean; /** Glide drafts going in on a frame of what is seen and its reach only (drawView). */ glideTight: boolean } = { glideTight: false, noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false, noRest: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   /** present() shows the bare desk: the card is in the air (crumple/show). Never touches an export. */
@@ -482,6 +482,9 @@ export class Renderer {
    */
   protected viewFrame: Frame | null = null;
   protected viewRegion: ViewRegion | null = null;
+  /** Going in, glide drafts are drawn on frames of what is seen and its reach (the two last are kept), and the view's own frame waits aside. */
+  private tight: Frame[] = [];
+  private tightAside: { f: Frame; reg: ViewRegion | null; oversize: number | null } | null = null;
   protected lastViewAt = 0;
   protected viewTimer: ReturnType<typeof setTimeout> | 0 = 0;
   protected viewOversize: number | null = null;
@@ -2033,7 +2036,9 @@ export class Renderer {
   }
 
   protected disposeViewFrame(): void {
-    if (this.viewFrame) this.disposeFrame(this.viewFrame);
+    for (const f of new Set([this.viewFrame, this.tightAside?.f, ...this.tight])) if (f) this.disposeFrame(f);
+    this.tight = [];
+    this.tightAside = null;
     this.viewFrame = null;
     this.viewRegion = null;
     this.viewOversize = null;
@@ -2281,6 +2286,17 @@ export class Renderer {
       plan = planAt(place, scale, panMax);
       if (plan.scale !== scale && place !== view) plan = planAt((place = view), scale, panMax);
     }
+    // going in, the next notch shows less than this one: a glide draft is drawn on a frame of what is seen at its scale and its reach
+    // (the pan margin is for panning and going out). Anything else goes back to the view's own frame, which waited aside.
+    const tightPlan = land && land.zoom > view.zoom && place === view && Renderer.debugFlags.glideTight && this.kit.hand() !== 2 && this.viewFrame && !noReach
+      ? viewPlan({ ...planArgs, want: plan.scale, marginMax: apron(plan.scale), reachAt: apron }) : null;
+    const tightDims = tightPlan && tightPlan.scale === plan.scale ? bucketDims(tightPlan.need, VIEW_FRAME_MAX_PX) : null;
+    if (!tightDims && this.tightAside) {
+      const a = this.tightAside;
+      this.tightAside = null;
+      (this.viewFrame = a.f), (this.viewRegion = a.reg), (this.viewOversize = a.oversize);
+      (a.f.sceneKey = a.f.capKey = null), (a.f.loose = false);
+    }
     // keep the current region? Same scene (at its own scale), an acceptable scale, still covering the view with its apron
     let vf = this.viewFrame;
     let reg = this.viewRegion;
@@ -2290,7 +2306,20 @@ export class Renderer {
       regionCovers(reg, { ...cover, reach: noReach ? Math.min(apron(reg.scale), plan.margin) : apron(reg.scale) }) &&
       sameKey(this.viewSceneKey(input, reg), vf.sceneKey);
     if (!keep && want0.keptOnly) return null;
-    if (!keep || !vf || !reg) {
+    if (!keep && tightDims && vf && (tightDims.w < vf.w || tightDims.h < vf.h || this.tightAside)) {
+      this.tightAside ??= { f: vf, reg, oversize: this.viewOversize };
+      let t = this.tight.find((x) => x.w === tightDims.w && x.h === tightDims.h);
+      if (!t) {
+        this.makeRoom(tightDims.w * tightDims.h);
+        t = this.makeFrame(tightDims.w, tightDims.h);
+      }
+      this.tight = [t, ...this.tight.filter((x) => x !== t)];
+      for (const old of this.tight.splice(2)) this.disposeFrame(old);
+      if (t !== vf) (t.sceneKey = t.capKey = null), (t.loose = false);
+      vf = this.viewFrame = t;
+      this.viewOversize = null;
+      reg = this.viewRegion = regionFor({ ...cover, panX: place.panX, panY: place.panY, zoom: place.zoom, scale: plan.scale, margin: tightPlan!.margin, size: { w: t.w, h: t.h } });
+    } else if (!keep || !vf || !reg) {
       // the frame is sized for the settled plan whenever the draft fits in it (a glide then a settle never reallocate)
       const e = settled.need;
       const need = plan.need.w <= e.w && plan.need.h <= e.h ? e : plan.need;
