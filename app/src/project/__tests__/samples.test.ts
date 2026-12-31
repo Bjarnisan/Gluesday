@@ -8,6 +8,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { cardHoles } from '../../holes/drawn';
 import { holeRing, holeShape } from '../../holes/shape';
+import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../../model/factory';
 import type { Project } from '../../model/types';
 import { hashSeed } from '../../util/random';
 import { PROJECT_JSON, referencedAssetIds, unpackProject } from '../zip';
@@ -40,6 +41,12 @@ describe.each(files)('%s', (file) => {
   });
   it('keeps its look: no mark of a new card is added', () => {
     expect([up.project.edgeSeen, up.project.burnedAs]).toEqual([(JSON.parse(strFromU8(raw[PROJECT_JSON])) as Project).edgeSeen, (JSON.parse(strFromU8(raw[PROJECT_JSON])) as Project).burnedAs]);
+  });
+  it('keeps the look of every piece: none is given the mark of a new one, nor the card', () => {
+    // (a mark that comes in on opening changes how a piece is cut, and is saved with the card from then on)
+    const was = JSON.parse(strFromU8(raw[PROJECT_JSON])) as Project, of = (x: object, marks: object) => Object.keys(marks).map((k) => `${k} ${String((x as Record<string, unknown>)[k])}`);
+    expect(of(up.project, NEW_CARD_MARKS)).toEqual(of(was, NEW_CARD_MARKS));
+    for (const l of was.layers) expect([l.id, ...of(up.project.layers.find((q) => q.id === l.id)!, NEW_PIECE_MARKS)]).toEqual([l.id, ...of(l, NEW_PIECE_MARKS)]);
   });
   it('has all its pictures', () => {
     for (const id of referencedAssetIds(up.project)) expect(up.assets.get(id)?.bytes.length, id).toBeGreaterThan(0);
