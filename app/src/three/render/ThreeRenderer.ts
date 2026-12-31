@@ -1170,6 +1170,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   override renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
     this.beginView('view');
+    // (a draft is a picture while the wheel turns: one light sample, the rest once it rests; what is shown at rest is the same)
+    if (want.draft) this.want.first = 1;
     this.heldLetGo();
     const r = super.renderView(input, view, want);
     this.keepRefining();
