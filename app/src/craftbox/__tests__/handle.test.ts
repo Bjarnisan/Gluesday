@@ -96,6 +96,17 @@ describe('in the views', () => {
     expect(top).toBeLessThan(craftTopMm('yarn', 6, l.handle));
     expect(seen / PPM ** 2).toBeGreaterThan(400);
   });
+  it('its coarse first look, of fewer and thicker hairs, covers as much of the card in the same colour as the full picture', () => {
+    const look = (f: number) => {
+      const s = buildSprite(craftSpec(p, l, f), K * f, f);
+      let a = 0, red = 0;
+      for (let i = 0; i < s.w * s.h; i++) { a += s.alb[4 * i + 3] / 255; red += (s.alb[4 * i + 3] / 255) * s.alb[4 * i]; }
+      return { mm2: a / (K * f) ** 2, red: red / a };
+    };
+    const full = look(1), rough = look(0.3);
+    expect(Math.abs(rough.mm2 / full.mm2 - 1)).toBeLessThan(0.06);
+    expect(Math.abs(rough.red - full.red)).toBeLessThan(4);
+  });
   it.each(['pipe', 'tinsel'] as const)('%s: a body in 3D paper with few triangles, a fine one in a photo; what lies on the card later does not climb it', (yarn) => {
     const tall = { ...l, yarn, handle: { ...l.handle!, heightMm: 120 } }, s = site({ layer: tall, handle: handleLook(p, tall) }), n = (photo: boolean): number => craftSolids({ ...s, photo }).reduce((a, q) => a + q.mesh.index.length / 3, 0);
     expect(n(false)).toBeLessThan(18000);
