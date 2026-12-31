@@ -9,11 +9,13 @@
  * base path is smooth and long-faceted; the envelope of the tooth tips wanders on a mean-reverting drift (+-2-4 mm
  * at the low end), blunt kid blades chew or skip teeth (5-15 %), the hand's gross wanders come from the piece's
  * pool. God-like: regular period, aligned restarts, an even envelope, no chewed teeth.
+ * From drawV 10 (below God-like) each snip is straight and the hand shows where the snips join: snipJoins.ts.
  */
 import type { Ring } from '../geometry/polygon';
 import { hashSeed, Rng } from '../util/random';
 import { strokeCut, type StrokeCutResult, type StrokeHand, type StrokeParams } from './strokes';
 import type { ToolContext } from './context';
+import { handJoins } from './snipJoins';
 import { grossAmplitudeScale, grossHalfBandMm, hashU01, TOOL_FACTOR, roughFactor, type Level7 } from './scale';
 import { EVENT_CAP_FRAC, grossPool, LATERAL_CAP_FRAC, row, toolSkill, type ToolSkill } from './toolRegion';
 
@@ -149,7 +151,9 @@ export function pinkingCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   const p = baseParams(k, rf, mm, ctx.marginMm, blade);
   const period = 4.6 * bs * mm;
   const amp = 1.1 * bs * mm;
-  const toothJit = row(k, 'J', DECO.toothJit) * rf;
+  // (from drawV 10 the blade is metal: its teeth are all alike, and what a hand does shows at the joins)
+  const joins = handJoins(ring, ctx, 'pinking', bs);
+  const toothJit = joins ? 0 : row(k, 'J', DECO.toothJit) * rf;
   const chew = Math.min(0.5, row(k, 'M', DECO.chewed) * rf);
   const sigma = Math.max(row(k, 'J', DECO.phaseErr) * rf, PHASE_FLOOR * k.ps);
   const seed = hashSeed(ctx.seed, 'pinkw');
@@ -157,7 +161,8 @@ export function pinkingCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   p.profileAmpPx = amp * (1 + toothJit);
   p.hand = decoHand(ring, ctx, k, 'pinking', seed, rf);
   const tseed = hashSeed(ctx.seed, 'teeth', ring.length);
-  const phaseAt = phaseTrack(hashSeed(ctx.seed, 'pphase', ring.length), sigma);
+  const phaseAt = joins?.phaseAt ?? phaseTrack(hashSeed(ctx.seed, 'pphase', ring.length), sigma);
+  if (joins) p.snipShape = joins.snipShape;
   // per-tooth amplitude jitter and chewed / skipped teeth, by the tooth's index along the outline
   p.profile = (j, u, strokeLen) => {
     const x = u / period + phaseAt(j, strokeLen, period);
@@ -219,7 +224,9 @@ export function deckleCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   // largest bump: (hump 0.45 + wiggle) x amp x 1.25
   p.profileAmpPx = (0.45 + 0.18 * irregular) * (1.05 + 0.3 * irregular) * 1.25 * mm * bs;
   const sigma = Math.max(row(k, 'J', DECO.phaseErr) * rf, PHASE_FLOOR * k.ps);
-  const phaseAt = phaseTrack(hashSeed(ctx.seed, 'dphase', ring.length), sigma);
+  const joins = handJoins(ring, ctx, 'deckle', bs);
+  const phaseAt = joins?.phaseAt ?? phaseTrack(hashSeed(ctx.seed, 'dphase', ring.length), sigma);
+  if (joins) p.snipShape = joins.snipShape;
   const pPx = periodMm * mm * bs;
   const depth = 1 - 0.15 * (1 - Math.min(1, k.s / 0.75)) * k.h;
   p.profile = (j, u, strokeLen) => profileAt(u / pPx + phaseAt(j, strokeLen, pPx) * 1) * mm * bs * depth;

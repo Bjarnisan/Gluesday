@@ -125,6 +125,8 @@ export interface StrokeParams {
   maxOutPx?: number;
   /** Optional tooth / scallop profile along each snip: offset (px, + = outwards) at arc u of snip j. */
   profile?: (j: number, u: number, strokeLen: number) => number;
+  /** Reshapes snip j before the profile is stamped on it (corner = it starts at one). */
+  snipShape?: (j: number, pts: Vec2[], corner: boolean) => Vec2[];
   /** Resample spacing for profiled strokes (px). */
   profileSpacingPx?: number;
   /**
@@ -387,8 +389,9 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
       }
       pts.push([b[0] + nn[0] * off, b[1] + nn[1] * off]);
     }
-    raw.push(pts);
-    let poly = pts;
+    const shaped = p.snipShape ? p.snipShape(j, pts, !!bounds[j].corner) : pts;
+    raw.push(shaped);
+    let poly = shaped;
     if (p.profile) {
       const sp = p.profileSpacingPx ?? p.spacingPx;
       poly = resample(poly, sp, false);

@@ -33,6 +33,8 @@ export interface ToolContext {
   rng: Rng;
   paper: PaperType;
   look: PieceLook;
+  /** Decorative scissors: the hand shows where the snips join (CutParams.snipJoins). */
+  snipJoins?: boolean;
   /** Burned edge: the fire eats in unevenly (CutParams.eaten). */
   eaten?: boolean;
   /** Burned edge: a child's scoops (CutParams.held). */
