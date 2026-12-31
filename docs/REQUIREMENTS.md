@@ -12755,6 +12755,24 @@ Said on the review page about our 16 cards of the two blind tests.
 - One more round with that correction: 3.5 s in a new browser, 1.33 again, 1.46 after an update, 0.17 after the question.
 - By hand in a new browser: Restore of unsaved work, the crash note after the browser was ended hard (both ways to restore), a file dropped in the first seconds, a piece whose cut is changed to pinking shears (its shadow is seen, the piece comes with the long program, the note says so), a card in the quick view.
 - Not tried: Chrome (not installed on this PC).
+- Stand-ins for more cutting tools: looked at, none built (31 Dec, `tests/perf/standincost.mjs`). Measured in software only (SwiftShader, a new profile each, middle of 3, the first two rows of 5); Direct3D drops unused code better, so the numbers that decide are still to be taken on a PC. The whole program: 1.9 to 2.0 s there, 219 KB on disk.
+
+  | | plain piece: made, saved | any piece: made, saved | the whole one later by |
+  |---|---|---|---|
+  | the card's sheet, flat (made today) | | 906 ms, 53 % | 254 ms |
+  | the card's sheet, slightly wrinkled | | 935 ms, 52 % | 325 ms |
+  | scissors (made today) | 1368, 31 % | 1656, 17 % | 374 |
+  | torn | 1198, 40 % | 1459, 26 % | 345 |
+  | deckle scissors | 1381, 30 % | 1676, 16 % | 350 |
+  | folded and torn | 1403, 29 % | 1674, 16 % | 359 |
+  | burnt | 1458, 27 % | 1867, 6 % | 432 |
+  | laser | 1566, 21 % | 1842, 7 % | 209 |
+  | craft knife | 1577, 21 % | 1858, 6 % | 334 |
+  | pinking shears | 1583, 20 % | 1871, 6 % | 430 |
+
+  On disk 186 to 193 KB for a sheet, 199 plain, 216 any piece. The program to download gets no larger: all are made from the same text.
+- Which cards could gain: of the 11 styles six have a slightly wrinkled card (Kindergarten, Zine, Scrapbook, Victorian, Rustic, Matisse), and their sheet alone waits for the long program. For them, and so for the styles that cut with deckle scissors, a laser or fire, a stand-in for the tool gains nothing. The craft knife is the tool of two styles with a flat sheet (Diorama, Silhouette). No style tears by itself.
+- So, if any: first the wrinkled sheet (as cheap as the flat one; with it Kindergarten, Zine and Matisse, all cut with scissors, would need nothing more), then the craft knife, asked for only by a card that has such pieces. Whether the wrinkled one draws the same picture is not looked at yet.
 - Without a graphics card (31 Dec, SwiftShader, Chromium 1243, 4 processors, a new profile, middle of 3). The browser makes a program there at its first real draw, on the processor, one behind the other. All 42 were handed over and drawn once in one go, so the card's picture stood behind programs it does not use, and the page with it. Now only what every card needs comes at once, without the tiny first draw; the rest one at a time when it is quiet (`render/programSteps.ts`). In seconds, before / now:
 
   | | empty card | sample card | crowded card |
