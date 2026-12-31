@@ -5,6 +5,7 @@
  * Installed by the project lifecycle (installProjectLifecycle). Idempotent.
  */
 import { useStore, type AppState } from '../state/store';
+import { keepAwake, stir } from './awake';
 import { log } from './log';
 
 let installed = false;
@@ -19,6 +20,8 @@ export function installBreadcrumbs(): void {
   installed = true;
   let busySince = 0;
   useStore.subscribe((s, prev) => {
+    keepAwake(!!s.ui.busy);
+    stir(); // (whatever changes here is drawn, laid out or saved next: diag/awake.ts)
     try {
       if (s.ui.dialog !== prev.ui.dialog) log.info('ui', s.ui.dialog ? `dialog opened: ${s.ui.dialog}` : `dialog closed: ${prev.ui.dialog}`);
       if (s.ui.status !== prev.ui.status && s.ui.status) log.info('ui', `status: ${s.ui.status}`);

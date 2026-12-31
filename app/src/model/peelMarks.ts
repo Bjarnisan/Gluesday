@@ -122,6 +122,16 @@ const BASE: Record<GlueTypeId, { kind: PeelKind; strength: number } | null> = {
   stitched: { kind: 'holes', strength: 1 },
 };
 
+/** What kind of mark a piece held by `glue` leaves when this hand lifts it, or null: it comes off clean. (The marks themselves: peelMarksFor.) */
+export function peelKind(glue: GlueTypeId, skill: number): PeelKind | null {
+  const base = BASE[glue];
+  if (!base) return null;
+  if (glue === 'stitched') return 'holes';
+  const clumsy = peelDamage(clamp01(skill), base.kind === 'residue' ? 'residue' : 'skinnedPaper');
+  if (clumsy <= 0) return null; // God-like: no mistakes
+  return base.kind === 'fibre-tear' && clumsy < 0.1 ? 'scar' : base.kind; // (an expert peels it off clean, leaving only a faint scar)
+}
+
 /** Most needle holes one mark keeps. */
 export const HOLE_POINTS = 600;
 
@@ -154,15 +164,14 @@ export function peelMarksFor(a: PeelArgs): PeelMark[] {
   }
   // how much goes wrong on this peel (tidy.peel): glue left behind for a residue, torn paper for tears and scars
   const clumsy = peelDamage(skill, base.kind === 'residue' ? 'residue' : 'skinnedPaper');
-  if (clumsy <= 0) return []; // God-like: no mistakes
+  const kind = peelKind(a.glue, skill);
+  if (!kind) return [];
   const rng = mulberry32(hashSeed(a.seed, a.layerId, a.glue, a.event ?? 0));
   const f = a.footprint;
-  let kind = base.kind;
   const cure = a.ageSeconds === undefined ? 1 : peelStrength(a.glue, a.ageSeconds);
   const sz = 0.5 + 0.5 * cure; // 1 for set glue: marks are unchanged
   let strength = base.strength * clumsy * cure;
-  if (kind === 'fibre-tear') {
-    if (clumsy < 0.1) kind = 'scar'; // an expert peels it off clean, leaving only a faint scar
+  if (base.kind === 'fibre-tear') {
     const fuzz = Math.min(1.4, Math.max(0, a.paper.edgeFuzz));
     strength *= (0.6 + 0.4 * fuzz) * (1 + (1 - clamp01(a.paper.stiffness)) * 0.3);
   }

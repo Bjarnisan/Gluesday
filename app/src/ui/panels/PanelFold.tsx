@@ -6,17 +6,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../../state/store';
 import { zoomToFit } from '../viewport/viewActions';
+import { foldsNow, onFold } from './foldQuery';
 import { useToolPrefs } from './toolPrefs';
-
-/** Below this the card would get less than half the window beside the tools and the panel. */
-export const FOLD_QUERY = '(max-width: 819px)';
-
-const list = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(FOLD_QUERY) : null);
-const subscribe = (changed: () => void) => {
-  const l = list();
-  l?.addEventListener?.('change', changed);
-  return () => l?.removeEventListener?.('change', changed);
-};
 
 export interface PanelFold {
   folds: boolean;
@@ -25,7 +16,7 @@ export interface PanelFold {
 }
 
 export function usePanelFold(): PanelFold {
-  const folds = useSyncExternalStore(subscribe, () => !!list()?.matches, () => false);
+  const folds = useSyncExternalStore(onFold, foldsNow, () => false);
   const [wanted, setOpen] = useState(false);
   const open = folds && wanted;
 

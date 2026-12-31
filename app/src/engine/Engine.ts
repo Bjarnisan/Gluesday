@@ -61,6 +61,7 @@ import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { onGpuDeviceLost, gpuAlive, redoIfLost, watchGpu } from '../gpu/loss';
+import { stir } from '../diag/awake';
 import { ChipAwake } from './chipAwake';
 import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, wholeScale, type Landing, type ViewMode } from '../render/viewRegion';
 
@@ -1214,6 +1215,7 @@ export class Engine {
 
   requestRender(): void {
     if (this.raf || this.opts.viewport === false) return;
+    stir();
     const turn = (): void => {
       if (this.chipBehind()) return void setTimeout(turn, 4); // (what the card and the view are by then is drawn)
       // (without a graphics card the browser waits for each picture, and a page that is left with it: none is begun then)
@@ -1602,6 +1604,7 @@ export class Engine {
 
   /** `quiet`: only the flame moved. */
   private frame(quiet = false): void {
+    stir();
     if (!this.renderer || !this.project || !this.canvas) return;
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;

@@ -6598,6 +6598,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - A felt pen skips a little in deep hollows, creeps into soft paper, is darker where it stopped and where lines cross. A ballpoint is a thin line with a small blob at a start now and then.
 - Where a line runs over the edge of a piece it breaks beside the edge, comes down a little aside and leaves more on the edge itself.
 - Five hands besides the plain one (round, narrow, joined up, capitals, in a hurry), drawn as strokes for this program. A card picks one by its own number; who wrote on a card first goes on; another can be chosen (Handwriting, from the level More up). A small child prints, whatever hand is chosen.
+- The name on an envelope and the words behind the doors of a calendar are written so too, in the card's hand (`envelope/art.ts`, `advent/written.ts`).
 - Only writing made from now on (`written.bite`, `written.hand`); older writing draws the same dots until Update card, and keeps its hand then too. Free drawings are as they were.
 - Source: two blind judges named the writing first and second among what gave our cards away (31 Dec): a clean outline, no answer to rough paper or to a step between sheets, blotches that do not follow the bumps, one hand on every card.
 - Check: `build/marks/__tests__/bite.test.ts` (older writing by fingerprint, gaps where the bumps are low), `build/__tests__/settle.test.ts` (the edge of a piece), `fonts/handwriting/__tests__/hands.test.ts` (every character in every hand).
@@ -6896,7 +6897,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 **DOC-018 · Normal close offers unsaved work** — *Met* · deduced
 
 - After a normal close, unsaved work is offered with the existing 'Unsaved work found!' corner note, not the crash note.
-- So it is when the tab was closed while its page stood still: the browser ends such a page after half a second and it cannot say goodbye. A small worker notes that it stood still (`app/src/diag/still.ts`; `session.test.ts`, `node app/tests/diag/closing.mjs`). It is told as a crash all the same when the page was short of memory, had just restored a card, or the same tab was loaded again. Not told: a page that breaks down in the middle of long work with none of these.
+- So it is when the tab was closed while its page stood still: the browser ends such a page after half a second and it cannot say goodbye. A small worker notes that it stood still (`app/src/diag/still.ts`; `session.test.ts`, `node app/tests/diag/closing.mjs`). It listens only from the first input or piece of work until 3 s after the last (`diag/awake.ts`, `still.test.ts`), so a card that lies there does not keep the computer awake; a page that begins to stand still out of complete rest and is closed in that moment is told as a crash. It is told as a crash all the same when the page was short of memory, had just restored a card, or the same tab was loaded again. Not told: a page that breaks down in the middle of long work with none of these.
 - Source: Deduced from crash-log brief §C: Serves U013: crash wording only for real crashes.
 - Check: `crash.mjs` normal-close scenario.
 - Evidence: `app/src/ui/project/overlays.tsx:289` ('Unsaved work found!'); `app/src/diag/startup.ts:5`.
@@ -7512,6 +7513,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from build order: build_plan D1: Explains an unexpected tear once without nagging.
 - Check: Cause two tear-throughs: the note shows only for the first; after dismissal and reload it does not show again.
 - Evidence: 27 Dec: the first time a move tears, one note after the drag with an Undo button, naming where to switch marks off; remembered in this browser (`gluesday.tearNoteSeen`), gone at the next change of the card (`ui/viewport/moveWords.ts`; `moveWords.test.ts`). Its words are not "Glued too long ago", which is not true of fresh glue.
+- The note stands at the foot of the side panel, not over the card, for 12 s; in a window too narrow for the panel it lies over the card for 8 s (`TEAR_NOTE_MS`; `moveWords.test.ts`, `app/tests/ui/cardfree.mjs`).
 
 **DOC-100 · 'Peels off' badges on panel sections** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
@@ -7536,6 +7538,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 **DOC-103 · Truthful peel status and first notes** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 
+- The panel's line about a stuck piece, its tooltip and what is said once it is fixed in place use the words of the sign on the card: lifts off clean, leaves a mark, or will tear the paper (`COST_OF_MOVING`, `costOfLook` in `app/src/state/moveCost.ts`; `holdState.test.tsx` asks every glue and every hand).
 - The status line after a peel is truthful and outcome-aware (what happened, the glue state, and what undo does in this mode), and a first-time note, an 'In your hand' chip with 'Stick down', a wet-glue droplet badge and a 'Peeled from here' callout for the first 3 peels explain the mode.
 - Source: Deduced from mark design §5.1-§5.3: Serves U016 for non-technical users.
 - Check: UI screenshots; status text matches predictOutcomes.
@@ -8927,6 +8930,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - A photo is redrawn before it goes into the file: no camera data or position (tried with a made JPEG that had both).
 - The page works by touch and keyboard, keeps still with reduced motion, draws nothing when nothing moves, remembers opened doors where the browser lets it, and asks nothing of the internet.
 - Source: the owner: "Yes, and I choose what is behind the doors".
+- The words behind the doors of a calendar made from now on are written as new writing on a card is, in the card's own hand, on the page that is sent and in a photo of the calendar; a long text on a small slip with a ballpoint, or its letters fill up. A calendar saved before keeps its pen (`AdventSettings.written`, `app/src/advent/written.ts`; `layout.test.ts`). The page's own little notes ("Not until the 17th!") keep their font.
 - Evidence: `app/src/advent/`, `model/advent.ts`, tests `advent/__tests__/layout.test.ts`; tried in headless Edge, the receiver's page also at phone size with touch. Not tried: a real phone, Safari, Firefox, a screen reader.
 
 **DOC-296 · Holes in the two print files** — *Met* · deduced
@@ -9535,6 +9539,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 **UI-133 · A narrow window still shows the card** — *Met* (owner: team/next-narrow) · deduced
 
 - Where the card would get less than about half the window (under 820 px wide) the side panel folds away; a paper tab over the card opens it and closes it again. Open, it lies under the card in an upright window and beside it in a wider-than-high one, and the card is fitted into what is left, so what a slider does is seen. Tool strip, top line and status line do not run over each other. Windows 1000 px and wider look as before.
+- In a wider window the options of the glue brush stand at the top of the side panel, under its tabs, not over the card one paints on; the list below makes room (`ui/panels/panelSlots.ts`; checked at 960 x 700, 1440 x 900 and 820 x 640 with `app/tests/ui/cardfree.mjs`). Under 820 px they stand beside the tools as before. The options of the other tools still open beside the tool strip.
 - Source: Deduced: the card area measured 0 px wide at 390 px and 358 px at 768 px (27 Dec).
 - Check: pictures at 390 x 844, 640 x 800, 768 x 1024, 960 x 700 with mouse, touch and keyboard; 1280 x 800 compared pixel by pixel.
 - Evidence: 27 Dec: `ui/panels/PanelFold.tsx`, the last block of `ui/app.css`; headless with the pictures looked at. Esc inside the panel closes it; another panel tab asked for by the program opens it; closing puts the view back. While it is open in an upright window, New paper, the zoom buttons, the page strip and the status chips wait. Not tried on a real phone. In a window about 480 px high the tool strip runs off the bottom, as a wide window that low already does.
@@ -9715,6 +9720,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 **UI-97 · The slider button shows the effect it controls** — *Met* (owner: slider knob build job) · user
 
 - The slider's button (the thumb or knob) is itself changed by the setting as it moves, live: a Wonkiness button tilts and jitters more, a Roughness button gets a more ragged edge, a Wrinkles button crumples, a Mess button smears glue, a Lifted edges button curls, a Blur button blurs, a Warmth or colour button takes the colour, an Age button yellows, a Shadow button casts a longer shadow, and so on. It never changes the button's hit box (44 px target), the layout, or the keyboard focus ring.
+- A Skill slider shows its own task: cutting a cut, gluing a puddle that becomes a thin even rim, lettering a crooked letter, writing a scrawl, tearing deep rags, folding a flap that misses, and materials, tidiness, taping and placing likewise (`TASK_FX` in `ui/panels/TaskFaders.tsx`; `thumbFx.test.tsx`).
 - Source: U064, 18 Dec. "It would also be great if the effect the slider controls is applied to the slider button itself as it's moved."
 - Check: Screenshots of the button at minimum, middle and maximum for every slider (the three differ measurably); the effect follows the pointer on every frame without layout work; Less motion setting respected; works in all six app looks and at every App look (wobble) level.
 - Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/kit/thumbFx.ts` and `thumbFx.css`; `thumbFx.test.tsx`, `thumbFxLive.test.tsx`; the 22 Dec audit saw the knobs change live in the served app (the Rotation knob looks the same at both ends).
@@ -13163,6 +13169,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - A ball of 6 to 50 mm (20 mm and red to begin with), beside the yarn in the craft box: put down with a click; size, colour and kind ("With tinsel", "Fluffy") are there in the Simple level too. A soft heart that light goes through, and round it thin flat strips of film of about 0.35 mm, most trimmed to one length, a few much longer and bent. Nearly all flashes have the dye's colour. It is a little flat where it is glued. The Standard view paints it with its height; in 3D paper and in photos it is a real ball that turns with the card. What is glued on it later presses its strips down. A careless hand puts it down a little askew and lets glue come out beside it; nothing else changes with skill. It is never cut in two at the card's edge, also on a card that trims other pieces, unless "Trim at the edge" is chosen for it. A burnt one is drawn from its picture only.
 - Source: owner, 30 Dec, on the things of a real card of theirs: "All three, the ball first".
+- The line round it when one points at it or picks it runs outside its fur, on a light one, so that it is seen (`craftSelectionRings`; `craftbox/__tests__/selectionRings.test.ts`).
 - Check: `craftbox/__tests__/pompom.test.ts`, `craftbox/__tests__/craftbox.test.ts`, `three/scene3d/__tests__/everyKind.test.ts`, `raytrace/__tests__/everyKind.test.ts`.
 - Evidence: one real ball beside ours, same lamp and size: middle red 169, 10, 13 (real) and 136, 12, 10 (ours); reach of the strips the same within 4 %. Built on team/next-pompom, not in main. Partly met: the side away from the lamp is darker than the real one's, there are fewer white sparks and no orange in the glow, and the rim is a little thinner.
 
@@ -13190,6 +13197,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Its holes: the program makes them (6 to 9 mm, with a punch; a small child pokes them with a pencil) through the card and the pieces that lie under it there, in the same undo step. They go where the handle goes, and close when it is laid flat or taken away; a copy gets its own. A hole of 3 mm or more within 4 mm of an end is used instead, and is never closed or moved. While dragging the old holes stay; they follow when it is let go. A leg beside the card has no hole and ends on what is there.
 - A pipe cleaner that lies flat, and every older card, is as it was.
 - Source: owner, 30 Dec, on the things of a real card of theirs.
+- The line round it when one points at it or picks it is one line round all one sees of it, its twisted ends too, and never crosses itself (`craftSelectionRings`; `selectionRings.test.ts`).
 - Check: `craftbox/__tests__/handle.test.ts`, `craftbox/__tests__/pipeCleaner.test.ts`, `raytrace/shape/__tests__/pipeOnPipe.test.ts`.
 - Evidence: one real handle beside ours, same lamp and size: middle blue 32, 60, 139 (real) and 36, 63, 120 (ours); its line within 4.5 mm of the points measured on the real one. Built on team/next-handle, not in main. Partly met: the lit rim is less bright, the knots have more lumps than the real single crossing, the wound end lies beside the leg instead of hidden under it, and the edge of the shadow is toothed.
 

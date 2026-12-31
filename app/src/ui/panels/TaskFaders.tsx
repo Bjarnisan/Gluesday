@@ -11,6 +11,7 @@ import type { PieceDefaults, TaskChannel } from '../../model/types';
 import { endCoalesce, useStore } from '../../state/store';
 import { clearTaskLevels, setTaskLevel } from '../../state/pieceDefaults';
 import { Button, Slider } from '../kit';
+import type { ThumbFxKey } from '../kit/thumbFx';
 import { ovrLabel, storedCollapse } from './controls';
 import { ALL_FOLLOW, ALL_FOLLOW_HINT, TASKS_INTRO, TASKS_TITLE, taskDiffLine, tasksSetNote, taskSetStatus } from './taskText';
 
@@ -19,6 +20,9 @@ export function TaskDiffLine(props: { defaults: PieceDefaults | undefined }) {
   const line = taskDiffLine(props.defaults?.tasks);
   return line ? <p className="pp-desc sp-every-note sp-task-diff">{line}</p> : null;
 }
+
+/** What the knob of each fader shows: the task itself, done badly at the left end and perfectly at the right. */
+export const TASK_FX: Record<TaskChannel, ThumbFxKey> = { cutting: 'skill', gluing: 'skillGluing', lettering: 'skillLettering', materials: 'skillMaterials', tidiness: 'skillTidiness', taping: 'skillTaping', placing: 'skillPlacing' };
 
 const KEY = 'pp-collapsed:style-tasks';
 
@@ -65,7 +69,7 @@ export function TaskFaders(props: { defaults: PieceDefaults | undefined; overall
                 <Slider
                   label={ovrLabel(t.name, own !== undefined, () => setTaskLevel(t.id, undefined), 'Set for this task: click to follow the overall skill again')}
                   ariaLabel={t.name}
-                  fx="skill"
+                  fx={TASK_FX[t.id]}
                   value={own ?? overall}
                   mark={own !== undefined ? overall : undefined}
                   min={0}

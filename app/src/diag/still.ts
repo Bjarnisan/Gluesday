@@ -6,13 +6,51 @@
  * writes down that the page stands still, and takes that back when the page goes on. What is still written down of a page that is gone
  * was written in its last moment. A page that crashes while it runs has nothing there.
  *
- * Costs the page one message every PULSE_MS while it is seen, and nothing at its start (the worker comes when the page first has time).
+ * The pulse beats only while something could stand still: from the first input or the first piece of work (diag/awake.ts) until REST_MS
+ * after the last. Then the page says that it rests, and nothing wakes it: a card that lies there costs no battery. What is lost: a page
+ * that begins to stand still out of complete rest, with work that told nobody, and is closed in that moment is told as a crash, as before.
+ *
+ * Costs the page one message every PULSE_MS while it is awake, and nothing at its start (the worker comes when the page first has time).
  * Without workers or a database nothing is written, and all is told as before.
  */
+import { keptAwake, onStir, REST_MS } from './awake';
 import { stillDb, type StillWord } from './stillDb';
 
 /** Together well under the half second a browser gives. */
 const PULSE_MS = 150;
+
+const INPUT = ['pointerdown', 'pointermove', 'pointerup', 'click', 'keydown', 'keyup', 'wheel', 'touchmove', 'paste', 'drop', 'change'] as const;
+
+/** Beats while the page is awake and seen, says once that it rests, and then keeps still. */
+export function pulse(id: string, say: (word: StillWord) => void): { stir(): void; stop(): void } {
+  let timer: ReturnType<typeof setInterval> | null = null, last = 0;
+  const rest = (): void => {
+    if (!timer) return;
+    clearInterval(timer);
+    timer = null;
+    say({ rest: id });
+  };
+  const stir = (): void => {
+    last = performance.now();
+    // (a page nobody sees has slow timers, and is not closed by hand while it works)
+    if (timer || document.visibilityState === 'hidden') return;
+    say({ pulse: id });
+    timer = setInterval(() => (!keptAwake() && performance.now() - last > REST_MS ? rest() : say({ pulse: id })), PULSE_MS);
+  };
+  const follow = (): void => (document.visibilityState === 'hidden' ? rest() : stir());
+  const gone = (): void => (rest(), say({ rest: id }));
+  document.addEventListener('visibilitychange', follow);
+  window.addEventListener('pagehide', gone);
+  onStir(stir);
+  const stop = (): void => {
+    if (timer) clearInterval(timer);
+    timer = null;
+    onStir(null);
+    document.removeEventListener('visibilitychange', follow);
+    window.removeEventListener('pagehide', gone);
+  };
+  return { stir, stop };
+}
 
 let started = false;
 
@@ -27,24 +65,15 @@ export function watchStill(id: string): void {
     } catch {
       return;
     }
-    let timer: ReturnType<typeof setInterval> | null = null;
-    const say = (word: StillWord): void => worker.postMessage(word);
-    // (a page nobody sees has slow timers, and is not closed by hand while it works)
-    const follow = (): void => {
-      const seen = document.visibilityState !== 'hidden';
-      if (seen === !!timer) return;
-      if (timer) clearInterval(timer);
-      timer = seen ? setInterval(() => say({ pulse: id }), PULSE_MS) : null;
-      if (!seen) say({ rest: id });
-    };
+    const { stir, stop } = pulse(id, (word) => worker.postMessage(word));
+    // (first of all, before the program's own: what an input sets going may hold the page at once)
+    for (const kind of INPUT) window.addEventListener(kind, stir, { capture: true, passive: true });
     worker.onerror = () => {
-      if (timer) clearInterval(timer);
-      timer = null;
-      document.removeEventListener('visibilitychange', follow);
+      stop();
+      for (const kind of INPUT) window.removeEventListener(kind, stir, { capture: true });
     };
-    document.addEventListener('visibilitychange', follow);
-    window.addEventListener('pagehide', () => say({ rest: id }));
-    follow();
+    // (the start is work too)
+    stir();
   };
   if (typeof requestIdleCallback === 'function') requestIdleCallback(begin, { timeout: 3000 });
   else setTimeout(begin, 500);

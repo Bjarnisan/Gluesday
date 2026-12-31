@@ -4,8 +4,9 @@
  */
 import { create } from 'zustand';
 import type { ID, PeelMark, Project } from '../../model/types';
-import { AFTER_WORDS, COST_WORDS, costOfMarks, moveCost, type MoveCost } from '../../state/moveCost';
+import { AFTER_WORDS, COST_OF_MOVING, COST_WORDS, costOfMarks, moveCost, type MoveCost } from '../../state/moveCost';
 import { useStore } from '../../state/store';
+import { noteHasPlace } from '../panels/panelSlots';
 import { toast } from '../project/overlays';
 
 /** `again`: the arrow key waits for a second press. */
@@ -23,8 +24,7 @@ export const showSign = (sign: Sign): void => useMoveSign.setState({ sign });
 export const hideSign = (): void => {
   if (useMoveSign.getState().sign) useMoveSign.setState({ sign: null });
 };
-const BIG_RESIZE: Record<MoveCost, string> = { clean: 'A big resize lifts it off clean', mark: 'A big resize leaves a mark', tear: 'A big resize will tear the paper' };
-export const signText = (s: Sign): string => (s.resize ? BIG_RESIZE[s.cost] : `${COST_WORDS[s.cost]}${s.again ? ' · press again to move' : ''}`);
+export const signText = (s: Sign): string => (s.resize ? `A big resize ${COST_OF_MOVING[s.cost]}` : `${COST_WORDS[s.cost]}${s.again ? ' · press again to move' : ''}`);
 
 // ---- the arrow keys (DOC-095): the first press only says what it costs, a second one within 1.5 s moves ------------------
 
@@ -71,7 +71,8 @@ export function disarm(): void {
 
 export const TEAR_NOTE_KEY = 'gluesday.tearNoteSeen';
 export const TEAR_NOTE = 'That tore the card where the piece lay. Undo puts it back. To move without marks, choose “leaves no mark” under “Moving a stuck piece” at the bottom.';
-const TEAR_NOTE_MS = 12000;
+/** Long enough to be read twice where it lies beside the card; over the card, in a narrow window, once and a little. */
+export const TEAR_NOTE_MS = { beside: 12000, over: 8000 } as const;
 
 let seen = false;
 const tearNoteSeen = (): boolean => {
@@ -102,13 +103,13 @@ function firstTearNote(): void {
   }
   const at = useStore.getState();
   let off: () => void = () => {};
-  const close = toast(TEAR_NOTE, 'warn', TEAR_NOTE_MS, {
+  const close = toast(TEAR_NOTE, 'warn', noteHasPlace() ? TEAR_NOTE_MS.beside : TEAR_NOTE_MS.over, {
     label: 'Undo',
     onClick: () => {
       off();
       useStore.getState().undo();
     },
-  });
+  }, { aside: true });
   off = useStore.subscribe((s) => {
     if (s.project.id === at.project.id && s.past === at.past) return;
     off();

@@ -258,7 +258,7 @@ export function CutSection(props: Props) {
       <div className={skillState === 'follow' ? 'pp-follow-on' : undefined}>
         <Slider
           label="Skill"
-          fx="skill"
+          fx={mixed('tool') ? 'skill' : look.tool === 'torn' ? 'skillTearing' : look.tool === 'folded' ? 'skillFolding' : 'skill'}
           value={look.skill}
           min={0}
           max={1}

@@ -7,12 +7,11 @@
 import type { Engine } from '../engine/Engine';
 import { adventOf, isChristmas, targetDay, todayDay } from '../model/advent';
 import { asRectangle } from '../model/cardShapes';
-import { createShapeLayer, createTextLayer } from '../model/factory';
 import type { Layer, Project } from '../model/types';
 import { rng, type DoorPlan } from './layout';
 import { cutOutsOf, inside, numberLayers } from './make';
 import { keepClear, planDoors, skillOf } from './plan';
-import { wrapLines } from './slips';
+import { slipLayers } from './written';
 
 export type P2 = [number, number];
 
@@ -73,27 +72,6 @@ export function leftOpen(doors: readonly DoorPlan[], seed: number, skill: number
   });
 }
 
-/** A slip of paper with a few words in felt-tip, inside a box (canvas px). */
-function slip(p: Project, words: string, cx: number, cy: number, w: number, h: number, seed: number): Layer[] {
-  const k = p.canvas.dpi / 25.4, r = rng(seed), turn = (r() - 0.5) * 0.09, paper = createShapeLayer(p, 'rect', '#f7f0dd'), text = createTextLayer(p, words, { balance: false });
-  paper.id = `advent_slip_${seed}`;
-  paper.seed = seed >>> 0;
-  paper.width = Math.round(w);
-  paper.height = Math.round(h);
-  paper.transform = { ...paper.transform, x: cx, y: cy, rotation: turn, scale: 1 };
-  // (a written letter takes about 0.8 of the height of a capital: fonts/handwriting)
-  const [wide, tall] = [(w / k) * 0.86, (h / k) * 0.84];
-  let size = Math.min(wide / 4, tall * 0.5), lines = [words];
-  for (; size > 1.2; size *= 0.94) {
-    lines = wrapLines(words, wide, (s) => s.length * 0.8 * size);
-    if (lines.length * 1.6 * size <= tall) break;
-  }
-  Object.assign(text, { id: `advent_words_${seed}`, seed: (seed + 5) >>> 0, text: lines.join('\n'), written: { v: 1, tool: 'felt' }, sizeMm: size, lineSpacing: 1.6, colorMode: 'single', palette: ['#2a2630'], letterColors: [], backing: 'none' });
-  delete text.wrap;
-  text.transform = { ...text.transform, x: cx, y: cy, rotation: turn, scale: 1 };
-  return [paper, text];
-}
-
 /** `e`: an engine of its own that has `project`, all its pieces cut. */
 export async function calendarOf(project: Project, e: Engine): Promise<Calendar> {
   const s = adventOf(project), p: Project = { ...asRectangle(project), candle: undefined, opening: undefined }, k = p.canvas.dpi / 25.4, skill = skillOf(p);
@@ -104,7 +82,7 @@ export async function calendarOf(project: Project, e: Engine): Promise<Calendar>
   const seen = doors.slice(0, n), shown = (l: Layer): boolean => seen.some((d) => l.transform.x / k > d.box[0] && l.transform.x / k < d.box[2] && l.transform.y / k > d.box[1] && l.transform.y / k < d.box[3]);
   const words = seen.flatMap((d) => {
     const says = made.doors[d.day - 1].words, [x0, y0, x1, y1] = d.box.map((v) => v * k);
-    return says === undefined ? [] : slip(p, says, (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.86, (y1 - y0) * 0.82, s.seed + d.day);
+    return says === undefined ? [] : slipLayers(p, s, says, (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.86, (y1 - y0) * 0.82, s.seed + d.day);
   });
   const back: Project = { ...made.day, layers: [...made.day.layers, ...made.lit.layers].filter(shown).concat(words), background: { ...made.day.background, edge: 'clean' } };
   return { card: { ...p, layers: [...p.layers, ...numberLayers(p, doors, k, s.seed).flatMap((x) => [x.disc, x.text])] }, back, leaves };
