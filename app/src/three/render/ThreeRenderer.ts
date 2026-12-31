@@ -658,12 +658,15 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    */
   protected override glowPrepass(...args: Parameters<Renderer['glowPrepass']>): ReturnType<Renderer['glowPrepass']> {
     this.small = this.want.spread && !this.filing;
-    const pending = this.pending;
+    const pending = this.pending, want = this.want;
+    // (it is kept and never refined: the passes of an ordinary first picture, also when the wheel or a turning pose asked for fewer)
+    this.want = { ...want, first: undefined };
     try {
       return super.glowPrepass(...args);
     } finally {
       this.small = false;
       this.pending = pending;
+      this.want = want;
     }
   }
 
