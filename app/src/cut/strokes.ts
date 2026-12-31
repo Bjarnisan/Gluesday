@@ -12,6 +12,7 @@
  * Without facet parameters a facet == a snip (one chord per stroke). Corners get their own
  * treatment (mitred, chamfered, spiked, overcut, notched, filleted).
  */
+import { longEnough, seatSnips, type Seating } from './seatedJoins';
 import type { Vec2 } from '../model/types';
 import { grainPull } from '../model/grain';
 import { dedupe, pointInRing, removeSelfIntersections, resample, signedArea, type Ring } from '../geometry/polygon';
@@ -127,6 +128,10 @@ export interface StrokeParams {
   profile?: (j: number, u: number, strokeLen: number) => number;
   /** Lays snip j itself, from the aimed path under it, in place of the hand's drift and wobble (corner = it starts at one). */
   snipShape?: (j: number, aimed: Vec2[], corner: boolean) => Vec2[];
+  /** The blades are set in again in the last tooth: how the snips and their pattern meet (cut/seatedJoins.ts). Needs `profile`. */
+  seat?: Seating;
+  /** No cut into the paper beyond a corner is longer than this. */
+  slitMostPx?: number;
   /** Resample spacing for profiled strokes (px). */
   profileSpacingPx?: number;
   /**
@@ -337,6 +342,8 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
     const align = (p.facetMax as number) >= p.lenMin * 1.2;
     sbk = planStrokes(info, align ? Array.from(facetSet) : cornerIdx, rng, p.lenMin, p.lenMax, Infinity, p.maxLen);
   }
+  // (a snip that is set in again in a tooth has at least a tooth to set it in)
+  if (p.seat) sbk = longEnough(sbk, 1.25 * p.seat.periodPx, (k) => arcAt(info, k), (k) => cornerAt.has(wrap(k)));
   const bounds: Boundary[] = sbk.map((k) => ({ k, corner: cornerAt.get(wrap(k)) ?? null, facet: facetSet.has(wrap(k)) }));
   const nb = bounds.length - 1; // number of snips (last boundary == first + n)
 
@@ -366,6 +373,7 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
   // 4. build the snips (raw = before the blade profile; used for directions at the junctions)
   const strokes: Vec2[][] = [];
   const raw: Vec2[][] = [];
+  const ampKs: number[] = [];
   for (let j = 0; j < nb; j++) {
     const ka = bounds[j].k, kb = bounds[j + 1].k;
     const sa = arcAt(info, ka), sb = arcAt(info, kb);
@@ -407,6 +415,11 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
         }
         ampK = Math.max(0.4, Math.min(1, (0.3 * hw) / p.profileAmpPx));
       }
+      if (p.seat) {
+        ampKs.push(ampK);
+        strokes.push(poly);
+        continue;
+      }
       const out: Vec2[] = [];
       let u = 0;
       for (let i = 0; i < poly.length; i++) {
@@ -420,6 +433,7 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
     }
     strokes.push(poly);
   }
+  if (p.seat && p.profile) seatSnips(strokes.map((line, j) => ({ line, corner: !!bounds[j].corner, ampK: ampKs[j] })), p.profile, p.seat, p.profileSpacingPx ?? p.spacingPx).forEach((s, j) => void (strokes[j] = s));
 
   // 5. junctions: decorate the join between snip j-1 and snip j
   const extra: Vec2[][] = new Array(nb).fill(null).map(() => []); // inserted before snip j
@@ -473,6 +487,18 @@ export function strokeCut(ring: Ring, p0: StrokeParams, rng: Rng, seed: number):
     const nOut = N(info, bounds[j].k);
     const into: Vec2 = [-nOut[0], -nOut[1]];
     const maxTrim = Math.min(la, lb) * 0.4;
+    if (p.seat) {
+      // the edge itself is done; the blades may have run on into the paper where the line turns inwards
+      const cutOn = (from: Vec2, d: Vec2, len: Range): void => {
+        slits.push(slitLine(from, d, Math.min(p.slitMostPx ?? Infinity, evCap(bounds[j].k, widthCap(bounds[j].k, pick(rng, len)))), p.slitWidthPx, rng));
+        ev('overcut', from);
+      };
+      if (c && !c.convex) {
+        if (rng.chance(p.concave.slitInProb)) cutOn(J, dIn, p.concave.slitLenPx);
+        if (rng.chance(p.concave.slitOutProb)) cutOn(b[0], [-dOut[0], -dOut[1]], p.concave.slitLenPx);
+      } else if (!c && bounds[j].facet && cross < -0.07 && rng.chance(p.overshootProb)) cutOn(J, dIn, p.overshootLenPx);
+      continue;
+    }
     if (c && p.undercut && rng.chance(p.undercut.prob)) {
       // the cuts stopped short of the corner; pulling the piece out tore the uncut bridge
       const g = pick(rng, p.undercut.lenPx);

@@ -180,6 +180,7 @@ function toWire(src: PieceSource, pool: PieceWorkerPool): { wire: WireSource; ne
       elevationMm: src.elevationMm,
       lettering: src.lettering,
       marginMm: src.marginMm,
+      cutOut: src.cutOut,
       seed: src.seed,
       paperSeed: src.paperSeed,
       layerId: src.layerId,

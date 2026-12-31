@@ -15,6 +15,7 @@ import type { Vec2 } from '../model/types';
 import { hashSeed } from '../util/random';
 import type { ToolContext } from './context';
 import { hashU01 } from './scale';
+import { WHOLE, type Seating } from './seatedJoins';
 import { featureWidthPx, type StrokeCutResult, type StrokeParams } from './strokes';
 
 type ByLevel = readonly [number, number, number, number, number];
@@ -34,6 +35,11 @@ const LEN_LO: ByLevel = [15, 18, 20, 100, 100];
 const LEN_HI: ByLevel = [28, 31, 34, 100, 100];
 /** The most a straight snip may stand off the curve it follows, mm: a steadier hand takes shorter bites. */
 const SAG_MM: ByLevel = [1.3, 1.1, 0.8, 0.55, 0];
+/** From drawV 11 the step is this share of the above, and the pattern is at most this far out at a join (periods). */
+const STEP_AGAIN = 0.6;
+const SLIP: ByLevel = [0.22, 0.18, 0.13, 0.06, 0];
+/** Air between the innermost points of the pattern and the subject of a cut-out photo, mm. */
+const AIR_MM = 0.1;
 /** From Weekend crafter up nothing thinner than this (mm) is left on the edge. */
 const THORN_MM = 0.5;
 
@@ -50,6 +56,8 @@ export interface HandJoins {
   phaseAt: (j: number, strokeLen: number, periodPx: number) => number;
   /** What is too thin to stay on comes off the finished cut. */
   finish: (res: StrokeCutResult) => StrokeCutResult;
+  /** From drawV 11: how the blades are set in again (seatedJoins.ts); `inPx`: how far the pattern reaches in from its line. Then `phaseAt` only reads. */
+  seat: ((p: StrokeParams, periodPx: number, inPx: number, notch: Pick<Seating, 'notch' | 'nextNotch'>) => void) | null;
 }
 
 /** The hand at one ring, or null: an older piece, or a hand that does not miss. */
@@ -57,10 +65,12 @@ export function handJoins(ring: Ring, ctx: ToolContext, tool: 'pinking' | 'deckl
   const ladder = ctx.ladder ?? 0.5;
   if (!ctx.snipJoins || ladder >= 1) return null;
   const mm = ctx.pxPerMm;
+  const again = ctx.snipJoins === 2;
+  let slack = Infinity; // how far a snip may come in from its line before its pattern is in the subject
   const fw = featureWidthPx(ring);
   const small = fw > 0 ? fw : Infinity;
   // (the usual roughness of a piece, .2, is 1; small craft shears and narrow paper take smaller steps)
-  const size = Math.min(1.35, 0.85 + 0.75 * ctx.rough) * bladeScale;
+  const size = Math.min(1.35, 0.85 + 0.75 * ctx.rough) * bladeScale * (again ? STEP_AGAIN : 1);
   const miss = at(MISS, ladder);
   const stepLo = Math.min(at(STEP_LO, ladder) * size * mm, 0.06 * small), stepHi = Math.min(at(STEP_HI, ladder) * size * mm, 0.11 * small);
   const offMax = Math.min(at(OFF_MM, ladder) * size * mm, 0.11 * small);
@@ -117,7 +127,25 @@ export function handJoins(ring: Ring, ctx: ToolContext, tool: 'pinking' | 'deckl
       const home = Math.atan2(-start, chord);
       turned = angle + Math.max(-0.4 * turnLo, Math.min(0.4 * turnLo, home - angle));
     }
-    const end = Math.max(-offMax, Math.min(offMax, start + Math.tan(turned) * chord));
+    let end = Math.max(-offMax, Math.min(offMax, start + Math.tan(turned) * chord));
+    if (slack < Infinity) {
+      // the subject comes first: the blade is laid so far out that no point of the pattern gets into it
+      const spots = pts.map((q) => {
+        const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (chord * chord)));
+        return [t, straight * (mid - ((q[0] - a[0]) * nx + (q[1] - a[1]) * ny))] as const;
+      });
+      for (let round = 0; round < 12; round++) {
+        let worst = 1e-3, where = 0.5;
+        for (const [t, m] of spots) {
+          const short = -slack - (m + start + (end - start) * t);
+          if (short > worst) (worst = short), (where = t);
+        }
+        if (worst <= 1e-3) break;
+        const w = (1 - where) * (1 - where) + where * where;
+        start += (worst * (1 - where)) / w;
+        end += (worst * where) / w;
+      }
+    }
     angle = Math.atan2(end - start, chord);
     off = end;
     return pts.map((q) => {
@@ -135,6 +163,7 @@ export function handJoins(ring: Ring, ctx: ToolContext, tool: 'pinking' | 'deckl
       p.lenMax = Math.min(p.lenMax, at(LEN_HI, ladder) * mm);
     },
     phaseAt(j, strokeLen, periodPx) {
+      if (again) return phase[j];
       if (phase[j] === undefined) {
         // seated in the last notch the pattern just goes on; missed, it starts a good part of a tooth out, either way; round a
         // corner it starts anywhere
@@ -145,7 +174,31 @@ export function handJoins(ring: Ring, ctx: ToolContext, tool: 'pinking' | 'deckl
       return phase[j];
     },
     finish(res) {
-      return ladder >= 0.5 ? { ...res, ring: trimThorns(res.ring, mm, THORN_MM) } : res;
+      return again || ladder >= 0.5 ? { ...res, ring: trimThorns(res.ring, mm, THORN_MM) } : res;
+    },
+    seat: !again ? null : (p, periodPx, inPx, notch) => {
+      if (ctx.keepOut) {
+        slack = Math.max(0, ctx.marginMm * mm - inPx - AIR_MM * mm);
+        p.slitMostPx = Math.max(0.3, ctx.marginMm) * mm;
+      }
+      p.seat = {
+        periodPx,
+        ...notch,
+        phase(j, ended, corner, look) {
+          if (ended === null) return (phase[j] = u(j, 7));
+          if (!corner) {
+            const slip = missed[j] ? (u(j, 5) < 0.5 ? -1 : 1) * at(SLIP, ladder) * (0.5 + 0.5 * u(j, 6)) : 0;
+            return (phase[j] = ended + slip);
+          }
+          // a new side begins anywhere on the blade where the corner comes out whole
+          let best = 0, whole = -1;
+          for (let k = 0; k < 12 && whole < WHOLE; k++) {
+            const x = ended + ((u(j, 7) + (5 * k) / 12) % 1), w = ((phase[j] = x), look(x));
+            if (w > whole) (whole = w), (best = x);
+          }
+          return (phase[j] = best);
+        },
+      };
     },
   };
 }

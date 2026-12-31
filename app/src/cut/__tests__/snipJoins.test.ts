@@ -1,5 +1,5 @@
 /**
- * Patterned scissors show a hand where the snips join (cut/snipJoins.ts, CUT-238): pieces from drawV 10 on, below God-like.
+ * Patterned scissors show a hand where the snips join (cut/snipJoins.ts, CUT-238): pieces from drawV 10 on, below God-like. From drawV 11: cut/seatedJoins.ts.
  * The numbers for the pieces of drawV 9 were written down with the program as it was before. They are never written anew to fit.
  */
 import { describe, expect, it } from 'vitest';
@@ -18,10 +18,11 @@ const SHAPES: Record<'rect' | 'circle', Vec2[]> = {
 };
 const NINE: Partial<CutParams> = { v: 2, tagsFall: true, handCut: true, lips: true, steered: true, unevenRim: true, smallRound: true };
 const TEN: Partial<CutParams> = { ...NINE, snipJoins: true };
+const ELEVEN: Partial<CutParams> = { ...NINE, snipJoins: 2 };
 
-function cut(shape: Vec2[], tool: CutToolId, skill: number, seed: number, mark: Partial<CutParams>) {
+function cut(shape: Vec2[], tool: CutToolId, skill: number, seed: number, mark: Partial<CutParams>, cutOut?: true) {
   const look = lookFor(tool, skill, { ...mark, seed, marginMm: 1 });
-  return cutPiece(source(maskFromRings([shape], W, W), look, { outline: [shape.map(([x, y]) => [x - C, y - C] as Vec2)], seed }), MM);
+  return cutPiece(source(maskFromRings([shape], W, W), look, { outline: [shape.map(([x, y]) => [x - C, y - C] as Vec2)], seed, ...(cutOut ? { cutOut } : {}) }), MM);
 }
 const line = (rings: readonly Vec2[][]) => rings.map((r) => r.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' '));
 const num = (shape: Vec2[], tool: CutToolId, skill: number, mark: Partial<CutParams>) =>
@@ -46,8 +47,9 @@ describe('patterned scissors: the joins between snips', () => {
   it('come with drawV 10, the mark of a new piece', () => {
     const p = createProject({ styleId: 'cutglue' });
     const l = createShapeLayer(p, 'circle');
-    expect(l.drawV).toBe(10);
-    expect(resolveLook(p, l).cut.snipJoins).toBe(true);
+    expect(l.drawV).toBe(11);
+    expect(resolveLook(p, l).cut.snipJoins).toBe(2);
+    expect(resolveLook(p, { ...l, drawV: 10 }).cut.snipJoins).toBe(true);
     expect(resolveLook(p, { ...l, drawV: 9 }).cut.snipJoins).toBeUndefined();
   });
 
@@ -60,7 +62,18 @@ describe('patterned scissors: the joins between snips', () => {
     for (const [tool, shape, skill, hash] of was) expect(num(SHAPES[shape], tool, skill, NINE), `${tool} ${shape} ${skill}`).toBe(hash);
   }, 120000);
 
+  it('pieces of drawV 10 keep theirs too, a cut-out photo as well (numbers written down before drawV 11 came)', () => {
+    const was: [CutToolId, 'rect' | 'circle', number, number][] = [
+      ['pinking', 'rect', 0.25, 3218987267], ['pinking', 'rect', 0.5, 3389747281], ['pinking', 'rect', 0.75, 171784210],
+      ['pinking', 'circle', 0, 2047099542], ['pinking', 'circle', 0.5, 1977381969],
+      ['deckle', 'rect', 0.25, 3201232803], ['deckle', 'rect', 0.75, 3517264685], ['deckle', 'circle', 0, 2035142893], ['deckle', 'circle', 0.5, 3767100508],
+    ];
+    for (const [tool, shape, skill, hash] of was) expect(num(SHAPES[shape], tool, skill, TEN), `${tool} ${shape} ${skill}`).toBe(hash);
+    for (const tool of ['pinking', 'deckle'] as const) expect(line(cut(SHAPES.circle, tool, 0.25, 3, TEN, true).rings)).toEqual(line(cut(SHAPES.circle, tool, 0.25, 3, TEN).rings));
+  }, 120000);
+
   it('a God-like hand misses none: the same cut as before', () => {
+    for (const tool of ['pinking', 'deckle'] as const) for (const cutOut of [undefined, true] as const) expect(line(cut(SHAPES.circle, tool, 1, 3, ELEVEN, cutOut).rings)).toEqual(line(cut(SHAPES.circle, tool, 1, 3, NINE).rings));
     for (const tool of ['pinking', 'deckle'] as const) expect(line(cut(SHAPES.circle, tool, 1, 3, TEN).rings)).toEqual(line(cut(SHAPES.circle, tool, 1, 3, NINE).rings));
   });
 
@@ -82,10 +95,89 @@ describe('patterned scissors: the joins between snips', () => {
     for (const r of [3, 6, 28])
       for (const tool of ['pinking', 'deckle'] as const)
         for (const skill of [0, 0.25, 0.5, 0.75])
-          for (const seed of [1, 2]) {
-            const c = cut(circleRing(C, C, r * MM), tool, skill, seed, TEN);
+          for (const [seed, mark] of [[1, TEN], [2, TEN], [1, ELEVEN], [2, ELEVEN]] as const) {
+            const c = cut(circleRing(C, C, r * MM), tool, skill, seed, mark);
             expect(c.rings.length).toBeGreaterThan(0);
             for (const ring of c.rings) expect(crossings(ring), `${tool} r ${r} skill ${skill} seed ${seed}`).toBe(0);
           }
+  }, 120000);
+});
+
+/** Points every tenth of a mm along the edge. */
+function walk(r: readonly Vec2[]): Vec2[] {
+  const out: Vec2[] = [], step = 0.1 * MM;
+  let left = 0;
+  r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let t = left;
+    for (; t < d; t += step) out.push([a[0] + ((b[0] - a[0]) * t) / d, a[1] + ((b[1] - a[1]) * t) / d]);
+    left = t - d;
+  });
+  return out;
+}
+/** Splinters and hairs of gaps: places where the edge comes back to within .7 mm of itself on a way of 1.6 mm (a tip of under 52 degrees; the teeth have 90). */
+function sharp(r: readonly Vec2[]): number {
+  const q = walk(r), n = q.length;
+  let found = 0, last = -99;
+  for (let i = 0; i < n; i++) {
+    const a = q[(i - 8 + n) % n], b = q[(i + 8) % n];
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) >= 0.7 * MM) continue;
+    if (i - last > 6) found++;
+    last = i;
+  }
+  return found;
+}
+const inside = (p: Vec2, r: readonly Vec2[]): boolean => r.reduce((is, a, i) => { const b = r[(i + 1) % r.length]; return a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0] ? !is : is; }, false);
+/** How far (mm) the cut goes into the subject. The rings are about the middle of the piece. */
+function bite(subject: readonly Vec2[], r: readonly Vec2[]): number {
+  let most = 0;
+  for (const [x, y] of walk(subject)) {
+    const p: Vec2 = [x - C, y - C];
+    if (inside(p, r)) continue;
+    most = Math.max(most, Math.min(...r.map((a, i) => { const b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]); })));
+  }
+  return most / MM;
+}
+/** A subject with lobes and hollows, about 70 x 60 mm. */
+const LOBES: Vec2[] = Array.from({ length: 300 }, (_, i) => {
+  const a = (i / 300) * 2 * Math.PI, r = (25 + 6 * Math.sin(3 * a + 1) + 3 * Math.sin(5 * a)) * MM;
+  return [C + 1.2 * r * Math.cos(a), C + r * Math.sin(a)];
+});
+const outer = (c: { rings: Vec2[][] }): Vec2[] => c.rings.reduce((a, b) => (b.length > a.length ? b : a));
+
+describe('patterned scissors from drawV 11: the blades are set in again in the last tooth', () => {
+  it('no splinter and no lone spike round a curve, where the cut of drawV 10 had several on every piece', () => {
+    let before = 0;
+    for (const tool of ['pinking', 'deckle'] as const)
+      for (const skill of [0, 0.25, 0.5, 0.75])
+        for (const seed of [1, 2, 3, 4]) {
+          expect(sharp(outer(cut(SHAPES.circle, tool, skill, seed, ELEVEN))), `${tool} ${skill} seed ${seed}`).toBe(0);
+          before += sharp(outer(cut(SHAPES.circle, tool, skill, seed, TEN)));
+        }
+    expect(before).toBeGreaterThan(60);
+  }, 120000);
+
+  it('the joins are still seen: other teeth than those of a blade that never misses, below God-like', () => {
+    // the widths of the teeth along a straight side, notch to notch
+    const widths = (skill: number, seed: number): number[] => {
+      const r = outer(cut(SHAPES.rect, 'pinking', skill, seed, ELEVEN)).filter(([x, y]) => Math.abs(x) < 34 * MM && y < 0);
+      const at = r.filter((q, i) => i > 2 && i < r.length - 3 && [1, 2, 3].every((k) => q[1] > r[i - k][1] && q[1] >= r[i + k][1])).map((q) => q[0] / MM).sort((a, b) => a - b);
+      return at.slice(1).map((x, i) => x - at[i]);
+    };
+    const off = (skill: number) => [1, 2, 3, 4, 5, 6].flatMap((seed) => widths(skill, seed)).filter((w) => Math.abs(w - 4.6) > 0.25).length;
+    expect(off(0.25)).toBeGreaterThan(4);
+    expect(off(0.75)).toBeLessThan(off(0.25));
+  }, 120000);
+
+  it('the pattern stays out of the subject of a cut-out photo', () => {
+    let before = 0;
+    for (const tool of ['pinking', 'deckle'] as const)
+      for (const skill of [0, 0.25, 0.5, 0.75])
+        for (const seed of [1, 2, 3]) {
+          // (a hand of Daycare may graze it)
+          expect(bite(LOBES, outer(cut(LOBES, tool, skill, seed, ELEVEN, true))), `${tool} ${skill} seed ${seed}`).toBeLessThan(skill ? 0.2 : 0.35);
+          before = Math.max(before, bite(LOBES, outer(cut(LOBES, tool, skill, seed, TEN, true))));
+        }
+    expect(before).toBeGreaterThan(1);
   }, 120000);
 });

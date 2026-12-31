@@ -251,8 +251,10 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     }
   }
   if (isPiece(l) && l.drawV !== NEW_PIECE_MARKS.drawV) {
+    // (from drawV 10 on only patterned scissors cut another way: cut/seatedJoins.ts)
+    const shows = l.drawV !== 10 || ['pinking', 'deckle'].includes(resolveLook(d as Project, l as Layer).cut.tool);
     l.drawV = NEW_PIECE_MARKS.drawV;
-    if (!written(l)) note('cut');
+    if (shows && !written(l)) note('cut');
   }
   if (l.kind === 'text' && l.clipV !== NEW_PIECE_MARKS.clipV) {
     l.clipV = NEW_PIECE_MARKS.clipV;

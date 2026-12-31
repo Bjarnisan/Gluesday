@@ -106,6 +106,7 @@ export interface WireSource {
   elevationMm: number;
   lettering?: boolean;
   marginMm?: number;
+  cutOut?: true;
   seed: number;
   paperSeed?: number;
   layerId?: string;

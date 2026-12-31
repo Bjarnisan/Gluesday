@@ -117,7 +117,9 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
   // A negative margin moves that "inner points touch the line" rule inward with it: the inner
   // points then reach |margin| into the subject (continuous at 0).
   const blade = bladeScale(featureMm);
-  const depth = tool === 'pinking' ? 1.2 * blade * blade : tool === 'deckle' ? 0.9 * blade * blade : 0;
+  // (from drawV 11 round the subject of a photo by the whole depth of the pattern and a hair more: its inner points stay out of it)
+  const clear = cut.snipJoins === 2 && !!src.cutOut && ladder < 1;
+  const depth = tool === 'pinking' ? (clear ? 1.25 * blade : 1.2 * blade * blade) : tool === 'deckle' ? (clear ? 1.1 * blade : 0.9 * blade * blade) : 0;
   if (depth > 0) marginMm = marginMm < 0 ? marginMm + depth : Math.max(marginMm, depth);
   const seed = cutSeed(src, tool);
   // grain: along one side of the sheet (portrait or landscape print), a few degrees off;
@@ -188,7 +190,8 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     rng: new Rng(seed),
     paper: getPaperType(src.look.paper.type),
     look: src.look,
-    ...(cut.snipJoins ? { snipJoins: true } : {}),
+    ...(cut.snipJoins ? { snipJoins: cut.snipJoins } : {}),
+    ...(src.cutOut ? { keepOut: true } : {}),
     ...(cut.eaten ? { eaten: true } : {}),
     ...(cut.held ? { held: true } : {}),
     featureMm,
