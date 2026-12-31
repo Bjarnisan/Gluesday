@@ -55,6 +55,7 @@ export const MARKS: Record<string, true | string> = {
   'GlueParams.holeV': true,
   'CraftLayer.sewV': true,
   'CraftLayer.cordV': true,
+  'CraftLayer.cordSim': 'an experiment behind a switch of the test build (craftbox/rest.ts): no card gets it before the owner has seen it',
   'CraftLayer.pipeV': true,
   'CraftLayer.holeV': true,
   'TapeLayer.laid': true,

@@ -36,6 +36,9 @@ export const FROM_DESK_FOLDS = 2 as const;
 /** `?threads=1` in a test build: hot glue laid from now on has threads as the melt draws them out (glue/strings/). Off: the owner has not decided yet. */
 export const DRAWN_THREADS = TEST_SWITCHES && typeof location !== 'undefined' && /[?&]threads=1(&|$)/.test(location.search);
 
+/** `?cordsim=1` in a test build: cord and wool laid from now on come to rest as a bundle of strands does (craftbox/rest.ts). Off: the owner has not decided yet. */
+export const CORD_RESTS = TEST_SWITCHES && typeof location !== 'undefined' && /[?&]cordsim=1(&|$)/.test(location.search);
+
 /** What is kept with a smear of glue as it is squeezed or brushed now, by a hand of this skill. */
 export function glueLaid(glue: GlueTypeId, skill: number): NonNullable<GlueLayer['laid']> {
   return {

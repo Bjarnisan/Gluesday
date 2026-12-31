@@ -606,6 +606,8 @@ export interface GoldMend {
 export interface CraftLayer extends LayerBase {
   /** Cord: 2 = matt cotton string, plies not quite alike, a short fur, undone ends, in all three views. Absent = the hard even cord. */
   cordV?: 2;
+  /** Cord and wool: 1 = it comes to rest as a bundle of strands does (craftbox/rest.ts). An experiment behind a switch of the test build; absent = it follows the drawn line. */
+  cordSim?: 1;
   /** Pipe cleaner and tinsel: 2 = the twist's bundles stand clear of one another, and red or blue film flashes red or blue (craftbox/pipe.ts). Absent = as before. */
   pipeV?: 2;
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
