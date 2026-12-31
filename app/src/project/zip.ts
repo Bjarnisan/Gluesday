@@ -53,6 +53,7 @@ import { normalizeDryFitMoves, recordedMoves, setRecordedMoves } from '../state/
 import { DAMAGED_GROUPS_WARNING, groupsDamaged, normalizeGroups } from '../model/groupsHeal';
 import type { GroupSet } from '../model/groups';
 import { newId } from '../util/random';
+import { finish } from '../util/steps';
 import { allLayers, OPENING_VERSION, PAGE_IDS, PAGE_MARKS, PAGE_PARTS, type Opening, type PageContent, type PageId, type PageMark } from '../model/pages';
 import { ASPECT_MAX, ASPECT_MIN } from '../engine/layerGeometry';
 import { createGlitterLayer, GLITTER_MIME, normalizeGlitterLayer } from '../glitter/model';
@@ -257,10 +258,19 @@ export function tooBigToOpen(bytes: Uint8Array, project: Project): TooBig | null
 
 /** Parses a .gluesday / .xmascard file (zip) — or a bare project.json — into a validated project + asset bytes. */
 export function unpackProject(bytes: Uint8Array): UnpackedProject {
+  return finish(unpackSteps(bytes));
+}
+
+/** Pictures unpacked between two pauses. */
+const UNPACK_AT_ONCE_BYTES = 8 * 1024 ** 2;
+
+/** The same with pauses (util/stepRunner.ts): the page lives on while a large card is read. */
+export function* unpackSteps(bytes: Uint8Array): Generator<void, UnpackedProject> {
   let files: Record<string, Uint8Array>;
   const skipped: string[] = [];
   /** Every asset file in the zip; one is unpacked when the card (or its undo history) names it. */
   const assetPaths: string[] = [];
+  const sizes = new Map<string, number>();
   const damaged = <T>(run: () => T): T => {
     try {
       return run();
@@ -272,7 +282,7 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
   if (isZip(bytes)) {
     // the limits are looked at for the whole file first: nothing is unpacked from one that passes them
     const rest = new Set<string>();
-    damaged(() => listZip(bytes, (f) => (/(^|\/)assets\//.test(f.name) ? assetPaths.push(f.name) : rest.add(f.name), false), skipped));
+    damaged(() => listZip(bytes, (f) => (/(^|\/)assets\//.test(f.name) ? (assetPaths.push(f.name), sizes.set(f.name, f.originalSize)) : rest.add(f.name), false), skipped));
     files = damaged(() => unzipSync(bytes, { filter: (f) => rest.has(f.name) }));
   } else if (bytes.length && (bytes[0] === 0x7b || (bytes[0] === 0xef && bytes[3] === 0x7b))) {
     // a bare project.json ("{")
@@ -287,6 +297,7 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
     if (!pj) throw new ProjectFileError('The file has no project.json — it is not a card file.');
     prefix = pj.slice(0, -PROJECT_JSON.length);
   }
+  yield;
   let json: unknown;
   let projectJsonText = '';
   try {
@@ -294,13 +305,16 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
     projectJsonText = text;
     if (nestedDeeperThan(text, MAX_JSON_DEPTH)) throw new ProjectFileError(`This card cannot be opened: its description is nested more than ${MAX_JSON_DEPTH} levels deep, and a card never is.`);
+    yield;
     json = JSON.parse(text);
   } catch (e) {
     if (e instanceof ProjectFileError) throw e;
     throw new ProjectFileError(`project.json is not valid JSON (${(e as Error).message}).`);
   }
+  yield;
   const warnings: string[] = [];
   const project = normalizeProject(json, warnings);
+  yield;
   setRecordedMoves(project.id, project.dryFitMoves); // the saved dry-fit moves go back into the recorder (DOC-089)
 
   // index asset files by id
@@ -313,7 +327,18 @@ export function unpackProject(bytes: Uint8Array): UnpackedProject {
     byId.set(id, { path, ext: dot > 0 ? base.slice(dot + 1) : '' });
   }
   const named = new Set([prefix + THUMBNAIL_PATH, ...Object.keys(project.assets).flatMap((id) => byId.get(id)?.path ?? [])]);
-  if (assetPaths.length) Object.assign(files, damaged(() => unzipSync(bytes, { filter: (f) => named.has(f.name) })));
+  const some = new Set<string>();
+  let size = 0;
+  for (const path of [...new Set(assetPaths)].filter((x) => named.has(x))) {
+    some.add(path);
+    size += sizes.get(path)!;
+    if (size < UNPACK_AT_ONCE_BYTES) continue;
+    Object.assign(files, damaged(() => unzipSync(bytes, { filter: (f) => some.has(f.name) })));
+    some.clear();
+    size = 0;
+    yield;
+  }
+  if (some.size) Object.assign(files, damaged(() => unzipSync(bytes, { filter: (f) => some.has(f.name) })));
   const assets = new Map<ID, { mime: string; bytes: Uint8Array }>();
   for (const [id, meta] of Object.entries(project.assets)) {
     const f = byId.get(id);

@@ -6,6 +6,7 @@
  */
 import { cleanedOrSame } from '../assets/cleanImage';
 import { log } from '../diag/log';
+import { yieldToMain } from '../util/stepRunner';
 import { packParts, type FilePart, type PackAnswer, type Job } from './packParts';
 
 /** A worker that is not asked anything goes: a packed card leaves it with as much memory as the card is large. */
@@ -89,6 +90,7 @@ export async function cleanedBeside(bytes: Uint8Array): Promise<Uint8Array> {
     const copy = bytes.slice();
     return await ask({ do: 'clean', bytes: copy }, bytes.length, [copy.buffer]);
   } catch {
+    await yieldToMain();
     return cleanedOrSame(bytes);
   }
 }
