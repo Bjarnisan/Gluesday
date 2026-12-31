@@ -126,6 +126,9 @@ export interface EdgeBody {
   /** Those that stick out of the break of a thick side, a little paler than the face. */
   broken: RtMesh | null;
 }
+/** What a place along an edge is like, however deep (edgeSteps column). */
+interface Column { f: number; x: number; y: number; nx: number; ny: number; k: number; w: number; big: number; bulge: number; rough: number; burr: number; lean: number }
+const newColumn = (): Column => ({ f: 0.5, x: 0.5, y: 0.5, nx: 0.5, ny: 0.5, k: 0.5, w: 0.5, big: 0.5, bulge: 0.5, rough: 0.5, burr: 0.5, lean: 0.5 });
 /** Columns between two stops of edgeSteps(). */
 const STOP = 500;
 
@@ -139,18 +142,19 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
   const firsts: number[] = [];
   for (let k = 0; k < indices.length; k += 6) firsts.push(Math.min(indices[k], indices[k + 1], indices[k + 2]));
   // where two edges meet at an angle nothing may stand out, or the corner would gape
-  const at = new Map<string, number[]>();
+  const ends = new Map<string, number[]>();
   const name = (v: number): string => `${P[3 * v]},${P[3 * v + 1]},${P[3 * v + 2]}`;
   for (const q of firsts) for (const v of [q, q + 3]) {
-    const l = at.get(name(v));
+    const l = ends.get(name(v));
     if (l) l.push(v);
-    else at.set(name(v), [v]);
+    else ends.set(name(v), [v]);
   }
   const sharp = (v: number): boolean => {
-    const l = at.get(name(v))!;
+    const l = ends.get(name(v))!;
     return l.length !== 2 || N[3 * l[0]] * N[3 * l[1]] + N[3 * l[0] + 1] * N[3 * l[1] + 1] + N[3 * l[0] + 2] * N[3 * l[1] + 2] < 0.995;
   };
   const levels = br ? BROKE_ROWS : ROWS, rows = levels.length;
+  const here = newColumn(), before = newColumn(), after = newColumn();
   let snapped = stuck();
   let owed = rnd(), awaited = far(), pulled = near(), strewn = 0, done = 0, grown = 0;
   for (const q of firsts) {
@@ -187,8 +191,8 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       const score = br!.streak * Math.max(0, 0.3 + fbm2D(q, z * 0.04, o.seed ^ 0x517, 0.08, 1)) * Math.sin(Math.PI * Math.min(1, Math.max(0, s)));
       return round + score + br!.out * low * flap * Math.max(0, 0.4 + 0.7 * ledge + 0.9 * grain);
     };
-    /** Place f along, s through; out: position, direction outwards. */
-    const where = (f: number, s: number, out: number[]): void => {
+    /** All of a place f along that is the same however deep it lies: where it is, which way is out, and how it is worn there. */
+    const column = (f: number, C: Column): void => {
       const x = mix(b, c, 0, f), y = mix(b, c, 1, f);
       let nx = N[a] + (N[d] - N[a]) * f, ny = N[a + 1] + (N[d + 1] - N[a + 1]) * f;
       const nl = Math.hypot(nx, ny) || 1;
@@ -197,19 +201,27 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       let k = 1;
       if (s0) k = Math.min(k, (f * len) / 0.12);
       if (s1) k = Math.min(k, ((1 - f) * len) / 0.12);
-      k = Math.max(0, k);
-      const round = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, s)))));
-      const big = fbm2D(x, y, o.seed, 1.1, 2), small = fbm2D(x + 0.31 * s, y - 0.23 * s, o.seed ^ 0x51, 0.24, 2);
       const w = shareAt(f);
-      const e = k * (round * Math.max(0, blend('bulge', w) + blend('rough', w) * (0.7 * big + 0.75 * small + 0.25)) + (br && w < 1 ? (1 - w) * tool(f, s, x, y, nx, ny) : 0));
-      const up = k * blend('burr', w) * Math.max(0, 0.35 + big + 0.4 * small) * Math.max(0, 1 - Math.abs(s - 0.12) / 0.14) * (s > 0 ? 1 : 0);
-      const run = o.lean ? k * s * Math.min(LEAN_MOST, o.lean.run * Math.max(0, mix(a, d, 2, f) - mix(b, c, 2, f))) : 0;
+      C.f = f; C.x = x; C.y = y; C.nx = nx; C.ny = ny; C.k = Math.max(0, k); C.w = w;
+      C.big = fbm2D(x, y, o.seed, 1.1, 2);
+      C.bulge = blend('bulge', w); C.rough = blend('rough', w); C.burr = blend('burr', w);
+      C.lean = o.lean ? Math.min(LEAN_MOST, o.lean.run * Math.max(0, mix(a, d, 2, f) - mix(b, c, 2, f))) : 0;
+    };
+    /** Place s through at a column; out: position, direction outwards. */
+    const at = (C: Column, s: number, out: number[]): void => {
+      const { f, x, y, nx, ny, k, w, big } = C;
+      const round = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, s)))));
+      const small = fbm2D(x + 0.31 * s, y - 0.23 * s, o.seed ^ 0x51, 0.24, 2);
+      const e = k * (round * Math.max(0, C.bulge + C.rough * (0.7 * big + 0.75 * small + 0.25)) + (br && w < 1 ? (1 - w) * tool(f, s, x, y, nx, ny) : 0));
+      const up = k * C.burr * Math.max(0, 0.35 + big + 0.4 * small) * Math.max(0, 1 - Math.abs(s - 0.12) / 0.14) * (s > 0 ? 1 : 0);
+      const run = o.lean ? k * s * C.lean : 0;
       out[0] = mix(a, d, 0, f) * (1 - s) + x * s + nx * (e + run);
       out[1] = mix(a, d, 1, f) * (1 - s) + y * s + ny * (e + run);
       out[2] = mix(a, d, 2, f) * (1 - s) + mix(b, c, 2, f) * s + up;
       out[3] = nx;
       out[4] = ny;
     };
+    const where = (f: number, s: number, out: number[]): void => { column(f, here); at(here, s, out); };
     const cols = Math.max(1, Math.ceil(len / (br ? BROKE_STEP : STEP_MM))), dv = br ? 0.04 : 0.06;
     if ((done += cols) > STOP || hairs.p.length + felt.p.length + ripped.p.length - grown > STOP * 60) {
       done = 0;
@@ -221,11 +233,12 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     const m = [0, 0, 0, 0, 0], l0 = m.slice(), l1 = m.slice(), u0 = m.slice(), u1 = m.slice();
     for (let i = 0; i <= cols; i++) for (let r = 0; r < rows; r++) {
       const f = i / cols, s = through(f, levels[r]);
-      where(f, s, m);
-      where(f - h, s, l0);
-      where(f + h, s, l1);
-      where(f, Math.max(0, s - dv), u0);
-      where(f, Math.min(1, s + dv), u1);
+      if (!r) column(f, here), column(f - h, before), column(f + h, after);
+      at(here, s, m);
+      at(before, s, l0);
+      at(after, s, l1);
+      at(here, Math.max(0, s - dv), u0);
+      at(here, Math.min(1, s + dv), u1);
       const tx = l1[0] - l0[0], ty = l1[1] - l0[1], tz = l1[2] - l0[2], vx = u1[0] - u0[0], vy = u1[1] - u0[1], vz = u1[2] - u0[2];
       let nx = ty * vz - tz * vy, ny = tz * vx - tx * vz, nz = tx * vy - ty * vx;
       // (one turn for the whole edge: the inner flank of a burr looks back over the face)
