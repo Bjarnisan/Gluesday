@@ -8767,6 +8767,8 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 
 - In the 3D paper mode a folded card can be seen Closed, Open and Standing and its outer edge dragged; a page in the strip turns to that page and editing goes on flat; Escape goes back. No other new control.
 - A card that changes while it is folded up is folded again with what is on it now. If it cannot be folded, the flat page comes back and the status line says so. Evidence: `cardView.test.ts`.
+- At rest the card is where it was sent, whatever the frames were: the same card in the same pose is the same picture. A panel let go while the card stands stays where the hand left it; lying, it falls to the nearer side. A target past an end is taken back to the end, so the view comes to rest. Evidence: `cardViewRest.test.ts`.
+- Seen from the side, no glare is made ahead for a zoom: it drew the card straight down for nothing and then asked for pictures without end. Evidence: `three/render/__tests__/glareAhead.test.ts`.
 - Source: the owner's yes to the card with four pages and the 3D paper.
 - Evidence: `app/src/ui/pages/card3d` and its tests (every kind of layer on every turned page, both folds); drawing and handwriting seen on all four pages of both folds in the app. Missing: light through paper, 30 pictures a second while moving (median 45 ms, about 22 a second, at 99–100 % processor load; not measured on a quiet machine).
 
