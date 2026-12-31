@@ -18,6 +18,8 @@ import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, Layer, Project, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
 import { charTexture } from '../burn/charTex';
+import { burnsAsPaper } from '../burn/tape';
+import { TapeFire, type TapeFireOn } from '../burn/tapeFire';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
 import { getPaperType } from '../model/papers';
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
@@ -678,7 +680,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
    * `reach` (mm) > 0 drapes the tape over big height steps with the tent field (costs ~8 tiny
    * passes); 0 uses a cheap local ring (fine for tape over flat-glued paper).
    */
-  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0], pressedTop = Infinity, id = '', layer = id) {
+  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0], pressedTop = Infinity, id = '', layer = id, fire: { on: TapeFireOn; uv: Mat3 } | null = null) {
     if (!there(ctx, `glue-tape-${TAPE_KIND_ID[spec.kind] ?? 0}`, layer)) return;
     const ring = tapeRing(ctx);
     // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation)), and for the edge-shadow ring
@@ -717,7 +719,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     // debug views of the tape height model (harness: &tdebug=1 gap/height/shadow, 2 slope,
     // 10-12 grey gap/shadow/tent height; see the end of tapeFS)
     const dbg = ctx.noTapeShadow ? 5 : ((globalThis as { __glueTapeDebug?: number }).__glueTapeDebug ?? 0) | 0;
-    const p = timed(`program glue-tape-${kid}`, () => kit.program(`glue-tape-${kid}${dbg ? `-d${dbg}` : ''}`, TAPE_VS, tapeFS(kid, dbg)));
+    const p = timed(`program glue-tape-${kid}`, () => kit.program(`glue-tape-${kid}${fire ? '-fire' : ''}${dbg ? `-d${dbg}` : ''}`, TAPE_VS, tapeFS(kid, dbg, !!fire)));
     p.use()
       .mat3('u_view', ctx.view)
       .mat3('u_mat', m)
@@ -767,8 +769,29 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     if (lb) gl.uniform4fv(lb, bubbles);
     setMat2(p, 'u_rot', normRot(m2));
     setMat2(p, 'u_m2t', m2t);
+    if (fire) p.tex('u_fireMul', fire.on.mul).tex('u_fireAdd', fire.on.add).mat3('u_fireUv', fire.uv).f('u_fireOwn', ...fire.on.own);
     setLight(p, ctx);
     kit.drawQuad();
+  }
+
+  let tapeFire: TapeFire | null = null;
+  /** Programs for burnt tape that are being made. */
+  const fireComing = new Map<string, Promise<void>>();
+  /** What fire left on this strip, for drawTape; null: nothing, or it is not there yet (then the picture says so). */
+  function fireOn(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, color: string): { on: TapeFireOn; uv: Mat3 } | null {
+    if (!layer.burn || !burnsAsPaper(layer)) return null;
+    const kid = TAPE_KIND_ID[layer.tape], name = `glue-tape-${kid}-fire`, k = kit as GLKit & { programAsync?: GLKit['programAsync'] };
+    if (ctx.lack && typeof k.programAsync === 'function' && !kit.isReady(name, TAPE_VS, tapeFS(kid, 0, true))) {
+      let made = fireComing.get(name);
+      if (!made) {
+        made = k.programAsync(name, TAPE_VS, tapeFS(kid, 0, true)).then(() => {}, (e: unknown) => console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`)).then(() => hotAnew());
+        fireComing.set(name, made);
+      }
+      ctx.lack(`the shader '${name}'`, made, [layer.id]);
+      return null;
+    }
+    const on = (tapeFire ??= new TapeFire(kit, hotAnew)).of(layer.id, layer.burn, hexToRgb(color), ctx.pxPerMm, ctx.lack);
+    return on && { on, uv: mat3Mul(on.toUv, mat3Invert(rl.layerMatrix)) };
   }
 
   /**
@@ -1194,9 +1217,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
         const flat = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
         // the hand's lay: a small turn, and now and then a pinch that sends the rest of the strip off at an angle (tapePose)
         const pose = tapePose(layer);
+        const fire = fireOn(ctx, layer, rl, spec.color);
         for (const q of tapeParts(pose, spec.widthMm)) {
           const side = pose?.pinch?.side ?? 0;
-          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side], pressedTop, layer.id);
+          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side], pressedTop, layer.id, layer.id, fire);
         }
         // (holes poked through it: it goes down with the paper round them)
         if (layer.pokes) { ctx.target.bindDrawBuffers([true, false]); withScissor(); (tapeLight ??= new TapeLight(kit)).draw(ctx, layer, rl, hexToRgb(spec.color)); }
@@ -1459,6 +1483,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     dispose() {
       glitter.dispose();
       tapeLight?.dispose();
+      tapeFire?.dispose();
       for (const e of overlays.values()) if (e) gl.deleteTexture(e.tex);
       for (const e of strokes.values()) if (e) freeStroke(e);
       for (const e of profiles.values()) gl.deleteTexture(e.tex);

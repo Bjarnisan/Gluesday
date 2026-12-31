@@ -64,7 +64,9 @@ async function burnEdges() {
   await page.evaluate(async () => {
     await window.__go();
     await window.__engine.whenIdle();
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    // (what the picture did without is in it: 3D paper shows the card from before while the burnt one is built)
+    do await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    while (window.__engine.awaits?.());
   });
 }
 async function burnHole() {

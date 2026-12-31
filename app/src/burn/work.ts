@@ -3,7 +3,7 @@
  * marks it leaves (burn/result.ts). The piece workers do them (build/worker/handler.ts); where there are none the page does, in steps. Both
  * run `fireSteps`, so both give the same bits. No DOM, no store. Who asks: burn/ask.ts.
  */
-import { bakeCardSteps, burnPartsSteps, burnSpriteSteps, type BurnOpts, type BurntParts, type BurntSprite, type CardBurn, type ToBurn } from '../build/burnPiece';
+import { bakeCardSteps, bakeStripSteps, burnPartsSteps, burnSpriteSteps, type BurnOpts, type BurntParts, type BurntSprite, type CardBurn, type StripBurn, type ToBurn } from '../build/burnPiece';
 import { rasterizeCoverage } from '../geometry/raster';
 import type { Ring } from '../geometry/polygon';
 import type { BurnMap } from '../model/burn';
@@ -17,6 +17,8 @@ export type FireAsk =
   | { what: 'sprite'; sprite: BurntSprite; opts: BurnOpts; burns: boolean }
   /** The card's own burn as pictures of w x h texels (bakeCardBurn). `shape`: its outline in those texels, if it is no rectangle. */
   | { what: 'card'; map: BurnMap; w: number; h: number; texelsPerPx: number; pxPerMm: number; foil: boolean; shape: Ring[] | null }
+  /** A strip of paper tape's (bakeStripSteps). */
+  | { what: 'strip'; map: BurnMap; own: number[]; pxPerMm: number }
   | { what: 'marks'; marks: MarksAsk }
   /** What fire that took the card's edge means beyond it (render/burntShape.ts). */
   | { what: 'beyond'; map: BurnMap; outline: CardOutline }
@@ -27,6 +29,7 @@ export interface FireMade {
   piece: BurntParts | 'same' | null;
   sprite: Pick<BurntSprite, 'alb' | 'holes'> | 'same';
   card: CardBurn;
+  strip: StripBurn;
   marks: MarksMade;
   beyond: Beyond;
   shadow: PackedMap;
@@ -45,6 +48,8 @@ export function* fireSteps(ask: FireAsk, own = false): Generator<void, FireMade[
       const paper = ask.shape ? rasterizeCoverage(ask.shape, ask.w, ask.h) : undefined;
       return yield* bakeCardSteps(ask.map, ask.w, ask.h, ask.texelsPerPx, ask.pxPerMm, ask.foil, paper);
     }
+    case 'strip':
+      return yield* bakeStripSteps(ask.map, ask.own, ask.pxPerMm);
     case 'marks':
       return yield* marksSteps(ask.marks, own);
     case 'beyond':

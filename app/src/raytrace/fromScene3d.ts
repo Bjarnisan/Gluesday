@@ -27,7 +27,7 @@ import { roughOf } from '../build/marks/bite';
 import { bubbleMesh, threadMesh } from './matter/field';
 import { driedStick } from './matter/stick';
 import { glueMatter, tapeMatter } from './matter/table';
-import { realTape } from './shape/tapeReal';
+import { browned, realTape } from './shape/tapeReal';
 import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
 import { dustSteps } from './matter/dust';
@@ -73,6 +73,8 @@ export interface AdapterOptions {
   tape?: ReadonlyMap<string, string>;
   /** The strips among them drawn as real tape lies (glue/tapeSkill.ts tapeReal). */
   tapeReal?: ReadonlySet<string>;
+  /** The strips of creped paper among them that burnt as paper (burn/tape.ts). */
+  tapeBurnt?: ReadonlySet<string>;
   /** ... and which way it runs, radians. */
   tapeTurn?: ReadonlyMap<string, number>;
   /** Which strips of tape have the flakes of today (TapeLayer.flakeV). */
@@ -330,7 +332,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   const tapeFilm = (s: Sheet3D, painted: RtFilm): RtFilm => {
     const wideMm = painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0]);
     const kind = o.tape?.get(s.layerId ?? '');
-    return realTape(withoutPaintedHairs(painted, wideMm, kind === 'clear'), kind, wideMm, s.material.seed);
+    const film = realTape(withoutPaintedHairs(painted, wideMm, kind === 'clear'), kind, wideMm, s.material.seed);
+    return o.tapeBurnt?.has(s.layerId ?? '') ? browned(film, s.material.faceColor) : film;
   };
   /** Felt pen and ballpoint: ink in the paper, with no skin of its own (that of a pen with a bite says how hard it bore down). */
   const soaks = (film: RtFilm): boolean => !film.skin || film.grip === 'felt';

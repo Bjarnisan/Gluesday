@@ -12925,6 +12925,16 @@ Said on the review page about our 16 cards of the two blind tests.
 - Source: the owner photographed a strip on a real card and asked for it (30 Dec).
 - Weak: one real strip in one photo to go by, so the numbers are estimates. In a photo the grain is still a little coarser and the sparks fewer than on the real one. Standard and 3D paper paint their own flakes: the same family, not the same flakes as the photo.
 - Test: `glue/__tests__/tapeGlitter.test.ts`; side by side with the photo.
+**TAP-005 · Paper tape browns, chars and burns through** - *Built, waits for the owner's yes* · stated
+
+- Masking and washi tape are thin paper: on a strip laid from now on they brown, char and burn through with the paper they are stuck on. Over a hole or beside the card they hang free and burn a third faster. What is cut loose and lies on no paper falls off. Right at the rim the glue came through: a little darker and shinier. Clear, glitter, duct and electrical tape shrink and darken as before.
+- It scorches like the card it lies on: the card's own marks, moved in to where the strip ends and 1.3 times as wide (`stripScorch`), so brown and black run on over it. A coloured strip loses half its hue where it is well browned; the print of washi keeps its pattern. In a photo masking tape was grey there, because the shader takes 30 % of the hue of creped paper: a burnt strip gets that back (`raytrace/shape/tapeReal.ts` `browned`).
+- A strip saved before has no mark (`TapeLayer.charV`) and burns as it did, the same to the last bit; "Update" gives it the mark.
+- All three views paint a strip with the same pass and cut it along the same line, so they agree.
+- Standard gives back what lies beyond that line. Without a table round the card it did so only for tape with poked holes, and the old end of a burnt strip stood there as a black band, also in the file for the printer at home (`build/tapeHoles.ts` `endsOnItsLine`).
+- Test: `app/tests/burn/tapeEnds.mjs` (the drawn pictures: on screen, saved, history, home print), `burn/__tests__/tape.test.ts`, `raytrace/shape/__tests__/burntTape.test.ts`, `project/__tests__/tapeLaidFile.test.ts`.
+- Weak: no photo of real burnt tape to go by. Where the edge of the card only got hot, the part that hangs out over it browns no further than 4 mm.
+
 ## Rows from team/next-ray-speed, 27 Dec (numbers to be given)
 
 **NFR-163 · The Ray traced view is quicker with the very same picture** — *Met* on the development PC, not measured on the ARM computer · user

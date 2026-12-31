@@ -33,6 +33,8 @@ export const HOLE_FORM = 2 as const;
 export const FLAT_FOOT = 1 as const;
 /** Glued paper that burned with the card under it has a narrow brown round a hole (build/burnPiece.ts). */
 export const BURN_MET = 1 as const;
+/** A strip of paper tape (masking, washi) browns, chars and burns through like the thin paper it is (TapeLayer.charV, burn/tape.ts). */
+export const TAPE_CHARS = 1 as const;
 /** Creases of a crumpled card that throw shadows and catch the light (crumple/record.ts). */
 export const CREASE_LIT = 1 as const;
 /** A flattened-out piece from the desk: short ridges and uneven faces (build/crumpledPiece.ts). */

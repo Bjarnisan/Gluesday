@@ -184,6 +184,8 @@ export interface RenderModeHost {
   progressChanged(): void;
   /** A hand holds something right now (Engine.setInteracting). */
   interacting?(): boolean;
+  /** Pieces of the card are still being cut and printed (LayerBuilder.isBusy). */
+  building?(): boolean;
   /** Only photos are taken with it (raytrace/photo): nothing for a view has to be made. */
   photo?: boolean;
 }

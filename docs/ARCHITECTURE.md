@@ -1024,10 +1024,15 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - **Nothing waits after a press**: the pictures and the grid are made once, when the match is taken (about 1 s), and the
   fire goes on in the same grid. The builder rebuilds the card behind the live view, which leaves when the real picture
   is ready. Undo and redo put the grid back from memory (one snapshot per project the match has seen).
+- **Paper tape** (masking, washi; strips with `TapeLayer.charV`, `burn/tape.ts`) burns as a glued piece of paper and gets a burn map of its own. It has no built
+  pieces: its outline is cut by `build/tapeHoles.ts` (as `ownEdge`, for all views), its brown and char come from `burn/tapeFire.ts` into a program of
+  its own in the tape pass (`tapeFS(kind, debug, true)`). Other tape, and older strips, shrink and darken.
 - **Beside the page**: what the fire did is worked out by the piece workers, as jobs of plain numbers (`burn/work.ts` lists them; `burn/ask.ts` asks): the
   marks (`burn/result.ts`), each burnt piece (`build/burnPiece.ts`), the card's own colours (`render/burnCard.ts`), what is left beyond a burnt edge
   (`render/burntShape.ts`). Each is one generator, which a worker runs to its end and a page without workers runs in steps, so the bits are the same
   (`burn/__tests__/worker.test.ts`). Large arrays are copied in steps and then handed over. A draw that lacks one of them says so (`Renderer.lack`).
+- **3D paper after a burn** is built in steps while the card from before stays in the picture (`ThreeRenderer.rebuilt`, `three/render/held.ts` `burntSince`), and not before the
+  burnt pieces are there. It is thrown away when the card changes meanwhile. The live view of the fire leaves when the new card is in the picture.
 - **Meanwhile the edit counts as made** (`state/unfinished.ts`): the store has it worked out on the page at once and written before any other edit,
   undo, redo or another card, and so does every press of the hand or a key except on what is marked `data-unfinished-ok` (picking a piece, the match).
   Burns are written in the order they were made, with what was picked then (`updateProject` `asOf`). Tests: `burn/__tests__/meanwhile.test.ts`.

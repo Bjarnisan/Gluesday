@@ -126,6 +126,7 @@ import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groun
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
 import { CORNER_KEEP_FS, CornerKeep, dotsOnCard, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
+import { endsOnItsLine } from '../build/tapeHoles';
 import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
 import { CutSheet } from './cutSheet';
@@ -3757,8 +3758,8 @@ export class Renderer {
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
         this.holdCorner = (box, gone, air, own) =>
           keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough, hole: air && hole ? { gone: hole, heights: f.hread.textures[0], top: cardThick + 0.02 } : null }, box) ?? (() => {});
-      } else if (input.layers.some((l) => l.layer.kind === 'tape' && l.ownEdge && l.layer.pokes)) {
-        // (tape with holes in it, build/tapeHoles.ts: only along its own line, whatever is around the card)
+      } else if (input.layers.some(endsOnItsLine)) {
+        // (tape with holes in it, or that burnt, build/tapeHoles.ts: only along its own line, whatever is around the card)
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets));
         this.holdCorner = (box, _gone, _air, own) =>
           (own && keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner: null, tear: null, dummy, size: [W, H], pxPerMm, tool: this.clip[3] }, box)) || (() => {});
