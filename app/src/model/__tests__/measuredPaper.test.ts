@@ -63,7 +63,7 @@ describe('measured coloured paper', () => {
     expect(resolveLook(p, l).paper.tint).toBeNull();
   });
   it('an old card gets them with Update card: said once, the board of the card itself too, a chosen colour stays', () => {
-    const p = structuredClone(createProject()), says = (q: typeof p) => olderLook(q).items.some((i) => i.id === 'sheets');
+    const p = structuredClone(createProject()), says = (q: typeof p) => olderLook(structuredClone(q)).items.some((i) => i.id === 'sheets');
     delete p.measuredAs;
     expect(says(p)).toBe(p.background.paper.type === 'construction');
     p.background.paper.type = 'greyboard';
