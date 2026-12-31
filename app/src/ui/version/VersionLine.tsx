@@ -7,6 +7,7 @@ import { buildId, buildInfo, type BuildInfo } from '../../diag/buildInfo';
 import { usePointing } from '../../glitter/spots/pointing';
 import { hasOlderLook } from '../../project/newestLook';
 import { keptOld } from '../../project/updateCard';
+import type { Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { copyText } from '../diag/LogViewer';
 import { APP_NAME } from '../kit';
@@ -24,14 +25,27 @@ export function versionWords(b: BuildInfo = buildInfo()): string {
 /** After the card has rested: a drag changes it every frame, and nothing it moves can turn old or new. */
 const REST_MS = 250;
 
+/** (it listens to the card beside React: nothing is drawn while the card changes, only when the answer is another one) */
 export function useOlderCard(): boolean {
-  const project = useStore((s) => s.project);
+  const id = useStore((s) => s.project.id);
   const [older, setOlder] = useState<{ id: string; yes: boolean }>(() => ({ id: '', yes: false }));
   useEffect(() => {
-    const t = setTimeout(() => setOlder({ id: project.id, yes: hasOlderLook(project) }), REST_MS);
-    return () => clearTimeout(t);
-  }, [project]);
-  return older.yes && older.id === project.id;
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = (project: Project): void => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const yes = hasOlderLook(project);
+        setOlder((was) => (was.id === project.id && was.yes === yes ? was : { id: project.id, yes }));
+      }, REST_MS);
+    };
+    ask(useStore.getState().project);
+    const off = useStore.subscribe((s, was) => s.project !== was.project && ask(s.project));
+    return () => {
+      clearTimeout(timer);
+      off();
+    };
+  }, []);
+  return older.yes && older.id === id;
 }
 
 export function VersionLine() {

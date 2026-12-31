@@ -131,7 +131,10 @@ export function DeskLayer() {
   const pressed = useRef(false);
   const heldPainter = useRef<DeskPainter | null>(null);
   const pile = usePileUp();
-  const project = useStore((s) => s.project);
+  // The card as far as the desk goes (sameForDesk): the same object while pieces only move, so a drag draws nothing here. What a picture of
+  // the desk is made with is read from the store when it is made (viewNow).
+  const live = useRef(useStore.getState().project);
+  const card = useStore((s) => (sameForDesk(live.current, s.project) ? live.current : (live.current = s.project)));
   const { zoom, panX, panY } = useShownView();
   const renderOn = useStore((s) => s.ui.renderOn);
   const tilted = useRenderMode(seesTilted);
@@ -153,9 +156,6 @@ export function DeskLayer() {
     };
   }, []);
 
-  const live = useRef(project);
-  if (!sameForDesk(live.current, project)) live.current = project;
-  const card = live.current;
   const active = pile && !!card.desk?.events.length;
   // outlines arrive with the builds
   useEffect(() => {
@@ -473,7 +473,7 @@ export function DeskLayer() {
   useTiltedDesk(useRenderMode((s) => !!s.orbit && s.status.canOrbit), scene, card.desk);
 
   // the view: the picture of the desk moved in the same frame as the card (shownView.ts); made anew when that is not enough
-  const { canvas: cv, lighting, finish } = project;
+  const cv = useStore((s) => s.project.canvas), lighting = useStore((s) => s.project.lighting), finish = useStore((s) => s.project.finish);
   useLayoutEffect(() => {
     const r = st.current;
     if (!r.painter) return;
