@@ -2034,6 +2034,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/build.ts` (layDown), `app/src/raytrace/photo/camera.ts`; `rim.test.ts`. There a piece goes straight on over the table and sags with its free length (by eye, from the bending of printer paper); one that lies quite beside the card lies on the table.
 - Evidence for new cards and the hand: `app/src/model/factory.ts` (startStickingOut), `app/src/model/cardShapes.ts` (wholeInHand, reachesEdge), `app/src/engine/Engine.ts` (setInteracting), `app/src/three/render/held.ts`.
 - Missing: A card saved before 29 Dec on which the person chose to trim cannot be told from one never asked, so "Update card" lets its pieces stick out. A folded card, and the films of one, trim what sticks out.
+- With nothing around the card, glue ends with the last dot whose middle is on the card: one more row was let in and came out black beside a glued piece that sticks out, in pictures smaller than full size (`dotsOnCard` in `app/src/render/cornerKeep.ts`; `cornerKeep.test.ts`, `node app/tests/shapes/besideGlue.mjs`).
 - Note: "Burn the edges" browns what sticks out but does not eat into it. "Only the card" photographs the box around the card and what sticks out, with the table in its corners.
 
 **CUT-193 · Over the edge, piece by piece** — *Partly met* (owner: team/card-shapes) · user
