@@ -59,7 +59,7 @@ import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { pressPoms } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
-import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, thinned } from './burntSheet';
+import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, thinned, type Curl } from './burntSheet';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -773,7 +773,11 @@ export class SceneBuilder {
     if (!photo && !project.opening) for (const s of sheets) {
       const edge = s.material.freshEdge ? s.material.burntEdge : undefined;
       if (!edge || !s.mesh.index.length) continue;
-      const card = s.kind === 'card', lift = edgeLift(edge, boxOf(s.mesh), card ? RIM_LIFT.card : RIM_LIFT.piece, `edge ${s.meshVersion}`, card ? gluedOn({ sheets, solids }) : []);
+      // (its lift is worked out the first time it is asked: a sheet whose thinned mesh is kept never asks (thinned), and most burnt pieces
+      // stay as they were when another piece is moved. What is glued on is read now, as it is now)
+      const card = s.kind === 'card', key = `edge ${s.meshVersion}`, on = card ? [...gluedOn({ sheets, solids })] : [], mesh = s.mesh;
+      let made: Curl | null = null;
+      const lift: Curl = { key, at: (x, y) => (made ??= edgeLift(edge, boxOf(mesh), card ? RIM_LIFT.card : RIM_LIFT.piece, key, on)).at(x, y) };
       s.mesh = thinned(s.mesh, edge, s.material.thicknessMm, lift, BENT_MM);
       if (card) for (const f of sheets) if (f.kind === 'film' && f.mesh.index.length) f.mesh = thinned(f.mesh, edge, 0, lift, BENT_MM);
       s.meshVersion += `~${hashSeed(lift.key)}`;
