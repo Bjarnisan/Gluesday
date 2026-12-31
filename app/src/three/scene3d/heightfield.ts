@@ -257,7 +257,6 @@ export function* clearOf(b: Grid, support: Grid, xy: Float32Array, index: ArrayL
   return dips;
 }
 
-/** Raises `g` to the top of a sheet: `top` where `covers`. The grids share one lattice. */
 /**
  * What `covers` said in the cells of one top before, two bits a cell: asked, and yes. The places asked are the top's own (its x0, y0)
  * on a lattice of `cell` mm, whatever ground it is stamped on; a ground of another cell asks anew.
@@ -273,6 +272,7 @@ export function covered(top: Grid, cell: number): Covered {
   return { cell, asked: new Uint32Array(n), yes: new Uint32Array(n) };
 }
 
+/** Raises `g` to the top of a sheet: `top` where `covers`. The grids share one lattice. `known`: what `covers` said before for this top. */
 export function stamp(g: Grid, top: Grid, covers: (x: number, y: number) => boolean, known?: Covered): void {
   const kept = known && known.cell === g.cell ? known : null;
   const i0 = Math.round((top.x0 - g.x0) / g.cell);
