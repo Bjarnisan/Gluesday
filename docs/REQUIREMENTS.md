@@ -2296,6 +2296,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/sheet/pinch.ts`, `app/src/model/pinches.ts`, `app/src/ui/viewport/pinchTool.ts`, `app/src/ui/panels/PinchRow.tsx`; `app/src/sheet/__tests__/pinch.test.ts`.
 - A crease runs from edge to edge, whatever length was drawn (owner, 26 Dec: "It looks weird with the crease that doesn't do all the way to the edge"): the drawn line is made longer when it is placed (`edgeToEdge`), and dashes show where it will run while it is drawn. Creases placed before that stay as they were.
 - A folded card that stands or lies open (3D paper and photos) shows each page's creases and puckers (team/next-stand-crease): a ridge on one page is a valley on the page behind it, the print and the pieces glued over it go with it, and it has run out at the card's own fold (within 6 mm). `ui/pages/card3d/dents.ts`; `ui/pages/card3d/__tests__/dents.test.ts`.
+- A crease on the card that is moved, made harder or taken off is drawn at once as on a card opened with it. Its fine detail used to stay where the crease had been, in 3D paper at every level, in photos on a sheet that lies dead flat (a God-like card nobody handled): `three/scene3d/__tests__/pinchedAgain.test.ts`.
 - Open: a crumpled card shows none. How far apart the two faces of a crease are lit depends on how it lies to the light: across it about 3-8 % (up to 11 % on a green card in a photo), along it less.
 
 ### Superseded in CUT
