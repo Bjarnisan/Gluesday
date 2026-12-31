@@ -3267,7 +3267,7 @@ export class Renderer {
       .f('u_warm', warmSpecks(paper.id) ? 1 : 0)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       // (dyed card: fewer loose pale hairs, they look combed. The real one is a felt: references/14 construction-paper__magenta)
-      .f('u_surfA', form * (nature?.clouds ?? 1) * ts * patchy, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
+      .f('u_surfA', form * (nature?.clouds ?? 1) * ts * patchy, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * (nature?.loose ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
       .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (cloud?.dye || Math.abs(flocs) > formW ? flocs : formW) * ts * patchy, surf.glossMottle, surf.peel)
       .f('u_flocDye', flocDye)
       .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)

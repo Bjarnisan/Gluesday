@@ -166,6 +166,8 @@ export interface PaperParams {
   clearFilm?: boolean;
   /** Never stored: from drawV 5. The pencil line round the template is drawn where the shape was, into the print (cut/templateLine.ts). */
   template?: true;
+  /** Never stored: from the card's mark tracedAs (model/look.ts). Of that line only short remains are left, at the cut (cut/templateLine.ts). */
+  remains?: true;
   /** Never stored: from drawV 6. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
   oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
@@ -1285,6 +1287,10 @@ export interface Project {
   rimmedAs?: 1;
   /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. */
   mirroredAs?: 1;
+  /** A card made since: the loose fibres one sees on its coloured paper are mostly of the sheet's own colour, half sunk in, of many lengths and unevenly strewn; some sheets have hardly any, smooth card none (model/pulp.ts looseOf, PAP-076). Absent = as before. */
+  fibredAs?: 1;
+  /** A card made since: of the pencil line round a template only short remains are left, running into the cut and out of it, in every view (cut/templateLine.ts, CUT-239). Absent = as before. */
+  tracedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

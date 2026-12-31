@@ -2271,6 +2271,13 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/snipJoins.ts`, `CutParams.snipJoins`. Test: `cut/__tests__/snipJoins.test.ts`. Looked at in Standard (rectangle, circle, heart at three levels) and once in 3D paper; not in photos.
 - Open: the shares, steps and angles follow the ranges in `references/01-scissors-cuts/NOTES.md` (per-stroke phase reset) and are set by eye: no real cut was measured. At Master the change is hardly seen. A missed join can leave a narrow pointed tooth or a thin notch. Single flattened teeth of a chewing blunt blade are as before.
 
+**CUT-239 · Pencil remains touch the cut** — *Partly met* (owner has not seen it) · deduced
+
+- On a card made from now on (mark `tracedAs`), what is left of the pencil line round a template is short (3 to 11 mm), comes onto the piece out of the cut at a small angle and goes off it again or dies away, swelling and fading in pressure. It is never a second outline beside the edge. More unsure hands leave more, God-like none, small pieces hardly ever. It is in the piece's picture, so all views show the same. Shapes cut with scissors from paper that is not printed on (construction, tissue, crepe, foil, glitter, handmade).
+- Source: 31 Dec, blind test: a thin grey line inside a rabbit's ear and a dash floating in an envelope were read as edge faults.
+- Cause: photos drew a line 0.4 to 1 mm inside the cut, parallel to it, on one piece in four at every skill (`raytrace/matter/nature.ts` pencilAt); unsure hands also had the whole template line in the piece's picture (`cut/templateLine.ts`).
+- Evidence: `cut/templateLine.ts` paintRemains, `model/look.ts`; test `cut/__tests__/pencilRemains.test.ts`.
+- Open: shares and lengths set by eye: no real piece with pencil left on it was measured.
 **CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
 
 - The edge chosen for the card (torn, burnt, deckle, pinking, a cut shape) is seen in Standard, 3D paper and Ray traced with and without a table, on screen and in a PNG saved without a table, which is see-through beyond it. 3D paper and Ray traced now draw deckle and pinking on a rectangular card too (before: straight, also on a table). The slight wander of a scissors or knife cut on a rectangular card is seen in Standard only, as before. It is the same line with and without the table, and pieces across a torn edge are torn there on their own line. On a card made before this the edge is as it was saved until the edge is picked anew (or "Show the edge without a table" in the Style tab is pressed). Still straight: paper (printed, cut-out kit), a JPEG or a post saved without a table, films and shows (the match and the spill while running too), and a camera whose picture has to be full (video tape, old screen, old computer, studio, old photograph, compact camera) without a table.
@@ -3283,6 +3290,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: compared with real sheets, 27 Dec, team/next-watercolour.
 - Check: photo of a plain card, whole and close, beside the frozen state before; tooth by band of mm beside real sheets.
 - Evidence: `raytrace/matter/felt.ts` pebbleAt, `raytrace/matter/body.ts` PAINT_PITS; compared with real photos and scans (numbers only). Missing: the owner has not looked; no blind test.
+
+**PAP-076 · Loose fibres on coloured paper are of many kinds** — *Partly met* (owner has not seen it) · deduced
+
+- On a card made from now on (mark `fibredAs`), the fibres one sees on coloured paper are a visible part of it, about two thirds as many as before, in bunches with bare places: half deeper than the sheet, a third paler in its own hue, one in eight nearly white; most faint and a few plain; lengths from about 1 to 6, thin to as wide as before, nearly straight to curled, ends fading. Dark smooth card has about a third of what it had, a little paler, none white; light smooth card none. Kraft's even pale curls are nearly gone and it has the same mix with brown specks. One sheet in eight has hardly any. In Standard and 3D paper the pale fibres of the paper's tile are only weakened: their kind and place are as before.
+- Source: 31 Dec, blind test: two judges took the pale curls, all alike and spread evenly, for a sign of a computer. The owner had said yes to visible fibres in clumps (30 Dec): change the kind, not take them away.
+- Check: photo of a blue card, a dark blue one and a kraft one, whole and close; an older card draws as before.
+- Evidence: `model/pulp.ts` looseOf, `raytrace/matter/nature.ts` looseFibres, `raytrace/matter/body.ts`, `raytrace/matter/darkFibres.ts`, `sheet/nature.ts`; test `model/__tests__/looseFibres.test.ts`.
+- Open: not blind tested. The grain under the fibres varies far more than on the real sheets measured (about 30 % of dots more than 5 % lighter or darker than around them, against 2 to 3 % on flat blue reference photos of low resolution).
 
 ### Superseded in PAP
 

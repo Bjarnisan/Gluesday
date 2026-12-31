@@ -41,6 +41,8 @@ export const MARKS: Record<string, true | string> = {
   'Project.curledAs': true,
   'Project.rimmedAs': true,
   'Project.mirroredAs': true,
+  'Project.fibredAs': true,
+  'Project.tracedAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -95,6 +97,7 @@ export const MARKS: Record<string, true | string> = {
   'GlueParams.v': 'never saved: worked out from drawV',
   'PaperParams.homeInk': 'never saved: worked out from printedAs',
   'PaperParams.template': 'never saved: worked out from drawV',
+  'PaperParams.remains': 'never saved: worked out from tracedAs',
   'PaperParams.oneGrain': 'never saved: worked out from drawV',
   'BurnMap.edge': 'a map without it is given the ragged edge as it is read: drawn the same already',
   'BurnMap.v': 'the shape of the record',
@@ -172,6 +175,8 @@ const SAY = {
   curl: () => 'Standing up, the two sides of the card bend a little.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
+  pencil: () => 'Of pencil lines only short traces are left at the cut.',
+  fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -304,7 +309,7 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
 
 /** What of a piece's look a card's marks change, beyond what `drawV` does (that is the cut, counted by itself). */
 function rest(look: PieceLook): string {
-  const { template: _t, oneGrain: _o, homeInk: _h, folds, ...paper } = look.paper;
+  const { remains: _r, template: _t, oneGrain: _o, homeInk: _h, folds, ...paper } = look.paper;
   const { v: _v, ...glue } = look.glue;
   return JSON.stringify([paper, paper.wrinkle > 0 ? folds : 0, glue]);
 }
@@ -364,6 +369,14 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.mirroredAs !== NEW_CARD_MARKS.mirroredAs) {
       d.mirroredAs = NEW_CARD_MARKS.mirroredAs;
       if (needsOfCard(d as Project).has('foil')) note('foil', 'card');
+    }
+    if (d.fibredAs !== NEW_CARD_MARKS.fibredAs) {
+      d.fibredAs = NEW_CARD_MARKS.fibredAs;
+      note('fibres', 'card');
+    }
+    if (d.tracedAs !== NEW_CARD_MARKS.tracedAs) {
+      d.tracedAs = NEW_CARD_MARKS.tracedAs;
+      note('pencil', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;
