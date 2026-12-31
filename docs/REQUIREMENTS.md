@@ -12760,6 +12760,14 @@ Said on the review page about our 16 cards of the two blind tests.
 - Check: a pick of another piece, script, style and layout together, in the same container: a shape after a shape 72 ms, now 33; a photo after a photo 62, now 30. Weak: a photo after a shape is no quicker (79, now 75 to 82): its own part is another one.
 - Known, from before: a number field that is only visited and left writes its rounded number (19.05 mm becomes 19.1).
 
+**NFR-203 · The page goes on while something burns** — *Partly met* (3D paper still stops while it builds its scene anew; not timed on a computer with a graphics card) · stated
+
+- What fire did to the card and its pieces is worked out by the piece workers; without workers the page does it a few milliseconds at a time. The result is the same to the last bit, for new and old burns. Whatever is done meanwhile (a second burn, undo, another edit, another card, another piece picked) comes out as if the page had waited.
+- Source: Owner, 31 Dec: burning an edge or a hole holds up the page on large or many pieces.
+- Check: `node tests/burn/stops.mjs --draw no --size 760x560`, development build, 4 processors, no graphics card. Longest stop at skill 0 / 0.5 / 1, before and after: edges of a card 873 / 595 / 624 to 60 / 26 / 25 ms; with ten large pieces 1369 / 942 / 837 to 75 / 50 / 47 ms. The edges of a heart on a table 1374 to 1716 ms, now 36 to 70 (it varies from run to run; once in a while one task of 55 to 65). A hole through two layers 912 / 693 / 727 to 102 / 111 / 79 ms: there these are pictures of the fire in a row, no single task is over 50 ms (before: up to 907).
+- Evidence: `app/src/burn/work.ts`, `ask.ts`, `result.ts`, `app/src/state/unfinished.ts`, `app/src/burn/__tests__/worker.test.ts`, `meanwhile.test.ts`.
+- Weak: who undoes, edits or presses a button within the few tenths of a second that a burn takes waits for the rest of it, as before. In 3D paper the pieces now come all at once: ten pieces 17 stops, together 10.7 s, to 3, together 4.0 s; the longest is still about 2 s.
+
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
 - The card is shown as soon as what it is drawn with is there. The table, the kinds of tape and two kinds of glue are waited for only by a card that has them. What is laid before its program is there is kept, shows up by itself, and the corner of the card view says so ("The tape is not ready yet. What you stick on now shows up in a moment.").

@@ -25,7 +25,7 @@ import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
 import { seamLayer } from '../craftbox/seamLayer';
 import { backLayers } from '../craftbox/backSide';
 import { isPins, punctureLayers } from '../craftbox/pins';
-import { underChar } from '../burn/layered';
+import { burntOver, underChar } from '../burn/layered';
 import { fireOf, hasHoles } from '../model/burn';
 import { GLKit, type Hand, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
@@ -91,7 +91,7 @@ export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined):
 /** The card as it is drawn under paper that burnt through with it (burn/layered.ts). Holes from before (no `met`) keep their look. */
 function charredUnder(p: Project): Project {
   if (!p.burn) return p;
-  const gi = groupIndex(p), over = p.layers.filter((l) => l.burn?.met && gi.visible(l) && !isBehind(l) && hasHoles(l.burn));
+  const over = burntOver(p);
   // (holes poked through the card are not fire's: only the fire's own map is charred, else every punched hole would get a burnt ring)
   const fire = fireOf(p.burn);
   if (!fire) return p;
@@ -329,7 +329,14 @@ export class Engine {
           ),
         );
       });
-    this.builder.onBuilt(() => this.requestRender());
+    this.builder.onBuilt((id, built) => {
+      if (!this.burntAhead(id, built)) this.requestRender();
+    });
+    // (nothing more is being built: what 3D paper was kept from is shown)
+    this.builder.onStatus((s) => {
+      if (s.building) return;
+      for (const [id, it] of [...this.burntSoon]) if (it.withAll) this.burntSoon.delete(id), this.requestRender();
+    });
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
     onCreasesReady(() => this.requestRender());
     onHotGlueReady(() => this.requestRender()); // a hot-glue stroke's shape has come from its worker: draw it
@@ -1000,6 +1007,7 @@ export class Engine {
     const behind = extraLayers(p);
     const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
+    for (const id of this.lastShown.keys()) if (!ids.has(id)) this.lastShown.delete(id), this.burntSoon.get(id)?.stop.abort(), this.burntSoon.delete(id);
     // (a deleted hot-glue layer's slow shape is not worked out any more, nor one whose last stroke was undone; only the card on
     // screen says what is on it)
     if (this.opts.viewport !== false && !this.opts.aside) keepSettleLayers(new Set([...p.layers, ...behind].filter((l) => l.kind !== 'glue' || l.strokes.length).map((l) => l.id)));
@@ -1058,6 +1066,48 @@ export class Engine {
 
   getProject(): Project | null {
     return this.project;
+  }
+
+  /** Is something that the picture on screen did without still on its way (Renderer.lack)? */
+  awaits(): boolean {
+    return this.burntSoon.size > 0 || !!this.renderer?.awaits?.();
+  }
+
+  /** What each layer looked like in the last picture on screen. */
+  private readonly lastShown = new Map<string, BuiltLayer>();
+  /** Layers that burnt, and whose new pieces go to the graphics card just now: the screen shows them as they were until all of it is there. */
+  private readonly burntSoon = new Map<string, { built: BuiltLayer; before: BuiltLayer; stop: AbortController; /** (3D paper) until no piece is being built any more */ withAll?: true }>();
+  /**
+   * Fire changes many large pieces at once. Their pictures and shadow maps are made ahead a texture at a time, or the picture that shows them first would
+   * hold the page (some 20 ms for each). 3D paper builds its whole scene anew for whatever comes: there they all come at once, with the last of them.
+   * False: shown at once, as every other change.
+   */
+  private burntAhead(id: string, built: BuiltLayer): boolean {
+    const before = this.lastShown.get(id), p = this.project;
+    this.burntSoon.get(id)?.stop.abort();
+    this.burntSoon.delete(id);
+    if (!p || !before || before === built || built.preview || !built.pieces.length || (this.mode !== 'standard' && this.mode !== 'three') || this.opts.viewport === false || !p.layers.some((l) => l.id === id && l.burn)) return false;
+    if (this.mode === 'three') {
+      if (this.builder.isBusy()) this.burntSoon.set(id, { built, before, stop: new AbortController(), withAll: true });
+      return this.burntSoon.has(id);
+    }
+    if (!this.renderer?.piecesAhead) return false;
+    const it = { built, before, stop: new AbortController() }, pxPerMm = p.canvas.dpi / 25.4, versions = built.pieces.map((q) => q.version);
+    this.burntSoon.set(id, it);
+    for (const v of versions) this.readied.add(v);
+    const over = (): void => {
+      for (const v of versions) this.readied.delete(v);
+      if (this.burntSoon.get(id) === it) this.burntSoon.delete(id);
+      this.requestRender();
+    };
+    void (async () => {
+      const { shadowsSoon } = await import('../burn/ask');
+      await shadowsSoon(built.pieces, pxPerMm, built.buildScale, { signal: it.stop.signal });
+      const steps = this.burntSoon.get(id) === it && this.renderer?.piecesAhead?.(built, pxPerMm);
+      if (steps) await runInSteps(steps).done;
+      // (given up, or a lost graphics card: it uploads when it is drawn)
+    })().then(over, over);
+    return true;
   }
 
   /**
@@ -1233,8 +1283,13 @@ export class Engine {
     const posted: RenderLayer[] = [];
     for (const layer of ordered) {
       if (!gi.visible(layer)) continue;
-      const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
+      let built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
       if (isBuiltLayer(layer) && !built) continue;
+      if (onScreen && built) {
+        const soon = this.burntSoon.get(layer.id);
+        if (soon?.built === built) built = soon.before;
+        this.lastShown.set(layer.id, built);
+      }
       const m = layerMatrix(layer, built);
       if (isWindow(layer)) {
         windows.push({ rl: { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: m }, at: layers.length, tissue: layer.window.tissue });

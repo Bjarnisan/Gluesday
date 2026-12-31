@@ -614,7 +614,7 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 
 | Worker | Files | What it does | Without it |
 |---|---|---|---|
-| Piece workers | `app/src/build/worker/pieceWorker.ts` (entry), `handler.ts`, `pool.ts`, `protocol.ts`; driven by `app/src/build/pieceJobs.ts` | Cut + rasterize: signed distance field, fields, glue map, albedo; resampling of image masks | Main thread, bit-identical results |
+| Piece workers | `app/src/build/worker/pieceWorker.ts` (entry), `handler.ts`, `pool.ts`, `protocol.ts`; driven by `app/src/build/pieceJobs.ts` | Cut + rasterize: signed distance field, fields, glue map, albedo; resampling of image masks. And all that fire does (`burn/work.ts`, asked for by `burn/ask.ts`) | Main thread, bit-identical results |
 | Magic wand | `app/src/ai/wand.worker.ts`, `ai/wand.ts` | The cutting mat's magic wand (the picture is sent once, each click only sends a point) | Main thread |
 | UI textures | `app/src/ui/theme/textures.worker.ts`, `textures.ts`, `textureGen.ts` | Procedural paper, desk and tape textures of the UI themes | Main thread |
 
@@ -1007,7 +1007,14 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - **Nothing waits after a press**: the pictures and the grid are made once, when the match is taken (about 1 s), and the
   fire goes on in the same grid. The builder rebuilds the card behind the live view, which leaves when the real picture
   is ready. Undo and redo put the grid back from memory (one snapshot per project the match has seen).
-- **One press = one undo step**, written when the fire is out. Escape or Ctrl+Z while it burns leaves nothing.
+- **Beside the page**: what the fire did is worked out by the piece workers, as jobs of plain numbers (`burn/work.ts` lists them; `burn/ask.ts` asks): the
+  marks (`burn/result.ts`), each burnt piece (`build/burnPiece.ts`), the card's own colours (`render/burnCard.ts`), what is left beyond a burnt edge
+  (`render/burntShape.ts`). Each is one generator, which a worker runs to its end and a page without workers runs in steps, so the bits are the same
+  (`burn/__tests__/worker.test.ts`). Large arrays are copied in steps and then handed over. A draw that lacks one of them says so (`Renderer.lack`).
+- **Meanwhile the edit counts as made** (`state/unfinished.ts`): the store has it worked out on the page at once and written before any other edit,
+  undo, redo or another card, and so does every press of the hand or a key except on what is marked `data-unfinished-ok` (picking a piece, the match).
+  Burns are written in the order they were made, with what was picked then (`updateProject` `asOf`). Tests: `burn/__tests__/meanwhile.test.ts`.
+- **One press = one undo step**, worked out when the fire is out. Escape or Ctrl+Z while it burns leaves nothing.
 - **Skill is the hand** (`burn/hand.ts`): shake, lag, how long it holds on, how far the fire gets from the flame.
   God-like burns exactly where it points.
 - The fire goes out by itself when 42 % of the card shows as a hole (counted where the picture cuts it, `HOLE_F`);
