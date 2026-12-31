@@ -603,12 +603,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (near lamps, the bend of the card and its colour together: never one side darker than in a real photo; each shot has its own limit)
     const limit = mostDarker(byDay(lamps), hash01(id, 'uneven', take?.n ?? 0));
     const paper = paperOf(input.project), bow = folded ? null : lies(input.project)?.z, takes = takenIn(paper, nightOf(lamps.key?.kind), exposureOf(lamps.key, input.project)), even = (warm: V3) => take && !angle.clean && within(lamps, sheet, hazeOf(lamps, sheet.mid, warm), bow, paper, takes, dark, sheet.stands ? (angle.lit ? sides!.slice(2) : sides!.slice(0, 2)) : undefined, sheet.stands ? [body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi)] : undefined, limit);
-    if (who) {
-      even([1, 1, 1]);
-      const amount = size.shadow ?? 0.5, k = sizeFor(amount);
-      someone = sized(pose({ camera: own.camera, upright: height > width, card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id }), own.camera.eye, k);
-      turn += cast(lamps, faceOf(), amount * k * k, someone, back, own.camera, size.softness, size.strength).turn;
-    }
+    if (who) someone = sized(pose({ camera: own.camera, upright: height > width, card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id }), own.camera.eye, sizeFor(size.shadow ?? 0.5));
     const taken = gain(own.camera.eye), warm = keptWarmth(rig);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
     for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
@@ -617,7 +612,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // the second light of a shot, from one side and of another colour; in about half of them something takes light from the card, and less colour comes with it
     const keyColour = [0, 1, 2].map((c) => rig.col[c] * warm[c]) as V3;
     if (take) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, dark ? Math.max(lamps.hard ?? 0, 0.8) : lamps.hard, light.second ?? 1 - 0.8 * aimOf(keyColour, [0, 0]).cool);
-    if (!who) even(warm);
+    even(warm);
+    // (their shadow: after the light of the shot is all there, so that the card is as it is without them, but for the shadow)
+    if (someone) { const amount = size.shadow ?? 0.5, k = sizeFor(amount); cast(lamps, faceOf(), amount * k * k, someone, back, own.camera, size.softness, size.strength); }
     const free = clear();
     const ofWhite = lamps.lamps[0]?.radiance ?? lamps.suns[0]?.color ?? [1, 1, 1], most = Math.max(...ofWhite, 1e-6), night = nightOf(lamps.key?.kind), middle: V3 = [w / 2, h / 2, top];
     // (of a card that stands it goes by the pages in the picture, not by the table)
