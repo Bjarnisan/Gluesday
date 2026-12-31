@@ -98,7 +98,8 @@ const lightKeyOf = (l: LightInfo) => JSON.stringify([l.dir, l.rig?.envOn]);
 const poseOf = (v: Live): Pose => {
   const m = v.made!;
   const theta = opened(m, v.swing.theta);
-  return { theta, lag: v.stand > 0.02 ? 0 : trail(v.swing), stand: smooth(v.stand), flip: smooth(v.flip) };
+  const still = v.hand === null && v.swing.speed === 0 && v.swing.theta === v.target;
+  return { theta, lag: v.stand > 0.02 ? 0 : trail(v.swing), stand: smooth(v.stand), flip: smooth(v.flip), still };
 };
 
 /** The book and how it stands to the lamp, from the four page scenes. */
@@ -194,6 +195,8 @@ export function swung(): 'aimed' | 'shown' | null {
 }
 /** The hand comes first, where there is one and something for it to do. */
 function waitForHand(v: Live): void {
+  // (no further than an end: the panel stops there, and short of its target it would never come to rest)
+  v.target = Math.min(Math.PI, Math.max(0, v.target));
   const far = Math.abs(v.target - v.swing.theta) > 0.05;
   v.wait = far ? performance.now() + (cardHands()?.COME_MS ?? 0) : 0;
   v.carry = far ? carried(v.swing.theta, v.target) : null;
@@ -209,12 +212,15 @@ function eyeTarget(v: Live, pose: CardPose): Eye {
   return pose === 'standing' && v.made ? { ...LOOK.standing, yaw: v.made.standYaw } : LOOK[pose];
 }
 
+/** How near its target the panel comes before it is set there, rad: a fifth of a millimetre at the edge of a leaf 100 mm wide. */
+const REST = 0.002;
+
 function tick(now: number): void {
   const v = live;
   if (!v) return;
   const dt = Math.min(0.05, Math.max(0.001, (now - v.last) / 1000));
   v.last = now;
-  const before = [v.swing.theta, v.stand, v.flip];
+  const before = [v.swing.theta, v.stand, v.flip, v.swing.speed];
   if (v.hand === null && v.carry) {
     if (now >= v.wait && !carryStep(v.swing, v.carry, dt)) v.carry = null;
   } else swingStep(v.swing, dt, v.hand ?? (now < v.wait ? v.swing.theta : v.target));
@@ -223,10 +229,11 @@ function tick(now: number): void {
   v.flip = toward(v.flip, v.flipTo);
   let turning = false;
   if (v.eye) {
-    // (standing: the lamp's side is known only once the card has been drawn)
+    // (standing: the lamp's side is known only once the card has been drawn; till then the eye waits, or it would end elsewhere when the
+    // first picture is long in coming)
     const pose = useCardView.getState().pose;
     const to = v.eye.to ?? (pose ? eyeTarget(v, pose) : FLAT);
-    v.eye.k = Math.min(1, v.eye.k + dt / MOVE_S);
+    if (v.eye.to || pose !== 'standing' || v.made) v.eye.k = Math.min(1, v.eye.k + dt / MOVE_S);
     const k = smooth(v.eye.k);
     const around = ((to.yaw - v.eye.from.yaw + 540) % 360) - 180;
     // (a card that opens upwards is twice as tall open: a step back)
@@ -235,7 +242,15 @@ function tick(now: number): void {
     turning = true;
     if (v.eye.k >= 1) v.eye = null;
   }
-  const moving = turning || v.hand !== null || v.carry !== null || now < v.wait || Math.abs(v.swing.speed) > 0.02 || v.swing.theta !== before[0] && Math.abs(v.swing.theta - before[0]) > 2e-4 || v.stand !== before[1] || v.flip !== before[2];
+  // (the spring goes on until the panel is within REST of where it was sent; then it is set there, still, so the same card in the same
+  // pose is the same picture, whatever the frames were. If this frame changed the angle or the speed (the edge's lag), even onto the
+  // target, it is drawn once more: the last picture is of the card at rest, not of the frame before. Under a hand nothing rests)
+  let moving = turning || v.hand !== null || v.carry !== null || now < v.wait || Math.abs(v.swing.speed) > 0.02 || v.swing.theta !== before[0] && Math.abs(v.swing.theta - before[0]) > 2e-4 || v.stand !== before[1] || v.flip !== before[2] || Math.abs(v.target - v.swing.theta) > REST;
+  if (!moving) {
+    v.swing.theta = v.target;
+    v.swing.speed = 0;
+    moving = v.swing.theta !== before[0] || v.swing.speed !== before[3];
+  }
   if (moving || v.n === 0) {
     v.n = ++stamp;
     engine.setInteracting(true);

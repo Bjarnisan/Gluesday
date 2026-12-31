@@ -31,6 +31,8 @@ export interface Pose {
   stand: number;
   /** 0 = as it lies, 1 = the closed card turned over, the back up. */
   flip: number;
+  /** At rest: the resting leaves are made for this very angle (in motion they are kept while it stays within a step, poseBook). */
+  still?: boolean;
 }
 
 export interface Crease {
@@ -1028,8 +1030,9 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   const solids: Solid3D[] = [];
   const edge = freeEdge(b, pose);
   // The resting leaves (inside right, the back under it) do not move while the other swings; only their valley deepens. So
-  // they are used again while the angle stays within a step: the same mesh and meshVersion, so nothing is made or sent anew.
-  const rest = `${Math.round((pose.theta / Math.PI) * 24)}|${pose.stand}|${pose.flip}|${pose.stand ? pose.theta : ''}`;
+  // they are used again while the angle stays within a step: the same mesh and meshVersion, so nothing is made or sent anew. At rest
+  // they are made for the angle itself: the card at rest is the same whatever angles it came through.
+  const rest = `${pose.still ? `=${pose.theta}` : Math.round((pose.theta / Math.PI) * 24)}|${pose.stand}|${pose.flip}|${pose.stand ? pose.theta : ''}`;
   const keep = <M extends { position: Float32Array; normal: Float32Array }>(page: PageId, src: M, lift: Lift): { mesh: M; meshVersion: string } => {
     if (page !== 'inside-right' && page !== 'back') return { mesh: mapped(src, lift, posed(page), page), meshVersion: key };
     let had = restOf.get(src.position);
