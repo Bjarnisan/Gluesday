@@ -4,8 +4,13 @@
  *
  * Only the PAPER moves: the face drawn behind a label (`::before`, `.pk-sheet-paper`, `.pk-tape-face`), through the
  * `translate` and `rotate` properties, which add to whatever the kit already does with `transform`. Boxes, labels and hit
- * areas stay where they are. The app root wears the new look from the start; every piece holds on to the OLD amounts until the
- * wave reaches it, so stopping a wave at any moment simply leaves the new look: there is no state to clean up.
+ * areas stay where they are.
+ *
+ * It is spread out. A few pieces begin in each picture: they lift, and take the new amounts on themselves, which the kit's own transition
+ * turns them to. Half way, in a task of its own, the app root takes the new look and the pointers with it, while the pieces that the wave has not
+ * reached hold on to the old amounts; from then on a piece that begins only lets go of them. (Until 31 Dec the root changed at the start and
+ * the pointers half way, and the amounts themselves were animated: the browser worked out the style of the whole page twice and of every piece
+ * again for every picture, and with the card's own drawing the page stood still for up to 135 ms after a slider was let go.)
  */
 import { FIXED_GEOMETRY_SELECTOR, craftShapeChange } from './craft';
 
@@ -25,7 +30,7 @@ export interface PiecePlan {
 }
 export interface WavePlan {
   duration: number;
-  /** When the pointer changes, once (SKL-67). */
+  /** When the root takes the new look, and the pointer changes, once (SKL-67). */
   midpoint: number;
   /** 'up': better made (a knife: one clean pass). 'down': worse (scissors: a few snips). */
   direction: 'up' | 'down';
@@ -98,15 +103,20 @@ export interface WaveOptions {
   from: number;
   to: number;
   origin: Point;
-  /** Puts the new look on the app root. Called once, after everything has been measured (so the page is laid out only once). */
+  /** Puts the new look and the pointers (SKL-67) on the app root. Called once: half way, or when the wave is stopped before that (unless another follows). */
   wear: () => void;
-  /** Called once, half way: the pointer changes (SKL-67). Not called when the wave is stopped before that. */
-  onMidpoint: () => void;
   onEnd: () => void;
 }
 
-/** Plays one wave. Returns the way to stop it at once, at its end look. */
-export function playWave(o: WaveOptions): () => void {
+/** So many pieces begin in one picture, at most. */
+export const BEGIN_AT_ONCE = 12;
+/** A piece that begins later than this after its time leaves out what it missed. */
+const LATE_MS = 60;
+/** The name of a piece's movement (tests/ui/craft.mjs counts them). */
+export const WAVE_ID = 'craft-wave';
+
+/** Plays one wave. Returns the way to stop it at once, at its end look; `another`: a new one follows, and the root stays as it is. */
+export function playWave(o: WaveOptions): (another?: boolean) => void {
   const focus = document.activeElement;
   const found: { el: HTMLElement; box: PieceBox; face: { el: Element | null; pseudo?: string } }[] = [];
   for (const p of PIECES)
@@ -118,34 +128,61 @@ export function playWave(o: WaveOptions): () => void {
       found.push({ el, face: p.face(el), box: { x: r.left, y: r.top, w: r.width, h: r.height, kind: p.kind } });
     }
   const plan = planWave({ from: o.from, to: o.to, origin: o.origin, pieces: found.map((f) => f.box) });
-  const order = found.map((_, i) => i).sort((a, b) => plan.pieces[a].delay - plan.pieces[b].delay).slice(0, MAX_PIECES);
-  const change = craftShapeChange(o.from, o.to) as Keyframe[];
-  o.wear();
+  const waiting = found.map((_, i) => i).sort((a, b) => plan.pieces[a].delay - plan.pieces[b].delay).slice(0, MAX_PIECES);
+  /** Pieces that have the new amounts on themselves although the root has them by now. */
+  const early: number[] = [];
+  const [before, after] = craftShapeChange(o.from, o.to).map((c) => Object.entries(c));
+  const hold = (i: number, look: [string, string][]): void => { for (const [k, v] of look) found[i].el.style.setProperty(k, v); };
+  const letGo = (i: number): void => { for (const [k] of before) found[i].el.style.removeProperty(k); };
   const running: Animation[] = [];
-  // Two short steps instead of one long one. First every piece holds its old amounts, then (next frame) the paper starts to
-  // move: starting both kinds in turn makes the browser work out the styles again for every single piece.
-  // (both ways filled and all dropped together at the end, so a piece inside another never sees the outer one's old look)
-  const cut = plan.direction === 'down' ? 'steps(3, end)' : 'cubic-bezier(0.2, 0.8, 0.3, 1)';
-  for (const i of order) running.push(found[i].el.animate(change, { ...plan.pieces[i], fill: 'both', easing: cut }));
-  const move = requestAnimationFrame(() => {
-    for (const i of order) {
-      const { face, box } = found[i];
-      if (face.el) running.push(face.el.animate(pieceFrames(box.kind, plan.direction, Math.max(box.w, box.h), i % 2 ? 1 : -1), { ...plan.pieces[i], pseudoElement: face.pseudo, easing: 'ease-out' }));
-    }
-  });
-  let over = false;
-  const stop = () => {
+  const t0 = performance.now();
+  let over = false, worn = false, last = plan.duration;
+  let next = 0, timer: ReturnType<typeof setTimeout> | undefined;
+  const wear = () => {
+    worn = true;
+    // (each piece holds its own, so one inside another changes at its own time)
+    for (const i of waiting) hold(i, before);
+    o.wear();
+    void getComputedStyle(document.body).color; // (the style of the whole page: worked out now, not in the next picture beside the card's own drawing)
+  };
+  // (by the clock, not by the pictures: the root is right in time also where they are rare)
+  const half = setTimeout(wear, plan.midpoint);
+  const stop = (another = false) => {
     if (over) return;
     over = true;
-    cancelAnimationFrame(move);
-    clearTimeout(mid);
-    clearTimeout(end);
+    cancelAnimationFrame(next);
+    clearTimeout(timer);
+    clearTimeout(hidden);
+    clearTimeout(half);
     for (const a of running) a.cancel();
+    if (!worn && !another) (worn = true), o.wear();
+    [...early, ...waiting].forEach(letGo);
   };
-  const mid = setTimeout(o.onMidpoint, plan.midpoint);
-  const end = setTimeout(() => {
+  const end = () => {
     stop();
     o.onEnd();
-  }, plan.duration + 40);
+  };
+  const step = () => {
+    const t = performance.now() - t0;
+    const now: number[] = [];
+    // (where pictures are rare the wave still ends in time: all that is left begins in one, and what is late begins part of the way)
+    while ((now.length < BEGIN_AT_ONCE || t > plan.duration - PIECE_MAX_MS / 2) && waiting.length && plan.pieces[waiting[0]].delay <= t) now.push(waiting.shift()!);
+    // (first all movements, then all changes: a movement asks for the page's style as it is, and would have each change worked out alone)
+    for (const i of now) {
+      const { face, box } = found[i], { delay, duration } = plan.pieces[i], late = t - delay > LATE_MS ? t - delay : 0;
+      last = Math.max(last, t + duration - late);
+      if (!face.el || late >= duration) continue;
+      const a = face.el.animate(pieceFrames(box.kind, plan.direction, Math.max(box.w, box.h), i % 2 ? 1 : -1), { id: WAVE_ID, duration, pseudoElement: face.pseudo, easing: 'ease-out' });
+      if (late) a.currentTime = late;
+      running.push(a);
+    }
+    if (worn) [...now, ...early.splice(0, BEGIN_AT_ONCE - now.length)].forEach(letGo);
+    else for (const i of now) hold(i, after), early.push(i);
+    if (waiting.length || early.length || !worn) next = requestAnimationFrame(step);
+    else timer = setTimeout(end, last + 40 - (performance.now() - t0));
+  };
+  next = requestAnimationFrame(step);
+  // (a page that is not shown draws no pictures: nothing is left half changed there)
+  const hidden = setTimeout(end, plan.duration + 2000);
   return stop;
 }
