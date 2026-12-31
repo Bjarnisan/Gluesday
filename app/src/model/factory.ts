@@ -228,13 +228,16 @@ export function createImageLayer(
 /** Text of new lettering when the caller gives none: two short lines read well on a small card. */
 export const DEFAULT_LETTERING = 'Just for\nyou';
 
+/** The share of the card's width that new lettering takes at most. */
+export const LETTERING_SHARE = 0.86;
+
 /**
  * A cap height (mm) at which `text` comfortably fits across the card. Cut-out fonts are wide
  * (about 1 em per capital including tracking and chips), so a long line at a fixed size would run
  * off a small card. The ceiling scales with the card: ~12 mm on a 5x7" card (10-12 mm caps read
  * well at arm's length), ~20 mm on A4. Several lines also have to fit in half the card's height.
  */
-export function fitLetteringSize(p: Pick<Project, 'canvas'>, text: string, letterSpacing = 0.08, maxMm?: number, frac = 0.86, lineSpacing = 1.35): number {
+export function fitLetteringSize(p: Pick<Project, 'canvas'>, text: string, letterSpacing = 0.08, maxMm?: number, frac = LETTERING_SHARE, lineSpacing = 1.35): number {
   const cardW = (p.canvas.widthPx / p.canvas.dpi) * 25.4;
   const cardH = (p.canvas.heightPx / p.canvas.dpi) * 25.4;
   const cap = maxMm ?? Math.max(8, Math.min(40, Math.min(cardW, cardH) * 0.094));
@@ -299,7 +302,7 @@ export function createTextLayer(p: Project, text?: string, opts: { balance?: boo
     clipV: NEW_PIECE_MARKS.clipV,
     text: t,
     fontId: style.fontId,
-    sizeMm: t.trim() ? fitLetteringSize(p, t, letterSpacing, undefined, 0.86, lineSpacing) : 12,
+    sizeMm: t.trim() ? fitLetteringSize(p, t, letterSpacing, undefined, LETTERING_SHARE, lineSpacing) : 12,
     letterSpacing,
     lineSpacing,
     align: 'center',

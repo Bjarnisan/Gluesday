@@ -407,6 +407,11 @@ export interface TextLayer extends LayerBase {
   fontId: string;
   /** Cap height in mm. */
   sizeMm: number;
+  /**
+   * The line became smaller to fit the card in another font (fonts/fitFont.ts): the height the person had, and the one it got.
+   * Counts only while `mm` is still its height. Absent = it has the height that was chosen.
+   */
+  fontFit?: { chosenMm: number; mm: number };
   /** Extra tracking in em. */
   letterSpacing: number;
   /** Line advance as a multiple of the cap height. */

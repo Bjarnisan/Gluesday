@@ -6443,6 +6443,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Source: Deduced from work log 1 §3 (`fonts/registry.ts`); work log 2 §3: Concrete set for U001's 6-12 cut-out fonts.
 - Check: Font picker lists twelve; fontdebug renders each.
 - Evidence: `app/src/fonts/registry.ts:39-166`; `app/src/fonts/fonts.test.ts:431` 'builds valid pieces for every font'.
+- A line that fits the card and would be wider than it in another font is made as large as fits when that font is chosen, in the same undo step; the height it had is kept (`TextLayer.fontFit`) and comes back with a font it fits in. A line the person made wider than the card is left alone. Nothing changes on opening a card. `app/src/fonts/fitFont.ts`, `app/src/ui/panels/fontPick.ts`; `fontPick.test.ts`.
 
 **TXT-03 · Fonts legible at small sizes** — *Partly met* (owner: build order: tests-gates) · deduced
 
