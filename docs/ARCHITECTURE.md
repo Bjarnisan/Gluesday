@@ -1131,7 +1131,8 @@ panel came unglued", logged at error level, the rest keeps working and the sessi
 **Autosave** (`app/src/project/autosave.ts`, `idb.ts`) writes the card and its pictures to IndexedDB: one record pair
 per browser window (`autosave:<session>` and its earlier copy `autosave-prev:<session>`, rotated at most every 5
 minutes; pictures in a shared `blobs` store). It saves 2.5 s after the last change (at the latest 12 s into continuous
-editing, in an idle moment), every 20 s as a safety net, when the tab is hidden, synchronously on page hide, and as a
+editing, in an idle moment; while a hand drags something it waits until the hand is still, but not beyond those 12 s:
+`project/hand.ts`), every 20 s as a safety net, when the tab is hidden, synchronously on page hide, and as a
 checkpoint before risky work (export, generate, cutting mat, photo import, opening another card). At start-up the pairs
 of windows that are gone are checked: unsaved work is offered (the crashed window's own card first), saved or empty
 pairs are deleted, at most 10 recoverable pairs are kept.
