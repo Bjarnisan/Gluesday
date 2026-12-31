@@ -12752,7 +12752,19 @@ Said on the review page about our 16 cards of the two blind tests.
 - One more round with that correction: 3.5 s in a new browser, 1.33 again, 1.46 after an update, 0.17 after the question.
 - By hand in a new browser: Restore of unsaved work, the crash note after the browser was ended hard (both ways to restore), a file dropped in the first seconds, a piece whose cut is changed to pinking shears (its shadow is seen, the piece comes with the long program, the note says so), a card in the quick view.
 - Not tried: Chrome (not installed on this PC).
-- Test: `src/render/__tests__/firstStart.test.ts`, `src/render/__tests__/pieceBridge.test.ts`, `src/engine/__tests__/early.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/viewport/__tests__/engineStatus.test.tsx`, `src/quick/__tests__/quickRaces.test.tsx`, `src/ai/drawn.test.ts`, `tests/perf/standin.mjs`; times with `tests/perf/firststart.mjs`.
+- Without a graphics card (31 Dec, SwiftShader, Chromium 1243, 4 processors, a new profile, middle of 3). The browser makes a program there at its first real draw, on the processor, one behind the other. All 42 were handed over and drawn once in one go, so the card's picture stood behind programs it does not use, and the page with it. Now only what every card needs comes at once, without the tiny first draw; the rest one at a time when it is quiet (`render/programSteps.ts`). In seconds, before / now:
+
+  | | empty card | sample card | crowded card |
+  |---|---|---|---|
+  | card seen | 11.9 / 5.0 | 21.5 / 13.0 | 43.7 / 33.1 |
+  | first drag, from the press | 1.46 / 1.37 | 4.56 / 4.02 | 7.6 to 8.8 / 7.0 to 8.7 |
+  | another address opened 5 s after the start | 2.6 / 0.4 (once 2.3) | 2.1 / 2.7 | |
+  | after 8 s | 3.9 / 0.1 (once 1.6) | 1.3 / 1.7 | |
+  | after 12 s | 0.9 / 0.2 | 5.4 / 0.5 | |
+  | after 16 s | 0.6 / 0.1 | 2.4 / 0.1 | |
+
+  The finished picture is the same, 0 of 3.25 million values differ (sample card). The sample card takes 0.4 to 0.5 s longer to go after 5 and 8 s, as its picture is drawn then and no longer at 11 to 16 s; what is left is that one drawing. Times: `tests/perf/close.mjs`, `tests/perf/start.mjs --soft`. Not measured: Microsoft's own software drawing on Windows, where programs are made when they are handed over.
+- Test: `src/render/__tests__/firstStart.test.ts`, `src/render/__tests__/pieceBridge.test.ts`, `src/engine/__tests__/early.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/viewport/__tests__/engineStatus.test.tsx`, `src/quick/__tests__/quickRaces.test.tsx`, `src/ai/drawn.test.ts`, `src/render/__tests__/programSteps.test.ts`, `tests/perf/standin.mjs`; times with `tests/perf/firststart.mjs`.
 
 **NFR-196 - The graphics card is awake when the hand begins** - *Partial* (not yet timed on the ARM computer) - user ("Keeping the arm graphics card awake during zooming is good, but it's even better if we can keep it fed so it doesn't have a reason to go to sleep in the first place.")
 

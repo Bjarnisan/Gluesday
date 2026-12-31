@@ -854,7 +854,13 @@ names or typed text (the name on the envelope is part of its picture).
 threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: one per
 tick). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
-warm-up settles. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
+warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
+programs are handed over at once; table, tape and glue follow one at a time with a rest between, once the picture is out and
+nothing has gone on for 3 s (`render/programSteps.ts`), or at once if somebody waits (a card that has them, the tool in hand, a
+file). There the tiny first draw (`prime`) is left out where the browser makes a program anew for its real draw. What is asked
+for after the start comes at most two at a time, only while the page is in sight, and after `pagehide` nothing is handed
+over or asked (`render/pageSight.ts`). In software no picture is begun from `beforeunload` on either: the browser reads each
+one back, and the page stands still that long. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
 Render tab's gallery tiles show "Preparing..." until their idle program is ready (`CAPTURE_CAPS.ready`).
 
 **Rules** (`render/contracts.ts`, requirements NFR-093 to NFR-099):

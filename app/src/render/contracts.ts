@@ -24,6 +24,7 @@ import type { CaptureEnvInfo, CaptureFeature, CaptureLightingRequest } from '../
 import type { CaptureLayout, RasterSpec } from '../model/captureLayout';
 import type { BuiltLayer, BuiltPiece } from '../build/types';
 import type { GLKit, Mat3, RenderTarget } from './glkit';
+import type { ProgramSteps } from './programSteps';
 import type { WorkSurface } from './workSurface';
 import type { TentShelf } from '../glue/tentShelf';
 
@@ -268,10 +269,14 @@ export interface GluePassApi {
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
   /**
    * Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). `part`: only the small ones ('first'), or
-   * only the large ones that a card without that tape or glue does not need ('later'). Absent: all.
+   * only the large ones that a card without that tape or glue does not need ('later'). Absent: all. `steps`: drawing in software, the
+   * later ones go through it.
    */
-  warmUp?(part?: 'first' | 'later'): Promise<void>;
-  /** What is still being made of the programs that this card draws with (`beside`: layers that are drawn but lie elsewhere in the card), or of all. */
+  warmUp?(part?: 'first' | 'later', steps?: ProgramSteps): Promise<void>;
+  /**
+   * What is still being made of the programs that this card draws with (`beside`: layers that are drawn but lie elsewhere in the card), or
+   * of all. Those of a card are begun now if they still waited for their turn.
+   */
   stillFor?(project: Project | null, beside?: readonly Layer[]): Promise<void>[];
   /** Is tape, or glue, among what is still being made? */
   coming?(): ('tape' | 'glue')[];
