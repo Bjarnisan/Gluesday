@@ -19,9 +19,9 @@ describe('the fur of a pipe cleaner', () => {
   const again = (p: ReturnType<typeof card>) => unpackProject(packProject(p, [])).project;
 
   it('a new one has the mark and keeps it, an old one is opened without it, updating gives it', () => {
-    expect(last(again(card(true))).furV).toBe(2);
+    expect(last(again(card(true))).furV).toBe(1);
     expect('furV' in last(again(card(false)))).toBe(false);
-    expect(last(toNewestLook(again(card(false)))).furV).toBe(2);
+    expect(last(toNewestLook(again(card(false)))).furV).toBe(1);
   });
   it('the dense fur is broader hairs and more fuzz; without the mark the hairs are those of before', () => {
     const fur = (dense?: true) => pipeMeshes([{ pts: [[0, 0], [10, 0], [20, 0]], lift: [0, 0, 0] } as never], { sizeMm: 5.5, seed: 3, ...(dense && { dense }) }, 0.5, () => 0, 0);

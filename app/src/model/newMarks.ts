@@ -12,7 +12,7 @@ export const STITCH_MARKS = { sewV: 2, holeV: 2 } as const;
 /** Yarn, of which only cord reads it: matt cotton string with fur and undone ends (CraftLayer.cordV). */
 export const CORD_MARK = { cordV: 2 } as const;
 /** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV); the fur of one that stands as dense as a real one (furV). */
-export const PIPE_MARK = { pipeV: 2, furV: 2 } as const;
+export const PIPE_MARK = { pipeV: 2, furV: 1 } as const;
 /** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
 export const TAPE_FLAKES = 2 as const;
 /** The brighter metal of poured glitter (glitter/render/look.ts). */

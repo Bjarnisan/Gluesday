@@ -71,9 +71,9 @@ export function pressUnder(m: RtMesh, lines: readonly YarnLine[], ground: (x: nu
 
 /** Hairs for a mm of wire, and how many stand in one small tuft. */
 const HAIRS = 520, TUFT = 8;
-/** Each hair of a dense one, times as broad: with hairs as thin as before the outer half of a handle let through what was behind, and a real one by a lamp
- *  is velvet from edge to edge (measured: 4.8 mm seen across, ours 3.1). */
-const DENSE = 2.2;
+/** Each hair of a dense one, times as broad: with hairs as thin as before the outer half of a handle let through much of what was behind. Halfway from
+ *  those to a fur that is velvet from edge to edge, as the owner chose: what shows of the table through the outer half lies midway between the two. */
+const DENSE = 1.52;
 
 /** A wire that hairs stand on: where it is `d` mm along, and where the point of a hair comes to be (given way to what is there). */
 export interface FurWire {
@@ -114,9 +114,9 @@ export function furOn(w: FurWire, look: { sizeMm: number; seed: number; crisp?: 
   }
   // short fuzz all round the wire, every way: seen from above the hairs that point up or down are end on, and without it the paper
   // showed through the middle as a pale stripe
-  // (a dense one has more of it and longer: a dark line stayed down the middle)
-  for (let n = 0, all = Math.round(total * 130 * share * (look.dense ? 2.5 : 1)); n < all; n++) {
-    const d = total * rnd(), { from, along, side, up } = place(d), turn = rnd() * 2 * Math.PI, lean = (rnd() - 0.5) * 2.2, long = R * (look.dense ? 0.55 + 0.35 * rnd() : 0.2 + 0.24 * rnd()), twist = rnd() * Math.PI;
+  // (a dense one has more of it and longer: a dark line showed down the middle)
+  for (let n = 0, all = Math.round(total * 130 * share * (look.dense ? 1.65 : 1)); n < all; n++) {
+    const d = total * rnd(), { from, along, side, up } = place(d), turn = rnd() * 2 * Math.PI, lean = (rnd() - 0.5) * 2.2, long = R * (look.dense ? 0.35 + 0.29 * rnd() : 0.2 + 0.24 * rnd()), twist = rnd() * Math.PI;
     const way = unit(add(add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn)), along, lean)), tip = add(from, way, long);
     strip(body, add(from, way, 0.05), w.free ? settle(tip, from, d) : tip, 0.065 * wide, 0.045 * wide, twist);
   }
