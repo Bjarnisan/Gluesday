@@ -37,6 +37,8 @@ async function made(): Promise<void> {
     const blob = await assets.getAssetBlob(id);
     if (blob) await startBake(id, blob);
     for (let i = 0; i < 300 && !creaseMap(id); i++) await new Promise((r) => setTimeout(r, 50));
+    // (or a flat card would be compared, and nobody would know)
+    if (!creaseMap(id)) throw new Error(`the creases of ${id} are not there`);
   }
   await Promise.all(p.layers.map((l) => engine.builder.ensure(p, l)));
 }
@@ -76,6 +78,8 @@ function run<T>(g: Generator<void, T>, told: Told): T {
 
 const K = {
   engine, made, craft,
+  /** What the dresses of cards.mjs draw by lot (ids, seeds) is the same each time; null: as ever. */
+  seeded: (n: number | null) => setSeededRandom(n),
   layers: () => st().project.layers.map((l) => l.id),
   async open(url: string) { await io.openProjectBytes(new Uint8Array(await (await fetch(url)).arrayBuffer()), { savedName: null }); await made(); },
   async start() { const p = factory.createProject({ styleId: 'cutglue' }); st().setProject({ ...p, id: 'p_same_scene', createdAt: 0, updatedAt: 0 }, { resetHistory: true }); },

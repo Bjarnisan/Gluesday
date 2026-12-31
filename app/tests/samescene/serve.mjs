@@ -1,6 +1,7 @@
 /** Serves the code of now, or of another commit, to a browser page that makes cards and scenes (page.ts). */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -8,10 +9,14 @@ import { createServer } from 'vite';
 import { dress } from '../zoom/cards.mjs';
 
 export const APP = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const KEPT = join(APP, 'node_modules', '.samescene'), git = (...a) => execFileSync('git', ['-C', APP, ...a], { encoding: 'utf8' }).trim();
+/**
+ * The code of other commits is kept here. Not under node_modules: files from there are served under a second name (?v=...), and what a dress of a card
+ * loads by its plain name was then another copy of the module. The crumpled card had its creases in that copy, and was compared, and timed, flat.
+ */
+const KEPT = join(tmpdir(), 'gluesday-samescene'), git = (...a) => execFileSync('git', ['-C', APP, ...a], { encoding: 'utf8' }).trim();
 export const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
 
-/** The app folder of a commit, under node_modules (so that it finds the same packages), with the page of now. */
+/** The app folder of a commit, with the packages and the page of now. */
 export function treeOf(ref) {
   const sha = git('rev-parse', '--short', ref + '^{commit}'), to = join(KEPT, sha), app = join(to, 'app');
   if (!existsSync(join(app, 'src'))) {
@@ -20,6 +25,7 @@ export function treeOf(ref) {
     execFileSync('git', ['-C', join(APP, '..'), 'archive', '--format=tar', '-o', join(to, 'tree.tar'), sha, 'app']);
     execFileSync('tar', ['-xf', 'tree.tar'], { cwd: to });
     rmSync(join(to, 'tree.tar'));
+    symlinkSync(join(APP, 'node_modules'), join(to, 'node_modules'), 'junction');
   }
   cpSync(join(APP, 'tests', 'samescene'), join(app, 'tests', 'samescene'), { recursive: true });
   return { app, sha };
@@ -71,7 +77,9 @@ export async function makeCard(page, name) {
   await page.evaluate(() => K.start());
   // (the pieces that the dresses expect of the demo card)
   await page.evaluate((u) => K.open(u), `${SAMPLES}1.0.0-demo.gluesday`);
+  await page.evaluate(() => K.seeded(11));
   for (const d of c.dress) await page.evaluate(dress, d);
+  await page.evaluate(() => K.seeded(null));
   if (c.craft) await page.evaluate(() => K.craft());
   await page.evaluate(() => K.made());
 }
