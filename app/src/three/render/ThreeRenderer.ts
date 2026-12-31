@@ -249,9 +249,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const order = new Map(base.from.layers.map((rl, i) => [rl.layer.id, i]));
     const after = (id: string): number => {
       const mine = order.get(id) ?? -1;
-      let at = -1;
-      old.sheets.forEach((q, i) => { const o = order.get(q.layerId ?? '') ?? -1; if (o >= 0 && o < mine) at = i; });
-      return at >= 0 ? at + 1 : Math.max(0, old.sheets.findIndex((q) => (order.get(q.layerId ?? '') ?? -1) > mine));
+      // (over the card and its peels at least, which have no layer and lead; the sheets behind the card that come last are no paper of theirs)
+      let at = 0;
+      while (at < old.sheets.length && old.sheets[at].layerId === null && old.sheets[at].kind !== 'paper') at++;
+      old.sheets.forEach((q, i) => { const o = order.get(q.layerId ?? '') ?? -1; if (o >= 0 && o < mine) at = Math.max(at, i + 1); });
+      return at;
     };
     for (const id of ids) {
       const n = runOf(made.sheets, id), none = !old.sheets.some((q) => q.layerId === id), o = none ? [after(id), after(id)] as const : runOf(old.sheets, id);
@@ -262,11 +264,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     // each piece's new sheets where its old ones were; `to`: where a place between the old sheets (how many lie below) is now
     const sheets: Sheet3D[] = [], to = new Int32Array(old.sheets.length + 1), start = new Map<string, number>();
     // (those that had none: before what lies at `i`)
+    const ins: { at: number; order: number; n: number }[] = [];
     const into = (i: number) => {
       for (const [id, r] of [...was].sort((x, y) => order.get(x[0])! - order.get(y[0])!)) if (r[0] === i && r[1] === i) {
         const [a, b] = now.get(id)!;
         start.set(id, sheets.length);
         sheets.push(...made.sheets.slice(a, b));
+        ins.push({ at: i, order: order.get(id)!, n: b - a });
       }
     };
     old.sheets.forEach((q, i) => {
@@ -281,7 +285,12 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     });
     to[old.sheets.length] = sheets.length;
     into(old.sheets.length);
-    const kept = <T extends { above?: number }>(q: T): T => (q.above === undefined ? q : { ...q, above: to[q.above] });
+    const kept = <T extends { above?: number; layerId?: string | null }>(q: T): T => {
+      if (q.above === undefined) return q;
+      // (glue or ink of a layer younger than a piece put in at that place lies over it; older, under it)
+      const o = order.get(q.layerId ?? '') ?? -1;
+      return { ...q, above: to[q.above] + ins.reduce((n, p) => n + (p.at === q.above && p.order < o ? p.n : 0), 0) };
+    };
     // (what is drawn on a piece lies over its sheets: the same there)
     const moved = <T extends { above: number; layerId: string | null }>(q: T): T => {
       const [a, b] = now.get(q.layerId ?? '')!;
