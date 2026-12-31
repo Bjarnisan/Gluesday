@@ -1,13 +1,10 @@
 /** Whoever takes the photo: wherever the camera goes they hold it, their arms reach, nothing of them is in the picture or before the lens, and their shadow lies where it is asked to. */
 import { describe, expect, it } from 'vitest';
-import { createProject } from '../../../model/factory';
-import { computeLight } from '../../../render/light';
-import { presetLighting } from '../../../model/scene';
 import type { RtCamera, V3 } from '../../scene';
 import { wrongWith, LIMITS, limited, UNFRAMED, type Framing } from '../framing';
-import { placeLamps } from '../light';
 import { lying } from '../places/shadow';
-import { cast, covered, inTheWay, litOf, MOST_COVERED, softOf } from '../person/cast';
+import { cast, handOf, hidden, softOf } from '../person/cast';
+import { HAND_VEC4S } from '../../shaders';
 import { bend, meshOf, pose, sized, sizeFor, REACH, type Person } from '../person/pose';
 import { SHAPES } from '../job';
 import { cardsFor, shotOf, type Case } from './shots';
@@ -116,114 +113,62 @@ describe('whoever takes the photo', () => {
   });
 });
 
-/** What a white sheet at `at` gets of all the lamps, past what is in the way. */
-const lightAt = (lamps: ReturnType<typeof placeLamps>, at: V3, by: ReturnType<typeof inTheWay> = []): number => lamps.lamps.reduce((s, l) => s + litOf(l, at, [0, 0, 1], by) * l.radiance[0], 0);
-
 describe('the shadow of whoever takes it', () => {
   const k = cardsFor()[0], mid: V3 = [k.w / 2, k.h / 2, k.top], face = lying(k.w, k.h, mid);
-  const lampsFor = (id: string) => {
-    const project = createProject();
-    project.lighting = presetLighting(id);
-    return placeLamps(computeLight(project, { cardThickMm: 0.3 }).rig!, mid, { high: 0.3, loss: 0.6, hard: 0.5, room: 0.22 });
+  const taken = (a: Case['angles'][number], upright: boolean, amount: number, softness = 0.5, strength = 0.5, byDay = true) => {
+    const s = shotOf(k, a, upright ? 0 : 1, UNFRAMED, 520, upright ? 'upright' : 'lying'), who = sized(personOf(k, s.camera, upright), s.camera.eye, sizeFor(amount));
+    return cast(face, amount, who, s.camera, softness, strength, byDay);
   };
 
-  it('lies on the card as much as is asked for, and the card keeps its light where nobody is in the way', () => {
-    for (const id of ['daylight-window', 'christmas-evening', 'studio', 'candlelight']) for (const upright of [true, false]) for (const a of k.angles) {
-      const s = shotOf(k, a, upright ? 0 : 1, UNFRAMED, 520, upright ? 'upright' : 'lying'), who = personOf(k, s.camera, upright), got: number[] = [];
-      for (const amount of [0, 0.25, 0.5, 1]) {
-        const lamps = lampsFor(id), before = lightAt(lamps, mid), was = lamps.lamps.length;
-        const c = cast(lamps, face, amount, who);
-        // (the part of the main light that the hand hides is one lamp more, the last one; with no shadow asked for nothing changes)
-        const lamp = lamps.lamps[lamps.lamps.length - 1];
-        got.push(amount > 0 ? covered(face, lamp.center, lamp.u, lamp.v, inTheWay(who)) : 0);
-        expect(c.covered).toBeCloseTo(got[got.length - 1], 6);
-        expect(lamps.lamps.length).toBe(amount > 0 ? was + 1 : was);
-        expect(lightAt(lamps, mid) / before, `${id} light`).toBeCloseTo(1, 1);
-      }
-      const why = `${id} ${a.id} ${upright ? 'upright' : 'lying'} ${got.map((x) => x.toFixed(2)).join(' ')}`;
-      expect(got[0], why).toBeLessThan(0.04);
-      expect(got[2], why).toBeGreaterThan(0.1);
-      expect(got[2], why).toBeLessThan(0.45);
-      expect(got[3], why).toBeGreaterThanOrEqual(got[2] - 0.03);
-      expect(got[3], why).toBeLessThanOrEqual(MOST_COVERED + 0.13);
+  // (31 Dec: at the default size 15 to 30 % of the card, coming in from the side the photographer stands, over a corner or the lower part)
+  it('at the default size lies on a sixth to a third of the card, a corner of the phone and fingers on it, its middle left alone', () => {
+    for (const a of k.angles) for (const upright of [true, false]) {
+      const c = taken(a, upright, 0.5), why = `${a.id} ${upright ? 'upright' : 'lying'} covered ${c.covered.toFixed(2)} middle ${c.middle.toFixed(2)} corners ${c.corners} tips ${c.tips}`;
+      expect(c.covered, why).toBeGreaterThan(0.15);
+      expect(c.covered, why).toBeLessThan(0.3);
+      expect(c.middle, why).toBeLessThan(0.3);
+      expect(c.corners, why).toBeGreaterThan(0);
+      // (on its side and near, the fingers are behind the phone: then it is its corner and the hand)
+      expect(c.corners + c.tips, why).toBeGreaterThan(a.id === 'close' && !upright ? 0 : 2);
+      expect(c.data!.length).toBe(HAND_VEC4S * 4);
     }
-  });
-
-  // (the owner, 26 Dec: "can you make the shadow softer?")
-  it('is as soft as asked for with every light, never deep, and the card keeps its light', () => {
-    for (const id of ['daylight-window', 'christmas-evening', 'studio', 'candlelight']) for (const a of k.angles) for (const softness of [0, 0.5, 1]) {
-      const lamps = lampsFor(id), was = structuredClone(lamps.lamps), before = lightAt(lamps, mid), n = lamps.lamps.length;
-      cast(lamps, face, 0.5, personOf(k, shotOf(k, a, 0).camera, true), null, undefined, softness);
-      const l = lamps.lamps[n];
-      // (the lamps of the shot stay where and as large as they were)
-      expect(lamps.lamps.slice(0, n).map((x) => [x.center, x.u, x.v]), id).toEqual(was.map((x) => [x.center, x.u, x.v]));
-      const { half, take } = softOf(softness);
-      expect((Math.atan(Math.hypot(...l.u) / dist(l.center, mid)) * 180) / Math.PI, `${id} ${a.id}`).toBeCloseTo(half, 1);
-      expect(lamps.lamps.length).toBe(n + 1);
-      expect(lightAt(lamps, mid) / before, `${id} ${a.id} light`).toBeCloseTo(1, 1);
-      // (the owner likes it weak: "visible, but not distracting")
-      expect(take).toBeLessThanOrEqual(0.2);
-    }
-    expect(softOf(1).half).toBeGreaterThan(softOf(0.5).half);
-    // how strong it is, is asked for by itself
-    expect(softOf(1).take).toBe(softOf(0.5).take);
-    for (const [weak, strong] of [[0, 0.25], [0.25, 0.5], [0.5, 0.75], [0.75, 1]]) {
-      expect(softOf(0.5, strong).take).toBeGreaterThan(softOf(0.5, weak).take);
-      expect(softOf(0.5, strong).half).toBe(softOf(0.5, weak).half);
-    }
+    const a = k.angles[0];
+    expect(taken(a, true, 0).data).toBeUndefined();
+    expect(taken(a, true, 1).covered).toBeGreaterThan(taken(a, true, 0.15).covered + 0.08);
   });
 
   // (the owner, 31 Dec: "I only want a faint shadow option as a harsh shadow doesn't make sense")
-  it('is faint at every setting: the darkest spot of the card keeps most of its light, more at the weak end, and it is there to see', () => {
-    for (const id of ['daylight-window', 'christmas-evening', 'studio', 'candlelight']) {
-      const s = shotOf(k, k.angles[0], 0, UNFRAMED, 520, 'upright'), who = sized(personOf(k, s.camera, true), s.camera.eye, sizeFor(0.5)), by = inTheWay(who);
-      for (const softness of [0, 0.5, 1]) {
-        const kept = [0, 0.5, 1].map((strength) => {
-          const lamps = lampsFor(id);
-          cast(lamps, face, 0.125, who, null, s.camera, softness, strength);
-          // (light that comes back from the room is in no way of the hand: room 0.22 of all)
-          const room = (lightAt(lamps, mid) * lamps.room) / (1 - lamps.room);
-          let least = 1;
-          for (let i = 0; i < 9; i++) for (let j = 0; j < 13; j++) {
-            const at: V3 = [k.w * (0.03 + (0.94 * i) / 8), k.h * (0.03 + (0.94 * j) / 12), k.top + 0.4];
-            least = Math.min(least, (lightAt(lamps, at, by) + room) / (lightAt(lamps, at) + room));
-          }
-          return least;
-        });
-        const why = `${id} softness ${softness}: kept ${kept.map((x) => x.toFixed(2)).join(' ')}`;
-        expect(kept[0], why).toBeGreaterThan(0.78);
-        expect(kept[1], why).toBeGreaterThan(0.68);
-        expect(kept[2], why).toBeGreaterThan(0.6);
-        expect(kept[0], why).toBeGreaterThan(kept[2]);
-        expect(kept[1], why).toBeLessThan(0.93);
-      }
+  it('is faint at every setting and there to see, soft at the edge, cooler by day and warmer by a lamp', () => {
+    for (const softness of [0, 0.5, 1]) for (const strength of [0, 0.5, 1]) {
+      const { edge, take } = softOf(softness, strength);
+      expect(take).toBeGreaterThanOrEqual(0.08);
+      expect(take).toBeLessThanOrEqual(0.32);
+      expect(edge).toBeGreaterThanOrEqual(5);
+      const day = taken(k.angles[0], true, 0.5, softness, strength).data!, lamp = taken(k.angles[0], true, 0.5, softness, strength, false).data!;
+      expect(day[5]).toBeCloseTo(take, 5);
+      expect(day[6]).toBeLessThan(day[4]);
+      expect(lamp[6]).toBeGreaterThan(lamp[4]);
     }
-  }, 120000);
-
-  it('does not turn the table down beside a card that stands', () => {
-    const up: V3 = [mid[0], mid[1], k.h / 2], stands = { mid: up, x: [k.w / 2, 0, 0] as V3, y: [0, 0, k.h / 2] as V3, n: [0, -1, 0] as V3 };
-    for (const id of ['daylight-window', 'christmas-evening', 'studio', 'candlelight', 'warm-evening']) {
-      const lamps = lampsFor(id), table: V3 = [mid[0], mid[1], 0.4], room = (lightAt(lamps, table) * lamps.room) / (1 - lamps.room), before = lightAt(lamps, table) + room;
-      cast(lamps, stands, 0.125, personOf(k, shotOf(k, k.angles[0], 0).camera, true), null, undefined, 0.5, 1);
-      const now = (lightAt(lamps, table) + room) / before;
-      expect(now, id).toBeGreaterThan(0.89);
-      expect(now, id).toBeLessThan(1.11);
+    expect(softOf(1).edge).toBeGreaterThan(softOf(0.5).edge);
+    expect(softOf(1).take).toBe(softOf(0.5).take);
+    for (const [weak, strong] of [[0, 0.25], [0.25, 0.5], [0.5, 0.75], [0.75, 1]]) {
+      expect(softOf(0.5, strong).take).toBeGreaterThan(softOf(0.5, weak).take);
+      expect(softOf(0.5, strong).edge).toBe(softOf(0.5, weak).edge);
     }
   });
 
-  it('takes the photo from a little to the side rather than stand before the lamp', () => {
-    const lamps = lampsFor('warm-evening'), who = personOf(k, shotOf(k, k.angles[0], 0).camera, true), by = inTheWay(who);
-    const at: V3 = [mid[0], mid[1], 0.4];
-    // (a lamp as far as can be behind the hand that holds the phone, seen from the middle of the card)
-    const hand = who.slabs[0].c, far = 20, key = lamps.lamps[0], to: V3 = [mid[0] + (hand[0] - mid[0]) * far, mid[1] + (hand[1] - mid[1]) * far, hand[2] * far];
-    key.center = to;
-    key.dir = [(mid[0] - to[0]) / dist(to, mid), (mid[1] - to[1]) / dist(to, mid), (mid[2] - to[2]) / dist(to, mid)];
-    const room = (lightAt(lamps, at) * lamps.room) / (1 - lamps.room), before = lightAt(lamps, at) + room;
-    // (much of that lamp is behind the hand)
-    expect(1 - lightAt(lamps, at, by) / lightAt(lamps, at)).toBeGreaterThan(0.2);
-    cast(lamps, face, 0.125, who);
-    expect(1 - lightAt(lamps, at, by) / lightAt(lamps, at)).toBeLessThan(0.2);
-    expect((lightAt(lamps, at, by) + room) / before).toBeGreaterThan(0.75);
+  it('is in the way of the light only where hand and phone are', () => {
+    const s = shotOf(k, k.angles[0], 0, UNFRAMED, 520, 'upright'), hand = handOf(personOf(k, s.camera, true)), c = hand.phone.c;
+    const under: V3 = [c[0], c[1], 0];
+    expect(hidden(hand, under, [0, 0, 1])).toBe(true);
+    expect(hidden(hand, [c[0] - 900, c[1], 0], [0, 0, 1])).toBe(false);
+    expect(hidden(hand, under, [0, 0, -1])).toBe(false);
+  });
+
+  it('lies on a card that stands too', () => {
+    const s = shotOf(k, k.angles[0], 0, UNFRAMED, 520, 'upright'), stands = { mid: [mid[0], mid[1], k.h / 2] as V3, x: [k.w / 2, 0, 0] as V3, y: [0, 0, k.h / 2] as V3, n: [0, 1, 0] as V3 };
+    const c = cast(stands, 0.5, sized(personOf(k, s.camera, true), s.camera.eye, sizeFor(0.5)), s.camera);
+    expect(c.covered).toBeGreaterThan(0);
   });
 
   // (the owner, 26 Dec: "the shadow is too large")
@@ -236,9 +181,6 @@ describe('the shadow of whoever takes it', () => {
       expect(Math.hypot(...small.slabs[0].y)).toBeCloseTo(0.7 * Math.hypot(...who.slabs[0].y), 4);
       const behind = (p: typeof who) => Math.min(...p.lofts.flatMap((l) => l.rings.map((r) => dot(r.c.map((v, i) => s.camera.eye[i] - v), s.camera.forward))));
       expect(Math.sign(behind(small))).toBe(Math.sign(behind(who)));
-      const lit = (p: typeof who, amount: number) => { const lamps = lampsFor('daylight-window'); return cast(lamps, face, amount, p, null, s.camera).covered; };
-      expect(lit(small, 0.5 * 0.7 ** 2), a.id).toBeLessThan(lit(who, 1));
-      expect(lit(small, 0.5 * 0.7 ** 2), a.id).toBeLessThan(0.3);
     }
   });
 

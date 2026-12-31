@@ -263,6 +263,8 @@ export interface RtScene {
   room?: RtRoom;
   /** Photo quality: the room as a light source, instead of `env` and `room` (photo/light.ts). */
   sky?: Sky;
+  /** Photo quality: the hand of whoever takes it, for its shade on the finished light (photo/person/cast.ts). */
+  shade?: Float32Array;
   /** Fixed output gain; without it a flat white sheet in the middle of the view shows as white. */
   exposure?: number;
   /** What the straight-down picture shows, mm. */
