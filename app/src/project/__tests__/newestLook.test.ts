@@ -29,7 +29,7 @@ const samples = fs.readdirSync(at('./samples/')).filter((f) => f.endsWith('.glue
 const sample = (f: string): Project => unpackProject(new Uint8Array(fs.readFileSync(at('./samples/') + f))).project;
 
 /** A card without any of the fields the walk may write, for comparing what was chosen. */
-const MARK_KEYS = new Set(['burnedAs', 'edgeSeen', 'foldedAs', 'easedAs', 'printedAs', 'softFold', 'finishedAs', 'dustedAs', 'curledAs', 'rimmedAs', 'mirroredAs', 'lit', 'hole', 'foot', 'stampFit', 'drawV', 'handV', 'clipV', 'pressingV', 'sewV', 'holeV', 'cottonV', 'metal', 'e', 'wave', 'f', 'o', 'met', 'folds', 'over', 'meet', 'shade', 'gel', 'bridge', 'film', 'flow', 'bite', 'fibredAs', 'tracedAs', 'fitV', 'foiledAs', 'flakeV']);
+const MARK_KEYS = new Set(['burnedAs', 'edgeSeen', 'foldedAs', 'easedAs', 'printedAs', 'softFold', 'finishedAs', 'dustedAs', 'curledAs', 'rimmedAs', 'mirroredAs', 'lit', 'hole', 'foot', 'stampFit', 'drawV', 'handV', 'clipV', 'pressingV', 'sewV', 'holeV', 'cottonV', 'metal', 'e', 'wave', 'f', 'o', 'met', 'folds', 'over', 'meet', 'shade', 'gel', 'bridge', 'film', 'flow', 'bite', 'fibredAs', 'tracedAs', 'fitV', 'foiledAs', 'flakeV', 'furV']);
 // (the card's own "over the edge" is a mark while nobody was asked: absent. A chosen 'cut' is checked below)
 const chosen = (p: Project): unknown => JSON.parse(JSON.stringify({ ...p, background: { ...p.background, overEdge: undefined } }, (k, v) => (MARK_KEYS.has(k) ? undefined : k === 'v' && typeof v === 'number' && v > 1 ? undefined : v)));
 

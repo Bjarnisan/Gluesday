@@ -27,6 +27,8 @@ export interface YarnLook {
   pipe?: number;
   /** A pipe cleaner or tinsel stem as made since 30 Dec 2026 (CraftLayer.pipeV 2): crisp bundles; a dyed film flashes in its dye. */
   crisp?: true;
+  /** A pipe cleaner with dense fur (CraftLayer.furV). */
+  dense?: true;
   /** That pipe cleaner is of tinsel (shape/tinsel.ts). */
   tinsel?: true;
   /** 0..1: a poor, worn material in a small hand's box: it swells and thins, its twist drifts, it is furred and splits. */

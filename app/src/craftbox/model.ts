@@ -154,6 +154,8 @@ export interface CraftSpec {
   pipeV?: 2;
   /** Cotton wool as made today (CraftLayer.cottonV). */
   cottonV?: 2;
+  /** Its fur stands dense in a photo (CraftLayer.furV). */
+  furV?: 1;
   /** Build px around the origin. */
   path?: [number, number][];
   /** A pipe cleaner that stands up. */
@@ -205,6 +207,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
   if (spec.yarn === 'cord' && layer.craft === 'yarn' && layer.cordV === 2) spec.cord = 2;
   if (isPipe(spec.yarn) && layer.pipeV === 2) spec.pipeV = 2;
+  if (spec.yarn === 'pipe' && layer.furV === 1) spec.furV = 1;
   if (layer.craft === 'post') {
     const { widthPx: W, heightPx: H } = project.canvas;
     spec.trip = layer.trip ?? 0.5;
@@ -296,7 +299,7 @@ export function handleLook(project: Project, layer: CraftLayer): HandleLook {
     const d = inside[i] ? toRim(p, [vx / long, vy / long], rings) / k / size : Infinity;
     return d <= ROUND_EDGE_MM ? Math.max(0.5, Math.round(2 * d) / 2) : null;
   });
-  return { a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
+  return { ...(layer.yarn === 'pipe' && layer.furV === 1 && { dense: true as const }), a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
 }
 
 /** What a wad of cotton wool is made from. `ppm`: px of its path to a mm. */

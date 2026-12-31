@@ -35,6 +35,8 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
+| `team/next-real-light` (93a24af2) | **Pipe cleaner halfway: in `team/round-65`, 31 Dec** ("Halfway between the two"; RND-233, `CraftLayer.furV: 1`). Felt and the dark card go on. |
+| `team/next-real-papers` (a52031e7, c8e41706) | Coloured paper and grey board after the owner’s own papers (`measuredAs`, PAP-077). Asked on the desk 31 Dec; merged only after a yes. Crumpling by thickness is being built. |
 | `cloud/small-faults-5` (bd842a2f), `cloud/quick-cutting` (37405fe8) | **Both in `team/round-65`, 31 Dec.** To look at with a graphics card: writing on envelopes and behind calendar doors in photos, a sent calendar page, the outlines of a handle and a pom-pom over 3D paper, the nine new slider buttons; `tests/ui/cardfree.mjs`. |
 | `cloud/paper-tape-fire` (43eec38f) | Masking and washi tape scorch, char and burn through with the card. Looked at with a graphics card 31 Dec, 21:50: brown and black like the card, washi keeps its print. Goes to the owner as a question; merged only after a yes. |
 | `cloud/glue-strings` (0cff752e, U125) | Threads of hot glue drawn out of the melt, behind `?threads=1`. Looked at 31 Dec, 21:56: they fall and curl better, but begin in thick square stumps and are opaque white. One more round; if it is still worse than the flat line, the experiment ends. |

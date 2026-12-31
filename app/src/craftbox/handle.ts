@@ -25,6 +25,8 @@ export interface HandleLook {
   seed: number;
   /** 1 - the skill of who bent it. */
   slop: number;
+  /** A pipe cleaner with the dense fur of today (CraftLayer.furV). */
+  dense?: true;
   /** From the card to the furthest point of the arch, along it. */
   heightMm: number;
   /** Degrees from upright; more than 0: to the left of the way from a to b (up, when it runs from left to right). */

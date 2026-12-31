@@ -71,6 +71,9 @@ export function pressUnder(m: RtMesh, lines: readonly YarnLine[], ground: (x: nu
 
 /** Hairs for a mm of wire, and how many stand in one small tuft. */
 const HAIRS = 520, TUFT = 8;
+/** Each hair of a dense one, times as broad: with hairs as thin as before the outer half of a handle let through much of what was behind. Halfway from
+ *  those to a fur that is velvet from edge to edge, as the owner chose: what shows of the table through the outer half lies midway between the two. */
+const DENSE = 1.52;
 
 /** A wire that hairs stand on: where it is `d` mm along, and where the point of a hair comes to be (given way to what is there). */
 export interface FurWire {
@@ -90,8 +93,8 @@ export interface FurParts { body: Buf; fur: Buf; wire: Buf }
 export const furParts = (): FurParts => ({ body: buf(), fur: buf(), wire: buf() });
 
 /** The fur of one wire, and what is seen of the wire in it. `share`: of the hairs of a flat one, each so much wider. */
-export function furOn(w: FurWire, look: { sizeMm: number; seed: number; crisp?: true }, slop: number, rnd: () => number, { body, fur, wire }: FurParts, share = 1): void {
-  const { total, place, settle } = w, R = look.sizeMm / 2, wide = share === 1 ? 1 : 1 / Math.sqrt(share);
+export function furOn(w: FurWire, look: { sizeMm: number; seed: number; crisp?: true; dense?: true }, slop: number, rnd: () => number, { body, fur, wire }: FurParts, share = 1): void {
+  const { total, place, settle } = w, R = look.sizeMm / 2, wide = (share === 1 ? 1 : 1 / Math.sqrt(share)) * (look.dense ? DENSE : 1);
   const crisp = !!look.crisp, pitch = (crisp ? PITCH_CRISP : PITCH) * look.sizeMm;
   // very fine hairs, a little wavy, leaning together in small tufts: so many and so thin that at a card's distance none shows by itself
   let tuft = { d: 0, turn: 0, lean: 0 };
@@ -111,8 +114,9 @@ export function furOn(w: FurWire, look: { sizeMm: number; seed: number; crisp?: 
   }
   // short fuzz all round the wire, every way: seen from above the hairs that point up or down are end on, and without it the paper
   // showed through the middle as a pale stripe
-  for (let n = 0, all = Math.round(total * 130 * share); n < all; n++) {
-    const d = total * rnd(), { from, along, side, up } = place(d), turn = rnd() * 2 * Math.PI, lean = (rnd() - 0.5) * 2.2, long = R * (0.2 + 0.24 * rnd()), twist = rnd() * Math.PI;
+  // (a dense one has more of it and longer: a dark line showed down the middle)
+  for (let n = 0, all = Math.round(total * 130 * share * (look.dense ? 1.65 : 1)); n < all; n++) {
+    const d = total * rnd(), { from, along, side, up } = place(d), turn = rnd() * 2 * Math.PI, lean = (rnd() - 0.5) * 2.2, long = R * (look.dense ? 0.35 + 0.29 * rnd() : 0.2 + 0.24 * rnd()), twist = rnd() * Math.PI;
     const way = unit(add(add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn)), along, lean)), tip = add(from, way, long);
     strip(body, add(from, way, 0.05), w.free ? settle(tip, from, d) : tip, 0.065 * wide, 0.045 * wide, twist);
   }
@@ -130,7 +134,7 @@ export function bareEnd(b: Buf, at: V3, along: V3, side: V3, up: V3, long: numbe
 }
 
 /** `lines` in mm on the card, `slop`: 1 - skill. The same every time for a seed. */
-export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; seed: number; crisp?: true }, slop: number, ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh; wire: RtMesh } {
+export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; seed: number; crisp?: true; dense?: true }, slop: number, ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh; wire: RtMesh } {
   const R = look.sizeMm / 2, rnd = mulberry32(look.seed), body = buf(), fur = buf(), wire = buf();
   for (const l of lines) {
     if (l.pts.length < 2) continue;
