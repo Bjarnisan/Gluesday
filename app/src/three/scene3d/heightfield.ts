@@ -258,7 +258,23 @@ export function* clearOf(b: Grid, support: Grid, xy: Float32Array, index: ArrayL
 }
 
 /** Raises `g` to the top of a sheet: `top` where `covers`. The grids share one lattice. */
-export function stamp(g: Grid, top: Grid, covers: (x: number, y: number) => boolean): void {
+/**
+ * What `covers` said in the cells of one top before, two bits a cell: asked, and yes. The places asked are the top's own (its x0, y0)
+ * on a lattice of `cell` mm, whatever ground it is stamped on; a ground of another cell asks anew.
+ */
+export interface Covered {
+  cell: number;
+  asked: Uint32Array;
+  yes: Uint32Array;
+}
+
+export function covered(top: Grid, cell: number): Covered {
+  const n = (top.w * top.h + 31) >>> 5;
+  return { cell, asked: new Uint32Array(n), yes: new Uint32Array(n) };
+}
+
+export function stamp(g: Grid, top: Grid, covers: (x: number, y: number) => boolean, known?: Covered): void {
+  const kept = known && known.cell === g.cell ? known : null;
   const i0 = Math.round((top.x0 - g.x0) / g.cell);
   const j0 = Math.round((top.y0 - g.y0) / g.cell);
   for (let j = 0; j < top.h; j++) {
@@ -269,7 +285,17 @@ export function stamp(g: Grid, top: Grid, covers: (x: number, y: number) => bool
       if (gi < 0 || gi >= g.w) continue;
       const v = top.z[j * top.w + i];
       const k = gj * g.w + gi;
-      if (v > g.z[k] && covers(top.x0 + i * g.cell, top.y0 + j * g.cell)) g.z[k] = v;
+      if (!(v > g.z[k])) continue;
+      if (!kept) {
+        if (covers(top.x0 + i * g.cell, top.y0 + j * g.cell)) g.z[k] = v;
+        continue;
+      }
+      const n = j * top.w + i, w = n >>> 5, b = 1 << (n & 31);
+      if (!(kept.asked[w] & b)) {
+        kept.asked[w] |= b;
+        if (covers(top.x0 + i * g.cell, top.y0 + j * g.cell)) kept.yes[w] |= b;
+      }
+      if (kept.yes[w] & b) g.z[k] = v;
     }
   }
 }
