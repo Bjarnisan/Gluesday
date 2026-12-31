@@ -229,6 +229,25 @@ describe('says that pieces will stick out only where the edge cuts something off
     expect(kinds(q, right(1.02))).toEqual(['over']);
   });
 
+  it('a plain card with a torn or fancy edge too: told where its edge takes something off, not where it only comes near', () => {
+    for (const edge of ['scissors', 'knife', 'laser', 'deckle', 'pinking', 'torn', 'burned'] as const) {
+      const p = card(null, 0.845, 0.5), { widthPx: W, heightPx: H, dpi } = p.canvas, to = (mm: number) => () => [[[0.5 * W, 0.4 * H], [W - (mm * dpi) / 25.4, 0.5 * H], [0.5 * W, 0.6 * H]]] as [number, number][][];
+      p.background.edge = edge;
+      expect(kinds(p, to(7)), edge).toEqual([]);
+      expect(kinds(p, to(-1)), edge).toEqual(['over']);
+      // (as near as that, only a tool that strays so far can reach it)
+      if (edge !== 'torn' && edge !== 'burned') expect(kinds(p, to(2)), edge).toEqual([]);
+    }
+    // a torn card has a line of its own: where that lies further in, it counts
+    const p = card(null, 0.845, 0.5);
+    p.background.edge = 'torn';
+    const { widthPx: W, dpi } = p.canvas, mm = dpi / 25.4, right = cardOutline(p)!.rings[0].filter(([x]) => x > 0.9 * W), [x, y] = right.reduce((a, b) => (b[1] > 200 && b[1] < 1900 && b[0] < a[0] ? b : a), [W, 0]);
+    const tip = (more: number) => () => [[[0.6 * W, y - 9], [x + more * mm, y], [0.6 * W, y + 9]]] as [number, number][][];
+    p.layers[0].transform.y = y;
+    expect(kinds(p, tip(1))).toEqual(['over']);
+    expect(kinds(p, tip(-0.5))).toEqual([]);
+  });
+
   it('not for what is hidden, glued behind, or was set by hand', () => {
     const p = card('heart', 0.95, 0.35), one = (more: Partial<Layer>): Project => ({ ...p, layers: [{ ...p.layers[0], ...more } as Layer] });
     for (const more of [{ visible: false }, { behind: true }, { overEdge: 'out' }, { overEdge: 'cut' }] as const) expect(kinds(one(more)), JSON.stringify(more)).toEqual([]);
