@@ -19,6 +19,7 @@ import { finishingOf } from '../raytrace/photo/finish';
 import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
+import { isCutFoil } from '../sheet/foilEdge';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
 import type { Pokes } from '../model/pokes';
 
@@ -41,6 +42,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.curledAs': true,
   'Project.rimmedAs': true,
   'Project.mirroredAs': true,
+  'Project.foiledAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -169,6 +171,7 @@ const SAY = {
   curl: () => 'Standing up, the two sides of the card bend a little.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
+  foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -356,6 +359,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.mirroredAs !== NEW_CARD_MARKS.mirroredAs) {
       d.mirroredAs = NEW_CARD_MARKS.mirroredAs;
       if (needsOfCard(d as Project).has('foil')) note('foil', 'card');
+    }
+    if (d.foiledAs !== NEW_CARD_MARKS.foiledAs) {
+      d.foiledAs = NEW_CARD_MARKS.foiledAs;
+      if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) note('foilEdge', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;

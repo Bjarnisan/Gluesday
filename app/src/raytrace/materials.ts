@@ -19,6 +19,7 @@ import { dabsOf, marksOf, pencilAt, traced, yDown } from './matter/nature';
 import { matterOf } from './matter/table';
 import { paperDetailOf, withOwn } from './paper';
 import type { RtMaterial, RtPrint, RtTexture, V3 } from './scene';
+import { FOIL_CRUMPLE } from '../sheet/foilRelief';
 import { smoothedFolds, smoothedOf } from './smoothed';
 import { coreTone, frayed, hazy } from './shape/tear';
 
@@ -28,7 +29,8 @@ const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <=
 
 /** How much of a foil is mirror (the rest keeps a facet that looks into a dark corner from going black), and how much deeper its crumples
  * are drawn than in the 3D paper mode: the eye looks straight down with parallel rays, so only the crumples tell the facets apart. */
-const FOIL_METAL = 0.93, FOIL_CRUMPLE = 1.3;
+const FOIL_METAL = 0.93;
+
 /** Glitter chips are partly mirror: the paper type's own metallic share. */
 const GLITTER_METAL = 0.65;
 
@@ -228,7 +230,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   // (the screen the user chose: as three/material/fromSheet.ts)
   const lpi = s.piece?.look.paper.halftoneLpi || undefined;
   // (a piece without a print is cut from paper of its own colour: its clouds and pale fibres are those of a sheet dyed like that)
-  const own = s.piece && !m.backUp && (print === 'none' || print === 'silhouette') ? (print === 'none' && s.piece.albedo ? meanColor(s.piece) : v3(m.faceColor)) : undefined;
+  const own = s.piece && !m.backUp && m.foil !== 'back' && (print === 'none' || print === 'silhouette') ? (print === 'none' && s.piece.albedo ? meanColor(s.piece) : v3(m.faceColor)) : undefined;
   const pale = own && paleness(...own), lum = own && 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
   const shade = own ? shadeOf(m.paper, m.seed, pale!, lum!) : 1;
   // what this sheet is like, and what happened to it (a card seen from above is one sheet: its front and what is glued to it do not share marks)
@@ -276,10 +278,16 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
     riso: print === 'riso' || undefined,
     place: o.quality === 'photo' && s.piece && m.albedo ? [m.albedo.width * m.mmPerTexel, m.albedo.height * m.mmPerTexel, ...paperSpot(s.layerId!, s.piece.key)] : undefined,
   }) : undefined;
+  // (a bit of foil folded over: bare metal, which mirrors the room and has its creases as its face does. As a dull metal without them it was a scrap of tan paper)
+  if (m.foil === 'back') {
+    const bare: RtMaterial = { ...surface(up), color: v3(m.faceColor) };
+    return { front: bare, back: bare, wall: { ...bare, thicknessMm: 0.1, paper: undefined }, face: null };
+  }
   return {
     front: { ...surface(up), color: v3(m.faceColor), print: printed },
     back: { ...surface(m.backUp ? 'front' : 'back'), color: v3(m.backColor) },
-    wall: { ...surface('wall'), thicknessMm: 0.1, color: v3(m.coreColor) },
+    // (foil is metal right through: its side is a thin line that catches the light, not a white one)
+    wall: m.foil ? { ...surface(up), thicknessMm: 0.1, color: v3(m.coreColor), paper: undefined } : { ...surface('wall'), thicknessMm: 0.1, color: v3(m.coreColor) },
     face,
   };
 }
