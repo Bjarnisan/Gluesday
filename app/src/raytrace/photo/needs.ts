@@ -80,7 +80,7 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
     if (l.kind === 'tape') add(l.tape === 'duct' || l.tape === 'electrical' ? [] : ['clear'], WORDS[l.tape]);
     else if (l.kind === 'glue') add(WORDS[l.glue]);
     else if (l.kind === 'glitter') add(['clear', 'chips']);
-    else if (l.kind === 'craft') add(l.craft === 'cotton' ? ['clear', 'wool'] : []);
+    else if (l.kind === 'craft') add(l.craft === 'cotton' && (l.cottonV !== 2 || l.burn) ? ['clear', 'wool'] : []);
     else {
       const { paper, glue } = resolveLook(p, l);
       // (what a piece is stuck down with shows as a smear, which any photo knows; but hot glue draws threads)

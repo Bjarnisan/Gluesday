@@ -56,6 +56,7 @@ export const MARKS: Record<string, true | string> = {
   'CraftLayer.sewV': true,
   'CraftLayer.cordV': true,
   'CraftLayer.pipeV': true,
+  'CraftLayer.cottonV': true,
   'CraftLayer.holeV': true,
   'TapeLayer.laid': true,
   'TapeLayer.laid.v': true,
@@ -155,6 +156,7 @@ const SAY = {
   tape: (n: number) => s(n, '1 strip of tape lies the way real tape does.', '# strips of tape lie the way real tape does.'),
   glue: (n: number) => s(n, '1 smear of glue looks more like real glue.', '# smears of glue look more like real glue.'),
   sewn: (n: number) => s(n, '1 sewn or yarn thing is drawn as thread and yarn really lie.', '# sewn or yarn things are drawn as thread and yarn really lie.'),
+  cotton: (n: number) => s(n, '1 tuft of cotton wool is thick and soft, and nothing shows through it.', '# tufts of cotton wool are thick and soft, and nothing shows through them.'),
   sticker: (n: number) => s(n, '1 sticker gets a smooth die-cut edge.', '# stickers get a smooth die-cut edge.'),
   press: (n: number) => s(n, '1 piece shows how hard it was pressed down.', '# pieces show how hard they were pressed down.'),
   glitter: (n: number) => s(n, 'The glitter shines brighter.', 'The glitter shines brighter (# layers).'),
@@ -256,6 +258,10 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
       Object.assign(l, want);
       note('sewn');
     }
+  }
+  if (l.kind === 'craft' && l.craft === 'cotton' && l.cottonV !== N.COTTON_MARK.cottonV) {
+    Object.assign(l, N.COTTON_MARK);
+    note('cotton');
   }
   // a strip or a smear that a hand laid is laid as that hand lays one today. One without a record of a hand (a strip or smear the
   // program put there itself) stays the plain one it is today too. A strip of a moving part is as the maker of those lays it.

@@ -3,7 +3,7 @@
  * layer is made of, what has to be rebuilt when it changes (craftSpec) and where it is (for picking and outlines).
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
-import { CORD_MARK, PIPE_MARK, STITCH_MARKS } from '../model/newMarks';
+import { CORD_MARK, COTTON_MARK, PIPE_MARK, STITCH_MARKS } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { pointInRings } from '../geometry/polygon';
@@ -15,6 +15,7 @@ import { wordLines, threadMm } from './stitches';
 import { NEEDLE_DEFAULT } from './pins';
 import { HANDLE_MM, handleForm, handleTopMm, ROUND_EDGE_MM, type HandleLook } from './handle';
 import { pomTopMm } from './pompom';
+import type { CottonLook } from './cotton';
 import { newId, randomSeed } from '../util/random';
 
 export const CRAFT_KINDS: readonly CraftKind[] = ['cotton', 'button', 'eyes', 'yarn', 'pin', 'thread', 'pins', 'gold', 'post', 'pompom'];
@@ -87,6 +88,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     color: opts.color ?? d.color,
     ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : {}) } : {}),
     ...(craft === 'pompom' ? { pom: opts.pom ?? 'tinsel' } : {}),
+    ...(craft === 'cotton' ? COTTON_MARK : {}),
     ...(opts.path ? { path: opts.path } : {}),
     ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', ...STITCH_MARKS } : {}),
     ...(opts.word ? { word: opts.word } : {}),
@@ -147,6 +149,8 @@ export interface CraftSpec {
   cord?: 2;
   /** Pipe cleaner or tinsel as made today (CraftLayer.pipeV). */
   pipeV?: 2;
+  /** Cotton wool as made today (CraftLayer.cottonV). */
+  cottonV?: 2;
   /** Build px around the origin. */
   path?: [number, number][];
   /** A pipe cleaner that stands up. */
@@ -194,6 +198,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
   if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
   if (layer.craft === 'pompom') spec.pom = layer.pom ?? 'tinsel';
+  if (layer.craft === 'cotton' && layer.cottonV === 2) spec.cottonV = 2;
   if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
   if (spec.yarn === 'cord' && layer.craft === 'yarn' && layer.cordV === 2) spec.cord = 2;
   if (isPipe(spec.yarn) && layer.pipeV === 2) spec.pipeV = 2;
@@ -289,6 +294,11 @@ export function handleLook(project: Project, layer: CraftLayer): HandleLook {
   });
   return { a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
 }
+
+/** What a wad of cotton wool is made from. `ppm`: px of its path to a mm. */
+export const cottonLookOf = (it: CraftSpec, ppm: number): CottonLook => ({ sizeMm: it.sizeMm, seed: it.seed, slop: 1 - it.skill, ...(it.path && it.path.length > 1 ? { path: it.path.map(([x, y]) => [x / ppm, y / ppm] as const) } : {}) });
+/** ... by its layer; null for one of before (its picture only), and for a burnt one: what the fire left is in its picture. */
+export const cottonLook = (project: Project, layer: CraftLayer): CottonLook | null => (layer.craft !== 'cotton' || layer.cottonV !== 2 || layer.burn ? null : cottonLookOf(craftSpec(project, layer, 1), project.canvas.dpi / 25.4));
 
 /** A pipe cleaner made to stand up: an arch in proportion to its span, leaning out over the nearer edge of the card, as one does that hangs on its holes. */
 export function newHandle(project: Project, layer: CraftLayer): PipeHandle {

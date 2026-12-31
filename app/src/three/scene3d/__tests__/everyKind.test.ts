@@ -129,8 +129,19 @@ describe('every kind of thing in 3D', () => {
         expect(z0).toBeGreaterThanOrEqual(card());
         expect(z1 - card()).toBeGreaterThan(lo);
         expect(z1 - card()).toBeLessThan(hi);
-        expect(q.skin!.topZ).toBeGreaterThanOrEqual(z1 - 1e-3);
+        // (new cotton wool is a wad with fibres, as a pom-pom is: no skin with a relief)
+        if (id === 'craft-cotton') expect([q.pom!.wool, q.skin]).toEqual([true, undefined]);
+        else expect(q.skin!.topZ).toBeGreaterThanOrEqual(z1 - 1e-3);
       });
+    it('cotton wool of an older card is still a relief', () => {
+      const q = body(buildScene3D(withLayer('craft-cotton', (l) => ({ ...l, layer: { ...l.layer, cottonV: undefined } as typeof l.layer }))), 'craft-cotton'), m = closed(q.mesh), [z0, z1] = range(q.mesh.position, 2);
+      expect([m.open, q.skin!.wool, q.pom]).toEqual([0, true, undefined]);
+      expect(m.volume).toBeGreaterThan(0);
+      expect(z0).toBeGreaterThanOrEqual(card());
+      expect(z1 - card()).toBeGreaterThan(2);
+      expect(z1 - card()).toBeLessThan(10);
+      expect(q.skin!.topZ).toBeGreaterThanOrEqual(z1 - 1e-3);
+    });
 
     const withLayer = (id: string, f: (l: RenderInput['layers'][number]) => RenderInput['layers'][number]) => ({ ...input, layers: input.layers.map((l) => (l.layer.id === id ? f(l) : l)) });
 
