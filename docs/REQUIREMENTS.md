@@ -13139,7 +13139,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Its holes: the program makes them (6 to 9 mm, with a punch; a small child pokes them with a pencil) through the card and the pieces that lie under it there, in the same undo step. They go where the handle goes, and close when it is laid flat or taken away; a copy gets its own. A hole of 3 mm or more within 4 mm of an end is used instead, and is never closed or moved. While dragging the old holes stay; they follow when it is let go. A leg beside the card has no hole and ends on what is there.
 - A pipe cleaner that lies flat, and every older card, is as it was.
 - Source: owner, 30 Dec, on the things of a real card of theirs.
-- The line round it when one points at it or picks it is one line round all one sees of it, its twisted ends too, and never crosses itself (`craftSelectionRings`; `selectionRings.test.ts`).
+- The line round it when one points at it or picks it is one line round all one sees of it, its twisted ends too, and never crosses itself (`craftSelectionRings`; `selectionRings.test.ts`), and it follows the card when that gets another size, outline or skill.
 - Check: `craftbox/__tests__/handle.test.ts`, `craftbox/__tests__/pipeCleaner.test.ts`, `raytrace/shape/__tests__/pipeOnPipe.test.ts`.
 - Evidence: one real handle beside ours, same lamp and size: middle blue 32, 60, 139 (real) and 36, 63, 120 (ours); its line within 4.5 mm of the points measured on the real one. Built on team/next-handle, not in main. Partly met: the lit rim is less bright, the knots have more lumps than the real single crossing, the wound end lies beside the leg instead of hidden under it, and the edge of the shadow is toothed.
 

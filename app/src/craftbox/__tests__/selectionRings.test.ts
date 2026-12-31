@@ -4,13 +4,13 @@ import { hasSelfIntersections, pointInRings } from '../../geometry/polygon';
 import { createProject } from '../../model/factory';
 import type { CraftLayer, Project, Vec2 } from '../../model/types';
 import { handleForm } from '../handle';
-import { craftRings, craftSelectionRings, createCraftLayer, handleLook, newHandle } from '../model';
+import { craftLocalBox, craftRings, craftSelectionRings, createCraftLayer, handleLook, newHandle } from '../model';
 import { pomStrips } from '../pompom';
 
 const card = (): Project => ({ ...createProject({ styleId: 'cutglue' }), id: 'p_rings' });
-const handle = (p: Project, w: number, seed: number, flat = false): CraftLayer => {
-  const k = p.canvas.dpi / 25.4, l = createCraftLayer('yarn', 60 * k, 90 * k, { sizeMm: 6, seed, color: '#c4161c' });
-  l.path = [[-w * k, 0], [w * k, flat ? 0 : 4 * k]];
+const handle = (p: Project, w: number, seed: number, yMm = 90): CraftLayer => {
+  const k = p.canvas.dpi / 25.4, l = createCraftLayer('yarn', 60 * k, yMm * k, { sizeMm: 6, seed, color: '#c4161c' });
+  l.path = [[-w * k, 0], [w * k, 4 * k]];
   l.handle = newHandle(p, l);
   return l;
 };
@@ -28,6 +28,24 @@ describe('the line round a pipe cleaner handle', () => {
     }
     // (what it was: two lines beside the wire)
     expect(crossed).toBeGreaterThan(6);
+  });
+});
+
+describe('the line of a handle is that of the card it stands on now', () => {
+  it('is worked out anew when the card changes and the handle does not', () => {
+    const p = card(), k = p.canvas.dpi / 25.4, high = p.canvas.heightPx / k, l = handle(p, 30, 3, high - 14), drawn = (q: Project, ppm = k) => ({ round: craftSelectionRings(q, l, ppm), box: craftLocalBox(q, l, ppm) });
+    const first = drawn(p);
+    expect(craftSelectionRings(p, l, k)).toBe(first.round); // (kept while nothing changes)
+    // what a layer nobody has asked about yet gives: the truth
+    const fresh = (q: Project, ppm = k) => { const own = structuredClone(l); return { round: craftSelectionRings(q, own, ppm), box: craftLocalBox(q, own, ppm) }; };
+    const shorter: Project = { ...p, canvas: { ...p.canvas, heightPx: Math.round((high - 5) * k) } }, clumsy: Project = { ...p, pieceDefaults: { ...p.pieceDefaults, skill: 0 } };
+    const round: Project = { ...p, background: { ...p.background, shape: { v: 1, kind: 'circle' } as Project['background']['shape'] } };
+    for (const [name, q] of [['size', shorter], ['skill', clumsy], ['outline', round]] as const) {
+      expect(drawn(q), name).toEqual(fresh(q));
+      expect(handleLook(q, l), name).not.toEqual(handleLook(p, l));
+    }
+    expect(drawn(p, 2 * k)).toEqual(fresh(p, 2 * k));
+    expect(drawn(p)).toEqual(first);
   });
 });
 
