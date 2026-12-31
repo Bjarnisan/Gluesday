@@ -45,6 +45,7 @@ import { allLayers } from '../model/pages';
 import type { AutosaveHistoryV1, RecoverySummary } from './history/format';
 import { encodeRecordHistory, restoreRecordHistory, summarizeRecordHistory } from './history/record';
 import { confirmBox, showRestoreNote, toast } from '../ui/project/overlays';
+import { stir } from '../diag/awake';
 import { formatTs, log } from '../diag/log';
 import { aliveSessionIds, currentSessionId, previousCrash, updateSession } from '../diag/session';
 
@@ -515,6 +516,7 @@ export function autosaveNow(force = false): Promise<boolean> {
       const project = st.project;
       const clean = !st.dirty;
       if (!force && project === lastProject && clean === lastClean && st.future === lastFuture) return false;
+      stir();
       const t0 = performance.now();
       const { ids, history } = recordContent(st, project, clean);
       if (!clean && !mayReplaceLastCopy(project, ids)) return false;
@@ -557,6 +559,7 @@ export function autosaveNow(force = false): Promise<boolean> {
       }
       let deleteBlobs = gc ? blobsToDelete(dbKeys, [ids, Object.keys(putBlobs), prevIds, ...recoverableIds()]) : [];
       if (deleteBlobs.length && (await recoverableRewritten().catch(() => true))) deleteBlobs = [];
+      stir();
       const w0 = performance.now();
       const { mainThreadMs } = await withTimeout(writeTimed({ records, putBlobs, deleteBlobs }), WRITE_TIMEOUT_MS, 'writing the autosave');
       const totalMs = performance.now() - w0;
