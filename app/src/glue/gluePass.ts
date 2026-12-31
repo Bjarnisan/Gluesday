@@ -12,6 +12,7 @@ import { handSkill } from '../model/tasks';
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
 import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
 import type { ProgramSteps } from '../render/programSteps';
+import { reliefSoon, type ReliefAsk } from '../build/relief';
 import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, Layer, Project, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
@@ -579,6 +580,28 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     inSteps?.want((n) => n === name);
     ctx.lack(`the shader '${name}'`, made, layer ? [layer] : undefined);
     return false;
+  }
+
+  /** Strokes that a worker makes in another hand, by their place in the layer. */
+  const reliefWait = new Map<string, Promise<void>>();
+  /** Null: it has to be made here. `was`: what is drawn meanwhile, and goes when the new one is there. */
+  function strokeSoon(slot: string, was: string, key: string, ask: ReliefAsk): Promise<void> | null {
+    const made = reliefSoon(ask);
+    if (!made) return null;
+    const wait = made.then((r) => {
+      reliefWait.delete(slot);
+      // (changed, or gone, meanwhile: the next picture asks for what it needs)
+      if (r?.what === 'stroke' && strokeSlots.get(slot) === was && !gl.isContextLost()) {
+        const old = strokes.get(was), sm = r.map;
+        if (old) gl.deleteTexture(old.tex);
+        strokes.delete(was);
+        strokeSlots.set(slot, key);
+        strokes.set(key, sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: ++serial } : null);
+      }
+      hotArrived(); // (it is drawn)
+    });
+    reliefWait.set(slot, wait);
+    return wait;
   }
 
   /** Draw a glue texture (G/B/A) whose texel (0..w, 0..h) maps to canvas by `m`. */
@@ -1306,8 +1329,17 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
           return;
         }
         layer.strokes.forEach((st, i) => {
-          const key = `${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${mess}|${skill}|${layer.wet ? 1 : 0}|${layer.laid?.film ?? 0}|${hashPoints(st.points)}`;
+          const where = `|${layer.glue}|${layer.seed}|${i}|${st.widthMm}|${ctx.pxPerMm}|${layer.wet ? 1 : 0}|${layer.laid?.film ?? 0}|${hashPoints(st.points)}`, key = `${mess}|${skill}${where}`;
           let e = strokes.get(key);
+          // the same stroke in another hand: the one that is there stays until a worker has made the new one (build/relief.ts)
+          if (e === undefined && ctx.olderWillDo && ctx.lack) {
+            const slot = `${layer.id}|${i}`, was = strokeSlots.get(slot), old = was?.endsWith(where) ? strokes.get(was) : undefined;
+            const wait = old && (reliefWait.get(slot) ?? strokeSoon(slot, was!, key, { what: 'stroke', args: [layer.glue, st, ctx.pxPerMm, hashSeed(layer.seed, i), mess, skill, layer.wet, !!layer.laid?.film] }));
+            if (wait) {
+              ctx.lack('the glue in another hand', wait, [layer.id]);
+              e = old;
+            }
+          }
           if (e === undefined) {
             // the stroke changed (mess slider, edit): free its previous map now instead of keeping up
             // to 256 stale (multi-MB) textures around until LRU eviction

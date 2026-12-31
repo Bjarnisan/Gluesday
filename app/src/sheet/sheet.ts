@@ -228,6 +228,14 @@ export interface SheetMap {
   data: Float32Array;
 }
 
+/** Where the light on the sheet is asked for (render/sheetDraw.ts sheetLight), across and down: the slopes there, one after another. */
+export const LIGHT_AT = [9, 11] as const;
+export function lightSlopes(s: Pick<SheetAtRest, 'w' | 'h' | 'slope'>): number[] {
+  const [nx, ny] = LIGHT_AT, out: number[] = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push(...s.slope(((i + 0.5) / nx) * s.w, ((j + 0.5) / ny) * s.h));
+  return out;
+}
+
 /** Texels per mm: the finest thing in it is a cockle of some 4 mm. */
 export const SHEET_PX_PER_MM = 1;
 

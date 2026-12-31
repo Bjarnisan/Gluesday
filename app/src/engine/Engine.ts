@@ -161,6 +161,8 @@ const REST_MS = 600;
 const REST_AWAITED_MS = 5000;
 /** Texels of pieces new to the screen that one frame takes (Engine.bringIn); about 30 ms of work. */
 const BRING_IN_TEXELS = 300_000;
+/** Texels of pieces cut anew that go to the graphics card within a frame; more than that goes there between the frames (Engine.forScreen). */
+const SWAP_TEXELS = 100_000;
 /** A zoom step so long (ms) after the last one stands alone. */
 const ZOOM_ALONE_MS = 250;
 /** Look animation: re-presents per second = 1000 / this (20 fps). */
@@ -530,6 +532,7 @@ export class Engine {
     this.renderer = null;
     this.gluePass = null;
     if (!keepShown) this.shown.clear();
+    this.dropSwap();
     if (keepKit) return;
     this.kit?.dispose();
     this.kit = null;
@@ -803,7 +806,7 @@ export class Engine {
 
   /** Is the picture on screen fit to be kept (a thumbnail)? Not in the first seconds of a first start (Renderer.standsIn). */
   keepable(): boolean {
-    return !this.warming && !this.renderer?.standsIn?.();
+    return !this.warming && !this.renderer?.standsIn?.() && !this.swapping();
   }
 
   /** Resolves when the graphics card has done all it was asked for so far. */
@@ -1015,6 +1018,7 @@ export class Engine {
     const behind = extraLayers(p);
     const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
+    for (const id of [...this.onChip.keys()]) if (!ids.has(id)) this.dropSwap(id);
     // (a deleted hot-glue layer's slow shape is not worked out any more, nor one whose last stroke was undone; only the card on
     // screen says what is on it)
     if (this.opts.viewport !== false && !this.opts.aside) keepSettleLayers(new Set([...p.layers, ...behind].filter((l) => l.kind !== 'glue' || l.strokes.length).map((l) => l.id)));
@@ -1051,6 +1055,64 @@ export class Engine {
   /** Layers whose pieces have been on screen, and whether some still wait for their turn (bringIn). */
   private readonly shown = new Set<string>();
   private heldBack = false;
+
+  /** What the picture on screen shows of each layer, and what comes in its place as soon as it is on the graphics card (forScreen). */
+  private readonly onChip = new Map<string, { shown: BuiltLayer; next: BuiltLayer | null; job: StepJob<void> | null; there: boolean }>();
+  private swapRoom = SWAP_TEXELS;
+
+  /**
+   * The build of a layer for the picture on screen. One that was cut anew takes the place of the one that is seen at once if it is small;
+   * else it goes to the graphics card in slices between the frames, and the one that is seen stays that long: the pieces of a card that
+   * are all cut anew (its skill, its style) held the page for up to a tenth of a second in a frame. Files always take the newest.
+   */
+  private forScreen(id: string, project: Project): BuiltLayer | undefined {
+    const built = this.builder.latest(id), had = this.onChip.get(id);
+    if (!built || this.mode !== DEFAULT_RENDER_MODE || !this.renderer?.piecesAhead) return this.dropSwap(id), built;
+    if (!had) return this.onChip.set(id, { shown: built, next: null, job: null, there: false }), built;
+    if (had.shown === built) return this.endSwap(had), built;
+    if (had.next !== built) {
+      this.endSwap(had);
+      const texels = built.pieces.reduce((n, p) => n + p.width * p.height, 0);
+      if (texels > this.swapRoom) {
+        const job = (had.job = runInSteps(this.renderer.piecesAhead(built, project.canvas.dpi / 25.4)));
+        had.next = built;
+        for (const p of built.pieces) this.readied.add(p.version);
+        const there = (): void => {
+          if (had.job !== job) return;
+          had.there = true;
+          this.requestRender();
+        };
+        // (a lost graphics card: it uploads when it is drawn)
+        void job.done.then(there, there);
+        return had.shown;
+      }
+      this.swapRoom -= texels;
+    } else if (!had.there) return had.shown;
+    this.endSwap(had);
+    had.shown = built;
+    return built;
+  }
+
+  private endSwap(o: { next: BuiltLayer | null; job: StepJob<void> | null; there: boolean }): void {
+    if (!o.next) return;
+    const { job, next } = o;
+    [o.next, o.job, o.there] = [null, null, false];
+    job?.cancel();
+    for (const p of next.pieces) this.readied.delete(p.version);
+  }
+
+  private dropSwap(id?: string): void {
+    for (const k of id === undefined ? [...this.onChip.keys()] : [id]) {
+      const o = this.onChip.get(k);
+      if (o) (this.onChip.delete(k), this.endSwap(o));
+    }
+  }
+
+  /** Is a piece cut anew still on its way to the graphics card? */
+  private swapping(): boolean {
+    for (const o of this.onChip.values()) if (o.next) return true;
+    return false;
+  }
 
   /**
    * Layers that come on screen for the first time go to the graphics card a few in each frame, the lowest first: a card whose
@@ -1251,7 +1313,7 @@ export class Engine {
     const posted: RenderLayer[] = [];
     for (const layer of ordered) {
       if (!gi.visible(layer)) continue;
-      const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
+      const built = isBuiltLayer(layer) ? (onScreen ? this.forScreen(layer.id, project) : this.builder.latest(layer.id)) ?? null : null;
       if (isBuiltLayer(layer) && !built) continue;
       const m = layerMatrix(layer, built);
       if (isWindow(layer)) {
@@ -1551,6 +1613,7 @@ export class Engine {
     const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project));
     if (sheet) return void sheet.then(() => this.requestRender());
     this.drawing?.(this.view);
+    this.swapRoom = SWAP_TEXELS;
     const c = this.canvas;
     if (c.dataset?.blank !== undefined) delete c.dataset.blank;
     const dpr = window.devicePixelRatio || 1;

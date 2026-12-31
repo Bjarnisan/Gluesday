@@ -37,7 +37,7 @@ async function open(opts = {}) {
   await page.waitForFunction(() => document.documentElement.dataset.textures === 'ready' && window.__store && window.__toolPrefs, null, { timeout: 45000 });
   await page.evaluate(async () => {
     const [prefs, defaults] = await Promise.all([import('/src/ui/craft/craftPrefs.ts'), import('/src/state/pieceDefaults.ts')]);
-    const css = (n) => document.documentElement.style.getPropertyValue(n);
+    const css = (n) => document.documentElement.style.getPropertyValue(n) || document.body.style.getPropertyValue(n); // (what follows a drag: on <body>)
     window.__craft = {
       pin: (s) => prefs.useCraftPrefs.getState().set({ source: s === null ? { by: 'card' } : { by: 'fixed', skill: s } }),
       size: (pointerSize) => prefs.useCraftPrefs.getState().set({ pointerSize }),
@@ -203,10 +203,11 @@ async function dragging() {
   const b = await slider.boundingBox();
   await page.evaluate(() => {
     window.__log = [];
-    new MutationObserver(() => {
+    const seen = new MutationObserver(() => {
       const c = window.__craft;
       window.__log.push({ t: performance.now(), live: c.css('--craft-smudge'), cut: c.css('--craft-tilt'), cursor: c.css('--craft-cursor-hand').length, moving: c.moving() });
-    }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    });
+    for (const el of [document.documentElement, document.body]) seen.observe(el, { attributes: true, attributeFilter: ['style'] });
     window.addEventListener('pointerup', () => (window.__up = performance.now()), true);
   });
   const y = b.y + b.height / 2;
@@ -230,7 +231,7 @@ async function dragging() {
 
   // what an update costs the page (style work for the whole app, one live step and one full step)
   const cost = await page.evaluate(() => {
-    const root = document.documentElement;
+    const root = document.body; // (where the live ones stand: craftRuntime.ts)
     const run = (names) => { const t = []; for (let i = 0; i < 20; i++) { const t0 = performance.now(); for (const n of names) root.style.setProperty(n, String((i % 2) + 0.5)); getComputedStyle(document.querySelector('.statusbar')).color; document.body.offsetWidth; t.push(performance.now() - t0); } return t.sort((a, b) => a - b)[10]; };
     return run(['--craft-ink-mottle', '--craft-smudge', '--craft-shadow-uneven', '--craft-lift']);
   });

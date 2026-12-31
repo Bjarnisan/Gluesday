@@ -14,6 +14,7 @@ import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wir
 import { wornParts } from '../cornerPiece';
 import { packMap, shadowSize } from '../../render/shadowMap';
 import { keptPieces } from '../keptPiece';
+import { makeRelief } from './makeRelief';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
 const MAX_HELD = 256;
@@ -119,6 +120,11 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         post({ type: 'craft', id: m.id, sprite, ms: now() - t0 }, [sprite.alb.buffer, sprite.nrm.buffer, sprite.geo.buffer, sprite.ext.buffer] as ArrayBuffer[]);
         return;
       }
+      case 'relief': {
+        const t0 = now(), { made, transfer } = makeRelief(m.ask);
+        post({ type: 'relief', id: m.id, made, ms: now() - t0 }, transfer);
+        return;
+      }
       case 'build': {
         const t0 = now();
         const src = await toSource(m.src);
@@ -183,7 +189,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'kept' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' ? m.id : -1;
+        const id = m.type === 'kept' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' || m.type === 'relief' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );

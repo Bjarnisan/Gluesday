@@ -97,6 +97,7 @@ import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
 import { ProgramSteps } from './programSteps';
+import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
 import { CARD_SHEET, CUT_PIECE, piecesNeed, plainSheet } from './standIns';
@@ -451,6 +452,7 @@ export class Renderer {
   private creases: CreasePass | null = null;
   private edgeWarp: EdgeWarp | null = null;
   private sheetPass: SheetPass | null = null;
+  private readonly sheetSoon = new SheetSoon();
   /** Per-piece handling-mark uniforms (BuiltPiece objects are replaced on rebuild: never stale). */
   protected impCache = new WeakMap<BuiltPiece, { k: string; u: ImperfUniforms }>();
   /** Pending warmUp() (null: never started). */
@@ -2609,7 +2611,7 @@ export class Renderer {
       return;
     }
     // the sheet whose own edge is the edge of the picture: it shapes the shadow on the desk and the outline
-    const ownEdge = fr[0] === 0 && fr[1] === 0 && fr[2] === project.canvas.widthPx && fr[3] === project.canvas.heightPx ? this.sheetOf(project) : null;
+    const ownEdge = fr[0] === 0 && fr[1] === 0 && fr[2] === project.canvas.widthPx && fr[3] === project.canvas.heightPx ? this.sheetOf(project, true) : null;
     // (a print or a scan that lies on the desk is cut straight)
     const corner = (result.presentAs ?? lay.presentAs) === 'print' || showTable ? null : cornerOf(ownEdge, project.lighting.rig?.unevenness ?? 1);
     // (1) the WORLD pass, full frame: the mat on the table in the rig's light (render-desk). A warm-up that timed out
@@ -2937,7 +2939,14 @@ export class Renderer {
 
   /** Puts a piece that is not on the card yet on the graphics card, a texture at a time (Engine.readyAhead). */
   *piecesAhead(built: BuiltLayer, pxPerMm: number): Generator<void, void> {
-    for (const p of built.pieces) yield* this.cache.ahead(p, ...coverage(p, pxPerMm, built.buildScale));
+    for (const p of built.pieces) {
+      yield* this.cache.ahead(p, ...coverage(p, pxPerMm, built.buildScale));
+      // (and what a drawing would first look up in all of its texels)
+      this.maxLiftOf(p);
+      yield;
+      meanColor(p);
+      yield;
+    }
   }
 
   /** Free textures of piece versions not in `keep`. */
@@ -3071,8 +3080,19 @@ export class Renderer {
     return k;
   }
 
-  private sheetOf(project: Project): CardSheet | null {
-    return cardSheet(project, renderedCapture(project).mode === 'scanner');
+  /** `shown`: for the desk round the picture that is on screen: the sheet that is in it. */
+  private sheetOf(project: Project, shown = false): CardSheet | null {
+    const underLid = renderedCapture(project).mode === 'scanner';
+    if (!(this.onScreen || shown) || !this.deferFullPiece) return cardSheet(project, underLid);
+    const s = this.sheetSoon.of(project, underLid), { wait } = this.sheetSoon;
+    if (wait && !shown) {
+      this.lack('the bend of the card', wait);
+      if (!this.askedFor.has(wait)) {
+        this.askedFor.add(wait);
+        void wait.then(() => (this.invalidate(), this.laterCame?.()));
+      }
+    }
+    return s;
   }
 
   /** What draws the creases of a crumpled card, called before each layer and after the last; null for every other card. */
@@ -3717,6 +3737,7 @@ export class Renderer {
 
     const ctx: PassContext = {
       lack: (what, until, layers) => this.lack(what, until, layers),
+      olderWillDo: this.onScreen && this.deferFullPiece,
       shaped: (layers, at) => layers.forEach((id) => { const had = this.shapedNow.get(id); this.shapedNow.set(id, at && had !== null ? [...(had ?? []), at] : null); }),
       gl,
       kit,
@@ -3917,7 +3938,7 @@ export class Renderer {
       this.cardScissor();
       (this.sheetPass ??= new SheetPass(kit)).draw(this.prog('render-sheet'), sheet, {
         view, widthPx: W, heightPx: H, pxPerMm, cardH: cardThick, heights: f.hread.textures[0], setRig: (p) => this.setRig(p, rig),
-        light: sheetLight(sheet.sheet, rig, project.lighting.rig?.unevenness ?? 1), corner: onSurface ? this.corner : null,
+        light: sheetLight(sheet.sheet, rig, project.lighting.rig?.unevenness ?? 1, sheet.slopes), corner: onSurface ? this.corner : null,
       });
       beside();
     }

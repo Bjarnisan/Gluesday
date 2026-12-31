@@ -613,6 +613,10 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
   (`takeTurns`): one layer more than there are workers at a time, each begun with the value of that moment. While the hand is
   at work each gets previews only, those in sight, the one with the fewest first and then the one that changes most on the
   screen for its work (`Engine.onScreenPx`, the workers' time for its last build). New layers do not stand in line.
+- A piece cut anew takes the place of the one on screen when it is on the graphics card: up to 100 000 texels in the frame
+  itself, more in slices between the frames (`Engine.forScreen`). Files always take the newest.
+- The workers also make reliefs that are no pieces (`build/relief.ts`): a glue stroke and the bend of the card's sheet in another
+  hand. The one that is there stays until then, and the picture says so (`PassContext.lack`, `olderWillDo`).
 
 ### Workers
 

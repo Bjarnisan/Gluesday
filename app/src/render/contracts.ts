@@ -228,6 +228,8 @@ export interface PassContext {
   layers?: readonly RenderLayer[];
   /** Something is drawn in a simpler way for now, `until` it has come: a file waits for it and draws again (render/onItsWay.ts). */
   lack?: (what: string, until: Promise<unknown>, layers?: readonly string[]) => void;
+  /** It is the picture on screen: a relief in the hand of before may be drawn while the new one is made (build/relief.ts), and said so. */
+  olderWillDo?: boolean;
   /** These layers of hot glue look different from now on, wherever they are seen (`at`, canvas px: only there). */
   shaped?: (layers: readonly string[], at?: [number, number, number, number]) => void;
 }
