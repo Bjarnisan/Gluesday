@@ -180,9 +180,9 @@ function cardInkOf({ project }: RenderInput): { cardInk?: number } {
   return { cardInk: paperPbr(paper, 'front', { print: mode === 'none' ? 'photo' : mode }).inkFloor };
 }
 
-/** `?foldedglue=1` in a test build: the hot glue of a folded card in a photo is laid with the slow solver, as that of a flat card (GLU-166). Off, and
- *  not in the program people get, until the owner has decided: it changes such a photo a little, and the wait for it a lot. */
-const FOLDED_GLUE = TEST_SWITCHES && typeof location !== 'undefined' && /[?&]foldedglue=1(&|$)/.test(location.search);
+/** The hot glue of a folded card in a photo is laid with the slow solver, as that of a flat card (GLU-166; owner, 31 Dec: "Yes, take the time").
+ *  `?foldedglue=0` in a test build keeps the quick shapes, to compare. */
+const FOLDED_GLUE = !(TEST_SWITCHES && typeof location !== 'undefined' && /[?&]foldedglue=0(&|$)/.test(location.search));
 
 /** A folded card to be photographed: its pages as cards of their own, and how it stands. */
 export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot; /** What stands on a pop-up card, and what each of them is cut from. */ risers?: { list: readonly Riser[]; inputs: readonly RenderInput[] } }
@@ -818,7 +818,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private async photoPosed(f: FoldedShot, rest: () => Promise<void>, light: ShotLight, signal?: AbortSignal, lay?: PhotoHooks): Promise<Subject> {
     await this.progSoon('render-env-bake');
     const open = f.project.opening!.open, pages = this.photoDoors.length ? { ...f.pages, [open]: without(f.pages[open], this.photoDoors) } : f.pages;
-    // (FOLDED_GLUE: its glue is laid with the slow solver first, as a flat card's is; the owner has not decided yet)
+    // (FOLDED_GLUE: its glue is laid with the slow solver first, as a flat card's is)
     if (lay) {
       const all = [...Object.values(pages), ...(this.photoDoors.length ? doorInputs(f.pages[open], this.photoDoors) : []), ...(f.risers ? riserInputs(f.risers.list, f.risers.inputs) : [])], toLay = photoStrokes(all);
       if (toLay.length) await this.layGlue(toLay, lay);

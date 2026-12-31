@@ -1,4 +1,4 @@
-/** The trial of three/foldShadows.ts: off, a crumpled card is the scene it was; on, the shadow maps reach over its ridges and it brings its folds along. */
+/** three/foldShadows.ts: the shadow maps reach over the ridges of a crumpled card and it brings its folds along; switched off, it is the scene it was before. */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { creaseMeta } from '../../../crumple/apply';
 import { encodeSheet } from '../../../crumple/format';
@@ -36,7 +36,8 @@ afterEach(() => on(undefined));
 const highest = (p: Project): number => buildScene3D(renderInput(p)).sheets[0].mesh.position.reduce((m, v, k) => (k % 3 === 2 ? Math.max(m, v) : m), 0);
 
 describe('folds of a crumpled card that throw shadows in 3D paper', { timeout: 120_000 }, () => {
-  it('off, as it is without asking: the maps begin at the flat card, as before', () => {
+  it('switched off: the maps begin at the flat card, as before', () => {
+    on(false);
     const s = buildScene3D(renderInput(card));
     expect(highest(card)).toBeGreaterThan(4);
     expect(s.topMm).toBe(s.cardThicknessMm);
@@ -44,16 +45,14 @@ describe('folds of a crumpled card that throw shadows in 3D paper', { timeout: 1
     expect(s.sheets.some((q) => q.ridged)).toBe(false);
   });
 
-  it('on: the maps begin over the highest ridge, and the card has its folds with it', () => {
-    on(true);
+  it('without asking: the maps begin over the highest ridge, and the card has its folds with it', () => {
     const s = buildScene3D(renderInput(card));
     expect(s.topMm).toBeCloseTo(highest(card), 5);
     expect(s.sheets[0].ridged).toBe(true);
     expect(s.ridges!.w * s.ridges!.cell).toBeGreaterThanOrEqual(s.widthMm);
   });
 
-  it('on: a piece that was crumpled with the card has them too, one glued on since has not; a flat card is left alone', () => {
-    on(true);
+  it('a piece that was crumpled with the card has them too, one glued on since has not; a flat card is left alone', () => {
     const [a, b] = ['star', 'circle'].map((k, i) => ({ ...createShapeLayer(card, k as 'star'), id: `p${i}` })), at = { p0: { ...a.transform } };
     const s = buildScene3D(renderInput({ ...card, layers: [a, b], crease: { ...card.crease!, at } }));
     const of = (id: string): unknown[] => [...new Set(s.sheets.filter((q) => q.layerId === id && q.kind === 'paper').map((q) => q.ridged))];

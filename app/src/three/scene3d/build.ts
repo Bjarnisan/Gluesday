@@ -856,7 +856,7 @@ export class SceneBuilder {
       for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
     }
 
-    // (trial, three/foldShadows.ts: the ridges of a crumpled card stand higher than what is on it, and the maps cut them off)
+    // (three/foldShadows.ts: the ridges of a crumpled card stand higher than what is on it, and the maps cut them off)
     let ridges: Scene3D['ridges'];
     if (crease && project.crease && !photo && !opts.flat && foldShadows()) {
       for (let k = 2, z = sheets[0].mesh.position; k < z.length; k += 3) if (z[k] > topMm) topMm = z[k];

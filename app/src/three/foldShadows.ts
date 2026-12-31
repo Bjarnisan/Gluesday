@@ -1,9 +1,8 @@
 /**
- * TRIAL, off: the folds of a card that was crumpled as a whole throw their shadows in 3D paper, as they do in Standard and in photos.
- * On with ?foldshadows=1 in the address, in the development server and the test build only: it changes how such a card looks in this view,
- * and the owner has not chosen yet.
+ * The folds of a card that was crumpled as a whole throw their shadows in 3D paper, as they do in Standard and in photos.
+ * ?foldshadows=0 in the address leaves them out, in the development server and the test build only: to compare, and to time.
  *
- * Two things were missing:
+ * Two things were missing before:
  *  - The shadow maps begin at the highest thing on the card (Scene3D.topMm). The card itself was not counted: the ridges of a crumpled one
  *    stand higher than flat card by millimetres, were cut off by the maps and threw nothing (scene3d/build.ts).
  *  - The meshes have a point every 1.3 mm, which rounds a sharp ridge off, and the fine ridges are in the baked slopes only, not in the
@@ -15,9 +14,9 @@ import type { CreaseHeights } from '../crumple/heights';
 import { TEST_SWITCHES } from '../testSwitches';
 import type { Scene3D } from './scene3d/types';
 
-const asked = TEST_SWITCHES && typeof location !== 'undefined' && new URLSearchParams(location.search).get('foldshadows') === '1';
+const without = TEST_SWITCHES && typeof location !== 'undefined' && new URLSearchParams(location.search).get('foldshadows') === '0';
 /** (a test sets globalThis.__foldShadows to look both ways) */
-export const foldShadows = (): boolean => TEST_SWITCHES && ((globalThis as { __foldShadows?: boolean }).__foldShadows ?? asked);
+export const foldShadows = (): boolean => !TEST_SWITCHES || ((globalThis as { __foldShadows?: boolean }).__foldShadows ?? !without);
 
 /** A value every so many mm (the baked picture has one every 0.2). */
 const CELL_MM = 0.25;

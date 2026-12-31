@@ -81,7 +81,7 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
   };
 }
 
-/** (trial, three/foldShadows.ts) The folds of a crumpled card, for the materials with GD_FOLDS. */
+/** (three/foldShadows.ts) The folds of a crumpled card, for the materials with GD_FOLDS. */
 type Ridge = { gdRidge: { value: THREE.Texture | null }; gdRidgeAt: { value: THREE.Vector2 } };
 
 function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null, ridge: Ridge): Look {
@@ -203,7 +203,7 @@ export class SheetSet {
 
   private ridgeKey = '';
   private readonly ridge: Ridge = { gdRidge: { value: null }, gdRidgeAt: { value: new THREE.Vector2(1, 1) } };
-  /** (trial, three/foldShadows.ts) The folds' heights for the materials that ask for them. True: they are other ones. */
+  /** (three/foldShadows.ts) The folds' heights for the materials that ask for them. True: they are other ones. */
   private ridgesNow(r: Scene3D['ridges']): boolean {
     if ((r?.key ?? '') === this.ridgeKey) return false;
     this.ridgeKey = r?.key ?? '';
