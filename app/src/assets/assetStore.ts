@@ -151,6 +151,15 @@ export function getMaskData(id: ID): Promise<MaskData> {
   return e.mask;
 }
 
+const decoded = new WeakMap<Promise<MaskData>, MaskData>();
+/** The mask if it is decoded already; if not, null, and the decoding is on its way. */
+export function peekMaskData(id: ID): MaskData | null {
+  if (!hasAsset(id)) return null;
+  const going = getMaskData(id), m = decoded.get(going);
+  if (!m) going.then((d) => decoded.set(going, d), () => {});
+  return m ?? null;
+}
+
 /** Encodes a single-channel mask into a PNG blob. */
 export async function maskToPngBlob(mask: MaskData): Promise<Blob> {
   const c = new OffscreenCanvas(mask.width, mask.height);
