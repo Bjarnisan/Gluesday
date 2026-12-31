@@ -196,7 +196,8 @@ export function placesOnly(a: Project, b: Project): boolean {
 
 export class Engine {
   /** Harness switches: boxStacking = the pre-R2 layer stacking by world bounding boxes (A/B renders only). */
-  static debugFlags = { boxStacking: false, mostQueued: MOST_QUEUED, mayDoze: false };
+  /** lateLetGo: the build after letting go is asked by the next picture, as before (the negative control of letGo). */
+  static debugFlags = { boxStacking: false, mostQueued: MOST_QUEUED, mayDoze: false, lateLetGo: false };
   readonly builder = new LayerBuilder();
   /** [R2] World footprints per build (and its matrix), and the overlap answers between two of them. */
   private fpCache = new WeakMap<BuiltLayer, { mk: string; fp: Footprint[] }>();
@@ -964,6 +965,9 @@ export class Engine {
     this.interacting = on;
     // (what a drag only moved was not looked at for building: it is now, once)
     if (!on && this.buildLater && this.project) this.ensureBuilt(this.project);
+    // (the card as it now lies is built at once: the next picture may first wait for the graphics chip, chipBehind)
+    if (!on && this.project && this.renderer?.letGo && this.opts.viewport !== false && !Engine.debugFlags.lateLetGo)
+      this.renderer.letGo(this.renderInput(this.renderOn ? this.project : workingView(this.project), this.behindView, this.byLamp, true));
     if (!on) this.requestRender();
   }
 
