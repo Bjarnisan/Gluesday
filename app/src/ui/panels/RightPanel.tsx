@@ -19,6 +19,7 @@ import { PaneActiveContext } from './paneActive';
 import { PropertiesPanel } from './PropertiesPanel';
 import { warmPanel } from './panelPick';
 import { StylePanel } from './StylePanel';
+import { noteSlotRef, toolSlotRef } from './panelSlots';
 import { ScenePanel } from './scene/ScenePanel';
 import './panels.css';
 
@@ -239,6 +240,7 @@ export function RightPanel() {
           onChange={changeTab}
         />
       </div>
+      <div className="rp-tool" ref={toolSlotRef} />
       <div
         className="rp-body"
         data-tab={tab}
@@ -266,6 +268,7 @@ export function RightPanel() {
         {pane('references', <ReferencesPanel />)}
         {pane('history', <HistoryPanel />)}
       </div>
+      <div className="rp-note" ref={noteSlotRef} />
     </div>
   );
 }

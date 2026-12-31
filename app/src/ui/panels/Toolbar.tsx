@@ -3,6 +3,7 @@
  * Keys: V H T S L P G J C O (handled in ui/viewport/shortcuts.ts). OWNER: panels/viewport agent.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore, type ToolId } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Icon, IconButton, PaperSheet, Panel, Slider, Toggle, CHRISTMAS_SWATCHES, type IconName } from '../kit';
 import { DRAW_HINT } from '../cardShape/ops';
@@ -28,6 +29,7 @@ import { mm } from './format';
 import { CraftFlyout } from '../../craftbox/ui';
 import { CutChoice } from './CutChoice';
 import { HoleFlyout } from './HoleFlyout';
+import { usePanelSlot } from './panelSlots';
 import { TissuePick } from '../candle/CandleControls';
 import './panels.css';
 
@@ -203,11 +205,12 @@ function TextFlyout() {
   );
 }
 
-const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; className?: string; reservePx?: number }>> = {
+/** `aside`: in the right panel, not over the card (panelSlots.ts). */
+const FLYOUTS: Partial<Record<ToolId, { title: string; body: () => ReactNode; className?: string; reservePx?: number; aside?: true }>> = {
   shape: { title: 'Paper shape', body: () => <ShapeFlyout /> },
   lasso: { title: 'Freehand cut', body: () => <LassoFlyout /> },
   tape: { title: 'Tape', body: () => <TapeFlyout /> },
-  glue: { title: 'Glue brush', body: () => <GlueFlyout /> },
+  glue: { title: 'Glue brush', body: () => <GlueFlyout />, aside: true },
   text: { title: 'Write & draw', body: () => <TextFlyout /> },
   craft: { title: 'Craft box', body: () => <CraftFlyout />, reservePx: 460 },
   hole: { title: 'Poke holes', body: () => <HoleFlyout />, reservePx: 330 },
@@ -293,6 +296,7 @@ export function Toolbar() {
   const fly = FLYOUTS[tool];
   // (poking holes is one of the things the Cut tool does: the strip has no button of its own for it, its ten places are taken)
   const shown: ToolId = tool === 'hole' ? 'lasso' : tool;
+  const slot = usePanelSlot('tool');
   const theme = useUiTheme();
   const bar = useRef<HTMLDivElement>(null);
   useWordsFit(bar, theme);
@@ -302,6 +306,19 @@ export function Toolbar() {
       setHidden(null);
       setTool(id);
     }
+  };
+  const options = (id: ToolId, f: NonNullable<typeof fly>) => {
+    const panel = (
+      <Panel title={f.title} tone="note" actions={<IconButton icon="close" size="sm" label="Hide options (click the tool again to show)" onClick={() => setHidden(id)} />}>
+        {f.body()}
+      </Panel>
+    );
+    if (f.aside && slot) return createPortal(panel, slot);
+    return (
+      <Flyout className={f.className} reservePx={f.reservePx}>
+        {panel}
+      </Flyout>
+    );
   };
   return (
     <div className="toolbar tb" ref={bar}>
@@ -318,13 +335,7 @@ export function Toolbar() {
           <span className="tb-word" aria-hidden title={`${t.label} (${t.key})`} onClick={() => pick(t.id)}>
             {t.word}
           </span>
-          {shown === t.id && fly && hidden !== t.id && (
-            <Flyout className={fly.className} reservePx={fly.reservePx}>
-              <Panel title={fly.title} tone="note" actions={<IconButton icon="close" size="sm" label="Hide options (click the tool again to show)" onClick={() => setHidden(t.id)} />}>
-                {fly.body()}
-              </Panel>
-            </Flyout>
-          )}
+          {shown === t.id && fly && hidden !== t.id && options(t.id, fly)}
         </div>
       ))}
       <div className="tb-spacer" />
