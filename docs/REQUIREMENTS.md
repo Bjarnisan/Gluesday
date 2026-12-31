@@ -12764,7 +12764,7 @@ Said on the review page about our 16 cards of the two blind tests.
   | scissors (made today) | 1368, 31 % | 1656, 17 % | 374 |
   | torn | 1198, 40 % | 1459, 26 % | 345 |
   | deckle scissors | 1381, 30 % | 1676, 16 % | 350 |
-  | folded and torn | 1403, 29 % | 1674, 16 % | 359 |
+  | folded | 1403, 29 % | 1674, 16 % | 359 |
   | burnt | 1458, 27 % | 1867, 6 % | 432 |
   | laser | 1566, 21 % | 1842, 7 % | 209 |
   | craft knife | 1577, 21 % | 1858, 6 % | 334 |
