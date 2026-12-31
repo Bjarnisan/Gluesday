@@ -1,7 +1,7 @@
 /**
  * The finished picture on screen drawn by the stand-ins of a first start (src/render/standIns.ts), against the whole piece program's.
  *
- *   node tests/perf/standin.mjs --base http://127.0.0.1:8795 [--warp] [--shots <folder>] [--soft] [--exe <a Chromium in place of Edge>] [--cards wrinkled|knife]
+ *   node tests/perf/standin.mjs --base http://127.0.0.1:8795 [--warp] [--shots <folder>] [--soft] [--exe <a Chromium in place of Edge>] [--cards wrinkled|knife|flat]
  *
  * For a program built with `vite build --mode testbuild` and served by the helper. Cards: empty, a star cut by hand, a photo, the sample card, and
  * six with a wrinkled sheet (new ones have their wrinkles as folds, those of earlier versions another way; --cards wrinkled: these only), and four with
@@ -105,7 +105,7 @@ const card = async (name, wants) => {
   console.log(`${name}  ${r.size.join(' x ')}, ${r.colours} colours; whole by ${JSON.stringify(r.wholeBy)}, stand-ins ${JSON.stringify(r.smallBy)}\n   the same twice from drawing ${r.settled} on; control ${r.control.n} values differ; stand-ins: largest ${r.standIn.most}, ${r.standIn.n} values = ${r.standIn.perMillion} of a million; whole again ${r.after.n}; export: ${r.file.n} differ (control ${r.fileControl.n}), by ${JSON.stringify(r.exportBy)}${wrong.length ? `\n   NOT RIGHT: ${wrong.join('; ')}` : ''}`);
   if (wrong.length) failed = true;
 };
-if (!ONLY) await card('an empty card', ['render-piece-card']);
+if (!ONLY) await card('an empty card', ['render-piece-blank']);
 
 if (!ONLY) {
   const box = await p.locator('.viewport').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
@@ -116,7 +116,7 @@ if (!ONLY) {
   await p.mouse.move(cx, cy, { steps: 3 });
   await p.mouse.move(cx + 80, cy + 80, { steps: 3 });
   await p.mouse.up();
-  await card('a star cut by hand', ['render-piece-card', 'render-piece-extras-0']);
+  await card('a star cut by hand', ['render-piece-blank', 'render-piece-extras-0']);
 
   await p.keyboard.press('Escape');
 }
@@ -149,11 +149,16 @@ const onSheet = async (paper, folds, photos = 1, pieces = null) => {
 };
 if (!ONLY) {
   await onSheet({ type: 'cardstock', wrinkle: 0 });
-  await card('a card with a photo', ['render-piece-card', 'render-piece-extras-0']);
+  await card('a card with a photo', ['render-piece-blank', 'render-piece-extras-0']);
   await drop(readFileSync(SAMPLE), null);
-  await card('the sample card', ['render-piece-card', 'render-piece-extras-0']);
+  await card('the sample card', ['render-piece-blank', 'render-piece-extras-0']);
 }
-if (ONLY !== 'knife') for (const [name, paper, folds, photos] of [
+if (!ONLY || ONLY === 'flat') for (const [name, paper] of [['a flat sheet as in Cartoon', { type: 'construction', tint: '#86b7dc', wrinkle: 0, aging: 0.05 }], ['an old sheet of kraft paper', { type: 'kraft', tint: null, wrinkle: 0, aging: 0.3 }], ['an aged sheet of plain card', { type: 'cardstock', tint: '#f1e9d6', wrinkle: 0, aging: 0.15 }]]) {
+  await onSheet(paper, 2, 0);
+  // (nobody asked for its own here, so the drawing asks for the largest that fits; a start asks for render-piece-card)
+  await card(name, ['render-piece-card-8']);
+}
+if (ONLY !== 'knife' && ONLY !== 'flat') for (const [name, paper, folds, photos] of [
   ['a sheet as in Kindergarten', { type: 'construction', tint: '#2f6d3f', wrinkle: 0.1 }, 2, 0],
   ['the same with a photo', { type: 'construction', tint: '#2f6d3f', wrinkle: 0.1 }, 2, 1],
   ['a sheet as in Matisse', { type: 'watercolor', tint: '#f5f1e6', wrinkle: 0.03 }, 2, 1],
@@ -165,7 +170,7 @@ if (ONLY !== 'knife') for (const [name, paper, folds, photos] of [
   await card(name, ['render-piece-wrinkled', ...(photos ? ['render-piece-extras-0'] : [])]);
 }
 const knife = (l, look = {}) => ({ ...l, look: { ...l.look, ...look, cut: { ...l.look?.cut, tool: 'knife', ...look.cut } } }), CUT = ['shape', 'image', 'text'];
-if (ONLY !== 'wrinkled') for (const [name, paper, pieces, also] of [
+if (!ONLY || ONLY === 'knife') for (const [name, paper, pieces, also] of [
   ['the sample card cut with a craft knife', { type: 'cardstock', wrinkle: 0 }, (all) => all.map((l) => (CUT.includes(l.kind) ? knife(l) : l)), []],
   ['the same by small hands', { type: 'cardstock', wrinkle: 0 }, (all) => all.map((l) => (CUT.includes(l.kind) ? knife(l, { cut: { skill: 0 } }) : l)), []],
   ['foil, cardboard and tissue cut with a craft knife', { type: 'cardstock', wrinkle: 0 }, (all) => all.filter((l) => CUT.includes(l.kind)).map((l, i) => knife(l, { paper: { ...l.look?.paper, type: ['foil', 'cardboard', 'tissue'][i % 3] } })), []],

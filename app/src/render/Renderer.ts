@@ -103,7 +103,7 @@ import { ProgramSteps } from './programSteps';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
-import { bareCard, CARD_SHEET, CUT_PIECE, KNIFE_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
+import { bareCard, BLANK_SHEET, CARD_SHEET, CUT_PIECE, KNIFE_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
 import { withFire } from '../holes/drawn';
 import { afterFire, pastTheEdge, wholeCard } from './burntShape';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
@@ -638,7 +638,7 @@ export class Renderer {
     const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)])).catch(() => {});
     // (what a card with nothing on it needs, the largest of it first: that card is what a new browser shows)
     const bare = first.filter(([n]) => BARE.includes(n)), more = first.filter(([n]) => !BARE.includes(n));
-    if (small) this.sheetWait = standIn(CARD_SHEET).then(() => void (this.sheetWait = null));
+    if (small) this.sheetWait = standIn(BLANK_SHEET).then(() => void (this.sheetWait = null));
     const bareJobs = ask(bare);
     if (small)
       this.bareWarm = Promise.all(bareJobs)
@@ -749,7 +749,7 @@ export class Renderer {
       return this.tableWait;
     }
     const need = sheetNeeds(project);
-    return this.wholeOr(need === 'flat' ? this.sheetWait : need === 'wrinkled' ? this.ownWaits.get(WRINKLED_SHEET) : undefined);
+    return this.wholeOr(need === 'blank' ? this.sheetWait : need === 'flat' ? this.ownWaits.get(CARD_SHEET) : need === 'wrinkled' ? this.ownWaits.get(WRINKLED_SHEET) : undefined);
   }
   /** A stand-in that is made only for a card that needs it: every other start would be the slower for it. */
   private ownStandIn(s: SmallPiece): void {
@@ -762,7 +762,8 @@ export class Renderer {
   private askStandIns(project: Project, beside: readonly Layer[]): ReturnType<typeof piecesNeed> {
     const need = piecesNeed(project, beside);
     if (need !== 'whole') {
-      if (sheetNeeds(project) === 'wrinkled') this.ownStandIn(WRINKLED_SHEET);
+      const sheet = sheetNeeds(project);
+      if (sheet === 'wrinkled' || sheet === 'flat') this.ownStandIn(sheet === 'flat' ? CARD_SHEET : WRINKLED_SHEET);
       if (need.has('knife')) this.ownStandIn(KNIFE_PIECE);
     }
     return need;

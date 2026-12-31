@@ -99,7 +99,7 @@ describe('drawing in software', () => {
   it('hands over what every card needs and the piece programs; table, tape and glue wait for their turn', async () => {
     const { r, asked, finish } = rig(true, 'per draw'), p = card(), s = shown(r, p);
     expect(asked.some((n) => inTurn.test(n))).toBe(false);
-    expect(asked).toEqual(expect.arrayContaining(['render-piece-card', 'render-piece-extras-0', 'render-piece', 'render-desk', 'glue-copy']));
+    expect(asked).toEqual(expect.arrayContaining(['render-piece-blank', 'render-piece-extras-0', 'render-piece', 'render-desk', 'glue-copy']));
     await finish(() => true);
     expect(s.yet).toBe(true);
     // (one would be made twice there: Renderer.prime)
@@ -143,9 +143,9 @@ describe('stand-ins for the whole piece program', () => {
     const { r, asked } = rig(true);
     void r.warmUp();
     // (what a card with nothing on it is drawn with comes first, the largest of it, its sheet, before all)
-    expect(asked[0]).toBe('render-piece-card');
+    expect(asked[0]).toBe('render-piece-blank');
     expect(asked.slice(1, 1 + BARE.length).sort()).toEqual([...BARE].sort());
-    expect(asked.indexOf('render-piece-card')).toBeLessThan(asked.indexOf('render-piece-extras-0'));
+    expect(asked.indexOf('render-piece-blank')).toBeLessThan(asked.indexOf('render-piece-extras-0'));
     expect(asked.indexOf('render-piece-extras-0')).toBeLessThan(asked.indexOf('render-piece'));
     // on screen the bridge; for a file, a photo or a thumbnail (renderToPixels) the whole program, always
     const at = r as unknown as { onScreen: boolean; pieceProgram(): unknown; prog(n: string): unknown; bridge: unknown };
@@ -162,7 +162,7 @@ describe('stand-ins for the whole piece program', () => {
     const foil = shown(r, { ...base, background: { ...base.background, paper: { ...base.background.paper, type: 'foil' } } } as Project);
     await finish((n) => !LATER.test(n) && !/^render-piece/.test(n));
     expect([empty.yet, scissors.yet, pinking.yet, foil.yet]).toEqual([false, false, false, false]);
-    await finish((n) => n === 'render-piece-card');
+    await finish((n) => n === 'render-piece-blank');
     expect([empty.yet, scissors.yet, pinking.yet, foil.yet]).toEqual([true, false, false, false]);
     await finish((n) => n === 'render-piece-extras-0');
     expect([empty.yet, scissors.yet, pinking.yet, foil.yet]).toEqual([true, true, false, false]);
@@ -174,7 +174,7 @@ describe('stand-ins for the whole piece program', () => {
 });
 
 describe('a card with nothing on it', () => {
-  const bareIs = (n: string): boolean => BARE.includes(n) || n === 'render-piece-card';
+  const bareIs = (n: string): boolean => BARE.includes(n) || n === 'render-piece-blank';
   it('is shown when what it is drawn with is there; one with anything on it, a table or an old mark waits for the rest', async () => {
     const base = card(), tape = createTapeLayer(base, 100, 100), at = (S: number) => ({ project: base, beside: [], S });
     const { r, finish } = rig(true), empty = shown(r, base), peeled = shown(r, { ...base, peels: [{} as never] }), taped = shown(r, card(tape)), table = shown(r, { ...base, finish: { ...base.finish, showSurface: true } });
@@ -238,6 +238,21 @@ describe('the stand-in for a wrinkled sheet', () => {
     expect(late.r.sheetFor(kindergarten())).toBeNull();
   });
 
+  it('a flat sheet that is not plain card has one of its own too, made only for it', async () => {
+    const base = card(), blue = { ...base, background: { ...base.background, paper: { ...base.background.paper, type: 'construction' as const } } };
+    expect([sheetNeeds(blue), sheetNeeds({ ...base, background: { ...base.background, paper: { ...base.background.paper, aging: 0.2 } } }), sheetNeeds({ ...base, background: { ...base.background, imageAssetId: 'a' } })]).toEqual(['flat', 'flat', 'flat']);
+    const { r, asked, finish } = rig(true), s = shown(r, blue);
+    expect(asked.filter((n) => n === 'render-piece-card')).toHaveLength(1);
+    await finish((n) => !LATER.test(n) && n !== 'render-piece-card');
+    expect(s.yet).toBe(false);
+    await finish((n) => n === 'render-piece-card');
+    expect(s.yet).toBe(true);
+    const plain = rig(true);
+    shown(plain.r, base);
+    await plain.finish(() => true);
+    expect(plain.asked).not.toContain('render-piece-card');
+  });
+
   it('is not enough on a table, under a scanner lid or for foil', () => {
     const base = kindergarten(), wrinkled = (over: Partial<Project>): string | null => sheetNeeds({ ...base, ...over } as Project);
     expect(wrinkled({})).toBe('wrinkled');
@@ -245,7 +260,7 @@ describe('the stand-in for a wrinkled sheet', () => {
     expect(wrinkled({ finish: { ...base.finish, showSurface: true } })).toBeNull();
     expect(wrinkled({ background: { ...base.background, paper: { ...base.background.paper, type: 'foil' } } })).toBeNull();
     expect(sheetNeeds(createProject({ styleId: 'zine' }))).toBeNull();
-    expect(sheetNeeds(card())).toBe('flat');
+    expect(sheetNeeds(card())).toBe('blank');
   });
 });
 
