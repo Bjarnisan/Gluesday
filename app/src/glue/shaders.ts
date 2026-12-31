@@ -792,6 +792,8 @@ const TAPE_FIRE = /* glsl */ `
       vec4 a = textureLod(u_fireAdd, q, 0.0);
       col *= toLin(clamp(u_fireOwn * m + a.rgb, 0.0, 1.0)) / toLin(u_fireOwn);
       float charred = 1.0 - dot(m, vec3(0.3333)), rim = ss(0.35, 0.7, a.a) * (1.0 - ss(0.88, 0.97, a.a)) * (0.4 + 0.6 * vn(p * 1.3 + u_seed));
+      // (the glue shines where it went brown; char is dull)
+      rim *= 1.0 - ss(0.45, 0.72, charred);
       col *= 1.0 - 0.18 * rim;
       col += 0.05 * rim * envL(reflect(-V, N), 0.22, 1.2);
       gMuch = mix(gMuch, 0.12, charred) + 0.5 * rim;

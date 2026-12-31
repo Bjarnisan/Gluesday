@@ -12837,9 +12837,10 @@ Said on the review page about our 16 cards of the two blind tests.
 **TAP-005 · Paper tape browns, chars and burns through** - *Built, waits for the owner's yes* · stated
 
 - Masking and washi tape are thin paper: on a strip laid from now on they brown, char and burn through with the paper they are stuck on. Over a hole or beside the card they hang free and burn a third faster. What is cut loose and lies on no paper falls off. Right at the rim the glue came through: a little darker and shinier. Clear, glitter, duct and electrical tape shrink and darken as before.
+- It scorches like the card it lies on: the card's own marks, moved in to where the strip ends and 1.3 times as wide (`stripScorch`), so brown and black run on over it. A coloured strip loses half its hue where it is well browned; the print of washi keeps its pattern. In a photo masking tape was grey there, because the shader takes 30 % of the hue of creped paper: a burnt strip gets that back (`raytrace/shape/tapeReal.ts` `browned`).
 - A strip saved before has no mark (`TapeLayer.charV`) and burns as it did, the same to the last bit; "Update" gives it the mark.
 - All three views paint a strip with the same pass and cut it along the same line, so they agree.
-- Test: `burn/__tests__/tape.test.ts`, `project/__tests__/tapeLaidFile.test.ts`.
+- Test: `burn/__tests__/tape.test.ts`, `raytrace/shape/__tests__/burntTape.test.ts`, `project/__tests__/tapeLaidFile.test.ts`.
 - Weak: no photo of real burnt tape to go by. Where the edge of the card only got hot, the part that hangs out over it browns no further than 4 mm.
 
 ## Rows from team/next-ray-speed, 27 Dec (numbers to be given)

@@ -84,6 +84,26 @@ describe('paper tape in a fire', () => {
       }
   });
 
+  it('it scorches like the card it lies on: at least as far in as the bare card there, not twice as far, and black at its end', () => {
+    for (const kind of ['masking', 'washi'] as const) {
+      const p = card(), l = strip(p, kind, 95, 70, { overEdge: 'out', widthMm: 30 });
+      p.layers = [l];
+      const r = edges(p), at = of(l, r), bare = ofCard(edges({ ...p, layers: [] }));
+      let on = 0, off = 0, rows = 0, black = 0;
+      for (let y = 58; y <= 82; y += 0.5, rows++) {
+        let end = 0;
+        for (let x = 80; x < 100; x += 0.1) {
+          if (at(x, y) < 0.5) { end = x; if (at(x, y, 'scorch') > 0.25) on += 0.1; }
+          if (bare(x, y) < 0.5 && bare(x, y, 'scorch') > 0.25) off += 0.1;
+        }
+        if (at(end - 0.1, y, 'scorch') > 0.8) black++;
+      }
+      expect(on / rows, kind).toBeGreaterThan(1.05 * (off / rows));
+      expect(on / rows, kind).toBeLessThan(2 * (off / rows));
+      expect(black / rows, kind).toBeGreaterThan(0.8);
+    }
+  });
+
   it('a piece of it that a thing over the edge holds stays', () => {
     const p = card(), l = strip(p, 'masking', 95, 70, { overEdge: 'out' }), far = strip(p, 'duct', 112, 70, { id: 'held', overEdge: 'out' });
     l.holds = { v: 1, ids: ['held'], card: true };

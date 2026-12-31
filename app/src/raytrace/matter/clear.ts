@@ -9,6 +9,9 @@
 import { STREW } from '../../three/render/glitterStrew';
 import { GLITTER_GLUE as GG } from '../../three/render/markLook';
 
+/** Share of its hue creped paper loses in a photo. (Not where it is burnt: shape/tapeReal.ts browned puts that back.) */
+export const CREPE_PALE = 0.3;
+
 export const CLEAR_WGSL = /* wgsl */ `
 /** The clear matter over the paper this ray is in. on: 0 none, 1 touching, 2 with air between. film: it is a strip of tape. */
 struct Over { on: u32, p: vec3f, n: vec3f, ng: vec3f, deep: f32, ior: f32, eat: vec3f, film: bool, milk: f32, own: vec3f };
@@ -208,7 +211,7 @@ const GEL_HAZE = 0.12;
 const GEL_FEW = 0.06;
 const CLEAR_WAVES = 0.04;   // their slope: a tape never lies even, so it shines in patches and is elsewhere hardly there
 const TAPE_BUCKLE = 0.03;   // the slow soft buckles of a strip of creped paper: slope
-const CREPE_PALE = 0.3;    // share of its hue creped paper loses in a photo: it came out deeper yellow than the colour chosen for it (real tape on newsprint is barely warmer than the paper)
+const CREPE_PALE = ${CREPE_PALE};    // share of its hue creped paper loses in a photo: it came out deeper yellow than the colour chosen for it (real tape on newsprint is barely warmer than the paper)
 // Crayon and pencil (extra.y 1) lie on the paper as a film a few hundredths of a mm thick: the fibres' slopes show through it almost whole.
 const DRY_TOOTH = 0.8;   // the fibres' relief under them (0.24 under wet paint, which levels it)
 const DRY_COVER = 0.2;   // share of that slope a full layer of wax still takes away (paint: 0.6)

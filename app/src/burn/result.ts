@@ -9,7 +9,7 @@ import { mat3Apply, type Mat3 } from '../render/glkit';
 import { dropCrumbs, ragAt, ragShift, widened } from './rag';
 import { blackStripSteps, holeFarSteps, joinedGone, joinedScorch, lipMm } from './meet';
 import { singeSteps } from './edges';
-import { finishStrip, type Strip } from './tape';
+import { finishStrip, stripScorch, type Strip } from './tape';
 import { underChar } from './layered';
 import { HOLE_F, LEVELS, Sim, incombustible, type SimParts } from './sim';
 
@@ -396,7 +396,7 @@ export function* marksSteps(ask: MarksAsk, own = false): Generator<void, MarksMa
       if (v === UNTOUCHED || l === undefined || !g.joined[l][c]) return v;
       joins = true;
       const d = far(cx, cy), lip = lipAt(cx, cy);
-      return [joinedScorch(cardBrown(cx, cy), v[0], d - lip), joinedGone(d, lip), v[2]];
+      return [layer.strip ? stripScorch(cx / k, cy / k, v[0], (x, y) => far(x * k, y * k), (x, y) => lipAt(x * k, y * k), (x, y) => cardBrown(x * k, y * k)) : joinedScorch(cardBrown(cx, cy), v[0], d - lip), joinedGone(d, lip), v[2]];
     };
     const burn = yield* mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), read, toMm2, layer.strip && ((made) => {
       left = finishStrip(made, layer.strip!, (x, y) => {
