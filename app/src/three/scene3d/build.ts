@@ -13,7 +13,7 @@ import type { BuiltPiece } from '../../build/types';
 import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
-import { fireOf, decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
+import { fireOf, decodeBurn, hasHoles, sampleBurn, type BurnMap } from '../../model/burn';
 import { cardHoles } from '../../holes/drawn';
 import { cutAway, distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
 import { ownEdgeAt } from '../../build/ownTear';
@@ -54,6 +54,7 @@ import type { SheetFolds } from '../../sheet/folds';
 import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { paintSwell, type PaintSwell } from '../../spill/paintRelief';
+import { KeptFew } from './keptFew';
 import { bendRadiusMm, CELL_MM, clearOf, covered, type Covered, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { askHotGlue, dropHotGlue, glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
@@ -820,7 +821,7 @@ export class SceneBuilder {
     // (the rim of a burnt hole curls, and the films on the card with it. A photo does that itself, in finer triangles; the pages of a folded card are
     // made elsewhere, and stay flat there)
     const fire = photo || project.opening ? undefined : charredBy(project, W, H).charred;
-    const curl = fire && curlOf(fire, W, H, gluedOn({ sheets, solids }), true, [...sheets, ...solids].map((s) => s.meshVersion).join());
+    const all = fire && [...sheets, ...solids].map((s) => s.meshVersion).join(), curl = fire && CURLS.get(fire, all!, () => curlOf(fire, W, H, gluedOn({ sheets, solids }), true, all!));
     const bent = curl && sheets.find((s) => s.kind === 'card');
     // (thinned in steps: a large sheet cut up near a burn does not hold the page)
     if (curl && bent) bent.mesh = yield* this.inParts(thinSteps(bent.mesh, fire, 0, curl, BENT_MM, bent.material.thicknessMm));
@@ -1560,7 +1561,7 @@ export class SceneBuilder {
     // (where the card burnt away, glue would hang in the air, over a table too. A whole layer of it stays where a piece lies: openOf)
     const { rim, air } = this;
     if (air && what === 'under') {
-      const rings = keptInside(air.rings, spec.rings);
+      const rings = FILMS.get(air.rings, spec.outlineKey, () => keptInside(air.rings, spec.rings));
       return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}` } : null;
     }
     if (air && what === 'layer') {
@@ -1994,6 +1995,11 @@ function firedRings(project: Project, W: number, H: number, gone: boolean): Ring
     if (gone) return [...(firedRings(only, W, H, true) ?? []), ...holes];
     return without(holes, cardRings(only, W, H));
   }
+  return FIRED.get(burn, `${W} ${H} ${project.canvas.widthPx} ${project.canvas.heightPx} ${gone}`, () => traced(burn, project, W, H, gone));
+}
+/** (four of them, for a card and a page: what is left and what is gone) */
+const FIRED = new KeptFew<Ring[] | null>(4);
+function traced(burn: BurnMap, project: Project, W: number, H: number, gone: boolean): Ring[] | null {
   const g = decodeBurn(burn);
   if (!g.gone.some((v) => v > 127)) return null;
   const w = Math.max(2, Math.round(W / TRACE_MM)), h = Math.max(2, Math.round(H / TRACE_MM));
@@ -2038,9 +2044,16 @@ const FIRE_MM = 8;
 /** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */
 export function charredBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred'> {
   if (!hasHoles(fireOf(project.burn))) return {};
-  let near: ((x: number, y: number) => number) | null = null;
-  return { charred: (x, y) => (near ??= distanceTo(firedRings({ ...project, burn: fireOf(project.burn) }, W, H, true) ?? [], FIRE_MM))(x, y) };
+  return { charred: CHARRED.get(fireOf(project.burn)!, `${W} ${H} ${project.canvas.widthPx} ${project.canvas.heightPx}`, () => {
+    let near: ((x: number, y: number) => number) | null = null;
+    return (x, y) => (near ??= distanceTo(firedRings({ ...project, burn: fireOf(project.burn) }, W, H, true) ?? [], FIRE_MM))(x, y);
+  }) };
 }
+const CHARRED = new KeptFew<(x: number, y: number) => number>(3);
+/** How the rim bends (curlOf), by the fire, and the meshes of all that lies on the card. */
+const CURLS = new KeptFew<Curl | null>(3);
+/** Films of glue where they end at a hole (SceneBuilder.film). */
+const FILMS = new KeptFew<Ring[]>(64);
 
 /** Points this near to the fold lie on it, mm; and so far past it a page goes on when only its own edges are asked for. */
 /** A ground to lay sheets on (buildSteps): its grid, the bare card's heights on it, what is read off it, and the keys it adds. */
