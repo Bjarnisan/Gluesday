@@ -38,7 +38,7 @@ function rig() {
   return { e, latest, log, frame };
 }
 const wait = async (ok: () => boolean) => { for (let i = 0; i < 500 && !ok(); i++) await new Promise((r) => setTimeout(r, 2)); expect(ok()).toBe(true); };
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => (vi.restoreAllMocks(), vi.unstubAllGlobals()));
 
 describe('pieces cut anew, for the picture on screen', () => {
   it('a small one is in the next picture; a large one when it is on the graphics card, and a picture is asked for then', async () => {
@@ -59,6 +59,20 @@ describe('pieces cut anew, for the picture on screen', () => {
     expect(log.filter((l) => l === 'c 0')).toHaveLength(1);
     expect(frame()).toBe('c');
     expect([e.swaps, e.readied.size]).toEqual([0, 0]);
+  });
+
+  it('the first picture after the drawing programs were waited for takes all of them: a card that is opened is not shown bare first', () => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    const { e } = rig(), rooms: number[] = [];
+    const f = e as unknown as { canvas: unknown; project: Project; warming: boolean; first: boolean; renderInput(): never; frame(): void };
+    Object.assign(f, { canvas: { clientWidth: 100, clientHeight: 100, width: 100, height: 100 }, project: p, warming: true });
+    f.renderInput = () => { rooms.push(e.swapRoom); throw new Error('far enough'); };
+    f.frame();
+    expect(rooms).toEqual([]);
+    f.warming = false;
+    expect(() => f.frame()).toThrow('far enough');
+    expect(() => f.frame()).toThrow('far enough');
+    expect(rooms).toEqual([Infinity, 100_000]);
   });
 
   it('several small ones share the room of a frame', () => {

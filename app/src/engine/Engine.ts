@@ -374,7 +374,7 @@ export class Engine {
     if (want && want !== DEFAULT_RENDER_MODE) {
       this.builder.warm();
       this.listenPointers();
-      this.warming = true;
+      this.warming = this.first = true;
       this.emitStatus();
       void this.setRenderMode(want); // it cannot run here: the standard renderer takes over
       return;
@@ -862,7 +862,7 @@ export class Engine {
       return;
     }
     const token = ++this.warmToken;
-    this.warming = true;
+    this.warming = this.first = true;
     this.emitStatus();
     let timer: ReturnType<typeof setTimeout> | 0 = 0;
     let timedOut = false;
@@ -1007,7 +1007,7 @@ export class Engine {
     if (another && this.opts.viewport !== false) this.renderer?.foresee?.(this.renderOn ? p : workingView(p));
     // (opened in the first seconds of a first start: it is shown when it can be shown whole)
     if (another && !this.warming && this.renderer?.warmFor && this.renderer.stillFor?.(this.renderOn ? p : workingView(p), extraLayers(p)).length) {
-      this.warming = true;
+      this.warming = this.first = true;
       this.emitStatus();
       this.showWhenThere(this.renderer);
     }
@@ -1068,6 +1068,11 @@ export class Engine {
   /** What the picture on screen shows of each layer, and what comes in its place as soon as it is on the graphics card (forScreen). */
   private readonly onChip = new Map<string, OnChip>();
   private swapRoom = SWAP_TEXELS;
+  /**
+   * The next picture is the first since the drawing programs were waited for: it takes all that is built at once. Each program stops the page
+   * at its first use, without a graphics card for seconds: the card stood there bare that long, its pieces in a second picture.
+   */
+  private first = true;
   /** How many of them are on their way. */
   private swaps = 0;
 
@@ -1621,7 +1626,8 @@ export class Engine {
     const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project));
     if (sheet) return void sheet.then(() => this.requestRender());
     this.drawing?.(this.view);
-    this.swapRoom = SWAP_TEXELS;
+    this.swapRoom = this.first ? Infinity : SWAP_TEXELS;
+    this.first = false;
     const c = this.canvas;
     if (c.dataset?.blank !== undefined) delete c.dataset.blank;
     const dpr = window.devicePixelRatio || 1;
