@@ -805,6 +805,11 @@ export class Engine {
     return !this.warming && !this.renderer?.standsIn?.();
   }
 
+  /** Resolves when the graphics card has done all it was asked for so far. */
+  chipRests(): Promise<void> {
+    return this.kit?.gpuIdle() ?? Promise.resolve();
+  }
+
   /** Resolves when the card can be shown: at a first start that is before every drawing program is there (whenWarm). */
   whenShowable(): Promise<void> {
     if (!this.warming) return Promise.resolve();

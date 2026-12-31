@@ -1116,6 +1116,12 @@ the marker survives a renderer crash. Each session holds a Web Lock (`gluesday.s
 "running" session without its lock crashed, one with its lock is another open window. Without Web Locks a 5 s
 heartbeat decides.
 
+**A start that was cut short** (`app/src/diag/startMark.ts`). The browser writes localStorage to the disk about 5 s later, so
+when all of it is killed in the first seconds of a start the marker is lost. A copy of it stands in a small IndexedDB
+database (`gluesday-start`), on the disk before a card is loaded (at the page's start, at Restore, at opening), and goes
+once the card is drawn and 7 s have passed. A session that said goodbye never counts. One such start is a line in the log;
+two in a row are told with the crash note, as a crash that comes again. `app/tests/diag/start-killed.mjs` kills a real browser.
+
 **Frontend log** (`app/src/diag/log.ts`): `log.debug / info / warn / error(source, message, data?)`. A ring of the last
 1000 entries; a crash-surviving mirror of the last ~300 entries in localStorage (`gluesday.log.<session>`, last 3
 sessions); shipped to the backend with `POST /api/log` every 2 s (right away after an error, a keepalive post on
