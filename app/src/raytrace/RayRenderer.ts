@@ -26,7 +26,7 @@ import { getPaperType } from '../model/papers';
 import { paperPbr } from '../three/material/params';
 import { PAGE_IDS, type PageId } from '../model/pages';
 import { getStyle } from '../model/styles';
-import type { CraftLayer, Project } from '../model/types';
+import type { CraftLayer, PaperTypeId, Project } from '../model/types';
 import type { Riser } from '../popup/photo';
 import { hashSeed } from '../util/random';
 import type { LightInfo, RenderInput } from '../render/contracts';
@@ -55,8 +55,8 @@ import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
 import { meshOf, pose, sized, sizeFor, type Person } from './photo/person/pose';
 import type { ShotSize } from './photo/session';
-import { breathe, givenUp, heavy, painted } from './photo/heavy';
-import { lightness, metered } from './photo/meter';
+import { breathe, givenUp, heavy, painted, tilesSoon } from './photo/heavy';
+import { lightnessSteps, metered } from './photo/meter';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { covers, dropAhead, refused, takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
@@ -181,6 +181,14 @@ function cardInkOf({ project }: RenderInput): { cardInk?: number } {
 export interface FoldedShot { project: Project; pages: Pages<RenderInput>; shot: CardShot; /** What stands on a pop-up card, and what each of them is cut from. */ risers?: { list: readonly Riser[]; inputs: readonly RenderInput[] } }
 
 const same = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+
+/** The papers of a scene, or of all scenes in what a photo is made from (doors, pages, risers). */
+function papersIn(made: unknown): PaperTypeId[] {
+  if (Array.isArray(made)) return made.flatMap(papersIn);
+  if (!made || typeof made !== 'object') return [];
+  const { sheets, scene, scenes } = made as { sheets?: Scene3D['sheets']; scene?: Scene3D; scenes?: Record<string, Scene3D> };
+  return sheets ? sheets.map((s) => s.material.paper.id) : [...papersIn(scene), ...Object.values(scenes ?? {}).flatMap(papersIn)];
+}
 
 export class RayRenderer extends Renderer implements EngineRenderer {
   private tracer: RayTracer | null = null;
@@ -686,10 +694,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       t.setScene({ ...rt, materials, meshes, lights: lamps.lamps, rigLights: lamps.suns, sky, room: undefined, exposure: 0.89 / Math.max(1e-6, white), camera: shown }, first.width, first.height, { bounces: 16 }, { sheets, pictures });
     };
     if (!this.staged || !same(this.staged.key, key)) {
-      const rt = await lay(pxPerMm, view), sheetsSeen = sheetTriangles(rt.meshes);
+      const rt = await lay(pxPerMm, view), sheetsSeen = await this.gently(sheetTriangles(rt.meshes), rest);
       const room = bare ?? roomOf();
       // (how light the card is from each angle, held straight: the same for every shot)
-      const card = new Map(ready.filter((a) => small || a.id === angle.id).map((a) => [a.id, lightness(rt, from(a, width / height).camera)]));
+      const card = new Map<string, number>();
+      for (const a of ready) if (small || a.id === angle.id) card.set(a.id, await this.gently(lightnessSteps(rt, from(a, width / height).camera), rest));
       const cut = onMat(input.project) ? surfaceForView(this.photoDesk, input.project.canvas).mat : null, mat = cut && this.photoFolded ? { ...cut, x: cut.x + beside[0], y: cut.y + beside[1] } : cut;
       layTable(rt, await paintTable(this.kit, this.noise, input.project, tiles(all.map((x) => ({ camera: x.camera, tall: height })), [w / 2, h / 2], seen, mat), mat, size.fine), mat);
       if (free) {
@@ -866,7 +875,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private async besidePage<T>(scenes: (beside: Workers) => Generator<void, T>, rest: () => Promise<void>): Promise<T> {
     const beside = settleBeside();
     try {
-      return await this.gently(scenes(beside), rest, beside);
+      const made = await this.gently(scenes(beside), rest, beside);
+      await tilesSoon(papersIn(made));
+      return made;
     } finally {
       beside.close();
     }

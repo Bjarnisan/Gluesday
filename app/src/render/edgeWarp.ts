@@ -6,7 +6,8 @@
  *
  * Nothing here runs, compiles or allocates for a card without creases.
  */
-import { creaseEdge, type CreaseEdge, type CutOutline } from '../crumple/edge';
+import { finish } from '../util/steps';
+import { creaseEdgeSteps, type CreaseEdge, type CutOutline } from '../crumple/edge';
 import { cardOutline } from '../cut/cardOutline';
 import { distanceTo } from '../geometry/cutAway';
 import type { Ring } from '../geometry/polygon';
@@ -25,7 +26,9 @@ import { FULLSCREEN_VS } from './shaders/finish';
  * desk or written to a file. Null: the edge is straight (also on an old television or in a paper border, where the picture's own rim
  * is the end of the world).
  */
-export function wavyEdge(p: Project): { edge: CreaseEdge; in: 'scene' | 'sheet' } | null {
+export const wavyEdge = (p: Project): { edge: CreaseEdge; in: 'scene' | 'sheet' } | null => finish(wavyEdgeSteps(p));
+/** wavyEdge() in small parts. */
+export function* wavyEdgeSteps(p: Project): Generator<void, { edge: CreaseEdge; in: 'scene' | 'sheet' } | null> {
   if (!p.crease || p.crease.edge === 'straight') return null;
   // (with something that sticks out: its edge stays where it was cut)
   const beyond = beyondCard(p), room = beyond?.edge ? undefined : beyond; // (a torn rectangle waves as it did)
@@ -35,7 +38,7 @@ export function wavyEdge(p: Project): { edge: CreaseEdge; in: 'scene' | 'sheet' 
   // (a card with a shape is made in the picture, also alone ('cut': see-through around it, render/cutSheet.ts): EDGE_SHEET_FS knows
   // only a rectangle's edge)
   if (room && l.surround === 'none') return null;
-  const edge = creaseEdge(p, room ? shapeCut(p) : undefined);
+  const edge = yield* creaseEdgeSteps(p, room ? shapeCut(p) : undefined);
   return edge && { edge, in: l.surround === 'none' ? 'sheet' : 'scene' };
 }
 

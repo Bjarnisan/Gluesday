@@ -40,7 +40,7 @@ import { smoothedPicture } from '../../raytrace/smoothed';
 import { cardPaperOf } from '../../model/look';
 import { beyondCard, sticksOut, leafOf } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
-import { wavyEdge } from '../../render/edgeWarp';
+import { wavyEdgeSteps } from '../../render/edgeWarp';
 import { cameraFor, resolvePrintMode } from '../../render/Renderer';
 import { imperfections } from '../../render/imperfections';
 import { hash01 } from '../../render/util';
@@ -55,7 +55,7 @@ import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import { bendRadiusMm, CELL_MM, clearOf, covered, type Covered, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
-import { askHotGlue, dropHotGlue, glueSolids, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
+import { askHotGlue, dropHotGlue, glueSolidsSteps, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
 
@@ -326,7 +326,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
   const taper = s.ripped || Math.abs(s.thickness(0) - s.thickness(100)) > 1e-6;
   const H = plus ? 0.12 : 0.35;
   for (let i = 0; i < n; i++) {
-    if (i % 4000 === 3999) yield;
+    if (i % 2000 === 1999) yield;
     const u = tri.xy[2 * i], v = tri.xy[2 * i + 1];
     const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
     const d = onRim[i] ? 0 : Math.max(0, s.edge(u, v));
@@ -650,7 +650,7 @@ export class SceneBuilder {
       const bareKey = [project.id, W, H, cardPaper.stiffness, cardThick, crease?.key, photo?.key, this.lies, ground.cell, ...(n ? roomy : [])].join('|');
       const was = this.bares.find((b) => b.key === bareKey), known = was?.z ?? null, z = known ?? new Float32Array(ground.z.length);
       for (let j = 0; j < ground.h; j++) {
-        if (photo && !known && j % 64 === 63) yield* this.pause();
+        if (photo && !known && j % 24 === 23) yield* this.pause();
         for (let i = 0; i < ground.w; i++) {
           const k = j * ground.w + i, x = ground.x0 + i * ground.cell, y = ground.y0 + j * ground.cell;
           // (its bend goes on for 2 mm; from there on what sticks out is not bent by it any more)
@@ -744,12 +744,12 @@ export class SceneBuilder {
         const glue = function* (what: Decal['what']): Generator<void, Solid3D[]> {
           if (!isSolidGlue(rl, piece, what, !!photo)) return [];
           yield* allLaid();
-          const made = glueSolids({
+          const made = yield* builder.inParts(glueSolidsSteps({
             input, what, photo: !!photo, rl, piece, later: opts.later, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H, rim: builder.glueEnds(),
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: groundAt,
             version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, builder.lies, ...(crease ? [crease.key] : []), ...special, ...placed.map((p) => p.version))),
-          } satisfies GlueSite);
+          } satisfies GlueSite));
           // (made between two sheets: over all before it, under all after it)
           solids.push(...made.map((s) => ({ ...s, above: sheets.length })));
           return made;
@@ -870,8 +870,9 @@ export class SceneBuilder {
       if (s) sheets.push(s);
     }
     // (its outline: everything was laid out on the flat card, now what is near the edge goes where the edge is)
-    const edge = crease ? wavyEdge(project)?.edge : undefined;
+    const edge = crease ? (yield* this.inParts(wavyEdgeSteps(project)))?.edge : undefined;
     if (edge) for (const s of [...sheets, ...solids]) {
+      yield* this.pause();
       s.mesh = this.bend(s.mesh, edge);
       s.meshVersion += `~${hashSeed(edge.key)}`;
     }
@@ -1214,6 +1215,7 @@ export class SceneBuilder {
       }
       const { look } = spec.piece ?? {}, up = peak > 0 && look ? this.photo!.comesUp(spec.piece!, { mm: Math.sqrt(F.sx * F.sy), skill: look.cut.skill, peak, at: top, edge: own }) : null;
       for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) {
+        if (i === 0 && j % 24 === 23) yield* this.pause();
         let z = held && lift[k] > 0 ? this.photo!.lifted(lift[k], spec.piece ?? undefined) : lift[k];
         if (up) { const [u, v] = at(i, j); z = Math.max(z, up(u, v) * looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell)); }
         b.z[k] += z;
@@ -1233,6 +1235,7 @@ export class SceneBuilder {
     // (wet paint on this sheet: its waves come on top of whatever else lifts it, a corner that stands up stays up)
     if (swelling) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) b.z[j * b.w + i] += swelling(b.x0 + i * b.cell, -(b.y0 + j * b.cell));
     if (spec.handled && !raised && !this.crease) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
+      if (i === 0 && j % 24 === 23) yield* this.pause();
       const [u, v] = toSheet(F, b.x0 + i * b.cell, b.y0 + j * b.cell);
       b.z[j * b.w + i] += spec.handled(u, v) * (spec.piece ? looseUnder(this.strips, b.x0 + i * b.cell, b.y0 + j * b.cell) : 1);
     }

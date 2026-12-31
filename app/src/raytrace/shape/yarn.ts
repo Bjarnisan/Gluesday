@@ -5,6 +5,7 @@
  * width apart and run at some 30 degrees to it, shallow, in some wools hardly there. From where one looks at a card its outline is soft and no single hair is seen.
  * String is twisted hard, ridges 0.6 of its width apart, with few hairs, but up to several widths long.
  */
+import { finish } from '../../util/steps';
 import type { YarnLine } from '../../craftbox/sprites';
 import { mulberry32 } from '../../util/random';
 import type { V3 } from '../../ui/pages/card3d/book';
@@ -216,10 +217,13 @@ function hairs(p: number[], n: number[], index: number[], line: readonly V3[], r
 }
 
 /** Its plies as one body, and its hairs as another. The same every time for a seed. */
-export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh } {
+export const yarnMeshes = (...a: Parameters<typeof yarnMeshesSteps>): { body: RtMesh; hairs: RtMesh } => finish(yarnMeshesSteps(...a));
+/** yarnMeshes() in small parts. */
+export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, material: number): Generator<void, { body: RtMesh; hairs: RtMesh }> {
   const sewn = !!look.thread, poor = look.poor ?? 0, base = sewn ? (look.sizeMm > 1.3 ? LACING : THREAD) : look.soft ? (look.v ? WOOL2 : WOOL) : look.cotton ? COTTON : CORD, Y = { ...base, drift: base.drift * (1 + 1.2 * poor), swell: base.swell * (1 + 1.2 * poor), wavers: base.wavers * (1 + poor), hairs: base.hairs * (1 + 0.8 * poor), nap: base.nap * (1 + 0.4 * poor) }, floor = sewn ? (): number => -1e9 : ground, R = (look.sizeMm / 2) * (look.soft ? 1.12 : 1), rnd = mulberry32(look.seed), cord = !sewn && !look.soft && !!look.cotton;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], index: number[] = [], hp: number[] = [], hn: number[] = [], hi: number[] = [];
   const halo = isHalo(look);
+  let some = 0;
   const M = Y.strands * (sewn ? 3 : PER_STRAND), turns = (2 * Math.PI) / (Y.plies * Y.ridge * look.sizeMm);
   for (const l of lines) {
     if (l.pts.length < 2) continue;
@@ -248,7 +252,9 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
       };
       let turned = 0;
       const turns: number[] = [];
+      yield;
       for (let i = 0; i < n; i++) {
+        if (i % 100 === 99) yield;
         const t = unit(add(mid[Math.min(n - 1, i + 1)], mid[Math.max(0, i - 1)], -1)), away = add(mid[i], ax.at[i], -1), e1 = unit(add(away, t, -dot(away, t))), e2 = cross(t, e1), s = ax.s[i], end = coming(s);
         // (sewn: drawn thin where the hole takes it in, so the hole shows round it)
         // (pulled thin and tight where the hole takes it, and slack and full between the holes)
@@ -277,6 +283,7 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
       }
       // the nap: short fibres that lie along the strands and come off at one end
       for (let owed = Math.min(MOST_NAP, long * Y.nap * l.thin) / Y.plies; owed > 1 && n > 12; owed--) {
+        if (++some % 1500 === 0) yield;
         const parts = (halo ? 4 : 3) + Math.floor(rnd() * 3), i = Math.floor(rnd() * (n - parts)), k = rnd() * M, drift = (rnd() - 0.5) * (cord && rnd() < 0.12 ? 22 : 3.2), tall = (halo ? 0.04 : 0.015) + Y.tall * rnd() ** Y.stands, line: V3[] = [];
         for (let j = 0; j <= parts; j++) {
           const v = first + (i + j) * M + ((Math.round(k + ((turns[i + j] - turns[i]) * M) / (2 * Math.PI) + drift * j + (halo ? 2.4 * (rnd() - 0.5) : 0)) % M) + M) % M, p: V3 = [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]];
@@ -321,6 +328,7 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
     };
     const mix = ([a, b]: readonly [number, number] | readonly number[], t: number): number => a + (b - a) * t;
     for (let owed = long * Y.hairs * l.thin; owed > 1; owed--) {
+      if (++some % 800 === 0) yield;
       const i = Math.min(n - 1, Math.floor(rnd() * n));
       if (!furred(ax.s[i])) continue;
       const a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a))), back = rnd() < 0.5 ? -1 : 1;

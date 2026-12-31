@@ -7,10 +7,10 @@
 import type { YarnLine } from '../craftbox/sprites';
 import { DRY_WHITE, SEEPED, SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
 import type { NeedleShape } from '../craftbox/holes';
-import { cordFibres, isHalo, laidLines, yarnFibres, yarnMeshes, type YarnLook } from './shape/yarn';
-import { givenWay, pipeMeshes, pressUnder } from './shape/pipe';
+import { cordFibres, isHalo, laidLines, yarnFibres, yarnMeshesSteps, type yarnMeshes, type YarnLook } from './shape/yarn';
+import { givenWay, pipeMeshesSteps, pressUnder } from './shape/pipe';
 import { tinselMeshes } from './shape/tinsel';
-import { bothSides, pileOf, pomMeshes } from './shape/pom';
+import { bothSides, pileOf, pomMeshesSteps } from './shape/pom';
 import { PEELS_ID } from '../three/scene3d/build';
 import { WET_WHITE } from '../three/scene3d/glue';
 import { brokenColour, openedFibres } from './shape/creases';
@@ -20,8 +20,8 @@ import { isGlueMesh, type GlueMesh } from '../three/scene3d/glueMesh';
 import { hardSkin, isSoft, softSkin } from './craft';
 import { WOOL_FIBRE, woolHairs, woolMap, woolThickness } from './matter/wool';
 import { cutFilm, flakeSkin, inkFilm, paintedTriangles, type RtFilm } from './films';
-import { paleFibres, sheetMaterials } from './materials';
-import { BRUSHED_WET, DRIED, HOT, WET, brushedOut, domed } from './matter/bead';
+import { paleFibres, sheetMaterialsSteps } from './materials';
+import { BRUSHED_WET, DRIED, HOT, WET, brushedOut, domedSteps } from './matter/bead';
 import { creaseTexture } from './matter/crease';
 import { roughOf } from '../build/marks/bite';
 import { bubbleMesh, threadMesh } from './matter/field';
@@ -33,7 +33,7 @@ import { hashSeed } from '../util/random';
 import { dustSteps } from './matter/dust';
 import { finish } from '../util/steps';
 import { barePaper, withoutBand } from './shape/bare';
-import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edgeMarks, offWhite, overSide, singed, thinBurntSteps, toEdges, unmarked, type InMarks } from './shape/charred';
+import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edgeMarksSteps, offWhite, overSide, singed, thinBurntSteps, toEdges, unmarked, type InMarks } from './shape/charred';
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSide, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
@@ -247,15 +247,19 @@ function pipeMatter(c: V3, tinsel: boolean, crisp = true): [RtMaterial, RtMateri
 const pipeWire = (tinsel: boolean): RtMaterial => (tinsel ? { color: [0.82, 0.82, 0.84], transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, metal: 0.7 } : { color: [0.36, 0.36, 0.38], transmit: 0, thicknessMm: 0.3, roughness: 0.32, f0: 0.5, tooth: 0 });
 
 /** The yarn as bodies on what lies below it, by its solid, and the scene with the glue that came out beside it, just under it. */
-function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc: Scene3D; made: Yarns; beside: Set<Solid3D> } {
+function* layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): Generator<void, { sc: Scene3D; made: Yarns; beside: Set<Solid3D> }> {
   const made: Yarns = new Map(), beside = new Set<Solid3D>();
-  const solids = sc.solids.flatMap((s, n): Solid3D[] => {
+  const solids: Solid3D[] = [];
+  for (const [n, s] of sc.solids.entries()) {
     const y = s.skin?.part === 'body' && !s.skin.wool ? yarns.get(s.layerId ?? '') : undefined;
-    if (!y) return [s];
+    if (!y) { solids.push(s); continue; }
+    yield;
     const above = s.above ?? sc.sheets.length, asIs = (x: number, z: number): [number, number] => [x, z], lines = y.look.thread || y.look.pipe !== undefined ? y.lines().map((l) => ({ ...l, pts: l.pts.map(([a, b]) => y.to(a, b)) })) : laidLines(y.lines(), y.look.sizeMm, y.to);
     const below = [...sc.sheets.slice(0, above).filter((q) => q.kind !== 'film').map((q) => sheetMeshes(q)[0]), ...sc.solids.slice(0, n).filter((q) => q.kind === 'craft' && (q.skin?.part === 'body' || q.pom?.part === 'inside')).map((q): RtMesh => (y.look.pipe !== undefined && made.get(q)?.look.pipe !== undefined ? givenWay(made.get(q)!.body) : made.get(q)?.body) ?? { positions: down(q.mesh.position), normals: down(q.mesh.normal), indices: q.mesh.index, material: 0 })];
+    yield;
     const ground = topOf(below, down(s.mesh.position), 3 * y.look.sizeMm);
-    made.set(s, { ...(y.look.pipe === undefined ? yarnMeshes(lines, y.look, asIs, ground, 0) : (y.look.tinsel ? tinselMeshes : pipeMeshes)(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
+    yield;
+    made.set(s, { ...(y.look.pipe === undefined ? yield* yarnMeshesSteps(lines, y.look, asIs, ground, 0) : y.look.tinsel ? tinselMeshes(lines, y.look, y.look.pipe, ground, 0) : yield* pipeMeshesSteps(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
     if (y.look.pipe !== undefined) for (const q of sc.solids.slice(0, n)) {
       const under = made.get(q);
       if (under?.look.pipe !== undefined) for (const m of [under.body, under.hairs]) pressUnder(m, lines, ground, y.look.sizeMm / 2);
@@ -263,19 +267,21 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
     if (y.look.thread) {
       if (y.holes) made.get(s)!.holes = holeMeshes(y.holes(), y.to, ground, y.look.fit);
         if (y.look.fit && made.get(s)!.holes) made.get(s)!.fit = true;
-      return [s];
+      solids.push(s);
+      continue;
     }
+    yield;
     const glue = squeezedGlue(lines, y.look.sizeMm, y.look.seed, asIs, ground, sc.widthMm, sc.heightMm).map((mesh, i): Solid3D => ({ ...WET_WHITE, ...(lines.some((l) => l.dried) ? DRY_WHITE : {}), id: `${s.id}#glue-${i}`, layerId: s.layerId, above, mesh, meshVersion: s.meshVersion }));
     for (const g of glue) beside.add(g);
-    return [...glue, s];
-  });
+    solids.push(...glue, s);
+  }
   return { sc: { ...sc, solids }, made, beside };
 }
 
 /** The same in small parts, one sheet at a time, for a page that has to answer in between. */
 export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<void, RtScene> {
   const scene = o.quality === 'photo' ? yield* thinBurntSteps(given) : given;
-  const { sc, made: yarns, beside } = o.quality === 'photo' && o.yarn?.size ? layYarn(scene, o.yarn) : { sc: scene, made: new Map() as Yarns, beside: new Set<Solid3D>() };
+  const { sc, made: yarns, beside } = o.quality === 'photo' && o.yarn?.size ? yield* layYarn(scene, o.yarn) : { sc: scene, made: new Map() as Yarns, beside: new Set<Solid3D>() };
   const materials: RtMaterial[] = [];
   const textures: RtTexture[] = [];
   const out: RtMesh[] = [];
@@ -318,7 +324,10 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (hot glue in the glue gun study's shapes has its height already: it is not rounded again, glue/hotSim)
     // (dried white glue's film has its height and its rim already: no dome is made of it)
     const own = !!glue.sim || is === 'glue-film';
-    const made = pressed(flat, own ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : domed(flat, glue.topCount, is === 'glue-dry' && beside.has(s) ? SEEPED : is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : beside.has(s) ? SQUEEZED : glue.brushed ? BRUSHED_WET : WET), glue.topCount, over, own);
+    yield;
+    const dome = own ? { ...flat, positions: flat.positions.slice(), normals: flat.normals.slice() } : yield* domedSteps(flat, glue.topCount, is === 'glue-dry' && beside.has(s) ? SEEPED : is === 'glue-dry' ? (strewn ? { ...DRIED, thin: 1 } : DRIED) : is === 'glue-hot' ? HOT : beside.has(s) ? SQUEEZED : glue.brushed ? BRUSHED_WET : WET);
+    yield;
+    const made = pressed(flat, dome, glue.topCount, over, own);
     beads.set(s, beside.has(s) ? seated(made.bead) : made.bead);
     rises.push({ above, rise: made.rise });
   }
@@ -478,7 +487,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       continue;
     }
     if (s.kind === 'film') continue;
-    const look = sheetMaterials(s, o, onPads.has(`${s.id}#foam`));
+    const look = yield* sheetMaterialsSteps(s, o, onPads.has(`${s.id}#foam`));
     const face = look.face;
     const add = (x: RtMaterial): number => materials.push(x) - 1;
     const printed: RtMaterial = face ? { ...look.front, color: [1, 1, 1], texture: tex(face) } : look.front;
@@ -502,7 +511,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       out.push({ ...pale, material: is });
       if (dark?.indices.length) out.push({ ...dark, material: char });
     }
-    const rim = photo && m.burntEdge ? edgeMarks(ms[0], m.burntEdge, colourOn({ ...ms[0], uvs }, face, look.front.color), m.freshEdge) : null;
+    const rim = photo && m.burntEdge ? yield* edgeMarksSteps(ms[0], m.burntEdge, colourOn({ ...ms[0], uvs }, face, look.front.color), m.freshEdge) : null;
     if (rim) out.push({ ...rim.mesh, material: add({ color: [1, 1, 1], texture: tex(rim.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: rim.film.crop, shadow: false } }) });
     if (bare) out.push({ ...bare, material: add(barePaper(behind(look.front, look.back), look.back, v3(m.faceColor), look.wall.color, !!face)) });
     if (cracks && s.cracked) {
@@ -533,6 +542,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   // (hot glue that knows its own threads: not the live view's as well)
   const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.strands?.length ? [s.layerId] : [])) : []);
   for (const s of sc.solids) {
+    yield;
     if (spun.has(s.layerId) && isGlueMesh(s.mesh) && s.mesh.look === 'thread') continue;
     if (s.skin && s.mesh.uv) {
       addCraft(s, s.skin, s.mesh.uv);
@@ -550,7 +560,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       continue;
     }
     if (s.pom) {
-      out.push(...pomMeshes(s, down(s.mesh.position), down(s.mesh.normal), (m) => materials.push(m) - 1));
+      out.push(...(yield* pomMeshesSteps(s, down(s.mesh.position), down(s.mesh.normal), (m) => materials.push(m) - 1)));
       continue;
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;

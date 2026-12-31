@@ -6,6 +6,7 @@
  *
  * Its own frame: mm at scale 1, x and y as on the card (y down) round the spot it is glued to, z up from what it stands on.
  */
+import { finish } from '../util/steps';
 import { mulberry32 } from '../util/random';
 
 export type V3 = [number, number, number];
@@ -170,16 +171,22 @@ function inside(form: PomForm, share: number, rings: number): PomPart {
 export const POM_FINE = { photo: { each: 11, hairMm: 0.08, inside: 0.62, most: 60000 }, live: { each: 8, hairMm: 0.14, inside: 0.86, most: 14000 } };
 
 /** A ball as shapes: thin strips with one side, for the renderer to give the other. */
-export function pomMesh(look: PomLook, fine: { each: number; hairMm: number; inside: number; most: number }): { inside: PomPart; fur: PomPart; film: PomPart } {
+type PomFine = { each: number; hairMm: number; inside: number; most: number };
+export const pomMesh = (look: PomLook, fine: PomFine): { inside: PomPart; fur: PomPart; film: PomPart } => finish(pomMeshSteps(look, fine));
+/** pomMesh() in small parts. */
+export function* pomMeshSteps(look: PomLook, fine: PomFine): Generator<void, { inside: PomPart; fur: PomPart; film: PomPart }> {
   // (plain fluff is all one sees of a ball without film: more of it. Fewer than asked for are so much wider)
   const form = pomForm(look), wanted = 4 * Math.PI * form.core ** 2 * fine.each * (look.tinsel ? 1 : 1.3), fewer = Math.min(1, fine.most / wanted), each = fine.each * (look.tinsel ? 1 : 1.3) * fewer, hairMm = fine.hairMm / Math.sqrt(fewer);
   const fur = new Soup(), film = new Soup(), { core, mid } = form, far = (p: V3): number => Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]) / core;
   const turn = mulberry32(look.seed ^ 0x77aa);
+  let some = 0;
   for (const f of pomFibres(look, each, form)) {
+    if (++some % 2000 === 0) yield;
     const run = unit(add(f.c, f.a, -1)), u = unit(cross(run, Math.abs(run[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), v = cross(run, u), t = Math.PI * turn(), side = add([u[0] * Math.cos(t), u[1] * Math.cos(t), u[2] * Math.cos(t)], v, Math.sin(t)), w = f.stray ? 0.6 * hairMm : hairMm;
     fur.strip(f.a, f.b, side, side, w, 0.85 * w, f.tone, far(f.a), far(f.b), mid);
     fur.strip(f.b, f.c, side, side, 0.85 * w, 0, f.tone, far(f.b), far(f.c), mid);
   }
   for (const s of pomStrips(look, form)) for (let k = 1; k < s.line.length; k++) film.strip(s.line[k - 1], s.line[k], s.across[k - 1], s.across[k], s.wide, s.wide, s.tone, far(s.line[k - 1]), far(s.line[k]));
+  yield;
   return { inside: inside(form, look.tinsel ? fine.inside : 0.93 * fine.inside, 20), fur: fur.part(), film: film.part() };
 }

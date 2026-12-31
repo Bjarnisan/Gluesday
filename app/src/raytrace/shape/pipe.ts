@@ -3,6 +3,7 @@
  * trimmed to one length, in bundles (craftbox/pipe.ts tufted). No core. `body`: the hairs' deep-coloured lower parts; `hairs`:
  * their pale outer parts. In the other views it is a picture on a relief (craftbox/pipe.ts); from there come its line, kinks and all.
  */
+import { finish } from '../../util/steps';
 import { PITCH, PITCH_CRISP, squashed, tufted, wireStub } from '../../craftbox/pipe';
 import type { YarnLine } from '../../craftbox/sprites';
 import { mulberry32 } from '../../util/random';
@@ -90,12 +91,14 @@ export interface FurParts { body: Buf; fur: Buf; wire: Buf }
 export const furParts = (): FurParts => ({ body: buf(), fur: buf(), wire: buf() });
 
 /** The fur of one wire, and what is seen of the wire in it. `share`: of the hairs of a flat one, each so much wider. */
-export function furOn(w: FurWire, look: { sizeMm: number; seed: number; crisp?: true }, slop: number, rnd: () => number, { body, fur, wire }: FurParts, share = 1): void {
+export const furOn = (...a: Parameters<typeof furOnSteps>): void => finish(furOnSteps(...a));
+export function* furOnSteps(w: FurWire, look: { sizeMm: number; seed: number; crisp?: true }, slop: number, rnd: () => number, { body, fur, wire }: FurParts, share = 1): Generator<void, void> {
   const { total, place, settle } = w, R = look.sizeMm / 2, wide = share === 1 ? 1 : 1 / Math.sqrt(share);
   const crisp = !!look.crisp, pitch = (crisp ? PITCH_CRISP : PITCH) * look.sizeMm;
   // very fine hairs, a little wavy, leaning together in small tufts: so many and so thin that at a card's distance none shows by itself
   let tuft = { d: 0, turn: 0, lean: 0 };
   for (let n = 0, all = Math.round(total * HAIRS * share); n < all; n++) {
+    if (n % 1200 === 1199) yield;
     if (n % TUFT === 0) tuft = { d: total * rnd(), turn: rnd() * 2 * Math.PI, lean: (rnd() - 0.5) * (0.3 + 0.3 * slop) };
     const twist = rnd() * Math.PI, turn0 = tuft.turn + (rnd() - 0.5) * 0.7, q = tufted(tuft.d + (rnd() - 0.5) * (crisp ? 0.14 : 0.45), turn0, pitch, look.seed, crisp), d = Math.min(total, Math.max(0, q.d)), turn = q.turn;
     const stray = rnd() < 0.004, full = R * (stray ? 1.04 + 0.08 * rnd() : 0.96 + 0.05 * rnd()), off = rnd() - 0.5, ruffle: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], calm = w.free ? 0.5 : crisp ? 0.4 : 1, lie = w.free ? 0.32 : 0.24;
@@ -112,6 +115,7 @@ export function furOn(w: FurWire, look: { sizeMm: number; seed: number; crisp?: 
   // short fuzz all round the wire, every way: seen from above the hairs that point up or down are end on, and without it the paper
   // showed through the middle as a pale stripe
   for (let n = 0, all = Math.round(total * 130 * share); n < all; n++) {
+    if (n % 1200 === 1199) yield;
     const d = total * rnd(), { from, along, side, up } = place(d), turn = rnd() * 2 * Math.PI, lean = (rnd() - 0.5) * 2.2, long = R * (0.2 + 0.24 * rnd()), twist = rnd() * Math.PI;
     const way = unit(add(add([side[0] * Math.cos(turn), side[1] * Math.cos(turn), side[2] * Math.cos(turn)], up, Math.sin(turn)), along, lean)), tip = add(from, way, long);
     strip(body, add(from, way, 0.05), w.free ? settle(tip, from, d) : tip, 0.065 * wide, 0.045 * wide, twist);
@@ -130,7 +134,9 @@ export function bareEnd(b: Buf, at: V3, along: V3, side: V3, up: V3, long: numbe
 }
 
 /** `lines` in mm on the card, `slop`: 1 - skill. The same every time for a seed. */
-export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; seed: number; crisp?: true }, slop: number, ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh; wire: RtMesh } {
+export const pipeMeshes = (...a: Parameters<typeof pipeMeshesSteps>): { body: RtMesh; hairs: RtMesh; wire: RtMesh } => finish(pipeMeshesSteps(...a));
+/** pipeMeshes() in small parts. */
+export function* pipeMeshesSteps(lines: readonly YarnLine[], look: { sizeMm: number; seed: number; crisp?: true }, slop: number, ground: (x: number, y: number) => number, material: number): Generator<void, { body: RtMesh; hairs: RtMesh; wire: RtMesh }> {
   const R = look.sizeMm / 2, rnd = mulberry32(look.seed), body = buf(), fur = buf(), wire = buf();
   for (const l of lines) {
     if (l.pts.length < 2) continue;
@@ -149,7 +155,7 @@ export function pipeMeshes(lines: readonly YarnLine[], look: { sizeMm: number; s
       const t = Math.min(1, Math.max(0, (d - s[lo - 1]) / (s[lo] - s[lo - 1] || 1))), along = unit(add(ways[lo - 1], add(ways[lo], ways[lo - 1], -1), t)), side = unit(cross([0, 0, 1], along));
       return { from: add(at[lo - 1], add(at[lo], at[lo - 1], -1), t), along, side, up: cross(along, side) };
     };
-    furOn({ total, place, settle: (p) => { p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.05); return p; } }, look, slop, rnd, { body, fur, wire });
+    yield* furOnSteps({ total, place, settle: (p) => { p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.05); return p; } }, look, slop, rnd, { body, fur, wire });
     for (const [end, before, k] of [[0, Math.min(at.length - 1, 8), 0], [at.length - 1, Math.max(0, at.length - 9), 1]] as const) {
       const stub = wireStub([at[end][0], at[end][1]], [at[before][0], at[before][1]], look.seed + k, slop);
       for (const phase of [0, Math.PI]) {

@@ -210,14 +210,18 @@ const SCORCH_MM = [2, 7] as const, SCORCH = 0.8;
  * The marks along an edge that was cut with fire: nobody painted them. The brown of every burn in the program (burn/look.ts), and at the rim the same char
  * as round a hole. `face` y down, `under`: its colour.
  */
-export function edgeMarks(face: RtMesh, fire: Fire, under: (x: number, y: number) => V3, fresh = false): { mesh: RtMesh; film: RtFilm } | null {
+export const edgeMarks = (...a: Parameters<typeof edgeMarksSteps>): { mesh: RtMesh; film: RtFilm } | null => finish(edgeMarksSteps(...a));
+/** edgeMarks() in small parts. */
+export function* edgeMarksSteps(face: RtMesh, fire: Fire, under: (x: number, y: number) => V3, fresh = false): Generator<void, { mesh: RtMesh; film: RtFilm } | null> {
   const { positions: P, indices: I } = face, box = [Infinity, Infinity, -Infinity, -Infinity];
   for (const i of I) for (let c = 0; c < 2; c++) { box[c] = Math.min(box[c], P[3 * i + c] - 0.2); box[c + 2] = Math.max(box[c + 2], P[3 * i + c] + 0.2); }
   const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0;
   if (!(w > 0) || !(h > 0)) return null;
   const px = Math.min(EDGE_PX, Math.sqrt(EDGE_MOST / (w * h))), W = Math.max(1, Math.ceil(w * px)), H = Math.max(1, Math.ceil(h * px));
   const data = new Uint8Array(4 * W * H), cells = new Uint8Array(FILM_CELLS ** 2), tint: V3 = [1, 1, 1], rag = [0, 0, 0, 0], noise = (x: number, y: number, seed: number, mm: number): number => Math.min(1, Math.max(0, 0.5 + 0.65 * fbm2D(x, y, seed, mm, 2)));
+  const some = Math.max(4, Math.round(16000 / W));
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    if (!i && j % some === some - 1) yield;
     const x = x0 + ((i + 0.5) / W) * w, y = y0 + ((j + 0.5) / H) * h, d = fire(x, -y);
     if (d > SCORCH_MM[1]) continue;
     const wide = SCORCH_MM[0] + (SCORCH_MM[1] - SCORCH_MM[0]) * (0.7 * noise(x, y, 17, 6.5) + 0.3 * noise(x, y, 19, 1.4));
@@ -228,8 +232,11 @@ export function edgeMarks(face: RtMesh, fire: Fire, under: (x: number, y: number
     if (!filmFor(own.map((v, c) => lin(chroma ? browned(255 * v * tint[c], 255 * v, c, sc, chroma) / 255 : v * tint[c])), own.map(lin), data, 4 * (j * W + i))) continue;
     cells[Math.floor((j / H) * FILM_CELLS) * FILM_CELLS + Math.floor((i / W) * FILM_CELLS)] = 1;
   }
+  yield;
   const film = charredFilm({ tex: { width: W, height: H, data }, crop: [0, 0, 1, 1], cells }, [x0, y0, x1, y1], fire);
+  yield;
   if (fresh) crusted(film, [x0, y0, x1, y1], fire, (x, y) => { const c = under(x, y); return chromaOf(255 * c[0], 255 * c[1], 255 * c[2]); });
+  yield;
   const uvs = Float32Array.from({ length: (P.length / 3) * 2 }, (_, k) => (k & 1 ? (P[3 * (k >> 1) + 1] - y0) / h : (P[3 * (k >> 1)] - x0) / w)), indices = paintedTriangles(film, uvs, I, 0, I.length);
   return indices.length ? { mesh: { ...face, positions: P.map((v, k) => (k % 3 === 2 ? v + OVER_MM : v)), uvs, indices }, film } : null;
 }

@@ -1,4 +1,5 @@
 /** What a sheet of the 3D scene is made of, for the tracer: its three materials and the picture printed on its face. */
+import { finish } from '../util/steps';
 import { TORN_LINE_BIAS } from '../build/rasterize';
 import { hash01 } from '../render/util';
 import { fbm2D } from '../geometry/noise';
@@ -110,7 +111,7 @@ export function tornBand(col: V3, core: V3, e: number, front: number, back: numb
 }
 
 /** The printed face of a piece: its print, the bare core along a torn edge, dark slits (and creases, but for a photo). Null = plain paper colour. */
-function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil = false): RtTexture | null {
+function* faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil = false): Generator<void, RtTexture | null> {
   const m = s.material;
   if (!m.albedo) return null;
   const silhouette = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) === 'silhouette' : false;
@@ -129,7 +130,9 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil
   // (alpha = the drawn shape. A tear wanders outside it, and with no margin fill the print goes on there: so does its ink)
   const fill = s.piece?.look.cut?.marginFill, runs = (fill === 'source' || fill === 'subject') && !s.piece!.look.paper.clearFilm;
   if (f || flat || ink || page || shade !== 1) {
-    for (let i = 0; i < width * height; i++) {
+    // (a stop after so many texels; those along a tear cost the most)
+    for (let i = 0, some = 0; i < width * height; i++) {
+      if (++some > 40000) { some = 0; yield; }
       let r = flat ? plain[0] : data[4 * i], g = flat ? plain[1] : data[4 * i + 1], b = flat ? plain[2] : data[4 * i + 2];
       if (ink && (runs || data[4 * i + 3] > 0)) {
         const k = runs ? 1 : data[4 * i + 3] / 255;
@@ -146,6 +149,7 @@ function faceTexture(s: Sheet3D, pbr: PaperPbr, photo = false, shade = 1, pencil
         if (m.tornBandMm > 0 && (photo || f[4 * i + 1] < -0.5)) {
           // (the second line rides in G, below 0: build/rasterize.ts. The same band in the view and in the photo)
           if (f[4 * i + 1] < -0.5) {
+            some += 6;
             const c: V3 = [dec(r), dec(g), dec(b)];
             const front = (f[4 * i + 1] + TORN_LINE_BIAS) * m.mmPerTexel, near = photo && front < 0.6, X = (i % width) * m.mmPerTexel, Y = -Math.floor(i / width) * m.mmPerTexel, tone = near ? coreTone(X, Y, m.seed) : 1;
             bare = tornBand(c, tone === 1 ? m.coreColor : (m.coreColor.map((v) => v * tone) as V3), f[4 * i] * m.mmPerTexel, front + (near ? frayed(X, Y, m.seed) : 0), Math.min(1, Math.max(0, -f[4 * i + 2])), !ink, near ? hazy(X, Y, m.seed) : undefined) * (photo ? 1 : 0);
@@ -229,7 +233,10 @@ function onSheet(pic: RtTexture, paper: V3, floor: number): RtTexture {
   return tex;
 }
 
-export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; /** The darkest a print on the card's picture gets, of its paper (cards with the mark printedAs); absent: the picture as it is. */ cardInk?: number; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number; mirrors?: boolean; fibred?: boolean; /** The card's pencil remains are in the pieces' pictures already (mark tracedAs): none is added here. */ drawnRemains?: boolean }, onPads = false): SheetLook {
+type LookOf = { cardPicture?: RtTexture | null; /** The darkest a print on the card's picture gets, of its paper (cards with the mark printedAs); absent: the picture as it is. */ cardInk?: number; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number; mirrors?: boolean; fibred?: boolean; /** The card's pencil remains are in the pieces' pictures already (mark tracedAs): none is added here. */ drawnRemains?: boolean };
+export const sheetMaterials = (s: Sheet3D, o: LookOf, onPads = false): SheetLook => finish(sheetMaterialsSteps(s, o, onPads));
+/** sheetMaterials() in small parts. */
+export function* sheetMaterialsSteps(s: Sheet3D, o: LookOf, onPads = false): Generator<void, SheetLook> {
   const m = s.material;
   // light from under a raised piece, blocked where a foam pad is, would draw the pads on its face: opaque paper lets none through
   const dense = onPads && isOpaqueSheet(m.paper, m.thicknessMm);
@@ -285,7 +292,7 @@ export function sheetMaterials(s: Sheet3D, o: { cardPicture?: RtTexture | null; 
   const upPbr = paperPbr(m.paper, up, { print, lpi });
   // (a creased card of one colour has a picture of its own, the broken fibres: its colour is the paper's already, no ink on top of it)
   const picture = o.cardPicture && o.cardInk !== undefined ? onSheet(o.cardPicture, v3(m.faceColor), o.cardInk) : o.cardPicture;
-  const face = s.kind === 'card' ? (picture ?? (m.marked ? faceTexture(s, { ...upPbr, print: 'none' }, o.quality === 'photo') : null)) : faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && !o.drawnRemains && traced(m.seed, o.wear ?? 0));
+  const face = s.kind === 'card' ? (picture ?? (m.marked ? yield* faceTexture(s, { ...upPbr, print: 'none' }, o.quality === 'photo') : null)) : yield* faceTexture(s, upPbr, o.quality === 'photo', shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && !o.drawnRemains && traced(m.seed, o.wear ?? 0));
   // (a silhouette and a back side are plain paper; the card's own picture is shown as it is)
   const printed = s.kind !== 'card' && face && !m.backUp && print !== 'silhouette' ? printOf(upPbr, v3(m.faceColor), {
     riso: print === 'riso' || undefined,

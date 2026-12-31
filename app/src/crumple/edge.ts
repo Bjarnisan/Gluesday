@@ -205,10 +205,12 @@ function* edgeSteps(key: string, W: number, H: number, sheets: readonly RimSheet
 const made: CreaseEdge[] = [];
 
 /** Null: the outline is straight (no creases, a picture for paper, creases that are still being read). `cut`: a shape's own outline. */
-export function creaseEdge(p: Creased, cut?: CutOutline): CreaseEdge | null {
+export const creaseEdge = (p: Creased, cut?: CutOutline): CreaseEdge | null => finish(creaseEdgeSteps(p, cut));
+/** creaseEdge() in small parts. */
+export function* creaseEdgeSteps(p: Creased, cut?: CutOutline): Generator<void, CreaseEdge | null> {
   const e = wanted(p, cut);
   if (!e) return null;
-  return 'next' in e.edge ? keep(finish(e.edge)) : e.edge;
+  return 'next' in e.edge ? keep(yield* e.edge) : e.edge;
 }
 /** Works it out ahead, without holding up the page: `pause` between the pieces. */
 export async function creaseEdgeSoon(p: Creased, pause: () => Promise<unknown>): Promise<void> {

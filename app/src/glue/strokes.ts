@@ -2,6 +2,7 @@
  * Glue brush strokes (GlueLayer): each stroke is rasterised on the CPU into a small low-res
  * glue texture (G = visible glue, B = bead height, A = glitter) covering the stroke's bbox.
  */
+import { finish } from '../util/steps';
 import { atFoot, meetAt, meetKey, wanderer, type MeetOn } from './hotSim/meet';
 import { applyHotSim, hangThreads, OUT_PHOTO, shapesAt, type PlacedShape } from './hotSim/apply';
 import { HOT_HEIGHT_MM } from './hotGlueCodec';
@@ -892,10 +893,11 @@ export interface MapWork { plans: HotPlan[]; blend?: number; /** For 3D paper: t
 export type HandedMap = Pick<HotMap, 'data' | 'w' | 'h' | 'cell' | 'x0' | 'y0' | 'dome' | 'steps' | 'pending'> & { /** Where the dome is (riseBox). */ rise?: Rise | null };
 
 /** The map of a plan, kept by its key. */
-function planned(p: HotPlan): HotMap {
+const planned = (p: HotPlan): HotMap => finish(plannedSteps(p));
+function* plannedSteps(p: HotPlan): Generator<void, HotMap> {
   const hit = p.made ? made.get(p.made) : undefined;
   if (hit) return hit;
-  const out = paintHotLayerMap(p.paint);
+  const out = yield* hotMapSteps(p.paint);
   if (p.made) {
     made.set(p.made, out);
     if (made.size > TODAY_KEPT) made.delete(made.keys().next().value!);
@@ -961,6 +963,11 @@ const todayKeyOf = (g: Ground, pxPerMm: number, layerSeed: number, skill: number
 export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5, press?: PressInput, look?: HotLook): HotMap | null {
   const p = planHotLayerMap(list, pxPerMm, layerSeed, skill, press, look);
   return p && planned(p);
+}
+/** buildHotLayerMap() in small parts. */
+export function* hotLayerMapSteps(...a: Parameters<typeof planHotLayerMap>): Generator<void, HotMap | null> {
+  const p = planHotLayerMap(...a);
+  return p && (yield* plannedSteps(p));
 }
 
 export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5, press?: PressInput, look?: HotLook): HotPlan | null {
@@ -1112,7 +1119,9 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
   };
 }
 
-export function paintHotLayerMap(p: HotPaint): HotMap {
+export const paintHotLayerMap = (p: HotPaint): HotMap => finish(hotMapSteps(p));
+/** paintHotLayerMap() in small parts: what it keeps is stored when it is whole. */
+function* hotMapSteps(p: HotPaint): Generator<void, HotMap> {
   const { pxPerMm, layerSeed, skill, press, meets, foot, sim, pressNew, pending, late, lie } = p;
   const at = ground(p.list, pxPerMm)!;
   const { items, minX, minY, maxX, maxY } = at;
@@ -1136,7 +1145,8 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
     f.stamps.push(...kept.stamps.map((s) => ({ ...s })));
     away!.set(kept.away);
     went.push(...kept.went);
-  } else items.forEach((stroke, si) => {
+  } else for (const [si, stroke] of items.entries()) {
+    yield;
     const hand = beadHand(stroke.skill ?? skill);
     const rng = new Rng(hashSeed(hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si), 'glue-stroke', 'hot-glue'));
     const halfW = Math.max(0.3, stroke.widthMm / 2);
@@ -1167,6 +1177,7 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
     if (away) for (let k = 0; k < n; k++) away[k] = Math.min(away[k], best[k] - halfW);
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
+    yield;
     const step = withHand(stepProfile(pts, press?.below ?? [], minX, minY, hs), walk, total);
     paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat, step, extra: walk?.extra });
     for (const o of laid)
@@ -1175,15 +1186,18 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
         if (!crossings.some((q) => Math.hypot(q.x - c[0], q.y - c[1]) < w * 2)) crossings.push({ x: c[0], y: c[1], halfW: w });
       }
     laid.push({ pts, halfW });
-  });
+  }
+  yield;
   if (!kept) {
     addCrossingPools(f, crossings, layerSeed);
+    yield;
     relaxHot(f, 0.55 + 0.35 * (1 - skill));
     if (sim) {
       today.set(todayKey, { under: f.under.slice(), surf: f.surf.slice(), height: f.height.slice(), glit: f.glit.slice(), stamps: f.stamps.map((s) => ({ ...s })), away: away!.slice(), went });
       if (today.size > TODAY_KEPT) today.delete(today.keys().next().value!);
     }
   }
+  yield;
   if (parts) {
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)
     if (!pending && pressNew) {
@@ -1195,6 +1209,7 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
       (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, spared: g.spared, joined: g.joined, rests: g.rests, by: g.part.shape.by };
     }
     const d = pending ? null : applyHotSim(f, parts, pressNew ? null : away, p.photo, pressNew ? OUT_PRESSED : undefined, moved);
+    yield;
     // (today's threads hang on the new glue: each starts at its outline)
     if (d) hangThreads(f, d); else parts = undefined;
   }
@@ -1203,6 +1218,7 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
   };
   // (how much the paper drinks where the glue meets it, for the rim: channel 0, which hot glue's shader has no other use for)
   if (foot) soakAlong(out, foot, minX, minY, f.mm);
+  yield;
   // the soft dome a covering piece makes over the glue under it: the thickness there, blurred out over a couple of mm
   if (flat && press?.above.length) {
     const h = new Float32Array(n);

@@ -409,7 +409,8 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   const xs = laid.map((p) => p[0]), ys = laid.map((p) => p[1]);
   const pad = Math.ceil(r * 3 + 5 * ppm + (slop <= 0.15 ? it.sizeMm * 3.4 * ppm : 0));
   const x0 = Math.floor(Math.min(...xs)) - pad, y0 = Math.floor(Math.min(...ys)) - pad;
-  const cv = new Canvas(x0, y0, Math.ceil(Math.max(...xs)) + pad - x0, Math.ceil(Math.max(...ys)) + pad - y0, ppm);
+  // (asked only where it lies, nothing is painted: a picture of one dot)
+  const cv = new Canvas(x0, y0, lines ? 1 : Math.ceil(Math.max(...xs)) + pad - x0, lines ? 1 : Math.ceil(Math.max(...ys)) + pad - y0, ppm);
   cv.fine = fine;
   // (cotton string of today, CraftLayer.cordV: matt, plies not quite alike, a short fur, undone ends; else the hard even cord of before)
   const cotton = !soft && it.cord === 2;

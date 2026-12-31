@@ -106,7 +106,14 @@ const K = {
     for (let since = t0; ; ) {
       const t = performance.now(), r = work.next(), now = performance.now();
       told.longest = Math.max(told.longest, now - t);
-      if (r.done) { told.ms = now - t0; beside.close(); return { input: i, scene: r.value }; }
+      if (r.done) {
+        told.ms = now - t0;
+        beside.close();
+        // (as a photo: the structure of its papers comes from a worker)
+        const heavy = Object.values(import.meta.glob('../../src/raytrace/photo/heavy.ts'))[0], H: any = await heavy?.();
+        await H?.tilesSoon?.(r.value.sheets.map((q: any) => q.material.paper.id));
+        return { input: i, scene: r.value };
+      }
       await beside.there();
       // (as the photo does: the page has its turn every 40 ms, heavy.ts breathe)
       if (performance.now() - since > 40) { await new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = ok; c.port2.postMessage(0); }); since = performance.now(); }
