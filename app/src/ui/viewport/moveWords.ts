@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import type { ID, PeelMark, Project } from '../../model/types';
 import { AFTER_WORDS, COST_OF_MOVING, COST_WORDS, costOfMarks, moveCost, type MoveCost } from '../../state/moveCost';
 import { useStore } from '../../state/store';
+import { noteHasPlace } from '../panels/panelSlots';
 import { toast } from '../project/overlays';
 
 /** `again`: the arrow key waits for a second press. */
@@ -70,7 +71,8 @@ export function disarm(): void {
 
 export const TEAR_NOTE_KEY = 'gluesday.tearNoteSeen';
 export const TEAR_NOTE = 'That tore the card where the piece lay. Undo puts it back. To move without marks, choose “leaves no mark” under “Moving a stuck piece” at the bottom.';
-const TEAR_NOTE_MS = 12000;
+/** Long enough to be read twice where it lies beside the card; over the card, in a narrow window, once and a little. */
+export const TEAR_NOTE_MS = { beside: 12000, over: 8000 } as const;
 
 let seen = false;
 const tearNoteSeen = (): boolean => {
@@ -101,13 +103,13 @@ function firstTearNote(): void {
   }
   const at = useStore.getState();
   let off: () => void = () => {};
-  const close = toast(TEAR_NOTE, 'warn', TEAR_NOTE_MS, {
+  const close = toast(TEAR_NOTE, 'warn', noteHasPlace() ? TEAR_NOTE_MS.beside : TEAR_NOTE_MS.over, {
     label: 'Undo',
     onClick: () => {
       off();
       useStore.getState().undo();
     },
-  });
+  }, { aside: true });
   off = useStore.subscribe((s) => {
     if (s.project.id === at.project.id && s.past === at.past) return;
     off();

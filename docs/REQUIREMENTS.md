@@ -7510,6 +7510,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Source: Deduced from build order: build_plan D1: Explains an unexpected tear once without nagging.
 - Check: Cause two tear-throughs: the note shows only for the first; after dismissal and reload it does not show again.
 - Evidence: 27 Dec: the first time a move tears, one note after the drag with an Undo button, naming where to switch marks off; remembered in this browser (`gluesday.tearNoteSeen`), gone at the next change of the card (`ui/viewport/moveWords.ts`; `moveWords.test.ts`). Its words are not "Glued too long ago", which is not true of fresh glue.
+- The note stands at the foot of the side panel, not over the card, for 12 s; in a window too narrow for the panel it lies over the card for 8 s (`TEAR_NOTE_MS`; `moveWords.test.ts`, `app/tests/ui/cardfree.mjs`).
 
 **DOC-100 · 'Peels off' badges on panel sections** — *Partly met* (owner: build order: mark design waves M1 (W1), M3a (W2), M2 (W3), M4 (W4), M3b (W5), M5 (W6)) · deduced
 

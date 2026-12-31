@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Nothing lies over the card while one works on it: the options of the glue brush have their place in the right panel, in the
- * small window too. Where the panel folds away they stand beside the tools.
+ * Nothing lies over the card while one works on it: the options of the glue brush and the note about a tear have their place in the right
+ * panel, in the small window too. Where the panel folds away they lie over the card, and the note is short.
  *
  *   node tests/ui/cardfree.mjs [--base http://localhost:5173] [--chrome <path to a Chromium>] [--shots <dir>]
  *
@@ -37,6 +37,22 @@ const fit = async () => {
   await page.evaluate(async () => (await import('/src/ui/viewport/viewActions.ts')).zoomToFit(18));
   await page.waitForTimeout(900);
 };
+const tear = () => page.evaluate(async () => {
+  const [w, { createShapeLayer }] = await Promise.all([import('/src/ui/viewport/moveWords.ts'), import('/src/model/factory.ts')]);
+  w.forgetTearNote();
+  const s = window.__store.getState();
+  s.updateProject((d) => {
+    d.editMode = 'stuck';
+    const l = createShapeLayer(d, 'star', '#e8b23a');
+    l.look = { ...l.look, glue: { type: 'pva' }, cut: { skill: 0.3 } };
+    d.layers = [l];
+  }, { label: 'A star' });
+  // (the star of the round before left its own marks when it went)
+  window.__marks = window.__store.getState().project.peels?.length ?? 0;
+  s.updateProject((d) => void (d.layers[0].transform.x += 90), { label: 'Move' });
+  w.tellMoveCost(undefined, 'tear');
+  return window.__store.getState().project.peels.length > window.__marks;
+});
 for (const [w, h] of [[960, 700], [1440, 900], [820, 640]]) {
   await page.setViewportSize({ width: w, height: h });
   await fit();
@@ -49,11 +65,23 @@ for (const [w, h] of [[960, 700], [1440, 900], [820, 640]]) {
   await page.keyboard.press('v');
   await page.waitForTimeout(300);
   check(`${w} x ${h}: they go with the tool`, !(await page.locator('.rp-tool .pk-panel').count()));
+  check(`${w} x ${h}: the card tore`, await tear());
+  await page.waitForTimeout(700);
+  const n = await look('.rp-note .pp-toast');
+  check(`${w} x ${h}: the note about a tear lies beside the card, whole`, !!n && n.over === 0 && n.inside && n.seen && !n.cut, JSON.stringify(n));
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, `tear-${w}.png`) });
+  await page.locator('.rp-note .pp-toast-action').click();
+  await page.waitForTimeout(500);
+  check(`${w} x ${h}: its Undo works and the note goes`, !(await page.locator('.pp-toast').count()) && (await page.evaluate(() => (window.__store.getState().project.peels?.length ?? 0) === window.__marks)));
 }
 await page.setViewportSize({ width: 700, height: 900 });
 await fit();
 await page.locator('.toolbar [aria-label^="Glue smear"]').click();
 await page.waitForTimeout(500);
 check('700 x 900 (the panel folds away): the options stand beside the tools', !!(await look('.tb-flyout .pk-panel'))?.seen);
+await page.keyboard.press('v');
+await tear();
+await page.waitForTimeout(700);
+check('700 x 900: the note is there to read', !!(await look('.pp-toasts .pp-toast'))?.seen);
 await browser.close();
 process.exitCode = failed ? 1 : 0;
