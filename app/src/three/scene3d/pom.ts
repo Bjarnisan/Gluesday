@@ -82,7 +82,7 @@ function underside(meshes: readonly { position: Float32Array; index: Uint32Array
 /** What is glued on a ball lies in among its strips and presses them down: none comes up through it. The ones it touches are made anew, in place. */
 export function pressPoms(sheets: readonly Sheet3D[], solids: Solid3D[], from: ReadonlyMap<string, number>): void {
   solids.forEach((s, n) => {
-    if (!s.pom || s.stem || s.pom.part === 'inside') return;
+    if (!s.pom || s.stem || (s.pom.part === 'inside' && !s.pom.wool)) return;
     const p = s.mesh.position, own = from.get(s.layerId ?? '') ?? 0;
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
@@ -98,8 +98,10 @@ export function pressPoms(sheets: readonly Sheet3D[], solids: Solid3D[], from: R
     const under = (x: number, y: number): number => z[Math.min(h - 1, Math.max(0, Math.floor((y - y0) / CELL))) * w + Math.min(w - 1, Math.max(0, Math.floor((x - x0) / CELL)))];
     const position = p.slice(), index = s.mesh.index, AIR = 0.12;
     let touched = false;
+    // (wool has nothing stiff in it: all of it goes down)
+    if (s.pom.wool) for (let i = 0; i < p.length; i += 3) { const top = under(p[i], p[i + 1]) - AIR; if (p[i + 2] > top) (position[i + 2] = top), (touched = true); }
     // (its outer end goes down until all of the bit is below: what is further in is held by the ball)
-    for (let i = 0; i < index.length; i += 3) for (const [a, b] of [[index[i], index[i + 2]], [index[i + 1], index[i + 2]], [index[i], index[i + 1]]]) {
+    else for (let i = 0; i < index.length; i += 3) for (const [a, b] of [[index[i], index[i + 2]], [index[i + 1], index[i + 2]], [index[i], index[i + 1]]]) {
       const [lo, hi] = s.pom!.shade[2 * a + 1] <= s.pom!.shade[2 * b + 1] ? [3 * a, 3 * b] : [3 * b, 3 * a];
       for (let k = 0; k <= 4; k++) {
         const u = k / 4, top = under(position[lo] + u * (position[hi] - position[lo]), position[lo + 1] + u * (position[hi + 1] - position[lo + 1])) - AIR;

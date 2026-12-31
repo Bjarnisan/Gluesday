@@ -16,6 +16,8 @@ import { pomLookOf } from '../../craftbox/pomSprite';
 import type { HandleLook } from '../../craftbox/handle';
 import { handleSolids } from './handle';
 import { pomSolids } from './pom';
+import { PRESSED, cottonGround, cottonSolids } from './cotton';
+import type { CottonLook } from '../../craftbox/cotton';
 
 /** Air under a thing, mm (as under glue). */
 const AIR_MM = 0.012;
@@ -250,6 +252,8 @@ export interface CraftSite {
   photo?: boolean;
   /** Pom-pom: how good the hand was that glued it on, 0..1. */
   skill?: number;
+  /** Cotton wool that is a body of its own (cotton.ts); null or absent: its relief. */
+  cotton?: CottonLook | null;
   /** A pipe cleaner that stands up: how it was bent. */
   handle?: HandleLook;
 }
@@ -294,9 +298,9 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
   if (!(mmPx > 0) || !(size > 0)) return [];
   if (site.handle) return standing(site, site.handle, size);
   // (burnt: what the fire left of it is in its picture only)
-  const ball = layer.craft === 'pompom' && !layer.burn, flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush, ball);
+  const ball = layer.craft === 'pompom' && !layer.burn, wad = site.cotton ?? null, flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush, ball || !!wad);
   const opacity = layer.opacity ?? 1;
-  const key = [site.spriteVersion, ...site.at, size, opacity, site.version, ...(site.photo && layer.craft === 'pompom' ? ['photo'] : [])].join('|');
+  const key = [site.spriteVersion, ...site.at, size, opacity, site.version, ...(site.photo && (layer.craft === 'pompom' || wad) ? ['photo'] : [])].join('|');
   if (relief.last?.key === key) return relief.last.solids;
   const rest = restOf(site, size);
   const flip = a * -d - b * -c < 0;
@@ -316,7 +320,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     return g;
   };
   const version = String(hashSeed(key));
-  const body = ball ? pomSolids(site, pomLookOf({ sizeMm: layer.sizeMm, seed: layer.seed, skill: site.skill ?? 1, pom: layer.pom }), rest + AIR_MM, size, version) : [];
+  const body = ball ? pomSolids(site, pomLookOf({ sizeMm: layer.sizeMm, seed: layer.seed, skill: site.skill ?? 1, pom: layer.pom }), rest + AIR_MM, size, version) : wad ? cottonSolids(site, wad, size, version) : [];
   const topZ = (z: number) => z + relief.topMm * size;
   const solids = relief.plans.map((p): Solid3D => {
     const rim = flush ? new Set(p.rim) : null;
@@ -372,7 +376,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     const skin: Skin3D = {
       version: site.spriteVersion, part: p.part, width: s.w, height: s.h,
       albedo: s.alb, normal: s.nrm, light: s.ext, surface: relief.surface, turn: [ux, uy, vx, vy], sizeMm: [s.w * mmPx, s.h * mmPx],
-      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || layer.craft === 'cotton', wool: layer.craft === 'cotton', opacity, ...(layer.craft === 'gold' && p.part === 'body' ? { metal: flush ? ('powder' as const) : (true as const) } : layer.craft === 'yarn' && layer.yarn === 'tinsel' ? { metal: 'tinsel' as const } : {}),
+      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || (layer.craft === 'cotton' && !wad), wool: layer.craft === 'cotton' && !wad, opacity, ...(layer.craft === 'gold' && p.part === 'body' ? { metal: flush ? ('powder' as const) : (true as const) } : layer.craft === 'yarn' && layer.yarn === 'tinsel' ? { metal: 'tinsel' as const } : {}),
     };
     return {
       id: `${layer.id}#${p.part}`, layerId: layer.id, kind: 'craft', mesh: { position, normal, index, uv, topCount: m + 6 * nr }, meshVersion: version,
@@ -397,7 +401,7 @@ export function raiseOnCraft(g: Grid, site: CraftSite, solids: readonly Solid3D[
     x0 = Math.min(x0, body.mesh.position[k]); x1 = Math.max(x1, body.mesh.position[k]);
     y0 = Math.min(y0, body.mesh.position[k + 1]); y1 = Math.max(y1, body.mesh.position[k + 1]);
   }
-  const det = a * d - b * c;
+  const det = a * d - b * c, lies = site.cotton ? cottonGround(site, x0, y0, x1, y1) : null;
   for (let j = Math.max(0, Math.floor((y0 - g.y0) / g.cell)); j <= Math.min(g.h - 1, (y1 - g.y0) / g.cell); j++)
     for (let i = Math.max(0, Math.floor((x0 - g.x0) / g.cell)); i <= Math.min(g.w - 1, (x1 - g.x0) / g.cell); i++) {
       const X = g.x0 + i * g.cell - e, Y = g.y0 + j * g.cell - f;
@@ -406,7 +410,7 @@ export function raiseOnCraft(g: Grid, site: CraftSite, solids: readonly Solid3D[
       const q = y * s.w + x;
       if (s.alb[4 * q + 3] < 128) continue;
       const k = j * g.w + i;
-      g.z[k] = Math.max(g.z[k], (s.drape ? g.z[k] : rest) + s.geo[4 * q] * size);
+      g.z[k] = Math.max(g.z[k], (s.drape ? g.z[k] : lies ? lies(X + e, Y + f) : rest) + s.geo[4 * q] * size * (lies ? PRESSED : 1));
     }
   return { x0, y0, x1, y1, version: body.meshVersion };
 }

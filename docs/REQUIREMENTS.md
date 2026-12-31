@@ -2274,6 +2274,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/snipJoins.ts`, `CutParams.snipJoins`. Test: `cut/__tests__/snipJoins.test.ts`. Looked at in Standard (rectangle, circle, heart at three levels) and once in 3D paper; not in photos.
 - Open: the shares, steps and angles follow the ranges in `references/01-scissors-cuts/NOTES.md` (per-stroke phase reset) and are set by eye: no real cut was measured. At Master the change is hardly seen. A missed join can leave a narrow pointed tooth or a thin notch. Single flattened teeth of a chewing blunt blade are as before.
 
+**CUT-239 · Pencil remains touch the cut** — *Partly met* (owner has not seen it) · deduced
+
+- On a card made from now on (mark `tracedAs`), what is left of the pencil line round a template is short (3 to 11 mm), comes onto the piece out of the cut at a small angle and goes off it again or dies away, swelling and fading in pressure. It is never a second outline beside the edge. More unsure hands leave more, God-like none, small pieces hardly ever. It is in the piece's picture, so all views show the same. Shapes cut with scissors from paper that is not printed on (construction, tissue, crepe, foil, glitter, handmade).
+- Source: 31 Dec, blind test: a thin grey line inside a rabbit's ear and a dash floating in an envelope were read as edge faults.
+- Cause: photos drew a line 0.4 to 1 mm inside the cut, parallel to it, on one piece in four at every skill (`raytrace/matter/nature.ts` pencilAt); unsure hands also had the whole template line in the piece's picture (`cut/templateLine.ts`).
+- Evidence: `cut/templateLine.ts` paintRemains, `model/look.ts`; test `cut/__tests__/pencilRemains.test.ts`.
+- Open: shares and lengths set by eye: no real piece with pencil left on it was measured.
+
 **CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
 
 - The edge chosen for the card (torn, burnt, deckle, pinking, a cut shape) is seen in Standard, 3D paper and Ray traced with and without a table, on screen and in a PNG saved without a table, which is see-through beyond it. 3D paper and Ray traced now draw deckle and pinking on a rectangular card too (before: straight, also on a table). The slight wander of a scissors or knife cut on a rectangular card is seen in Standard only, as before. It is the same line with and without the table, and pieces across a torn edge are torn there on their own line. On a card made before this the edge is as it was saved until the edge is picked anew (or "Show the edge without a table" in the Style tab is pressed). Still straight: paper (printed, cut-out kit), a JPEG or a post saved without a table, films and shows (the match and the spill while running too), and a camera whose picture has to be full (video tape, old screen, old computer, studio, old photograph, compact camera) without a table.
@@ -3286,6 +3294,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: compared with real sheets, 27 Dec, team/next-watercolour.
 - Check: photo of a plain card, whole and close, beside the frozen state before; tooth by band of mm beside real sheets.
 - Evidence: `raytrace/matter/felt.ts` pebbleAt, `raytrace/matter/body.ts` PAINT_PITS; compared with real photos and scans (numbers only). Missing: the owner has not looked; no blind test.
+
+**PAP-076 · Loose fibres on coloured paper are of many kinds** — *Partly met* (owner has not seen it) · deduced
+
+- On a card made from now on (mark `fibredAs`), the fibres one sees on coloured paper are a visible part of it, about two thirds as many as before, in bunches with bare places: half deeper than the sheet, a third paler in its own hue, one in eight nearly white; most faint and a few plain; lengths from about 1 to 6, thin to as wide as before, nearly straight to curled, ends fading. Dark smooth card has about a third of what it had, a little paler, none white; light smooth card none. Kraft's even pale curls are nearly gone and it has the same mix with brown specks. One sheet in eight has hardly any. In Standard and 3D paper the pale fibres of the paper's tile are only weakened: their kind and place are as before.
+- Source: 31 Dec, blind test: two judges took the pale curls, all alike and spread evenly, for a sign of a computer. The owner had said yes to visible fibres in clumps (30 Dec): change the kind, not take them away.
+- Check: photo of a blue card, a dark blue one and a kraft one, whole and close; an older card draws as before.
+- Evidence: `model/pulp.ts` looseOf, `raytrace/matter/nature.ts` looseFibres, `raytrace/matter/body.ts`, `raytrace/matter/darkFibres.ts`, `sheet/nature.ts`; test `model/__tests__/looseFibres.test.ts`.
+- Open: not blind tested. The grain under the fibres varies far more than on the real sheets measured (about 30 % of dots more than 5 % lighter or darker than around them, against 2 to 3 % on flat blue reference photos of low resolution).
 
 ### Superseded in PAP
 
@@ -6572,6 +6588,17 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/fonts/handwriting/`, `__tests__/write.test.ts`.
 - 29 Dec, approved by the owner on 30 Dec ("Yes, write like this"): two judges picked our cards out by the handwriting (line of one width, kinks at joins, even baseline, repeats alike). Text written from now on (`written.flow`, old cards keep their writing until Update card) is laid out by `fonts/handwriting/flow.ts`: one stroke where the pen stays down, width and ink by movement, each letter bent its own way, a line that drifts, joins from Weekend crafter up. This replaces the broad nib of Master and God-like for new text. Check: `__tests__/flow.test.ts`.
 - 30 Dec, approved by the owner ("Yes, use the thin layer"): in photos crayon and coloured pencil are a film with the grain of the paper showing through, not a raised ridge (`raytrace/films.ts`, `INK.dryHeight`); poster paint as it was. Photos of saved cards change too; the everyday view and 3D paper do not.
+
+**TXT-21 · Handwriting takes hold of the paper under it** — *Partly met* · owner: realism first
+
+- What a pen leaves and what the paper keeps of it are two things. Wax and graphite stay on the bumps one sees and leave the hollows bare, with streaks along the stroke, less at the side of the tip; a pencil line is thin, grey and shines a little. On smooth paper a line is nearly whole, on rough paper it is broken.
+- A felt pen skips a little in deep hollows, creeps into soft paper, is darker where it stopped and where lines cross. A ballpoint is a thin line with a small blob at a start now and then.
+- Where a line runs over the edge of a piece it breaks beside the edge, comes down a little aside and leaves more on the edge itself.
+- Five hands besides the plain one (round, narrow, joined up, capitals, in a hurry), drawn as strokes for this program. A card picks one by its own number; who wrote on a card first goes on; another can be chosen (Handwriting, from the level More up). A small child prints, whatever hand is chosen.
+- Only writing made from now on (`written.bite`, `written.hand`); older writing draws the same dots until Update card, and keeps its hand then too. Free drawings are as they were.
+- Source: two blind judges named the writing first and second among what gave our cards away (31 Dec): a clean outline, no answer to rough paper or to a step between sheets, blotches that do not follow the bumps, one hand on every card.
+- Check: `build/marks/__tests__/bite.test.ts` (older writing by fingerprint, gaps where the bumps are low), `build/__tests__/settle.test.ts` (the edge of a piece), `fonts/handwriting/__tests__/hands.test.ts` (every character in every hand).
+- Evidence: `app/src/build/marks/bite.ts`, `relief.ts`, `app/src/build/settle.ts`, `app/src/raytrace/matter/grip.ts`, `app/src/fonts/handwriting/hands.ts`. Missing: in 3D paper the gaps have the right share and size but not the very bumps drawn there (it has its own); writing on the envelope and behind the doors of the calendar is as before; no new blind comparison yet.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
@@ -13018,6 +13045,12 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Kept in the glue's record (`spots.things`, record version 2) beside the bright spots; survives save and reopen; follows the photo; comes with a duplicate.
 - Backend: `backend/ai/alike.py`, `POST /api/segment/alike`. Test: `glitter/__tests__/spots.test.ts`, `backend/tests/alike_test.py`.
 
+**GLU-192 - A needle hole fits its thread** - *Partial* - user
+
+- New sewing (mark `fitV`, on sewn lines, words and seams): from Weekend crafter up the hole is narrower than the thread (0.72 of it), the thread stays full where it goes down, the two back stitches at a corner of a drawn line share one hole, and the paper round it is shaded as pressed in (Standard and 3D paper only). Careless hands tear their holes as before. No black dot beside the thread at a bend. Stitch length and the look of thread and cord are as they were; a laid cord is unchanged. Sewing saved without the mark is made as before.
+- Short still: in a photo the paper is not really dented; at the very end of a line a little of the hole shows past the thread; a laid cord drawn with a few sharp points bends softly in a photo but in corners in Standard and 3D paper.
+- Test: `craftbox/__tests__/threadFit.test.ts`.
+
 **DOC-301 - The card view says which Gluesday this is** - *Met* (not yet judged) - user
 
 - "I should be able to see cuttent version in the viewer". A small slip in the top corner of the card view: the program's version and the day and time it was built (updates come several times a day); the full id when pointed at; a click copies it. Not in saved or printed pictures.
@@ -13033,6 +13066,11 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - The first time an updated card is saved over its own file, that file is first copied beside it as "<name> (older look)"; if it cannot be copied, nothing is written over. Autosave writes only the browser's own store, never a saved card.
 - Test: `project/__tests__/updateCard.test.ts`.
+
+**DOC-304 - A piece of an old card keeps the cut, glue and clip it was saved with** - *Met* - deduced
+
+- A mark that is missing on a saved piece says that the piece was made before it: opening adds none (`handV`, `drawV`, `clipV`, all of `NEW_PIECE_MARKS`), nor a mark of the card. From 25 to 31 Dec it did: a card opened and saved in between keeps the newer cut.
+- Test: `project/__tests__/samples.test.ts` ("keeps the look of every piece"), over every sample card and every mark.
 
 ## Rows of 30 Dec
 
@@ -13056,6 +13094,13 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `raytrace/matter/__tests__/dust.test.ts`, `project/__tests__/newestLook.test.ts`.
 - Evidence: 16 photos of real handmade cards, counted by eye: 8 show no mark, the middle one 0 to 1, the dirtiest three 2, 3 and 10; specks 0.2 to 0.6 mm, fibres 2 to 4 mm, no finger marks. Built on team/next-dust, not in main.
 
+**RND-230 · Cotton wool is a dense soft tuft that nothing shows through** - *Partly met* (blind tests: "a see-through mist; rainbow ends show through it"; the owner has not seen the new one yet) · deduced
+
+- A torn-off tuft: a dense white wad of a few broad blunt lumps with soft grey folds between them, 3 to 7 mm high, round it a haze of fine curled fibres that gets thin over a millimetre or two, and one to three wisps drawn out of it the way its fibres run. Every seed gives another one; laid along a line it is a drift with the same skin. It lies soft on what is under it, and what is glued on it is pushed into it. In 3D paper and in photos it is a body (the wad and its fibres, more and finer ones for a photo); the Standard view paints the same wad from above with its height. A careless hand pulls longer wisps, leaves glue beside it, and a small child's leaves loose bits; God-like skill leaves none of that. For new cotton (`cottonV: 2`, and old ones after "Update"); cotton of older cards, and burnt cotton, is as it was.
+- Source: two blind tests of our photos against real ones.
+- Check: `craftbox/__tests__/cotton.test.ts`, `craftbox/__tests__/craftbox.test.ts`, `three/scene3d/__tests__/everyKind.test.ts`, `raytrace/photo/__tests__/needs.test.ts`, `project/__tests__/newestLook.test.ts`.
+- Evidence: looked at beside open photos of real cotton balls, torn wool and a child's sheep, on white, on dark blue, over crayon and as a sheep of 9 tufts; 12 and 24 mm. Old tufts: picture and 3D body the same to the bit (fingerprints in the test). Time, old and new by turns: a photo of the rainbow card 87.9 and 148.4 s old, 83.2 and 82.4 s new (other work ran beside it); of the sheep 77, 68, 80 s old, 70, 65, 56 s new; a frame of 3D paper with the sheep 7.2 to 8.2 ms old, 6.6 to 8.1 ms new, with 2.97 million triangles in all passes for 1.46. A 24 mm tuft has about 14,000 triangles in 3D paper and 90,000 in a photo. Built on team/next-cotton, not in main. Not met yet: close up on dark paper single fibres are still a little too straight and thick, so a small tuft can look like felt wool; by a bright window the lit side has few greys on it; on white paper the haze is a little brighter than the paper round it; where two tufts meet there is a thin grey seam in places; and 3D paper zoomed in to 300 % shows the fibres at the rim as straight strips, like straw.
+
 **RND-226 · A pom-pom in the craft box, with tinsel or plain fluffy, that looks like a real one** - *Partly met* (not yet judged) · user
 
 - A ball of 6 to 50 mm (20 mm and red to begin with), beside the yarn in the craft box: put down with a click; size, colour and kind ("With tinsel", "Fluffy") are there in the Simple level too. A soft heart that light goes through, and round it thin flat strips of film of about 0.35 mm, most trimmed to one length, a few much longer and bent. Nearly all flashes have the dye's colour. It is a little flat where it is glued. The Standard view paints it with its height; in 3D paper and in photos it is a real ball that turns with the card. What is glued on it later presses its strips down. A careless hand puts it down a little askew and lets glue come out beside it; nothing else changes with skill. It is never cut in two at the card's edge, also on a card that trims other pieces, unless "Trim at the edge" is chosen for it. A burnt one is drawn from its picture only.
@@ -13070,6 +13115,16 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `raytrace/matter/__tests__/mirror.test.ts`, `raytrace/photo/__tests__/needs.test.ts`, `project/__tests__/newestLook.test.ts`.
 - Evidence (3 cards of our own, from the table and from above; lightness 0 to 255 over the foil, silver and gold apart, given as the lowest and the highest of 4 pictures). Share below 80: silver by window before 1 to 7 %, now 7 to 42; silver by lamp 3 to 41, now 42 to 64; gold by window 2 to 7, now 5 to 23; gold by lamp 6 to 13, now 27 to 60. Share 248 and above: silver by window 17 to 34 %, now 7 to 24; silver by lamp 7 to 17, now 4 to 13; gold about 1 to 4 in all. Real foil (11 photos, few of them of foil glued on a card, and it is not known which were taken by lamp; so moderately sure): below 80 12 to 77 %, 248 and above 0 to 14 %. By lamp the walls far from the lamp are dark, since its light had come out almost the same on every wall and made foil an even grey. Coloured foil mirrors more than its saved colour says, in the same hue, because a mirror of that colour in a room with dark places came out brown. Cards without the mark: the same shader text in all 2048 forms, and the same six photos to the bit. On marked cards white paper changes by at most 2.6 of 255 on average, and glitter card, glossy paper and clear tape beside foil by at most 7 at any point. Time per photo about the same.
 - Not met yet: by lamp the flat silver tree has fewer glints than before the change and is duller from above, and gold letters are darker than before; the narrower shine takes a part of the glints. By window gold is bright again, but gold letters and a gold border are still less bright than before. Really black places are rarer than on real foil; flat foil is as creased as before; the room is one simple room for all photos. The owner on 31 Dec, shown that gold gets darker: "Yes, use it for silver and gold".
+
+**RND-231 · The cut edge of foil goes with its creases** - *Partly met* (a blind test: "the face is crinkled but the outline is perfectly smooth") · deduced
+
+- Foil is so thin that its creases run out over the cut: the outline bends out and in where a crease meets it, the outer 4 mm stand up and dip with the creases, the very rim is pressed down and catches the light as a thin line, some sharp creases have a nick, and here and there a small bit or the end of a point is folded over and shows bare metal (silver-coloured under gold too). No white core and no thickness to be seen (0.03 mm). The outline follows the same creases that light the face, not a noise of its own (`sheet/foilRelief.ts`, `sheet/foilEdge.ts`). The face is as it was. Skill sets the outline: much from Daycare, almost none and no nick or fold from God-like; the lift is the same for all. Pieces under about 24 mm round get no nicks or folds.
+- **Photos, 3D paper and Standard**, cards with the mark `foiledAs` (new ones, and old ones after "Update"). Standard has the bending outline and the thin edge only: no nicks, folded bits or lift. Torn and burnt foil, clear film and snowflakes keep their own edges; the card's own outline is not touched.
+- Source: two judges of our photos against real ones, on the foil fish and the gold hearts.
+- Check: `sheet/__tests__/foilEdge.test.ts`, `project/__tests__/newestLook.test.ts`.
+- Evidence: one real sheet (openly licensed photo, its scale taken from the usual 30 cm roll, so moderately sure): the edge wanders 0.25 mm RMS over 6 mm, 0.4 over 15 mm, a bend of about 9 degrees every 3 mm. Ours at Weekend crafter 0.12 and 0.17 mm, a bend every 3 mm, one folded bit in 9 cm, the edge 0.17 mm up in the middle and 0.4 at a tenth of it; Daycare 0.16 and 0.23; God-like 0.01. The outline leaves its line by at most 0.4 mm, at a nick or folded bit by about 1 mm. Two cards without the mark are the same to the bit as before: every sheet in 3D paper and in the photo, a small photo, and the Standard picture. A photo of 2000 dots takes as long as before (18.2 and 18.3 s). Built on team/next-foil-edge, not in main; not yet seen by the owner.
+- The older rule that foil is a skin on a pale sheet (`model/paperSides.ts`) now holds for the edge only on cards without the mark; the back of a whole piece is pale on all cards, as on doors.
+- Not met yet: the pale back does not fit a folded-over bit that shows metal, which is to be seen only where a piece of foil is lifted or hinged; how high real edges stand is judged by eye only; Weekend crafter is held to about half of the real sheet's wander, since a small piece is handled less, which is a guess. The creases of a photo belong to the place on the table, those of 3D paper and Standard to the piece, so the same piece has its bends at other places in a photo (this was so for the face already), and they change when the piece is moved.
 
 **RND-228 · A pipe cleaner that stands up from the card as a handle** - *Partly met* (owner, 30 Dec: good) · user
 

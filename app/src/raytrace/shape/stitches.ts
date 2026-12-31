@@ -5,7 +5,7 @@ import { STITCH_MM } from '../../craftbox/stitches';
 import type { NeedleShape } from '../../craftbox/holes';
 import { needleHoles, sewingOf, type ThreadSpec } from '../../craftbox/thread';
 
-const threadSpec = (it: CraftSpec): ThreadSpec => ({ strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, v: it.v });
+const threadSpec = (it: CraftSpec): ThreadSpec => ({ strokes: it.strokes ?? [], stitch: it.stitch ?? 'back', color: it.color, sizeMm: it.sizeMm, skill: it.skill, seed: it.seed, len: it.len ?? STITCH_MM, room: it.room ?? 40, seam: it.seam, v: it.v, fitV: it.fitV });
 
 /** The needle holes of the same sewing (mm around its origin). */
 export const holesOf = (it: CraftSpec, ppm: number): NeedleShape[] => needleHoles(threadSpec(it), ppm);

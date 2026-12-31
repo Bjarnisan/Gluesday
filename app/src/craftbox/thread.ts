@@ -4,7 +4,7 @@
  * the export, the films, fire and the candle treat it as they treat those.
  */
 import { Canvas, hexRgb, noise, rng, type Sprite } from './canvas';
-import { holeOver, needleShape, paintHole, paintNeedleHole, type NeedleShape } from './holes';
+import { holeOver, needleShape, paintHole, paintNeedleHole, paintPressed, type NeedleShape } from './holes';
 import { paintLacedHole } from './lacedHole';
 import { lacedPokes } from './lacedPoke';
 import { sew, type Sewing, type Thread } from './stitches';
@@ -30,6 +30,8 @@ export interface ThreadSpec {
   v?: 2;
   /** 2 (with v 2): a careless hand's holes are laced holes with torn fibres, as the Holes tool pokes them (lacedPoke.ts). */
   holeV?: 2;
+  /** 1 (with v 2): a hole the thread fills, pressed in round its edge; the two stitches at a corner share it. */
+  fitV?: 1;
   /** 'holes': the thread was taken out. 'back': what the reverse of the paper shows, mirrored ('backHoles': thread out). */
   show?: 'front' | 'holes' | 'back' | 'backHoles';
 }
@@ -42,7 +44,10 @@ const smooth = (a: number, b: number, v: number) => {
 };
 
 /** Version 2: a hole is little wider than what goes through it, mm across. */
-const holeWide = (spec: ThreadSpec): number => spec.sizeMm * holeOver(spec.skill);
+const holeWide = (spec: ThreadSpec): number => spec.sizeMm * (fitted(spec) ? fitOver(spec.skill) : holeOver(spec.skill));
+const fitted = (spec: ThreadSpec): boolean => spec.v === 2 && spec.fitV === 1;
+/** (fitV) Narrower than the thread from Weekend crafter up, so that the thread fills it; a careless hand works it wider, as wide as the thread at Daycare. */
+const fitOver = (skill: number): number => (skill >= 0.5 ? 0.72 : 1 - 0.56 * skill);
 
 /** The way the thread leaves a hole (radians): along the stitch that has it for an end. */
 function pull(sewing: Sewing, x: number, y: number): number {
@@ -82,13 +87,14 @@ export function sewingOf(spec: ThreadSpec, ppm: number): Sewing {
     r: spec.sizeMm / 2,
     ...(spec.seam ? { seam: true } : {}),
     ...(spec.v === 2 ? { flat: true } : {}),
+    ...(fitted(spec) ? { fit: true } : {}),
   });
 }
 
 /** What is sewn with: two plies of cotton, or since version 2 wool in a small child's hand. */
 type Stuff = 'cotton' | 'wool';
 /** One run of thread (mm, around (x0, y0) px of the canvas). */
-function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Float32Array, bot: Float32Array, stuff: Stuff): void {
+function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Float32Array, bot: Float32Array, stuff: Stuff, full = 0.58): void {
   const ppm = cv.ppm;
   const R = rMm * ppm;
   const pts = t.pts;
@@ -114,7 +120,7 @@ function paintThread(cv: Canvas, t: Thread, rMm: number, colour: Rgb, zbuf: Floa
         const d = Math.hypot(ex, ey);
         // narrower where it goes down a hole (not at a cut end)
         const near = Math.min(k + u, t.fray ? last : last - k - u);
-        const r = R * (0.58 + 0.42 * clamp(near / 3));
+        const r = R * (full + (1 - full) * clamp(near / 3));
         if (d > r + 1) continue;
         const v = clamp((tx * py - ty * px) / r, -1, 1);
         const bend = Math.asin(v);
@@ -269,6 +275,7 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const wide = holeWide(spec);
   if (spec.v === 2) {
     const made = outlines(spec, sewing).map((h) => (back ? { ...h, ring: h.ring.map(([x, y]): [number, number] => [-x, y]) } : h));
+    if (fitted(spec)) for (const h of made) if (h.lip <= 0) paintPressed(cv, h);
     for (const h of made) if (!torn || h.lip <= 0) paintNeedleHole(cv, h);
     if (torn) for (const h of lacedPokes(made, Math.max(0, 1 - 2 * spec.skill), spec.seed)) paintLacedHole(cv, h);
   } else holes.forEach((h, i) => paintHole(cv, h.x, h.y, h.r, h.to, (i % 61) + 1, back ? 1.5 : 1));
@@ -276,7 +283,7 @@ export function threadSprite(spec: ThreadSpec, ppm: number, fine = 1): Sprite {
   const bot = new Float32Array(cv.n);
   const colour = hexRgb(spec.color) as Rgb;
   const stuff: Stuff = spec.v === 2 && spec.sizeMm > 1.3 ? 'wool' : 'cotton';
-  for (const t of runs) paintThread(cv, t, spec.sizeMm / 2, colour, zbuf, bot, stuff);
+  for (const t of runs) paintThread(cv, t, spec.sizeMm / 2, colour, zbuf, bot, stuff, fitted(spec) ? 0.85 : undefined);
   for (const t of runs) paintHairs(cv, t, spec.sizeMm / 2, colour, stuff);
   tapes.forEach((t, i) => paintTape(cv, t, spec.seed + i));
   cv.bot.set(bot);

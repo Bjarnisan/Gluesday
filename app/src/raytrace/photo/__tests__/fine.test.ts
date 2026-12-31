@@ -3,7 +3,8 @@ import type { PixelImage } from '../../../engine/renderModes';
 import type { RtCamera, RtScene } from '../../scene';
 import type { RayTracer } from '../../tracer';
 import { partOf } from '../camera';
-import { AROUND, boxOf, FINER, FIRST_SAMPLES, HALO, handy, MOST, partsOf, putInto, shrinkInto, SOFT, TABLE_SHARE, takeInParts, workOf } from '../fine';
+import { AROUND, boxOf, FINER, FIRST_SAMPLES, HALO, handy, MOST, partsOf, putInto, shrinkInto, SOFT, TABLE_SHARE, takeInParts, twoParts, workOf } from '../fine';
+import { AUX_BYTES, pictureFits } from '../../fit';
 import { PHOTO_PRESENT_WGSL } from '../wgsl';
 
 const image = (width: number, height: number, of: (x: number, y: number) => number): PixelImage => {
@@ -138,5 +139,40 @@ describe('taking it', () => {
     expect([px.width, px.height]).toEqual([first.width, first.height]);
     const stop = new AbortController();
     await expect(setUp().take({ signal: stop.signal, progress: (p) => p.samples / p.of > 0.5 && stop.abort() })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('a picture too large for one binding (Good, square, on a graphics card of 256 MB)', () => {
+  it('is only then in parts: two halves, each with what the filter needs around it, every dot used once and with all its samples', () => {
+    const card = { binding: 268435456, buffers: 16 };
+    expect(pictureFits(3000, 2250, card)).toBe(true);
+    expect(pictureFits(3000, 3000, card)).toBe(false);
+    expect(pictureFits(3000, 3000, { binding: 1 << 30, buffers: 8 })).toBe(true);
+    for (const [w, h] of [[3000, 3000], [2900, 3000], [3000, 2900], [801, 1203]]) {
+      const parts = twoParts(w, h, 600), used = new Uint8Array(w * h);
+      expect(parts).toHaveLength(2);
+      for (const p of parts) {
+        expect([p.samples, p.cost]).toEqual([600, 1]);
+        expect(p.x >= 0 && p.y >= 0 && p.x + p.width <= w && p.y + p.height <= h).toBe(true);
+        expect(p.use.x - p.x === 0 || p.use.x - p.x >= AROUND).toBe(true);
+        expect(p.use.y - p.y === 0 || p.use.y - p.y >= AROUND).toBe(true);
+        expect(p.x + p.width - (p.use.x + p.use.width) === 0 || p.x + p.width - (p.use.x + p.use.width) >= AROUND).toBe(true);
+        expect(p.y + p.height - (p.use.y + p.use.height) === 0 || p.y + p.height - (p.use.y + p.use.height) >= AROUND).toBe(true);
+        for (let y = p.use.y; y < p.use.y + p.use.height; y++) for (let x = p.use.x; x < p.use.x + p.use.width; x++) used[y * w + x]++;
+      }
+      expect(used.every((n) => n === 1)).toBe(true);
+      if (w === 3000 && h === 3000) for (const p of parts) expect(p.width * p.height * AUX_BYTES).toBeLessThanOrEqual(card.binding);
+    }
+  });
+
+  it('its halves look as the whole would: not finer, the halo and the lens as they are, and no seam', async () => {
+    const width = 600, height = 640, first = { width: width / FINER, height: height / FINER }, t = new Fake(first.width, first.height);
+    t.fine = false;
+    const parts = twoParts(width, height, 100);
+    const px = await takeInParts(t as unknown as RayTracer, { width, height, camera: CAMERA, view: { x: 0, y: 0, width: 1, height: 1 } as RtScene['view'], first, parts, corner: 0.1, soft: 2.5, same: true }, {}, () => Promise.reject(new Error('lost')));
+    for (const [x, y] of [[0, 0], [300, 319], [300, 320], [599, 639], [17, 401]]) expect(px.data[4 * (y * width + x)]).toBe((x >> 3) + (y >> 3));
+    const halves = t.seen.filter((s) => s.whole);
+    expect(halves).toHaveLength(2);
+    for (const s of halves) expect([s.fine, s.soft, s.halo, s.samples]).toEqual([false, 2.5, 1, 100]);
   });
 });

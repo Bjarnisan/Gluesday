@@ -26,6 +26,8 @@ export interface Nature {
   turn: number;
   /** Single fibres that can be seen, paler and darker, 0..1. */
   hairs: number;
+  /** Cards with the mark fibredAs: the loose fibres of this sheet (looseOf). Absent: drawn from hairs, as before. */
+  loose?: number;
 }
 export type Character = 'fibrous' | 'cloudy' | 'smooth';
 /**
@@ -117,6 +119,21 @@ export function characterOf(cardId: string, paper: string, colour: Linear): Char
   const even = flocOf(colour), a = even < 0.55 ? 0.18 : even > 0.8 ? 0.5 : 0.38, b = even < 0.55 ? 0.38 : even > 0.8 ? 0.86 : 0.7;
   const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(colour), 'sheet'))();
   return r < a ? 'fibrous' : r < b ? 'cloudy' : 'smooth';
+}
+
+/**
+ * Loose fibres one can see on a sheet (cards with the mark fibredAs, PAP-076). Real coloured paper in a picture of a card has next to none that
+ * stand out (references 08, 24 construction paper: about one pale one in a square cm; a flatbed scan of a sheet: none); close up there are many,
+ * nearly all of the sheet's own colour. By kind, and not in the list: smooth card stock and coated paper, none.
+ */
+const LOOSE: Partial<Record<string, number>> = { construction: 1, handmade: 1, recycled: 0.8, kraft: 0.8, cardboard: 0.7, newspaper: 0.6, washi: 0.6, greyboard: 0.5, parchment: 0.5,
+  watercolor: 0.4, 'watercolor-rough': 0.4, 'watercolor-smooth': 0.25, tissue: 0.4, laid: 0.3, crepe: 0.2, printer: 0.15 };
+/** How many lie on this sheet, 0..1.2 (1: as construction paper has on the whole). One sheet in eight has hardly any. */
+export function looseOf(cardId: string, paper: string, colour: Linear): number {
+  const k = LOOSE[paper] ?? 0;
+  if (!k) return 0;
+  const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(colour), 'fibres'));
+  return r() < 0.12 ? k * 0.25 * r() : k * (0.8 + 0.4 * r());
 }
 
 /** What a sheet is like. colour: of the sheet, linear. Undefined: coated paper. The best hands (skill 1) use calmer paper: do not ask for theirs, it keeps the even clouds of its kind. */

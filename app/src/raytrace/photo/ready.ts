@@ -38,6 +38,15 @@ export function tracerFor<T extends { needs: ReadonlySet<Need>; tracer: Promise<
   return take(new Set([...(had?.needs ?? []), ...needs]));
 }
 
+/** The graphics card refused the work of the one held (tracer.ts `failed`): it is let go of like a lost one, and the next photo has a new one. */
+export async function refused(had: { tracer: Promise<{ failed: string | null; dispose(): void }> } | null): Promise<boolean> {
+  const t = await had?.tracer.catch(() => null);
+  return !!t?.failed && (t.dispose(), true);
+}
+
+/** The one made ahead is not wanted (a card that needs another program, tracer.ts split): its memory back at once. */
+export const dropAhead = (): void => drop();
+
 function drop(): void {
   if (!kept) return;
   clearTimeout(kept.timer);
