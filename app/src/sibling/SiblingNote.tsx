@@ -5,15 +5,17 @@ import './note.css';
 
 export function SiblingNote() {
   const fresh = useSibling((s) => s.fresh);
-  const layers = useStore((s) => s.project.layers);
-  if (!fresh.length) return null;
-  const made = layers.filter((l) => fresh.includes(l.id));
-  if (!made.length) return null;
+  // (what it says, not the pieces: a drag moves pieces and changes no name)
+  const names = useStore((s) => {
+    const made = fresh.length ? s.project.layers.filter((l) => fresh.includes(l.id)) : [];
+    return made.length ? made.map((l) => l.name.toLowerCase()).join(', ') : null;
+  });
+  if (names === null) return null;
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
     <div className="sibling-note" role="note" data-testid="sibling-note" onPointerDown={stop} onDoubleClick={stop} onContextMenu={stop}>
       <p>
-        <b>{T.noteTitle}</b> {made.map((l) => l.name.toLowerCase()).join(', ')}
+        <b>{T.noteTitle}</b> {names}
       </p>
       <button type="button" title={T.keepHint} onClick={keepSibling}>
         {T.keep}

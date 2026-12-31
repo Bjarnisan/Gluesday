@@ -26,11 +26,11 @@ function standInDom() {
     const n: Node = {
       nodeName: tag.toUpperCase(), tagName: tag.toUpperCase(), nodeType: tag === '#text' ? 3 : tag === '#document' ? 9 : 1,
       children: [], parentNode: null, attrs, style: styleOf(), namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc,
-      blur() {}, scrollTop: 0, scrollHeight: 400, clientHeight: 400, offsetTop: 0, classList: { contains: () => false, add() {}, remove() {} }, offsetHeight: 40, offsetWidth: 300, isConnected: true,
+      blur() {}, scrollTop: 0, scrollHeight: 400, clientHeight: 400, clientWidth: 300, offsetTop: 0, classList: { contains: () => false, add() {}, remove() {} }, offsetHeight: 40, offsetWidth: 300, isConnected: true,
       addEventListener() {}, removeEventListener() {}, focus() {}, contains: () => false, closest: () => null, querySelector: () => null, querySelectorAll: () => [],
       getBoundingClientRect: () => ({ left: 0, top: 0, right: 300, bottom: 40, width: 300, height: 40 }),
       getContext: () => pen,
-      setAttribute: (k: string, v: string) => void attrs.set(k, String(v)), removeAttribute: (k: string) => void attrs.delete(k),
+      setAttribute: (k: string, v: string) => void attrs.set(k, String(v)), removeAttribute: (k: string) => void attrs.delete(k), toggleAttribute() {},
       getAttribute: (k: string) => attrs.get(k) ?? null, hasAttribute: (k: string) => attrs.has(k),
     };
     const place = (c: Node, before: Node | null): Node => {
@@ -47,6 +47,7 @@ function standInDom() {
       c.parentNode = null;
       return c;
     };
+    Object.defineProperty(n, 'parentElement', { get: () => n.parentNode });
     Object.defineProperty(n, 'childNodes', { get: () => n.children });
     Object.defineProperty(n, 'firstChild', { get: () => n.children[0] ?? null });
     return n;
@@ -100,7 +101,7 @@ function changed(f: Fiber, was: Fiber): void {
 }
 
 const g = globalThis as Record<string, unknown>;
-const NAMES = ['window', 'document', 'IS_REACT_ACT_ENVIRONMENT', 'HTMLIFrameElement', 'HTMLElement', '__REACT_DEVTOOLS_GLOBAL_HOOK__', 'addEventListener', 'removeEventListener', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'CSS'];
+const NAMES = ['window', 'document', 'IS_REACT_ACT_ENVIRONMENT', 'HTMLIFrameElement', 'HTMLElement', '__REACT_DEVTOOLS_GLOBAL_HOOK__', 'addEventListener', 'removeEventListener', 'ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'CSS', 'getComputedStyle'];
 
 export interface CountedPage {
   /** Components drawn since the last `zero`, by name; `rows`: the rows of the Layers list among them, by id. */
@@ -134,6 +135,12 @@ export function markup(n: PageNode, depth = 0): string {
   return `${' '.repeat(depth)}${[n.nodeName, ...attrs, ...own, ...style].join('|')}\n${n.children.map((c) => markup(c, depth + 1)).join('')}`;
 }
 
+/** What an element, and everything around it, does at an event (React passes most of them on). */
+export function send(page: CountedPage, n: PageNode, handler: string, more: object = {}): void {
+  const e = { preventDefault() {}, stopPropagation() {}, target: n, currentTarget: n, relatedTarget: null, key: '', ...more };
+  for (let at: PageNode | null = n; at; at = at.parentNode) (page.propsOf(at)[handler] as ((e: unknown) => void) | undefined)?.({ ...e, currentTarget: at });
+}
+
 /** `el` is asked for once the stand-in is there: import the components in it, not above. */
 export async function mountCounted(el: () => Promise<ReactElement>): Promise<CountedPage> {
   const saved = new Map(NAMES.map((k) => [k, g[k]]));
@@ -141,7 +148,7 @@ export async function mountCounted(el: () => Promise<ReactElement>): Promise<Cou
   let most = 0;
   Object.assign(g, {
     window: globalThis, document: dom.doc, IS_REACT_ACT_ENVIRONMENT: true, HTMLIFrameElement: class {}, HTMLElement: class {}, addEventListener: dom.on, removeEventListener: dom.off,
-    CSS: { escape: (x: string) => x }, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, requestAnimationFrame: (f: (t: number) => void) => setTimeout(() => f(0), 0), cancelAnimationFrame: (h: number) => clearTimeout(h),
+    CSS: { escape: (x: string) => x }, getComputedStyle: () => ({ overflowY: 'visible', position: 'static' }), ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, requestAnimationFrame: (f: (t: number) => void) => setTimeout(() => f(0), 0), cancelAnimationFrame: (h: number) => clearTimeout(h),
     __REACT_DEVTOOLS_GLOBAL_HOOK__: {
       renderers: new Map(), supportsFiber: true, inject: () => 1, onScheduleFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
       onCommitFiberRoot: (_: number, root: { current: Fiber }) => root.current.alternate && changed(root.current, root.current.alternate),
