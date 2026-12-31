@@ -245,16 +245,33 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       return a < 0 || all.slice(b).some((q) => q.layerId === id) ? null : [a, b];
     };
     const was = new Map<string, readonly [number, number]>(), now = new Map<string, readonly [number, number]>();
+    // (a piece that lay all beside the card had no sheets: its own go where the pieces under it end)
+    const order = new Map(base.from.layers.map((rl, i) => [rl.layer.id, i]));
+    const after = (id: string): number => {
+      const mine = order.get(id) ?? -1;
+      let at = -1;
+      old.sheets.forEach((q, i) => { const o = order.get(q.layerId ?? '') ?? -1; if (o >= 0 && o < mine) at = i; });
+      return at >= 0 ? at + 1 : Math.max(0, old.sheets.findIndex((q) => (order.get(q.layerId ?? '') ?? -1) > mine));
+    };
     for (const id of ids) {
-      const o = runOf(old.sheets, id), n = runOf(made.sheets, id);
-      if (!o || !n) return null;
+      const n = runOf(made.sheets, id), none = !old.sheets.some((q) => q.layerId === id), o = none ? [after(id), after(id)] as const : runOf(old.sheets, id);
+      if (!o || !n || (none && order.get(id) === undefined)) return null;
       was.set(id, o);
       now.set(id, n);
     }
     // each piece's new sheets where its old ones were; `to`: where a place between the old sheets (how many lie below) is now
     const sheets: Sheet3D[] = [], to = new Int32Array(old.sheets.length + 1), start = new Map<string, number>();
+    // (those that had none: before what lies at `i`)
+    const into = (i: number) => {
+      for (const [id, r] of [...was].sort((x, y) => order.get(x[0])! - order.get(y[0])!)) if (r[0] === i && r[1] === i) {
+        const [a, b] = now.get(id)!;
+        start.set(id, sheets.length);
+        sheets.push(...made.sheets.slice(a, b));
+      }
+    };
     old.sheets.forEach((q, i) => {
       to[i] = sheets.length;
+      into(i);
       const id = q.layerId ?? '', r = was.get(id);
       if (!r) return void sheets.push(q);
       if (i !== r[0]) return;
@@ -263,6 +280,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       sheets.push(...made.sheets.slice(a, b));
     });
     to[old.sheets.length] = sheets.length;
+    into(old.sheets.length);
     const kept = <T extends { above?: number }>(q: T): T => (q.above === undefined ? q : { ...q, above: to[q.above] });
     // (what is drawn on a piece lies over its sheets: the same there)
     const moved = <T extends { above: number; layerId: string | null }>(q: T): T => {

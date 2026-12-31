@@ -337,7 +337,7 @@ describe('a piece in the hand is whole', () => {
 
 describe('pieces made whole in the hand, some apart', () => {
   /** A star over the left edge, one over the right, a piece between them; `glue`: with hot glue between and above. */
-  const card = async (glue: boolean, grouped: boolean): Promise<Project> => {
+  const card = async (glue: boolean, grouped: boolean, beside = false): Promise<Project> => {
     const [E, f] = await Promise.all([import('../../../engine/Engine'), import('../../../model/factory')]);
     const p = f.createProject({ dpi: 100 }), W = p.canvas.widthPx, H = p.canvas.heightPx;
     const star = (id: string, x: number, glued = 'pva') => {
@@ -353,7 +353,7 @@ describe('pieces made whole in the hand, some apart', () => {
     }) as unknown as Project['layers'][number];
     p.layers = glue
       ? [star('A', 0), line('G1', H / 2), star('M', W / 2, 'hot-glue'), star('B', W), line('G2', H / 2 + 30), star('T', W / 3, 'hot-glue')]
-      : [star('A', 0), star('M', W / 2), star('B', W)];
+      : [star('A', 0), star('M', W / 2), star('B', beside ? 1.6 * W : W)];
     if (grouped) p.groups = { v: 1, list: [{ id: 'g1', name: 'Group', visible: true, locked: false }], parent: { A: 'g1', B: 'g1' } } as never;
     for (const l of p.layers) await E.engine.builder.ensure(p, l);
     return p;
@@ -364,11 +364,13 @@ describe('pieces made whole in the hand, some apart', () => {
     between: [...s.solids, ...s.inks].map((q) => `${q.id} ${q.above === undefined ? '-' : `${s.sheets[q.above - 1]?.layerId ?? '^'}|${s.sheets[q.above]?.layerId ?? '$'}`}`).sort(),
   });
 
-  for (const [what, glue, grouped] of [['two over the edge, one between', false, false], ['with hot glue between and above', true, false], ['two of a group', false, true]] as const)
+  for (const [what, glue, grouped, beside] of [['two over the edge, one between', false, false, false], ['with hot glue between and above', true, false, false], ['two of a group', false, true, false], ['one all beside the card, unseen until it is picked up', false, false, true]] as const)
     it(`${what}: each in its own place, as a full build has them`, async () => {
       const [{ wholeInHand }, { SceneBuilder }] = await Promise.all([import('../../../model/cardShapes'), import('../../scene3d/build')]);
-      const p = await card(glue, grouped), h = (await HAND())(p);
+      const p = await card(glue, grouped, beside), h = (await HAND())(p);
       h.picture(p);
+      // (beside the card it is not seen: it has no sheets)
+      expect(h.r.scene.built.sheets.some((q: { layerId: string }) => q.layerId === 'B')).toBe(!beside);
       h.state.holding = true;
       const input = make(wholeInHand(p, new Set(['A', 'B'])));
       let builds = 0;
