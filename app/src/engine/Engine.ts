@@ -1166,6 +1166,21 @@ export class Engine {
     return this.queued.length >= Engine.debugFlags.mostQueued + (this.renderer.heldLaidLast ? 1 : 0);
   }
   /** Did the chip finish the last picture before the next one was wanted? Told once for each picture. */
+  /** Trial (Renderer.debugFlags.glideSoft): the fence after the last glide draft, and how long the chip took over the one before, ms. */
+  private draftAt: { sync: WebGLSync | null; at: number; ms: number; k: number } = { sync: null, at: 0, ms: 0, k: 1 };
+  /** Trial: is the chip slow with glide drafts? (the last one took it more than 60 ms, or this one still does; a soft one counts as if drawn whole: by its share of the px) */
+  private softGlide(gl: WebGL2RenderingContext | null): boolean {
+    if (Renderer.debugFlags.glideSoft >= 1 || !gl) return false;
+    const d = this.draftAt, now = performance.now();
+    if (d.sync) {
+      try {
+        if (gl.getSyncParameter(d.sync, gl.SYNC_STATUS) === gl.SIGNALED) (d.ms = (now - d.at) / d.k), gl.deleteSync(d.sync), (d.sync = null);
+      } catch {
+        d.sync = null;
+      }
+    }
+    return d.ms > 60 || (!!d.sync && (now - d.at) / d.k > 60);
+  }
   private seeFence(gl: WebGL2RenderingContext): void {
     if (!this.fence || this.fenceSeen) return;
     this.fenceSeen = true;
@@ -1591,7 +1606,8 @@ export class Engine {
         return;
       }
       if (this.preparing) this.freeSpares();
-      const glide = land && this.renderer.renderGlide?.(input, this.view, land);
+      const was = this.lastResult, soft = this.softGlide(gl), glide = land && this.renderer.renderGlide?.(input, this.view, land, soft);
+      if (glide && glide !== was && Renderer.debugFlags.glideSoft < 1 && gl) this.draftAt = { sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), at: performance.now(), ms: this.draftAt.ms, k: soft ? Renderer.debugFlags.glideSoft ** 2 : 1 };
       if (glide) this.lastResult = glide;
       else if (isViewScale(S) && this.renderer.ready) {
         // [W2] S = zoom x dpr above 1: the view frame, the visible region at S (design 3.2). Pan and wheel never set

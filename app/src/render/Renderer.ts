@@ -422,7 +422,7 @@ export class Renderer {
    * `capmask=1`); presentParts = which half of present() draws ('desk' = world pass only, 'card' / 'cardWhite' = card composite only
    * over a black / white clear, from which the coverage is recovered on a canvas without alpha; tests/zoom/identity.mjs checks the frame-edge composite law with them). (The gate P reference, today's FINISH_FS, retired after gate P: see the A2 hand-off.)
    */
-  static debugFlags: { /** The mat is worked out for every picture, as before (NFR-190). */ matAnew?: boolean; noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean; noRest: boolean } = { noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false, noRest: false };
+  static debugFlags: { /** The mat is worked out for every picture, as before (NFR-190). */ matAnew?: boolean; noSss: boolean; maxTile: number; captureMask: boolean; presentParts: 'both' | 'desk' | 'card' | 'cardWhite'; viewReach0: boolean; viewMarginMax: number | null; viewSnapOffset: number; viewPanDraftOff: boolean; viewReachShort: number; viewRingFull: boolean; drawAll: boolean; noPatch: boolean; noRest: boolean; /** Trial, off at 1: a glide draft at this share of its scale while the chip is slow with them (Engine). */ glideSoft: number } = { glideSoft: 1, noSss: false, maxTile: 0, captureMask: false, presentParts: 'both', viewReach0: false, viewMarginMax: null, viewSnapOffset: 0, viewPanDraftOff: false, viewReachShort: 1, viewRingFull: false, drawAll: false, noPatch: false, noRest: false };
   /** Tiles of the last renderToPixels (frame px) and its apron (harness `tiles` scene, seam checks). */
   lastExport: { tiles: Tile[]; apronPx: number; alignPx: number; width: number; height: number } | null = null;
   /** present() shows the bare desk: the card is in the air (crumple/show). Never touches an export. */
@@ -2168,18 +2168,18 @@ export class Renderer {
    * be (gate G14); then one is drawn for where the zoom will land, or as near to that as may be shown now. Null: not this way (the
    * programs are still compiling, one of the 3D modes, or a capture with a raster of its own, which does not depend on the zoom).
    */
-  renderGlide(input: RenderInput, view: ViewState, to: Landing): RenderResult | null {
+  renderGlide(input: RenderInput, view: ViewState, to: Landing, soft = false): RenderResult | null {
     if (this.constructor !== Renderer || !this.ready || captureRaster(layoutOf(input.project), renderedCapture(input.project))) return null;
     const S = viewScale(view.zoom, view.dpr), St = viewScale(to.zoom, view.dpr), last = this.lastResult;
     if (last?.mode === 'view') {
-      const kept = this.drawView(input, view, { scale: S, draft: true, land: to, keptOnly: true });
+      const kept = this.drawView(input, view, { scale: S, draft: true, land: to, keptOnly: true, soft });
       if (kept) return kept;
     }
     const have = last && last.mode !== 'view' ? this.wholeSq : 0;
     if (glideShows(Math.min(have, S), S)) return this.render(input, have);
     // (the whole card where that is what will lie there; from just above S = 1 on, on the way down)
     if (!isViewScale(St) && glideShows(Math.min(1, S), S)) return this.render(input, glideShows(Math.min(S, wholeScale(St)), S) ? wholeScale(St) : wholeScale(S));
-    return this.drawView(input, view, { scale: S, draft: true, land: to });
+    return this.drawView(input, view, { scale: S, draft: true, land: to, soft });
   }
 
   /** How far (mm) the tape's tent, the edge-shadow ring and the hairs of cut edges read the scene. */
@@ -2196,7 +2196,7 @@ export class Renderer {
   }
 
   /** (`keptOnly`: null unless the picture there is can be shown again.) */
-  private drawView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean; land?: Landing; keptOnly?: boolean }): RenderResult | null {
+  private drawView(input: RenderInput, view: ViewState, want0: { scale: number; draft: boolean; panning?: boolean; land?: Landing; keptOnly?: boolean; soft?: boolean }): RenderResult | null {
     const t0 = performance.now();
     const gl = this.kit.gl;
     const project = input.project;
@@ -2276,7 +2276,10 @@ export class Renderer {
       };
       if (isViewScale(St)) settled = viewPlan({ ...planArgs, S: St, want: St, marginMax: apron(St) + panMax, reachAt: apron });
       short = Math.min(1, settled.scale / (settled === exactPlan ? S : St), exactPlan.scale / S);
-      const scale = landingScale(S, isViewScale(St) ? settled.scale : St);
+      // (trial: a softer draft while the chip is slow with them; off unless debugFlags.glideSoft is below 1)
+      const soft = want0.soft ? Renderer.debugFlags.glideSoft : 1;
+      const scale = landingScale(S, isViewScale(St) ? settled.scale : St) * soft;
+      short *= soft;
       place = widestView(view, land, scale, view.dpr);
       plan = planAt(place, scale, panMax);
       if (plan.scale !== scale && place !== view) plan = planAt((place = view), scale, panMax);

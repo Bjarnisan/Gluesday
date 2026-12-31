@@ -101,7 +101,7 @@ export interface EngineRenderer {
   /** The visible region at zoom x dpr above 1. */
   renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult;
   /** A step of a zoom that will land at `to`; null: draw this step as any other. */
-  renderGlide?(input: RenderInput, view: ViewState, to: Landing): RenderResult | null;
+  renderGlide?(input: RenderInput, view: ViewState, to: Landing, soft?: boolean): RenderResult | null;
   /**
    * The render input of a picture on screen: while a hand drags a piece whose pictures are made (render/heldAbove.ts), the last one with
    * the piece where it is now, without going through the layers; else `make()`. `quick` says which.
