@@ -3,6 +3,7 @@ import type { PaperPbr } from '../three/material/params';
 import { CRUMPLE_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS, crumpleData, facetData, fibreData, formData, toothData } from '../three/material/textures';
 import { formTile, paperTile, reliefTile, warmSpecks } from '../three/material/paperTiles';
 import type { PaperTypeId } from '../model/types';
+import { fleckOf } from '../sheet/foilRelief';
 import { smoothedPicture } from './smoothed';
 import { luminance, type RtPaper, type V3 } from './scene';
 
@@ -100,6 +101,6 @@ export function paperDetailOf(p: PaperPbr, seed: number): RtPaper {
     fleckTint: p.fleckTint,
     cavity: p.cavity,
     crumple: { tileMm: CRUMPLE_CELLS * p.crumpleMm, slope: p.crumpleSlope },
-    seed: ((seed >>> 0) % 9973) / 9973,
+    seed: fleckOf(seed),
   };
 }

@@ -73,6 +73,8 @@ export interface SewSpec {
   seam?: boolean;
   /** Version 2: pulled flat. The holes land where they always did. */
   flat?: boolean;
+  /** (CraftLayer.fitV) Back stitch at a corner goes into the hole it has just made, not into another beside it. */
+  fit?: boolean;
 }
 
 export function rng(seed: number): () => number {
@@ -291,9 +293,17 @@ export function sew(spec: SewSpec): Sewing {
       front(hole(shaky([x, y - 0.8])), hole(shaky([x, y + 0.8])));
       continue;
     }
+    let end: P | null = null;
     for (const path of spec.seam ? [line] : splitAtCorners(line)) {
       // (running stitch shows every other step, so its steps are shorter for the same length of thread on top)
-      const q = spaced(path, spec.stitch === 'running' ? len * 0.85 : len, slop, rand, spec.stitch === 'running').map((p) => hole(shaky(p)));
+      const q = spaced(path, spec.stitch === 'running' ? len * 0.85 : len, slop, rand, spec.stitch === 'running').map((p, i) => {
+        const had = out.holes.length, at = hole(shaky(p));
+        if (i || !end || !spec.fit || spec.stitch !== 'back') return at;
+        // (every die is still thrown: the other holes land where they did)
+        out.holes.length = had;
+        return end;
+      });
+      end = q[q.length - 1];
       if (spec.stitch === 'running') for (let i = 0; i + 1 < q.length; i += 2) front(q[i], q[i + 1]);
       else for (let i = 0; i + 1 < q.length; i++) front(q[i + 1], q[i]);
     }

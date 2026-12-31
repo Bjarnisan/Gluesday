@@ -84,7 +84,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'build/shapes.ts': /const ladder = look\.cut\.skill;/,
   // watercolour: the painter's tables have one entry per ladder level (watercolourPaint.ts bySkill)
   // and foam pads: whether they are tucked in is a ladder level compared with a ladder level (PADS_HIDDEN)
-  'build/rasterize.ts': /skill: src\.look\.cut\.skill,|src\.look\.cut\.skill >= PADS_HIDDEN\) tuckPads/,
+  // and what is left of a pencil line: a table over the ladder levels (cut/templateLine.ts remainsOf)
+  'build/rasterize.ts': /skill: src\.look\.cut\.skill,|src\.look\.cut\.skill >= PADS_HIDDEN\) tuckPads|paintRemains\(.*, rings, look\.cut\.skill, key\)/,
   // delete motion: OutcomeInput.skill is the ladder value (tugRisk takes the ladder; care = the ladder less the mood)
   // a sticker's slip as it is laid: its table has one entry per ladder level (sticker/laySlip.ts)
   'ui/menus/actions.ts': /laidTransform\(l\.transform, l\.id, look\.cut\.skill,/,
@@ -112,7 +113,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'fx/tear.ts': /skill:\s*look\.cut\.skill\s*,/,
   // the 3D sheet's thickness: thicknessFor takes the ladder value (render/thickness.ts, beyondPhysicsScale)
   // the dull blade's lip and the drawn line round the template: the same calls as render/Renderer.ts above
-  'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,|bladeLip\('(punch|knife)', cut\.skill\)|skill:\s*look\.cut\.skill\s*,|this\.photo!\.rim\(look\.cut\.skill, d[,)]|this\.photo\?\.piece\(piece, \{ mm, skill: look\.cut\.skill,|cornerChance\(look\.cut\.skill,|LIFE\.piece\(piece, \{ mm, skill: look\.cut\.skill,|\$\{mm\}\|\$\{look\.cut\.skill\}\|/,
+  'three/scene3d/build.ts': /thicknessFor\(paper, look\.cut\.skill,|bladeLip\('(punch|knife)', cut\.skill\)|skill:\s*look\.cut\.skill\s*,|this\.photo!\.rim\(look\.cut\.skill, d[,)]|this\.photo\?\.piece\(piece, \{ mm, skill: look\.cut\.skill,|cornerChance\(look\.cut\.skill,|LIFE\.piece\(piece, \{ mm, skill: look\.cut\.skill,|\$\{mm\}\|\$\{look\.cut\.skill\}\||foilLift\(relief, edge, look\.cut\.skill\)|\|foil \$\{look\.cut\.skill\} /,
+  // (and how rough the edge of foil is: tables over the ladder levels, sheet/foilEdge.ts)
   // (and how often a corner is knocked: a table over the ladder levels, three/scene3d/corners.ts)
   // the grade of paper and glue: the materials table has one entry per ladder level (model/materials.ts)
   'model/look.ts': /const styleSkill = look\.cut\.skill;|applyMaterials\(look, look\.cut\.skill, styleSkill,/,

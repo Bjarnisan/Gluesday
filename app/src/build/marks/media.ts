@@ -13,7 +13,7 @@ import { handStroke, noise1, type Sample } from './hand';
 import { toothSampler, type ToothSample } from './tooth';
 import type { Marks, MarkStroke } from './types';
 
-interface Ctx {
+export interface Ctx {
   w: number;
   h: number;
   ox: number;
@@ -36,19 +36,19 @@ interface Ctx {
   through?: Float32Array;
 }
 
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const smooth = (a: number, b: number, v: number) => {
+export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+export const smooth = (a: number, b: number, v: number) => {
   const t = clamp01((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
 const lin = (c: number) => Math.pow(c / 255, 2.2);
-const hexLin = (hex: string): [number, number, number] => {
+export const hexLin = (hex: string): [number, number, number] => {
   const v = parseInt(hex.slice(1), 16);
   return [lin((v >> 16) & 255), lin((v >> 8) & 255), lin(v & 255)];
 };
 
 /** 2D value noise in mm space, 0..1. */
-function noise2(seed: number): (x: number, y: number) => number {
+export function noise2(seed: number): (x: number, y: number) => number {
   const r = mulberry32(seed >>> 0);
   const v = new Float32Array(4096);
   for (let i = 0; i < 4096; i++) v[i] = r();
@@ -62,9 +62,9 @@ function noise2(seed: number): (x: number, y: number) => number {
 }
 
 /** How deep the valleys are, for dry media: smooth stock lets wax cover nearly everything. */
-const PAPER_ROUGH: Record<string, number> = { 'glossy-photo': 0.05, cardstock: 0.45, printer: 0.4, construction: 0.85, kraft: 0.75, watercolor: 1, cardboard: 0.8, parchment: 0.6, newspaper: 0.55, recycled: 0.65, crepe: 1, washi: 0.6, laid: 0.45, linen: 0.6, greyboard: 0.7, 'watercolor-smooth': 0.5, 'watercolor-rough': 1.3 };
+export const PAPER_ROUGH: Record<string, number> = { 'glossy-photo': 0.05, cardstock: 0.45, printer: 0.4, construction: 0.85, kraft: 0.75, watercolor: 1, cardboard: 0.8, parchment: 0.6, newspaper: 0.55, recycled: 0.65, crepe: 1, washi: 0.6, laid: 0.45, linen: 0.6, greyboard: 0.7, 'watercolor-smooth': 0.5, 'watercolor-rough': 1.3 };
 
-interface Foot {
+export interface Foot {
   x0: number;
   y0: number;
   w: number;
@@ -79,7 +79,7 @@ interface Foot {
 }
 
 /** Stamps the tip along the path. warp() displaces the sampled pixel (ragged / wicking edges). */
-function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, pressureWidth: number, warp: ((x: number, y: number) => [number, number]) | null, nib = 0, straight = false): Foot | null {
+export function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, pressureWidth: number, warp: ((x: number, y: number) => [number, number]) | null, nib = 0, straight = false, firm = false): Foot | null {
   const R = radiusMm * c.pxmm;
   const pad = R + 1.5 * c.pxmm;
   let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
@@ -131,7 +131,8 @@ function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, press
           f.cur[k] = 0;
         }
         f.arc[k] = s.s;
-        if (cov >= f.cur[k]) {
+        // (firm: where the line turns back over itself, what was borne down hardest counts, not what came last)
+        if (cov > f.cur[k] || (cov === f.cur[k] && (!firm || s.p > f.prs[k]))) {
           f.cur[k] = cov;
           f.prs[k] = s.p;
           // (straight: the warp roughens the outline only, not what runs along the stroke inside it)
@@ -145,7 +146,7 @@ function footprint(c: Ctx, path: Sample[], radiusMm: number, soft: number, press
 }
 
 type Px = (k: number, fk: number, x: number, y: number) => void;
-function each(c: Ctx, f: Foot, fn: Px): void {
+export function each(c: Ctx, f: Foot, fn: Px): void {
   for (let j = 0; j < f.h; j++)
     for (let i = 0; i < f.w; i++) {
       const fk = j * f.w + i;
@@ -162,7 +163,7 @@ function over(c: Ctx, k: number, col: [number, number, number], a: number, mul =
 }
 
 /** How the hand did it (strokes drawn from now on): its own unsteadiness, and what the back and forth does to the tone. */
-interface Hand {
+export interface Hand {
   /** 0 a flawless hand, 1 Daycare */
   rough: number;
   /** Where the line turns back, mm along it: the tip rests there. */
@@ -172,7 +173,7 @@ interface Hand {
   length: number;
 }
 
-function handOf(st: MarkStroke, path: Sample[], seed: number): Hand {
+export function handOf(st: MarkStroke, path: Sample[], seed: number): Hand {
   const rough = st.clean ? 0 : 1 - (st.skill ?? 0.5);
   const p = passes(path, seed), turns = p.turns.map((t) => t.s);
   // (a pass is not lighter or darker all at once: the change runs over the turn)
@@ -187,7 +188,7 @@ function handOf(st: MarkStroke, path: Sample[], seed: number): Hand {
 }
 
 /** 1 where the tip was set down, lifted or turned back, 0 a tip's breadth away (s, mm along the line). */
-function resting(h: Hand, s: number, reach: number): number {
+export function resting(h: Hand, s: number, reach: number): number {
   let lo = 0, hi = h.turns.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (h.turns[m] < s) lo = m + 1; else hi = m; }
   const d = Math.min(s, h.length - s, lo < h.turns.length ? h.turns[lo] - s : 1e9, lo ? s - h.turns[lo - 1] : 1e9);
@@ -195,10 +196,10 @@ function resting(h: Hand, s: number, reach: number): number {
 }
 
 /** How well a dot is covered by the line, an earlier pass of it counted: else the faint side of a later pass cuts a pale seam through the one before. */
-const covered = (f: Foot, fk: number): number => Math.max(f.cur[fk], Math.min(1, f.prev[fk]));
+export const covered = (f: Foot, fk: number): number => Math.max(f.cur[fk], Math.min(1, f.prev[fk]));
 
 /** The colour laid thick: deeper and fuller, not greyer. */
-const deeper = (col: [number, number, number]): [number, number, number] => [col[0] ** 1.45 * 0.93, col[1] ** 1.45 * 0.93, col[2] ** 1.45 * 0.93];
+export const deeper = (col: [number, number, number]): [number, number, number] => [col[0] ** 1.45 * 0.93, col[1] ** 1.45 * 0.93, col[2] ** 1.45 * 0.93];
 
 /**
  * Crayon drawn from now on (edge 3). The wax is a little see-through. It catches on the tops of the paper's grain and leaves small specks of many
@@ -389,7 +390,7 @@ export const soaking = (depth: number): number => 0.6 + 0.3 * depth;
 export const soakingFine = (dark: number): number => 0.45 + 0.3 * dark;
 
 /** Where the line turns sharply: the tip stops there for a moment. A dozen at most. */
-function corners(path: Sample[]): Sample[] {
+export function corners(path: Sample[]): Sample[] {
   const span = 8, turn = path.map((p, i) => {
     const a = path[i - span], b = path[i + span];
     return a && b ? Math.acos(Math.max(-1, Math.min(1, a.tx * b.tx + a.ty * b.ty))) : 0;
@@ -555,13 +556,14 @@ function poster(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   });
 }
 
-const MEDIA = { crayon, felt, pencil, poster };
+/** (a ballpoint only writes with a bite, bite.ts; a thin felt pen where one comes without) */
+const MEDIA = { crayon, felt, pencil, poster, ballpoint: felt };
 
 /**
  * No two strokes weigh the same (edge 4): a hand bears down more on one than on the next, and eases and leans along each. Only for wax and
  * pencil, and not where a pen told its own pressure. A flawless hand keeps a little of it: no one presses like a machine.
  */
-function weigh(path: Sample[], st: MarkStroke, seed: number): Sample[] {
+export function weigh(path: Sample[], st: MarkStroke, seed: number): Sample[] {
   if (st.edge !== 4 || (st.tool !== 'crayon' && st.tool !== 'pencil') || (st.drawn && st.points[0]?.length > 2)) return path;
   const rough = st.clean ? 0 : 1 - (st.skill ?? 0.5), r = mulberry32(seed + 41), slow = noise1(seed + 42);
   const stroke = 1 + (r() * 2 - 1) * (st.clean ? 0.04 : 0.09 + 0.09 * rough);
@@ -631,7 +633,7 @@ export interface Ink {
 /** Strokes as a transparent layer of their own, to be laid over the card or a piece. One tool per call. */
 export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, seed: number, strokes: MarkStroke[]): Ink {
   const n = w * h;
-  const multiply = strokes[0]?.tool === 'felt';
+  const multiply = strokes[0]?.tool === 'felt' || strokes[0]?.tool === 'ballpoint';
   // (edge 4: the bumps lie where they lie on the card, not where this stroke's own rect begins, so that all strokes meet the same ones)
   const onCard = strokes.some((s) => s.edge === 4);
   const x = hash01(seed, 'ink', 'x') * 400 + (onCard ? ox / pxPerMm : 0), y = hash01(seed, 'ink', 'y') * 400 + (onCard ? oy / pxPerMm : 0);

@@ -130,7 +130,7 @@ export function* pomFibres(look: PomLook, each: number, form = pomForm(look)): G
 /** Per vertex, in the ball's own frame; `shade`: how light its fibre is, and how far out it is (0 middle, 1 rim of the heart, above 1 past it). */
 export interface PomPart { position: Float32Array; normal: Float32Array; index: Uint32Array; shade: Float32Array }
 
-class Soup {
+export class Soup {
   p: number[] = [];
   n: number[] = [];
   i: number[] = [];
