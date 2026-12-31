@@ -76,6 +76,8 @@ export interface ScenePose {
   /** Each page as drawn on its own: what its own marks (burn, peels, spills) are painted from. */
   readonly pages?: Partial<Record<PageId, RenderInput>>;
   apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
+  /** The card has changed and its pages are still being made ready: the picture stays of the card from before. */
+  readonly late?: boolean;
   /** Where the corner of the card that is edited lies in the posed scene (world x, y): the desk goes with it. Absent = (0, 0). */
   readonly desk?: readonly [number, number];
 }
@@ -152,6 +154,11 @@ export interface EngineRenderer {
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;
+  /** What the next picture on screen is drawn from: what is asked for, or for a while all of the card from before (large changes in 3D paper). Asked once
+   *  for every picture on screen, never for a file. */
+  shownFor?(input: RenderInput): RenderInput;
+  /** What a card that is shown standing open is made of, in steps beside the picture (ThreeRenderer). Undefined: given up for something newer. */
+  poseSoon?<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>): Promise<T | undefined>;
   /** Modes whose picture comes later: the one on screen shows what was asked for last. Absent: always. */
   current?(): boolean;
   /** Progressive modes: how far the picture is; null = nothing to report. host.progressChanged() re-reads it between frames. */
@@ -173,6 +180,8 @@ export interface RenderModeHost {
   progressChanged(): void;
   /** A hand holds something right now (Engine.setInteracting). */
   interacting?(): boolean;
+  /** A hand is at anything: it holds something, or a pointer is down (on a slider too). */
+  handled?(): boolean;
   /** Pieces of the card are still being cut and printed (LayerBuilder.isBusy). */
   building?(): boolean;
   /** Only photos are taken with it (raytrace/photo): nothing for a view has to be made. */

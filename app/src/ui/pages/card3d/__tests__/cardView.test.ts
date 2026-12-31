@@ -8,6 +8,7 @@ const setScenePose = vi.fn();
 vi.mock('../../../../engine/Engine', () => ({
   engine: {
     renderInputs: (projects: Project[]) => new Promise((done, fail) => asked.push({ front: projects[0], done: () => done(projects.map((project) => ({ project, layers: [] }))), fail })),
+    poseSoon: async () => undefined, // (made at the first picture then)
     setScenePose: (p: unknown) => setScenePose(p),
     setInteracting: () => undefined,
     requestRender: () => undefined,

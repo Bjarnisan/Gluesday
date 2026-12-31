@@ -35,7 +35,8 @@ import { exportSize, layoutOf, screenRect } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
 import { sameButPlace } from '../render/heldAbove';
 import { createGluePass } from '../glue/gluePass';
-import type { CandleInput, RenderInput, RenderLayer } from '../render/contracts';
+import type { CandleInput, RenderInput, RenderLayer, LightInfo } from '../render/contracts';
+import type { Scene3D } from '../three/scene3d/types';
 import { FLAME_FPS, STEADY, flameAt, flameMoves, type Flame } from '../candle/flame';
 import { candleCode, loadCandle } from '../candle/load';
 import { candleOf, inView, isBehind, isWindow, needsCandle } from '../model/candle';
@@ -130,6 +131,8 @@ export interface EngineStatus {
   finishing?: boolean;
   /** At a first start: tape or glue that is still being made ready ('piece': a piece that is left out until then). It shows up by itself. */
   coming?: ('tape' | 'glue' | 'piece')[];
+  /** The picture is of the card from before: the one of now is being put together (pictureIsCurrent). */
+  older?: boolean;
 }
 
 /** Glue strokes are hit within half their (scaled) width + this (canvas mm). */
@@ -335,6 +338,7 @@ export class Engine {
     // (nothing more is being built: what 3D paper was kept from is shown)
     this.builder.onStatus((s) => {
       if (s.building) return;
+      if (!this.pictureIsCurrent()) this.requestRender();
       for (const [id, it] of [...this.burntSoon]) if (it.withAll) this.burntSoon.delete(id), this.requestRender();
     });
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
@@ -622,7 +626,7 @@ export class Engine {
     }
     let next: EngineRenderer;
     try {
-      next = mod.create({ canvas, gl, kit: this.kit!, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), interacting: () => this.interacting, building: () => this.builder.isBusy(), photo: this.opts.photo });
+      next = mod.create({ canvas, gl, kit: this.kit!, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), interacting: () => this.interacting, handled: () => this.interacting || this.pointersDown.size > 0, building: () => this.builder.isBusy() || this.heldBack, photo: this.opts.photo });
     } catch (e) {
       console.error(`render mode ${id} failed to start`, e);
       if (!beside) this.renderer = null;
@@ -799,7 +803,7 @@ export class Engine {
 
   getStatus(): EngineStatus {
     const b = this.builder.getStatus(), coming = this.warming ? undefined : this.renderer?.coming?.();
-    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling?.() ? { finishing: true } : {}), ...(coming?.length ? { coming } : {}) };
+    return { warming: this.warming, building: b.building + this.ownPending.size, lastBuildMs: b.lastBuildMs, ...(this.renderer?.pieceStandIn?.() || this.heldBack || this.gluePass?.compiling?.() ? { finishing: true } : {}), ...(coming?.length ? { coming } : {}), ...(!this.warming && this.mode === 'three' && !this.pictureIsCurrent() ? { older: true } : {}) };
   }
 
   onStatus(cb: (s: EngineStatus) => void): () => void {
@@ -832,7 +836,7 @@ export class Engine {
   private emitStatus(): void {
     const s = this.getStatus();
     const l = this.lastStatus;
-    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs && s.finishing === l.finishing && s.coming?.join() === l.coming?.join()) return;
+    if (s.warming === l.warming && s.building === l.building && s.lastBuildMs === l.lastBuildMs && s.finishing === l.finishing && s.older === l.older && s.coming?.join() === l.coming?.join()) return;
     this.lastStatus = s;
     this.statusListeners.forEach((f) => f(s));
   }
@@ -949,6 +953,13 @@ export class Engine {
     this.scenePose = pose;
     if (this.renderer?.renderOrbit) (this.renderer as { pose?: ScenePose }).pose = pose ?? undefined;
     this.requestRender();
+  }
+
+  /** Makes ready what a pose needs of the card as it is now (EngineRenderer.poseSoon). Undefined: given up, or this view makes it at its first picture. */
+  async poseSoon<T>(make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>): Promise<T | undefined> {
+    const p = this.project;
+    if (!p || !this.renderer?.poseSoon) return undefined;
+    return this.renderer.poseSoon(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true), make);
   }
 
   /** Render inputs for cards that are not on screen (the other pages of a folded card), their pieces built. */
@@ -1071,6 +1082,13 @@ export class Engine {
   /** Is something that the picture on screen did without still on its way (Renderer.lack)? */
   awaits(): boolean {
     return this.burntSoon.size > 0 || !!this.renderer?.awaits?.();
+  }
+
+  /** whenIdle, and all of the card as it is now is in the picture on screen: before something that lies over it is taken away. */
+  async whenShown(): Promise<void> {
+    await this.whenIdle();
+    do await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    while (this.awaits() || !this.pictureIsCurrent());
   }
 
   /** What each layer looked like in the last picture on screen. */
@@ -1605,8 +1623,10 @@ export class Engine {
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
     const src = this.renderOn ? this.project : workingView(this.project), make = () => this.renderInput(src, this.behindView, this.byLamp, true);
     // (a held piece dragged: the last input with the piece where it is now; everything in it was brought in already)
-    const held = !this.behindView && !this.byLamp ? this.renderer.heldInputFor?.(src, this.view, make) : undefined, input = held?.input ?? make();
-    if (!held?.quick) this.bringIn(input);
+    const held = !this.behindView && !this.byLamp ? this.renderer.heldInputFor?.(src, this.view, make) : undefined, asked = held?.input ?? make();
+    if (!held?.quick) this.bringIn(asked);
+    // (3D paper builds a card of which much changed in steps: meanwhile the picture is wholly of the one from before)
+    const input = this.renderer.shownFor?.(asked) ?? asked;
     if (this.heldBack) this.requestRender();
     // [W2] did the GPU finish the last frame before this one started? (a fence, never waited for)
     const gl = this.gl;
@@ -1677,7 +1697,7 @@ export class Engine {
       if (gl) this.placeFence(gl);
       // GPU memory hygiene
       const keep = new Set<string>();
-      for (const rl of input.layers) rl.built?.pieces.forEach((p) => keep.add(p.version));
+      for (const rl of input === asked ? input.layers : [...input.layers, ...asked.layers]) rl.built?.pieces.forEach((p) => keep.add(p.version));
       for (const v of this.readied) keep.add(v);
       if (input.candle) for (const rl of [...input.candle.behind, ...input.candle.windows.map((w) => w.rl)]) rl.built?.pieces.forEach((p) => keep.add(p.version));
       for (const rl of input.layers) if (rl.built?.craft) keep.add(rl.built.version);
@@ -1721,7 +1741,7 @@ export class Engine {
       this.lookTimer = 0;
       const r = this.renderer;
       const project = this.project;
-      if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming || this.heldBack) return;
+      if (!r || !project || !this.lastResult || this.raf || this.interacting || this.warming || this.heldBack || !this.pictureIsCurrent()) return;
       const next = this.renderInput(this.renderOn ? project : workingView(project), this.behindView, this.byLamp, true);
       try {
         r.present(this.lastResult, this.view, next);

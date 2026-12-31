@@ -13,11 +13,12 @@ import { lazyHands } from '../../../hands/who';
 import { useRenderMode } from '../../../state/renderMode';
 import { useStore } from '../../../state/store';
 import { SceneBuilder, type Mesh3D, type Scene3D } from '../../../three/scene3d';
+import { finish } from '../../../util/steps';
 import { panelSheet } from '../../../sheet/card';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
 import type { Eye as SeenFrom } from './project';
 import { showPage } from '../pageOps';
-import { edgeIn, faceMid, poseBook, type Book, type Pose, type Turn, type V3 } from './book';
+import { edgeIn, faceMid, panelsSteps, poseBook, type Book, type Pose, type Turn, type V3 } from './book';
 import { pageDents, type PageDent } from './dents';
 import { bookFrom, nominalTarget, pageSize, opened, reachOf, STANDS, type CardPose } from './folded';
 import { carried, carryStep, swingStep, trail, type Carried, type Swing } from './motion';
@@ -46,6 +47,7 @@ export const cardHands = lazyHands(() => import('../../../hands/over'));
 interface Live {
   project: Project;
   inputs: Record<PageId, RenderInput>;
+  builders: Partial<Record<PageId, SceneBuilder>>;
   swing: Swing;
   stand: number;
   flip: number;
@@ -74,10 +76,14 @@ interface Live {
 
 /** The page that is open as a flat card has it (the book bends it): made again when it has changed. */
 interface Flat { builder: SceneBuilder; of: string; scene: Scene3D | null; dented?: PageDent }
-function flattened(f: Flat, open: Scene3D, input: RenderInput, light: LightInfo): Scene3D {
-  if (!f.scene || f.of !== open.version) Object.assign(f, { of: open.version, scene: f.builder.build(input, { light, flat: true, dented: f.dented }) });
+function* flattenedSteps(f: Flat, open: Scene3D, input: RenderInput, light: LightInfo): Generator<void, Scene3D> {
+  if (!f.scene || f.of !== open.version) {
+    const scene = yield* f.builder.buildSteps(input, { light, flat: true, dented: f.dented });
+    Object.assign(f, { of: open.version, scene });
+  }
   return f.scene!;
 }
+const flattened = (...a: Parameters<typeof flattenedSteps>): Scene3D => finish(flattenedSteps(...a));
 
 let live: Live | null = null;
 /** Numbers every pose ever given to the renderer: a key is never used twice. */
@@ -102,19 +108,23 @@ const poseOf = (v: Live): Pose => {
   return { theta, lag: v.stand > 0.02 ? 0 : trail(v.swing), stand: smooth(v.stand), flip: smooth(v.flip), still };
 };
 
-/** The book and how it stands to the lamp, from the four page scenes. */
-function make(v: Live, open: Scene3D, input: RenderInput, light: LightInfo): NonNullable<Live['made']> {
+/** The book and how it stands to the lamp, from the four page scenes. In steps: it takes seconds on a full card (engine.poseSoon). */
+function* makeSteps(v: Pick<Live, 'project' | 'inputs' | 'builders'>, open: Scene3D, input: RenderInput, light: LightInfo): Generator<void, NonNullable<Live['made']>> {
   const front = v.inputs.front.project;
   const fold = v.project.opening!.fold;
   const shownPage = openPage(v.project);
-  const builder = new SceneBuilder();
   const pages = {} as Record<PageId, Scene3D>;
   const of = Object.fromEntries(PAGE_IDS.map((page) => [page, v.inputs[page].project])) as Record<PageId, Project>;
   // (a card with a crease put on it: the book bends the pages, so their scenes are made on a flat card)
   const size = pageSize(front), dents = pageDents(of, fold, size.W, size.H);
   const sheet = panelSheet(front), flat: Flat = { builder: new SceneBuilder(), of: '', scene: null, dented: dents?.[shownPage] };
-  for (const page of PAGE_IDS) pages[page] = page === shownPage ? (sheet || dents ? flattened(flat, open, input, light) : open) : builder.build({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true, dented: dents?.[page] });
+  for (const page of PAGE_IDS)
+    if (page === shownPage) pages[page] = sheet || dents ? yield* flattenedSteps(flat, open, input, light) : open;
+    // (each page has a builder of its own that stays: a page that did not change is there at once)
+    else pages[page] = yield* (v.builders[page] ??= new SceneBuilder()).buildSteps({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true, dented: dents?.[page] });
+  yield;
   const book = bookFrom(of, fold, pages, sheet), { shut, wide } = reachOf(v.project, book);
+  yield* panelsSteps(book);
 
   // standing, the front is turned towards the lamp (a little aside, so that it has a shaded side)
   const theta = opened({ shut, wide }, nominalTarget('standing', fold));
@@ -142,6 +152,9 @@ const provider = (v: Live): ScenePose => ({
   get key() {
     return `card|${v.n}`;
   },
+  get late() {
+    return useStore.getState().project !== v.project;
+  },
   get pages() {
     return v.inputs;
   },
@@ -150,7 +163,7 @@ const provider = (v: Live): ScenePose => ({
     return PAGE_IDS.filter((p) => p !== shown).flatMap((p) => v.inputs[p].layers);
   },
   apply(scene, input, light) {
-    if (!v.made || v.made.lightKey !== lightKeyOf(light) || (v.project.crease && !v.made.book.crumple)) v.made = make(v, scene, input, light);
+    if (!v.made || v.made.lightKey !== lightKeyOf(light) || (v.project.crease && !v.made.book.crumple)) v.made = finish(makeSteps(v, scene, input, light));
     else v.made.book.pages[openPage(v.project)] = v.made.book.crumple?.gentle || v.made.book.dents ? flattened(v.made.flat, scene, input, light) : scene;
     const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
     const [x, y, z] = posed.scene.camera.target;
@@ -308,12 +321,19 @@ export async function showCard(pose: CardPose): Promise<void> {
   if (!live) {
     const mine = ++token;
     useStore.getState().setUi({ status: FOLDING });
-    let inputs: Record<PageId, RenderInput>;
+    let inputs: Record<PageId, RenderInput>, made: Live['made'] | undefined;
+    const builders: Live['builders'] = {};
     try {
       for (;;) {
         inputs = await inputsOf(project);
         // (left again, or another button since: whoever did that has put things right)
         if (mine !== token) return;
+        if (useStore.getState().project === project) {
+          // (the pages are laid and bent beside the picture: the flat card stays in it meanwhile)
+          const pages = { project, inputs, builders };
+          made = await engine.poseSoon((open, input, light) => makeSteps(pages, open, input, light));
+          if (mine !== token) return;
+        }
         const now = useStore.getState().project;
         if (now === project) break;
         if (!now.opening || now.id !== project.id) return leaveCardView();
@@ -325,7 +345,7 @@ export async function showCard(pose: CardPose): Promise<void> {
       return;
     }
     const start = startOf(openPage(project));
-    live = { project, inputs, swing: { theta: start.theta, speed: 0 }, stand: 0, flip: start.flip, target: start.theta, hand: null, standTo: 0, flipTo: start.flip, eye: null, page: null, n: 0, raf: 0, last: 0, wait: 0, made: null, seen: null, carry: null };
+    live = { project, inputs, builders, swing: { theta: start.theta, speed: 0 }, stand: 0, flip: start.flip, target: start.theta, hand: null, standTo: 0, flipTo: start.flip, eye: null, page: null, n: 0, raf: 0, last: 0, wait: 0, made: made ?? null, seen: null, carry: null };
     if (!orbitNow()) useRenderMode.getState().setOrbit({ yawDeg: 0, tiltDeg: 0, zoom: FLAT.zoom });
     engine.setScenePose(provider(live));
     watch();
@@ -416,11 +436,14 @@ function watch(): void {
     if (!s.project.opening || s.project.id !== v.project.id) return leaveCardView();
     const project = s.project;
     const mine = ++token;
-    void inputsOf(project).then((inputs) => {
+    void inputsOf(project).then(async (inputs) => {
+      if (mine !== token || live !== v) return;
+      // (until all of it is there the picture is of the card from before: `late`)
+      const made = await engine.poseSoon((open, input, light) => makeSteps({ project, inputs, builders: v.builders }, open, input, light));
       if (mine !== token || live !== v) return;
       v.project = project;
       v.inputs = inputs;
-      v.made = null;
+      v.made = made ?? null;
       v.n = ++stamp;
       engine.requestRender();
     }).catch((e) => {

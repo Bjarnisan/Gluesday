@@ -96,13 +96,15 @@ export function engineHost(source: () => HTMLCanvasElement | null): StageHost {
     shown: () => engine.getProject(),
     built: (ids) => {
       const p = engine.getProject();
-      if (!p) return false;
+      // (they are cut out of the picture: it has to have them)
+      if (!p || (engine.getRenderMode() === 'three' && !engine.pictureIsCurrent())) return false;
       return ids.every((id) => {
         const l = p.layers.find((x) => x.id === id);
         return !!l && (l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter' || !!engine.builder.latest(id));
       });
     },
-    waits: () => !!engine.getView().orbit && !engine.pictureIsCurrent(),
+    // (3D paper too shows the card from before while a large change is put together)
+    waits: () => (!!engine.getView().orbit || engine.getRenderMode() === 'three') && !engine.pictureIsCurrent(),
     onFrame: (fn) => engine.onFrame(fn),
     liftedCorner,
     now: () => performance.now(),

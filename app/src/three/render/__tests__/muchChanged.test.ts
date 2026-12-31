@@ -1,5 +1,8 @@
-/** 3D paper after a fire: the card from before stays in the picture while the burnt one is built in steps, and what was made of it is thrown away when the card changes. */
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+/**
+ * 3D paper when much of the card changes at once (a fire here): the card from before stays in the picture while the new one is built in steps, and what was
+ * made of it is thrown away when the card changes. What is quick, small, or under a hand is shown as ever.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderInput } from '../../../render/contracts';
 import type { Project } from '../../../model/types';
 import type { Scene3D } from '../../scene3d';
@@ -32,108 +35,150 @@ beforeAll(async () => {
   // (the pieces as they came from the builder for each card, whichever is asked for)
   const inputs = new Map<unknown, RenderInput>();
   for (const q of [start, burnt]) { for (const l of q.layers) await E.engine.builder.ensure(q, l); inputs.set(q.burn, E.engine.renderInput(q)); }
-  make = (q) => { const has = inputs.get(q.burn)!; return { ...has, project: q, layers: has.layers.map((rl, i) => { const l = q.layers[i]; return l.transform === has.project.layers[i].transform ? { ...rl, layer: l === has.project.layers[i] ? rl.layer : l } : { ...rl, layer: l, layerMatrix: E.layerMatrix(l, rl.built) }; }) }; };
+  make = (q) => {
+    const has = inputs.get(q.burn)!;
+    return { ...has, project: q, layers: q.layers.map((l) => { const i = has.project.layers.findIndex((v) => v.id === l.id), rl = has.layers[i], was = has.project.layers[i]; return l === was ? rl : { ...rl, layer: l, ...(l.transform === was.transform ? {} : { layerMatrix: E.layerMatrix(l, rl.built) }) }; }) };
+  };
 }, 60_000);
 
-let r: any, state: { holding: boolean; building: boolean }, whole: Scene3D, drawn: string[];
+let r: any, state: { holding: boolean; building: boolean; moved: boolean }, whole: Scene3D, drawn: string[];
 beforeEach(() => {
   const builder = new Builder(), first = make(start);
   whole = builder.build(first);
-  state = { holding: false, building: false };
+  state = { holding: false, building: false, moved: false };
+  // (a clock by which nothing is quick, so that every build goes in steps)
+  let clock = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => (clock += 100));
   drawn = [];
-  r = Object.assign(Object.create(Three.prototype), {
-    host: { interacting: () => state.holding, building: () => state.building }, builder, again: null, held: null, pose: undefined, want: { passes: 64, spread: true }, filing: false, gone: false, pending: null,
-    invalidate: () => void drawn.push('again'), putOff: () => ({ later: undefined, note: (s: unknown) => s }),
-    scene: { key: keyOf(first), built: whole, scene: whole, epoch: 0, shapes: 0, from: first },
+  r = Object.assign(Object.create(Three.prototype, { ready: { value: true } }), {
+    host: { interacting: () => state.holding, building: () => state.building, requestRender: () => void drawn.push('again') }, builder, again: null, anew: null, held: null, lack: () => {}, sceneLight: () => ({ light: undefined }), sceneAsk: (i: RenderInput) => ({ input: i, key: keyOf(i), swell: null }), pose: undefined, want: { passes: 64, spread: true }, filing: false, gone: false, pending: null,
+    invalidate: () => {}, sheets: { dropSpare: () => {} }, dress: async () => {}, putOff: () => ({ later: undefined, note: (s: unknown) => s }),
+    scene: { key: keyOf(first), built: whole, scene: whole, epoch: 0, shapes: 0, from: first, raw: first },
   });
 });
+afterEach(() => void vi.restoreAllMocks());
 /** One picture of this card: the scene it goes on from. */
-const picture = (p: Project): Scene3D => { const i = make(p); return r.rebuilt(i, keyOf(i), 0, undefined, null).built; };
+const look = (i: RenderInput): Scene3D => {
+  if (state.moved) r.held = {};
+  const now = r.shownFor(i);
+  r.held = null;
+  // (all of one card: what it is drawn from is what its scene was built from, or it is built in one go)
+  if (now !== i) expect(now).toBe(r.scene.raw);
+  return now === i && keyOf(i).join() !== r.scene.key.join() ? (null as never) : r.scene.built;
+};
+/** The card on its way is built and ready to be shown. */
+const built = async (): Promise<void> => { const { anew } = r; await anew.job.done; for (let n = 0; n < 9 && !anew.built; n++) await Promise.resolve(); };
+const picture = (p: Project): Scene3D => look(make(p));
 const bits = (s: Scene3D): string => [s.version, s.topMm, ...[...s.sheets, ...s.solids].map((q) => `${q.id} ${q.meshVersion} ${q.mesh.position.reduce((n, v, k) => (Math.imul(n, 31) + Math.round(v * 1e6) + k) | 0, 7)} ${q.mesh.index.length}`)].join('\n');
 const sameBits = (a: Scene3D, b: Scene3D): void => {
   expect(bits(a)).toBe(bits(b));
   a.sheets.forEach((s, i) => expect(s.mesh.position).toEqual(b.sheets[i].mesh.position));
 };
 
-describe('3D paper after a fire', () => {
+describe('3D paper when much of the card changes', () => {
   it('shows the card from before until the burnt one is there, which is the one that is built in one go', async () => {
     expect(picture(burnt)).toBe(whole);
-    const { again } = r;
+    expect(r.current()).toBe(false);
+    const { anew: again } = r;
     let told = false;
-    void again.burnt.until.then(() => (told = true));
-    expect(r.pending).not.toBeNull();
+    void again.until.then(() => (told = true));
     expect(picture(burnt)).toBe(whole);
-    expect(r.again).toBe(again);
-    await again.job.done;
-    await Promise.resolve();
+    expect(r.anew).toBe(again);
+    await built();
     // (built, and still not in a picture: what waits for it goes on waiting)
     expect([drawn.length, told]).toEqual([1, false]);
     const now = picture(burnt);
     await Promise.resolve();
     expect(told).toBe(true);
-    expect(r.again).toBeNull();
+    expect(r.anew).toBeNull();
     expect(now).not.toBe(whole);
     expect(r.scene.epoch).toBe(1);
     sameBits(now, new Builder().build(make(burnt)));
     // and back again, as undo does
     expect(picture(start)).toBe(now);
-    await r.again.job.done;
+    await built();
     sameBits(picture(start), whole);
   }, 60_000);
 
   it('throws away what it has when the card changes meanwhile, and builds the card as it now is', async () => {
     picture(burnt);
-    const { again } = r, other = { ...burnt, background: { ...burnt.background, color: '#336699' } };
+    const { anew: again } = r, other = { ...burnt, background: { ...burnt.background, color: '#336699' } };
     let told = false;
-    void again.burnt.until.then(() => (told = true));
+    void again.until.then(() => (told = true));
     expect(picture(other)).toBe(whole);
     expect(await again.job.done).toBeUndefined();
     expect(told).toBe(true);
-    expect(r.again).not.toBe(again);
-    await r.again.job.done;
+    expect(r.anew).not.toBe(again);
+    await built();
     sameBits(picture(other), new Builder().build(make(other)));
     // taken back before it is there: nothing is built
-    r.scene = { ...r.scene, built: whole, scene: whole, key: keyOf(make(start)), from: make(start) };
+    r.scene = { ...r.scene, built: whole, scene: whole, key: keyOf(make(start)), from: make(start), raw: make(start) };
     picture(burnt);
-    const last = r.again;
+    const last = r.anew;
     expect(picture(start)).toBe(whole);
-    expect(r.again).toBeNull();
+    expect(r.anew).toBeNull();
     expect(await last.job.done).toBeUndefined();
   }, 60_000);
 
   it('waits for the pieces that burnt, and is built once, not first with the old ones', async () => {
     const all = make(burnt), was = make(start), early: RenderInput = { ...all, layers: all.layers.map((rl, i) => ({ ...rl, built: was.layers[i].built })) };
-    const show = (i: RenderInput): Scene3D => r.rebuilt(i, keyOf(i), 0, undefined, null).built;
+    const show = look;
     state.building = true;
     expect(show(early)).toBe(whole);
-    expect([r.again.job, !!r.again.burnt]).toEqual([null, true]);
+    expect([r.anew.job, !!r.anew.until]).toEqual([null, true]);
     expect(show(early)).toBe(whole);
     state.building = false;
     expect(show(all)).toBe(whole);
-    await r.again.job.done;
+    await built();
     sameBits(show(all), new Builder().build(all));
     // (one that comes later still: the same way)
-    r.scene = { ...r.scene, from: early, key: keyOf(early) };
+    r.scene = { ...r.scene, from: early, raw: early, key: keyOf(early) };
     show(all);
-    expect(r.again?.burnt).toBeDefined();
-    r.dropAgain();
+    expect(r.anew?.until).toBeDefined();
+    r.dropAnew();
   }, 60_000);
 
-  it('does not wait under a hand, for a file, or when a piece was moved as well: the card is built in one go there', () => {
-    const none = (p: Project): void => { picture(p); expect(r.again).toBeNull(); };
+  it('does not wait under a hand, or when a piece was let go just now: the card is built in one go there', () => {
+    const none = (p: Project): void => { picture(p); expect(r.anew).toBeNull(); };
     state.holding = true;
     none(burnt);
     state.holding = false;
-    r.filing = true;
+// (drawn elsewhere than the scene has it: it would jump back)
+    state.moved = true;
     none(burnt);
-    r.filing = false;
-    none({ ...burnt, layers: burnt.layers.map((l, i) => (i ? l : { ...l, transform: { ...l.transform, x: l.transform.x + 5 } })) });
+    state.moved = false;
     // (looked at from closer while it is being built, it goes on)
     picture(burnt);
-    const { again } = r;
+    const { anew: again } = r;
     state.holding = true;
     picture(burnt);
-    expect(r.again).toBe(again);
-    r.dropAgain();
+    expect(r.anew).toBe(again);
+    r.dropAnew();
   });
+
+  it('is not overtaken by the card from before, which was being built again for its hot glue', async () => {
+    let dropped = false;
+    r.again = { job: { cancel: () => void (dropped = true), done: new Promise(() => {}) }, key: r.scene.key, shapes: 0, built: whole };
+    picture(burnt);
+    expect([dropped, r.again]).toEqual([true, null]);
+    await built();
+    sameBits(picture(burnt), new Builder().build(make(burnt)));
+  }, 60_000);
+
+  it('is for large changes: two pieces or more, or the card itself, and not one piece, another card or another size', () => {
+    const edit = (n: number): Project => ({ ...start, layers: start.layers.map((l, i) => (i < n ? { ...l, opacity: 0.9 } : l)) });
+    const goes = (p: Project): boolean => { picture(p); const on = !!r.anew; r.dropAnew(); return on; };
+    expect([goes(start), goes(edit(1)), goes(edit(2))]).toEqual([false, false, true]);
+    expect([goes({ ...start, layers: start.layers.slice(1) }), goes({ ...start, layers: [] })]).toEqual([false, true]);
+    expect(goes({ ...start, background: { ...start.background, edge: 'torn' } })).toBe(true);
+    expect([goes({ ...burnt, id: 'another' }), goes({ ...burnt, canvas: { ...burnt.canvas } })]).toEqual([false, false]);
+  });
+
+  it('is in the very next picture when it is quick', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(5);
+    const now = picture(burnt);
+    expect(now).not.toBe(whole);
+    expect([r.anew, r.current(), r.scene.epoch]).toEqual([null, true, 1]);
+    sameBits(now, new Builder().build(make(burnt)));
+  }, 60_000);
 });
