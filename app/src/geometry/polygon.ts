@@ -490,17 +490,22 @@ export function dedupe(pts: readonly Vec2[], eps = 1e-6, closed = true): Ring {
 // Self intersections
 // ---------------------------------------------------------------------------
 
-/** Uniform-grid broad phase over ring segments. Calls fn(i, j) for candidate pairs (i < j). */
-function forEachSegmentPair(pts: readonly Vec2[], fn: (i: number, j: number) => boolean | void): void {
-  const n = pts.length;
-  if (n < 4) return;
-  const b = bounds([pts]);
+/** The grid of forEachSegmentPair: its box, and how wide a cell is. */
+function gridOf(pts: readonly Vec2[]): { b: ReturnType<typeof bounds>; cell: number } {
+  const n = pts.length, b = bounds([pts]);
   let total = 0;
   for (let i = 0; i < n; i++) {
     const a = pts[i], c = pts[(i + 1) % n];
     total += Math.abs(a[0] - c[0]) + Math.abs(a[1] - c[1]);
   }
-  const cell = Math.max(1e-6, (2 * total) / n, Math.max(b.maxX - b.minX, b.maxY - b.minY) / 2048);
+  return { b, cell: Math.max(1e-6, (2 * total) / n, Math.max(b.maxX - b.minX, b.maxY - b.minY) / 2048) };
+}
+
+/** Uniform-grid broad phase over ring segments. Calls fn(i, j) for candidate pairs (i < j); a pair that shares several cells comes several times. */
+function forEachSegmentPair(pts: readonly Vec2[], fn: (i: number, j: number) => boolean | void): void {
+  const n = pts.length;
+  if (n < 4) return;
+  const { b, cell } = gridOf(pts);
   const gw = Math.max(1, Math.ceil((b.maxX - b.minX) / cell) + 1);
   const grid = new Map<number, number[]>();
   for (let i = 0; i < n; i++) {
@@ -515,27 +520,28 @@ function forEachSegmentPair(pts: readonly Vec2[], fn: (i: number, j: number) => 
         l.push(i);
       }
   }
-  const seen = new Set<number>();
-  for (const l of grid.values()) {
-    for (let p = 0; p < l.length; p++)
-      for (let q = p + 1; q < l.length; q++) {
-        let i = l[p], j = l[q];
-        if (i > j) [i, j] = [j, i];
-        if (j - i <= 1 || (i === 0 && j === n - 1)) continue; // adjacent
-        const key = i * n + j;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        if (fn(i, j) === true) return;
-      }
-  }
+  for (const l of grid.values()) if (pairsOf(l, n, fn)) return;
+}
+
+/** The pairs of one cell (segments are entered in their order, so i < j). true: `fn` has seen enough. */
+function pairsOf(l: readonly number[], n: number, fn: (i: number, j: number) => boolean | void): boolean {
+  for (let p = 0; p < l.length; p++)
+    for (let q = p + 1; q < l.length; q++) {
+      const i = l[p], j = l[q];
+      if (j - i <= 1 || (i === 0 && j === n - 1)) continue; // adjacent
+      if (fn(i, j) === true) return true;
+    }
+  return false;
 }
 
 /** All proper self intersections of a closed ring: pairs of segment indices. */
 export function selfIntersections(pts: readonly Vec2[]): [number, number][] {
   const n = pts.length;
-  const out: [number, number][] = [];
+  const out: [number, number][] = [], had = new Set<number>();
   forEachSegmentPair(pts, (i, j) => {
-    if (segmentIntersection(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) out.push([i, j]);
+    if (!segmentIntersection(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]) || had.has(i * n + j)) return;
+    had.add(i * n + j);
+    out.push([i, j]);
   });
   return out;
 }
@@ -560,27 +566,71 @@ export function hasSelfIntersections(pts: readonly Vec2[]): boolean {
 export function removeSelfIntersections(ring: readonly Vec2[], maxIter = 200): Ring {
   let cur: Ring = dedupe(ring, 1e-9);
   const sign = Math.sign(signedArea(cur)) || 1;
-  for (let it = 0; it < maxIter && cur.length >= 4; it++) {
-    const n = cur.length;
-    let found: { i: number; j: number; x: number; y: number } | null = null;
-    forEachSegmentPair(cur, (i, j) => {
-      const h = segmentIntersection(cur[i], cur[(i + 1) % n], cur[j], cur[(j + 1) % n]);
-      if (h) {
-        found = { i, j, x: h.x, y: h.y };
-        return true;
-      }
-    });
-    if (!found) break;
-    const { i, j, x, y } = found as { i: number; j: number; x: number; y: number };
+  if (cur.length < 4) return cur;
+  // All crossings are looked for once and carried along: what is cut off takes its own with it, and only the two shortened segments are new.
+  let hits = selfIntersections(cur);
+  for (let it = 0; it < maxIter && cur.length >= 4 && hits.length; it++) {
+    const n = cur.length, [i, j] = hits.length > 1 ? firstInGrid(cur, hits) : hits[0];
+    const { x, y } = segmentIntersection(cur[i], cur[(i + 1) % n], cur[j], cur[(j + 1) % n])!;
     // loop A: X, i+1 .. j ; loop B: X, j+1 .. i (wrapping)
     const A: Ring = [[x, y]];
     for (let k = i + 1; k <= j; k++) A.push(cur[k]);
     const B: Ring = [[x, y]];
     for (let k = j + 1; k < n + i + 1; k++) B.push(cur[k % n]);
-    const aA = signedArea(A) * sign, aB = signedArea(B) * sign;
-    cur = dedupe(aA >= aB ? A : B, 1e-9);
+    const aA = signedArea(A) * sign, aB = signedArea(B) * sign, inA = aA >= aB, next = dedupe(inA ? A : B, 1e-9);
+    // (where points fell together the numbers no longer run on: all is looked for again)
+    hits = next.length === (inA ? A : B).length ? carried(next, hits, inA ? i + 1 : j + 1, n) : selfIntersections(next);
+    cur = next;
   }
   return cur;
+}
+
+/**
+ * The crossings of a loop cut out of a ring of `n`: `next` is the new point and then the ring's points from number `from` on. Of its segments the
+ * first and the last end in the new point; the others are segments of the ring, k of the loop being from + k - 1 of the ring.
+ */
+function carried(next: Ring, hits: readonly [number, number][], from: number, n: number): [number, number][] {
+  const m = next.length, out: [number, number][] = [];
+  if (m < 4) return out;
+  const apart = (p: number, q: number): boolean => q - p > 1 && !(p === 0 && q === m - 1);
+  for (const [i, j] of hits) {
+    const p = ((i - from + n) % n) + 1, q = ((j - from + n) % n) + 1;
+    // (1 .. m - 2: whole segments that are still there)
+    if (p <= m - 2 && q <= m - 2 && apart(Math.min(p, q), Math.max(p, q))) out.push(p < q ? [p, q] : [q, p]);
+  }
+  for (let k = 1; k < m; k++) {
+    if (apart(0, k) && segmentIntersection(next[0], next[1], next[k], next[(k + 1) % m])) out.push([0, k]);
+    if (k < m - 1 && apart(k, m - 1) && segmentIntersection(next[k], next[k + 1], next[m - 1], next[0])) out.push([k, m - 1]);
+  }
+  return out;
+}
+
+/**
+ * The crossing that forEachSegmentPair would come to first. It goes through the cells in the order in which the segments, one after another, first
+ * enter them, and through the pairs of a cell in order: so the first is found with the first segment that enters a cell two crossing segments share.
+ */
+function firstInGrid(pts: Ring, hits: readonly [number, number][]): [number, number] {
+  const n = pts.length, { b, cell } = gridOf(pts);
+  const cellsOf = (i: number): [number, number, number, number] => {
+    const a = pts[i], c = pts[(i + 1) % n];
+    return [Math.floor((Math.min(a[0], c[0]) - b.minX) / cell), Math.floor((Math.min(a[1], c[1]) - b.minY) / cell), Math.floor((Math.max(a[0], c[0]) - b.minX) / cell), Math.floor((Math.max(a[1], c[1]) - b.minY) / cell)];
+  };
+  const shared = hits.map(([i, j]) => {
+    const p = cellsOf(i), q = cellsOf(j);
+    return { i, j, x0: Math.max(p[0], q[0]), y0: Math.max(p[1], q[1]), x1: Math.min(p[2], q[2]), y1: Math.min(p[3], q[3]) };
+  });
+  for (let s = 0; s < n; s++) {
+    const [x0, y0, x1, y1] = cellsOf(s);
+    let best: [number, number, number, number] | null = null;
+    for (const h of shared) {
+      const gx = Math.max(x0, h.x0), gy = Math.max(y0, h.y0);
+      if (gx > Math.min(x1, h.x1) || gy > Math.min(y1, h.y1)) continue;
+      const d = best ? gy - best[0] || gx - best[1] || h.i - best[2] || h.j - best[3] : -1;
+      if (d < 0) best = [gy, gx, h.i, h.j];
+    }
+    if (best) return [best[2], best[3]];
+  }
+  return hits[0];
 }
 
 // ---------------------------------------------------------------------------

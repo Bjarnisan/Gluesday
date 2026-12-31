@@ -24,8 +24,21 @@ import { smoothedFolds, smoothedOf } from './smoothed';
 import { coreTone, frayed, hazy } from './shape/tear';
 
 const v3 = (a: readonly number[]): V3 => [a[0], a[1], a[2]];
-const dec = (v: number): number => (v <= 10.31 ? v / 3294.6 : Math.pow((v / 255 + 0.055) / 1.055, 2.4));
-const enc = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)));
+const decoded = (v: number): number => (v <= 10.31 ? v / 3294.6 : Math.pow((v / 255 + 0.055) / 1.055, 2.4));
+const encoded = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)));
+/**
+ * Both are asked several times for every texel of every face, and a power is slow. A byte is looked up. Of light, a stretch of 1/STRETCHES in which
+ * every value gives the same byte knows it; where the byte changes on the way (-1) it is worked out. So both say what they said, to the last bit.
+ */
+const STRETCHES = 1 << 15, bytes = Float64Array.from({ length: 256 }, (_, v) => decoded(v));
+let light: Int16Array | null = null;
+const lights = (): Int16Array => (light ??= Int16Array.from({ length: STRETCHES }, (_, i) => { const a = encoded((i / STRETCHES) * (1 - 1e-9)), b = encoded(((i + 1) / STRETCHES) * (1 + 1e-9)); return a === b ? a : -1; }));
+const dec = (v: number): number => { const b = v & 255; return b === v ? bytes[b] : decoded(v); };
+const enc = (v: number): number => {
+  if (!(v >= 0 && v < 1)) return encoded(v);
+  const b = (light ?? lights())[(v * STRETCHES) | 0];
+  return b >= 0 ? b : encoded(v);
+};
 
 /** How much of a foil is mirror (the rest keeps a facet that looks into a dark corner from going black), and how much deeper its crumples
  * are drawn than in the 3D paper mode: the eye looks straight down with parallel rays, so only the crumples tell the facets apart. */

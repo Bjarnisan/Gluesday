@@ -25,7 +25,7 @@
 import { waitRenderIdle } from './lib.mjs';
 
 /** In the page. */
-async function dress(name) {
+export async function dress(name) {
   const st = () => window.__store.getState(), F = window.__projectIO.factory;
   const look = (id, part, patch) => st().updateLayer(id, (d) => { d.look = { ...d.look, [part]: { ...(d.look[part] ?? {}), ...patch } }; });
   const add = (l, id, seed) => st().addLayer({ ...l, id, seed });

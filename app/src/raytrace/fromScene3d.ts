@@ -30,10 +30,10 @@ import { glueMatter, tapeMatter } from './matter/table';
 import { browned, realTape } from './shape/tapeReal';
 import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
-import { dustOn } from './matter/dust';
+import { dustSteps } from './matter/dust';
 import { finish } from '../util/steps';
 import { barePaper, withoutBand } from './shape/bare';
-import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edgeMarks, offWhite, overSide, singed, thinBurnt, toEdges, unmarked, type InMarks } from './shape/charred';
+import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edgeMarks, offWhite, overSide, singed, thinBurntSteps, toEdges, unmarked, type InMarks } from './shape/charred';
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSide, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
@@ -276,7 +276,7 @@ function layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): { sc:
 
 /** The same in small parts, one sheet at a time, for a page that has to answer in between. */
 export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<void, RtScene> {
-  const scene = o.quality === 'photo' ? thinBurnt(given) : given;
+  const scene = o.quality === 'photo' ? yield* thinBurntSteps(given) : given;
   const { sc, made: yarns, beside } = o.quality === 'photo' && o.yarn?.size ? layYarn(scene, o.yarn) : { sc: scene, made: new Map() as Yarns, beside: new Set<Solid3D>() };
   const materials: RtMaterial[] = [];
   const textures: RtTexture[] = [];
@@ -571,7 +571,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   }
 
   // (a trace of dust, where it would come to lie: matter/dust.ts)
-  if (photo && o.dust) for (const d of dustOn(sc, o.dust, o.seed)) out.push({ ...d.mesh, material: materials.push(d.material) - 1, layerId: 'card' });
+  if (photo && o.dust) for (const d of yield* dustSteps(sc, o.dust, o.seed)) out.push({ ...d.mesh, material: materials.push(d.material) - 1, layerId: 'card' });
 
   const rigLights: RtRigLight[] = sc.lights
     .filter((l) => luminance(v3(l.color)) > 1e-5)

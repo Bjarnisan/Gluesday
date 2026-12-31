@@ -92,12 +92,31 @@ const FILM_MM = 0.02;
 export const PEELS_ID = 'card#peels';
 /** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
-/** (the builder runs on every change of the card; these two take some ms a piece) */
-const HURT = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof knocked> }>(), BEND = new WeakMap<BuiltPiece, { key: string; value: Lies['bend'] }>(), CRINKLED = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof foilOutline> }>();
+/** (the builder runs on every change of the card; these take some ms a piece) */
+const HURT = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof knocked> }>(), BEND = new WeakMap<BuiltPiece, { key: string; value: Lies['bend'] }>(), CRINKLED = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof foilOutline> }>(),
+  PADS = new WeakMap<BuiltPiece, { key: string; value: Ring[] }>(), FLAPS = new WeakMap<BuiltPiece, { key: string; value: Ring[] }>();
 function remembered<T>(map: WeakMap<BuiltPiece, { key: string; value: T }>, piece: BuiltPiece, key: string, make: () => T): T {
   let hit = map.get(piece);
   if (hit?.key !== key) map.set(piece, (hit = { key, value: make() }));
   return hit.value;
+}
+/** Outlines, in texels, of where a picture of the piece's size is over a half. */
+function traced(piece: BuiltPiece, at: (i: number) => number): Ring[] {
+  const g = new Float32Array(piece.width * piece.height);
+  for (let i = 0; i < g.length; i++) g[i] = at(i);
+  return marchingSquares(g, piece.width, piece.height, 0.5, { minVertices: 4 });
+}
+const less = (a: Float32Array, b: Float32Array): Float32Array => { const o = new Float32Array(a.length); for (let i = 0; i < o.length; i++) o[i] = a[i] - b[i]; return o; };
+/** The highest z of a mesh. It is asked for every mesh in every build, and most of them are the ones of the build before. */
+const HIGHEST = new WeakMap<Float32Array, number>();
+function highest(position: Float32Array): number {
+  let top = HIGHEST.get(position);
+  if (top === undefined) {
+    top = -Infinity;
+    for (let k = 2; k < position.length; k += 3) if (position[k] > top) top = position[k];
+    HIGHEST.set(position, top);
+  }
+  return top;
 }
 /** Mesh3D.nearFire of points (x, y at `stride`), from the distance to the fire's outline. */
 export function nearFireOf(xy: Float32Array, stride: number, fire: (x: number, y: number) => number): Float32Array {
@@ -264,6 +283,9 @@ const cross2 = (ax: number, ay: number, bx: number, by: number) => ax * by - ay 
 /** Extrudes a flat mesh between the two height functions. `plus`: a height with sharp folds, on top of `bottom`. */
 const LIVE_STEEP = 2.4, LIVE_STEEP_PIECE = 1.8;
 
+/** (three numbers in a row: a list made for each was half of the time a mesh took) */
+const put3 = (to: Float32Array | Uint32Array, at: number, a: number, b: number, c: number): void => { to[at] = a; to[at + 1] = b; to[at + 2] = c; };
+
 function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: number, Y: number) => number, kinks?: (X: number, Y: number) => number): Generator<void, Mesh3D> {
   const n = tri.xy.length / 2;
   const nb = tri.boundary.length / 2;
@@ -309,8 +331,8 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
     const d = onRim[i] ? 0 : Math.max(0, s.edge(u, v));
     const z = (kinks ? zAt(X, Y) + kinks(X, Y) : zAt(X, Y)) + (s.foil ? s.foil.z(u, v) : 0);
-    position.set([X + F.a * inX[i] + F.c * inY[i], Y + F.b * inX[i] + F.d * inY[i], z + s.thickness(d, u, v)], 3 * i);
-    position.set([X, Y, (s.tear ? z + s.thickness(100) * s.tear.hollow(u, v) : z) + (s.under ? s.under(u, v) : 0)], 3 * (n + i));
+    put3(position, 3 * i, X + F.a * inX[i] + F.c * inY[i], Y + F.b * inX[i] + F.d * inY[i], z + s.thickness(d, u, v));
+    put3(position, 3 * (n + i), X, Y, (s.tear ? z + s.thickness(100) * s.tear.hollow(u, v) : z) + (s.under ? s.under(u, v) : 0));
     let gx = 0, gy = 0;
     if (typeof bottom !== 'number') {
       gx = (zAt(X + H, Y) - zAt(X - H, Y)) / (2 * H);
@@ -328,7 +350,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
       gy += F.b * fu + F.d * fv;
     }
     let l = 1 / Math.hypot(gx, gy, 1);
-    normal.set([gx * l, gy * l, -l], 3 * (n + i));
+    put3(normal, 3 * (n + i), gx * l, gy * l, -l);
     if (s.tear) {
       const h = 0.05, t = s.thickness(100), tu = (t * (s.tear.share(u + h, v) - s.tear.share(u - h, v))) / (2 * h), tv = (t * (s.tear.share(u, v + h) - s.tear.share(u, v - h))) / (2 * h);
       gx += F.a * tu + F.c * tv;
@@ -342,22 +364,22 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
       gy += st * (F.b * gu + F.d * gv);
       l = 1 / Math.hypot(gx, gy, 1);
     }
-    normal.set([-gx * l, -gy * l, l], 3 * i);
+    put3(normal, 3 * i, -gx * l, -gy * l, l);
     const dr = s.decal?.rect;
     const tu = dr ? (X - dr[0]) / (dr[2] - dr[0]) : u * s.uvScale[0], tv = dr ? (-Y - dr[1]) / (dr[3] - dr[1]) : -v * s.uvScale[1];
-    uv.set([tu, tv], 2 * i);
-    uv.set([tu, tv], 2 * (n + i));
+    uv[2 * i] = uv[2 * (n + i)] = tu;
+    uv[2 * i + 1] = uv[2 * (n + i) + 1] = tv;
     const px = u * cg + v * sg, py = -u * sg + v * cg;
-    paperMm.set([px, py], 2 * i);
-    paperMm.set([px, py], 2 * (n + i));
+    paperMm[2 * i] = paperMm[2 * (n + i)] = px;
+    paperMm[2 * i + 1] = paperMm[2 * (n + i) + 1] = py;
     edgeMm[i] = edgeMm[n + i] = d;
   }
   // front (counter-clockwise from above) and back; a mirrored sheet turns every triangle round
   const flip = F.mirrored;
   for (let t = 0; t < nt; t += 3) {
-    const [a, b, c] = [tri.index[t], tri.index[t + 1], tri.index[t + 2]];
-    index.set(flip ? [a, c, b] : [a, b, c], t);
-    index.set(flip ? [n + a, n + b, n + c] : [n + a, n + c, n + b], nt + t);
+    const a = tri.index[t], b = tri.index[t + (flip ? 2 : 1)], c = tri.index[t + (flip ? 1 : 2)];
+    put3(index, t, a, b, c);
+    put3(index, nt + t, n + a, n + c, n + b);
   }
   // walls, 4 vertices per outline edge
   const nx = new Float32Array(nb), ny = new Float32Array(nb), len = new Float32Array(nb);
@@ -767,7 +789,7 @@ export class SceneBuilder {
           if (spec.kind !== 'film' && this.air && !spec.decal) this.lain.push(spec.rings.map((r) => r.map(([u, v]) => toWorld(spec.frame, u, v))));
           if (spec.kind !== 'film') placed.push({ ...box, version });
           else films.push({ top, cover: coverOf(spec, 0.5 * ground.cell), version });
-          for (let k = 2; k < mesh.position.length; k += 3) if (mesh.position[k] > topMm) topMm = mesh.position[k];
+          topMm = Math.max(topMm, highest(mesh.position));
           const material = piece && !spec.decal ? pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0, !this.photo) : filmMaterial(rl, spec);
           sheets.push({
             id: spec.id, layerId: rl.layer.id, kind: spec.kind, mesh, meshVersion: version,
@@ -801,7 +823,7 @@ export class SceneBuilder {
       }
     }
     if (solids.some((s) => s.pom && !s.stem)) pressPoms(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i])));
-    for (const s of solids) for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
+    for (const s of solids) topMm = Math.max(topMm, highest(s.mesh.position));
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 
     const behind = this.holes.length ? yield* this.behind(input, ppm, W, H, bow, used) : [];
@@ -1134,7 +1156,7 @@ export class SceneBuilder {
       const z = bare, i0 = Math.round((support.x0 - ground.x0) / ground.cell), j0 = Math.round((support.y0 - ground.y0) / ground.cell);
       for (let j = 0; j < support.h; j++) for (let i = 0; i < support.w; i++) bent[j * support.w + i] = z[Math.min(ground.h - 1, j0 + j) * ground.w + Math.min(ground.w - 1, i0 + i)];
     }
-    const flat: Grid = bent ? { ...support, z: support.z.map((z, i) => z - bent[i]) } : support;
+    const flat: Grid = bent ? { ...support, z: less(support.z, bent) } : support;
     // (photo: paper gives way as paper does. A crumpled card has done all its bending, and tape is no paper)
     const paper = this.photo && spec.piece && !raised && !creased && !this.crease ? { thicknessMm: spec.thickness(100), seed: spec.waveSeed, held: (X: number, Y: number) => { const [u, v] = toSheet(F, X, Y); return Math.max(spec.life?.held?.(u, v) ?? 1, spec.free ? 1 - spec.free(u, v) : 0); } } : null;
     const b = paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5));
@@ -1177,7 +1199,7 @@ export class SceneBuilder {
     }
     yield* this.pause();
     if (paper) {
-      const rise = bent ? { ...b, z: b.z.map((z, i) => z - bent[i]) } : b;
+      const rise = bent ? { ...b, z: less(b.z, bent) } : b;
       yield* this.inParts(this.photo!.asPaper(rise, flat, paper));
       if (bent) for (let i = 0; i < bent.length; i++) b.z[i] = rise.z[i] + bent[i];
     }
@@ -1510,9 +1532,7 @@ export class SceneBuilder {
     let pads: Ring[] | undefined;
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G
-      const g = new Float32Array(piece.width * piece.height);
-      for (let i = 0; i < g.length; i++) g[i] = Math.max(piece.glue![4 * i], piece.glue![4 * i + 1]) / 255;
-      pads = this.trim(marchingSquares(g, piece.width, piece.height, 0.5, { minVertices: 4 }).map((r) => toMm(r, 0, 0)), F, W, H).clipped;
+      pads = this.trim(remembered(PADS, piece, '', () => traced(piece, (i) => Math.max(piece.glue![4 * i], piece.glue![4 * i + 1]) / 255)).map((r) => toMm(r, 0, 0)), F, W, H).clipped;
     }
     out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, life, ...(vinyl ? { wave: 0.015, stiffness: 0.1 } : {}),...(handled && !foam ? { handled } : {}), ...(this.hotRest.length ? { free: onHot } : {}), pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });
     if (relief && crinkled) {
@@ -1526,9 +1546,7 @@ export class SceneBuilder {
       });
     }
     if (flaps) {
-      const g = new Float32Array(piece.width * piece.height);
-      for (let i = 0; i < g.length; i++) g[i] = piece.fields[4 * i + 1];
-      const fr = this.trim(marchingSquares(g, piece.width, piece.height, 0.5, { minVertices: 4 }).map((r) => toMm(r, 0, 0)), F, W, H, over0).clipped;
+      const fr = this.trim(remembered(FLAPS, piece, '', () => traced(piece, (i) => piece.fields[4 * i + 1])).map((r) => toMm(r, 0, 0)), F, W, H, over0).clipped;
       const flapEdge = (u: number, v: number) => (fieldAt(piece, 1, u / F.sx, -v / F.sy) - 0.5) * 2 * spacing;
       if (fr.length) out.push({ ...base, id: `${id}#flap`, kind: 'flap', rings: fr, outlineKey: `${shape}|flap`, edge: flapEdge, thickness: () => thick, lift: (u, v) => liftMm * Math.max(0, field(3, u, v)) });
     }
@@ -2004,11 +2022,11 @@ function firedRings(project: Project, W: number, H: number, gone: boolean): Ring
     if (gone) return [...(firedRings(only, W, H, true) ?? []), ...holes];
     return without(holes, cardRings(only, W, H));
   }
-  return FIRED.get(burn, `${W} ${H} ${project.canvas.widthPx} ${project.canvas.heightPx} ${gone}`, () => traced(burn, project, W, H, gone));
+  return FIRED.get(burn, `${W} ${H} ${project.canvas.widthPx} ${project.canvas.heightPx} ${gone}`, () => aroundFire(burn, project, W, H, gone));
 }
 /** (four of them, for a card and a page: what is left and what is gone) */
 const FIRED = new KeptFew<Ring[] | null>(4);
-function traced(burn: BurnMap, project: Project, W: number, H: number, gone: boolean): Ring[] | null {
+function aroundFire(burn: BurnMap, project: Project, W: number, H: number, gone: boolean): Ring[] | null {
   const g = decodeBurn(burn);
   if (!g.gone.some((v) => v > 127)) return null;
   const w = Math.max(2, Math.round(W / TRACE_MM)), h = Math.max(2, Math.round(H / TRACE_MM));

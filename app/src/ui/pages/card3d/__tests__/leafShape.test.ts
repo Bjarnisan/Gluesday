@@ -22,6 +22,20 @@ function folded(kind: CardShapeKind, fold: FoldKind): { project: Project; book: 
   const scenes = Object.fromEntries(PAGE_IDS.map((p) => [p, { sheets: [card], solids: [], inks: [], lights: [], camera: { target: [0, 0, 0] } }])) as unknown as Record<PageId, Scene3D>;
   return { project, book: bookFrom(of, fold, scenes, null) };
 }
+/** The same card, made once for all tests that only look at it. */
+const cards = new Map<string, ReturnType<typeof folded>>();
+const cardOf = (kind: CardShapeKind, fold: FoldKind): ReturnType<typeof folded> => {
+  const key = `${kind} ${fold}`, c = cards.get(key) ?? folded(kind, fold);
+  cards.set(key, c);
+  return c;
+};
+/** Its panels as a photo has them: they hang on the card, not on how it stands. */
+const panels = new Map<string, Mesh3D>();
+const panelOf = (kind: CardShapeKind, fold: FoldKind, page: PageId): Mesh3D => {
+  const key = `${kind} ${fold} ${page}`, m = panels.get(key) ?? panel({ ...cardOf(kind, fold).book, fine: true }, page);
+  panels.set(key, m);
+  return m;
+};
 /** Area of a face, mm². */
 const areaOf = (m: Mesh3D): number => {
   const { start, count } = m.groups[0], p = m.position;
@@ -43,12 +57,12 @@ describe('the mesh of a panel', () => {
   });
   for (const fold of FOLDS) it(`${fold} fold: has the outline of its page, on screen and in a photo, ends at the crease, and is walled in all round but there`, () => {
     for (const kind of KINDS) {
-      const { book: b } = folded(kind, fold), photo: Book = { ...b, fine: true };
+      const { book: b } = cardOf(kind, fold), again = folded(kind, fold).project;
       const flat = poseBook(b, { theta: Math.PI, lag: 0, stand: 0, flip: 0 }, 'k').scene.sheets.slice(0, LEAVES);
       PAGE_IDS.forEach((page) => {
-        const m = panel(photo, page), name = `${kind} ${page}`;
+        const m = panelOf(kind, fold, page), name = `${kind} ${page}`;
         expect(Math.abs(areaOf(m) / paper(b, page) - 1), name).toBeLessThan(0.03);
-        expect(rimOf(pageProject(folded(kind, fold).project, page))!.rings).toEqual(b.rims![page].rings);
+        expect(rimOf(pageProject(again, page))!.rings).toEqual(b.rims![page].rings);
         // the crease lies where the plain card has it
         const { edgeX } = panelSpan(b, page), hold = heldAt(b, page);
         expect(hold.reduce((s, [a, c]) => s + c - a, 0), name).toBeGreaterThan(12);
@@ -74,7 +88,7 @@ describe('the mesh of a panel', () => {
 describe('a card with a shape, posed', () => {
   for (const fold of FOLDS) it(`${fold} fold: stands on the table, with its outer edge where a hand finds it`, () => {
     for (const kind of KINDS) {
-      const { book: b } = folded(kind, fold), pose = { theta: 1.4, lag: 0, stand: 1, flip: 0 }, posed = poseBook(b, pose, 'k');
+      const { book: b } = cardOf(kind, fold), pose = { theta: 1.4, lag: 0, stand: 1, flip: 0 }, posed = poseBook(b, pose, 'k');
       let low = Infinity;
       for (const s of posed.scene.sheets.slice(0, LEAVES)) for (let i = 2; i < s.mesh.position.length; i += 3) low = Math.min(low, s.mesh.position[i]);
       expect(low).toBeGreaterThan(-0.05);
@@ -85,12 +99,12 @@ describe('a card with a shape, posed', () => {
   }, 120000);
   for (const fold of FOLDS) it(`${fold} fold, in a photo: nothing goes through the table, and its whole outline is what has to be in the picture`, () => {
     for (const kind of KINDS) for (const pose of ['standing', 'open', 'closed'] as const) {
-      const { project, book } = folded(kind, fold), card = { book: { ...book, fine: true }, scenes: book.pages, inputs: {} } as unknown as FoldedCard, at = stand(project, card, { pose }, -2.5);
+      const { project, book } = cardOf(kind, fold), card = { book: { ...book, fine: true }, scenes: book.pages, inputs: {} } as unknown as FoldedCard, at = stand(project, card, { pose }, -2.5);
       let low = Infinity;
       // (the extremes of every placed point, checked once below: the same limits as one check per point, and a NaN still fails)
       const least = [Infinity, Infinity], most = [-Infinity, -Infinity];
       for (const page of PAGE_IDS) {
-        const m = panel(card.book, page), p: [number, number, number] = [0, 0, 0];
+        const m = panelOf(kind, fold, page), p: [number, number, number] = [0, 0, 0];
         for (let i = 0; i < m.position.length; i += 3) {
           at.place[page](m.position[i], -m.position[i + 1], m.position[i + 2], 0, 0, 1, p, [0, 0, 0]);
           low = Math.min(low, p[2]);

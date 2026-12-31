@@ -36,7 +36,7 @@ function blockShares(d: Deposit): number[] {
   return out;
 }
 const mean = (a: number[]): number => a.reduce((s, v) => s + v, 0) / a.length;
-const sd = (a: number[]): number => Math.sqrt(mean(a.map((v) => (v - mean(a)) ** 2)));
+const sd = (a: number[]): number => { const m = mean(a); return Math.sqrt(mean(a.map((v) => (v - m) ** 2))); };
 
 describe('a patchy pour', () => {
   it('lies in clumps with bare gaps; an even pour (patchiness 0) fills the glue almost completely', () => {
@@ -152,11 +152,22 @@ describe('catches at an edge', () => {
 });
 
 describe('blowing again', () => {
-  const run = (dir2: number, seed: number, strength: Strength = 'normal') => {
+  /** The pour and the first blow of a seed, and both blows: made once, the tests below only count them. */
+  const firsts = new Map<number, ReturnType<typeof firstBlow>>(), runs = new Map<string, ReturnType<typeof secondBlow>>();
+  const firstBlow = (seed: number) => {
     const f = seamScene();
     const p = pourAlong(f, seed, [[32, 115], [68, 115]], { amount: 3, patchiness: 0 });
     const b1 = blowDir(cloneDeposit(p.deposit), f, seed + 40, 0);
-    const c1 = depositCounts(b1.deposit);
+    return { f, b1, c1: depositCounts(b1.deposit) };
+  };
+  const run = (dir2: number, seed: number, strength: Strength = 'normal') => {
+    const key = `${dir2} ${seed} ${strength}`, r = runs.get(key) ?? secondBlow(dir2, seed, strength);
+    runs.set(key, r);
+    return r;
+  };
+  const secondBlow = (dir2: number, seed: number, strength: Strength) => {
+    const { f, b1, c1 } = firsts.get(seed) ?? firstBlow(seed);
+    firsts.set(seed, { f, b1, c1 });
     const b2 = blowDir(cloneDeposit(b1.deposit), f, seed + 80, dir2, strength);
     return { c1, b2, f, b1 };
   };
@@ -201,7 +212,13 @@ describe('blowing again', () => {
 
 describe('a hard breath', () => {
   const f = glueBlock();
+  const known = new Map<string, ReturnType<typeof blown>>();
   const held = (strength: Strength, seed: number) => {
+    const key = `${strength} ${seed}`, h = known.get(key) ?? blown(strength, seed);
+    known.set(key, h);
+    return h;
+  };
+  const blown = (strength: Strength, seed: number) => {
     const p = pourCover(f, seed, { patchiness: 0, skill: 0.5 });
     const before = blockShares(p.deposit);
     const b = blowNow(cloneDeposit(p.deposit), f, { seed: seed + 9, turbulence: 0, strength, effects: fx(0.5) });
