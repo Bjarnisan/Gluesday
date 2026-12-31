@@ -181,6 +181,7 @@ const SAY = {
   fold: () => 'The fold of the card is softer, with less wear.',
   photo: () => 'Photos of the card are whiter and sharper, as a camera finishes them.',
   dust: () => 'Photos of the card show a trace of dust, as real paper does.',
+  pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
@@ -375,8 +376,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       if (finishingOf(d as Project)) note('photo', 'card');
     }
     if (d.dustedAs !== NEW_CARD_MARKS.dustedAs) {
+      // (the front keeps the dust it had: only the other pages get their own)
+      const had = d.dustedAs;
       d.dustedAs = NEW_CARD_MARKS.dustedAs;
-      if (dustStrength(d as Project) > 0) note('dust', 'card');
+      if (dustStrength(d as Project) > 0 && (!had || d.opening)) note(had ? 'pageDust' : 'dust', 'card');
     }
     if (d.curledAs !== NEW_CARD_MARKS.curledAs) {
       d.curledAs = NEW_CARD_MARKS.curledAs;

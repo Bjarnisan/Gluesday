@@ -223,7 +223,7 @@ export function allLayers(p: Pick<Project, 'layers' | 'opening'>): Layer[] {
  */
 export function foldCard(p: Project, fold: FoldKind): Project {
   if (p.opening?.fold === fold) return p;
-  const next: Project = p.opening ? { ...p, opening: { ...p.opening, fold } } : { ...p, opening: { v: OPENING_VERSION, fold, open: 'front', parked: {} } };
+  const next: Project = p.opening ? { ...p, opening: { ...p.opening, fold } } : { ...p, opening: { v: OPENING_VERSION, fold, open: 'front', parked: {} }, ...(p.dustedAs === 1 ? { dustedAs: 2 } : {}) }; // (new pages: each with dust of its own, the front as it was)
   // (only the front's leaf: the back and the page behind it are turned over the same way in both folds)
   const front = pageContent(p, 'front'), behind = OTHER_FACE.front, inside = pageContent(next, behind);
   const over = (f: FoldKind): ['x' | 'y', number] => { const axis = otherFaceAxis(f, 'front'); return [axis, axis === 'x' ? p.canvas.widthPx : p.canvas.heightPx]; };

@@ -1,7 +1,10 @@
 ﻿import { describe, expect, it } from 'vitest';
 import type { Scene3D } from '../../../three/scene3d/types';
 import { createProject } from '../../../model/factory';
-import { dustOn, dustStrength } from '../dust';
+import { foldCard, PAGE_IDS } from '../../../model/pages';
+import { olderLook, toNewestLook } from '../../../project/newestLook';
+import { packProject, unpackProject } from '../../../project/zip';
+import { dustOn, dustSeed, dustStrength } from '../dust';
 
 /** A rectangle of two triangles at (x, y) card mm, y downwards in the tracer. */
 const sheet = (id: string, kind: string, x: number, y: number, w: number, h: number, z: number) => ({
@@ -18,11 +21,32 @@ const all = Array.from({ length: 300 }, (_, seed) => ({ seed, marks: dustOn(scen
 describe('dust on a photographed card (RND-223)', () => {
   it('is only on a card with the mark, and goes by its handling marks', () => {
     const p = createProject();
-    expect(p.dustedAs).toBe(1);
+    expect(p.dustedAs).toBe(2);
     expect(dustStrength(p)).toBeCloseTo(Math.min(2, (p.finish.handling ?? 0) / 0.25));
     expect(dustStrength({ ...p, dustedAs: undefined })).toBe(0);
     expect(dustStrength({ ...p, finish: { ...p.finish, handling: 0 } })).toBe(0);
     expect(dustOn(scene(), 0, 7)).toEqual([]);
+  });
+  it('every page of a folded card has its own, the front the one it had; a card saved before keeps one for all until it is updated', () => {
+    const p = foldCard(createProject(), 'side'), marks = (q: typeof p, seed: number) => PAGE_IDS.map((page) => JSON.stringify(dustOn(scene(), 2, dustSeed(q, seed, page))));
+    const old = unpackProject(packProject({ ...p, dustedAs: 1 }, [])).project;
+    expect(old.dustedAs).toBe(1);
+    expect(unpackProject(packProject(p, [])).project.dustedAs).toBe(2);
+    let shared = 0;
+    for (let seed = 0; seed < 100; seed++) {
+      const own = marks(p, seed), was = marks(old, seed), one = JSON.stringify(dustOn(scene(), 2, seed));
+      expect(was).toEqual([one, one, one, one]);
+      expect(own[0]).toBe(one);
+      const full = own.filter((m) => m !== '[]');
+      if (new Set(full).size < full.length) shared++;
+    }
+    expect(shared).toBe(0);
+    expect(olderLook(old).items.map((i) => i.id)).toEqual(['pageDust']);
+    expect(toNewestLook(old).dustedAs).toBe(2);
+    // (a card of one page looks the same: nothing to say. Folded now, its pages are new)
+    const flat = { ...createProject(), dustedAs: 1 as const };
+    expect(olderLook(flat).items).toEqual([]);
+    expect(foldCard(flat, 'top').dustedAs).toBe(2);
   });
   it('is little, and many cards have nothing', () => {
     const counts = Array.from({ length: 300 }, (_, seed) => dustOn(scene(), 1, seed).length);

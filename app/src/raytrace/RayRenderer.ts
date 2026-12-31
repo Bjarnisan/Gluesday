@@ -24,7 +24,7 @@ import type { OpenDoor } from '../mech/left';
 import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
 import { paperPbr } from '../three/material/params';
-import { PAGE_IDS, type PageId } from '../model/pages';
+import { openPage, PAGE_IDS, type PageId } from '../model/pages';
 import { getStyle } from '../model/styles';
 import type { CraftLayer, Project } from '../model/types';
 import type { Riser } from '../popup/photo';
@@ -45,7 +45,7 @@ import type { WorkSurface } from '../render/workSurface';
 import { layDesk } from './desk';
 import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
-import { dustStrength } from './matter/dust';
+import { dustSeed, dustStrength } from './matter/dust';
 import { aim, ANGLES, anglesOf, partOf, type Body, type PhotoAngle } from './photo/camera';
 import { boxOf, FINER, HALO, handyBy, OPENING, partsOf, SOFT, takeInParts, twoParts } from './photo/fine';
 import { casual, lensTint, lightOf, nightOf, warmLean, warmLit, whiteOf, type Take } from './photo/casual';
@@ -485,8 +485,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     await new Promise((res) => setTimeout(res, 0));
   }
 
-  private adapt(scene: Scene3D, input: RenderInput): Pick<AdapterOptions, 'seed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeTurn' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors'> {
-    return { seed: hashSeed(input.project.id, 'raytrace'), dust: dustStrength(input.project), mirrors: input.project.mirroredAs === 1, ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
+  /** `where`: which sheet of the card it is, a page (else the one that is open) or one that stands on it. */
+  private adapt(scene: Scene3D, input: RenderInput, where: string = openPage(input.project)): Pick<AdapterOptions, 'seed' | 'dustSeed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeTurn' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors'> {
+    const seed = hashSeed(input.project.id, 'raytrace');
+    return { seed, dustSeed: dustSeed(input.project, seed, where), dust: dustStrength(input.project), mirrors: input.project.mirroredAs === 1, ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
       tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
       yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
         const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, big = Math.abs(l.transform.scale);
@@ -813,15 +815,15 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const parts: RtScene[] = [];
         for (const page of PAGE_IDS) {
           const scene = card.scenes[page], input = card.inputs[page], films = await this.photoFilms(scene, input, pxPerMm, rest);
-          const rt = await this.gently(this.laidOut(input, scene, { quality: 'photo', ...this.adapt(scene, input), cardPicture: picture(page), otherSide: otherSide(card, page, picture), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const rt = await this.gently(this.laidOut(input, scene, { quality: 'photo', ...this.adapt(scene, input, page), cardPicture: picture(page), otherSide: otherSide(card, page, picture), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
           addFold(rt, f.project, card, page);
           await this.gently(bend(rt, card, at, page), rest);
           parts.push(rt);
           if (page === open) parts.push(...(await this.photoAjar(doors, pxPerMm, view, rest, at.place[page])));
         }
-        for (const { r, at: to } of risers ?? []) {
+        for (const [i, { r, at: to }] of (risers ?? []).entries()) {
           const films = await this.photoFilms(r.scene, r.input, pxPerMm, rest);
-          const rt = await this.gently(this.laidOut(r.input, r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const rt = await this.gently(this.laidOut(r.input, r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input, `standing ${i}`), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
           await this.gently(raise(rt, r, to), rest);
           parts.push(rt);
         }

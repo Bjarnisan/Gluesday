@@ -1288,8 +1288,11 @@ export interface Project {
   softFold?: 1;
   /** A card made since its photos are finished as a camera does it: white up to white, a little more contrast, sharper edges (raytrace/photo/finish.ts). Absent = its photos are as they were. */
   finishedAs?: 1;
-  /** A card made since its photos show a trace of dust, as much as its handling marks say (raytrace/matter/dust.ts, RND-223). Absent = none. */
-  dustedAs?: 1;
+  /**
+   * A card made since its photos show a trace of dust, as much as its handling marks say (raytrace/matter/dust.ts, RND-223). Absent = none.
+   * 2: every page of a folded card has its own; 1 = all pages have that of the front, as it was at first.
+   */
+  dustedAs?: 1 | 2;
   /** A card made since the leaves of a standing card bend a little, in photos and 3D paper (ui/pages/card3d/leafBend.ts). Absent = they stand straight. */
   curledAs?: 1;
   /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. */
