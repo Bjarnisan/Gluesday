@@ -6,13 +6,14 @@
  * Without it the project's id is new each time, but the pieces still get the same seeds and ids: the same cut edges,
  * so that whatever is worked out from them (the pop-up card) comes out the same on every load.
  */
-import { useStore } from '../../state/store';
+import { sameCard, useStore } from '../../state/store';
 import { newGroupId, nextGroupName } from '../../model/groups';
 import type { Project } from '../../model/types';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, startStickingOut } from '../../model/factory';
 import { DEFAULT_STYLE_ID } from '../../model/styleIds';
 import { ornamentPhoto, treePhoto } from '../../harness/testImages';
 import { mmToPx } from '../../model/units';
+import { removeAsset } from '../../assets/assetStore';
 import { engine } from '../../engine/Engine';
 import { hashSeed, setSeededRandom } from '../../util/random';
 import { fitLetteringSize } from './layerOps';
@@ -39,8 +40,9 @@ function groupsRequested(): boolean {
   }
 }
 
-export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boolean; groups?: boolean } = {}): Promise<void> {
-  const s = useStore.getState();
+/** `always`: also over a card that came while its pictures were made (a page that was asked for the demo card in its address). */
+export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boolean; groups?: boolean; always?: boolean } = {}): Promise<void> {
+  const s = useStore.getState(), same = sameCard();
   s.setUi({ busy: 'Laying out the demo card…' });
   if (opts.fixedIds) setSeededRandom(hashSeed('demo', styleId ?? DEFAULT_STYLE_ID));
   try {
@@ -49,7 +51,13 @@ export async function loadDemoProject(styleId?: string, opts: { fixedIds?: boole
     const H = p.canvas.heightPx;
     const mm = (v: number) => mmToPx(v, p.canvas.dpi);
     const [orn, tree] = await Promise.all([ornamentPhoto(), treePhoto()]);
-    for (const a of [orn.image, orn.mask, tree.image, tree.mask]) p.assets[a.id] = a;
+    const pictures = [orn.image, orn.mask, tree.image, tree.mask];
+    // (another card was opened meanwhile: that is the one wanted now, and the pictures may have gone with the card before)
+    if (!opts.always && !opts.fixedIds && !same()) {
+      for (const a of pictures) removeAsset(a.id);
+      return;
+    }
+    for (const a of pictures) p.assets[a.id] = a;
 
     // (from here to the last piece nothing waits, so nothing else draws from the seeded source)
     if (!opts.fixedIds) setSeededRandom(hashSeed('demo', p.styleId));

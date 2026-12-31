@@ -18,6 +18,7 @@
  *    the full build (first look sooner). The last build stays on screen until the next is ready.
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
+import { AssetMissing } from '../assets/assetStore';
 import { handSkill } from '../model/tasks';
 import type { BuiltLayer, BuiltPiece, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
@@ -167,6 +168,8 @@ interface LayerState {
 }
 
 const RETRY_FAILED_MS = 2000;
+/** So long the pieces of a card may outlive its pictures while the next one is opened. */
+const LEAVING_MS = 3000;
 /** Cut pieces kept per layer: the one in use and the one before. */
 const CUTS_PER_LAYER = 2;
 
@@ -639,7 +642,11 @@ export class LayerBuilder {
         st.failedKey = null;
       }
     } else if (err && !cancelled) {
-      console.error('build failed', id, err);
+      const tell = (): void => console.error('build failed', id, err);
+      // (another card is being opened and has taken the pictures of this one away under its pieces: they go in a moment. A piece that is
+      // still wanted after that really lacks its picture)
+      if (err instanceof AssetMissing) setTimeout(() => { if (this.states.get(id) === st && st.failedKey === run.key) tell(); }, LEAVING_MS);
+      else tell();
       if (!run.preview) {
         st.failedKey = run.key;
         st.failedAt = nowMs();
