@@ -72,11 +72,13 @@ useStore.subscribe((s) => {
   follow();
 });
 
+/** (written out: some versions of Node, which the tests run in, take nothing away again when told `true`; to a browser it is the same) */
+const CAPTURE = { capture: true } as const;
 const LET_GO = ['pointerup', 'pointercancel', 'blur'] as const;
 
 function letGo(): void {
   held = false;
-  for (const type of LET_GO) window.removeEventListener(type, letGo, true);
+  for (const type of LET_GO) window.removeEventListener(type, letGo, CAPTURE);
   if (wait) follow();
 }
 
@@ -84,7 +86,7 @@ function letGo(): void {
 export function handOnCard(): void {
   if (held || typeof window === 'undefined') return;
   held = true;
-  for (const type of LET_GO) window.addEventListener(type, letGo, true);
+  for (const type of LET_GO) window.addEventListener(type, letGo, CAPTURE);
 }
 // the text box is asked for by a number that goes up: the panel that hears it must be that of the piece picked
 useToolPrefs.subscribe((s, was) => {
@@ -114,8 +116,8 @@ const EVENTS = ['pointermove', 'pointerdown', 'mousedown', 'keydown', 'focusin',
 function listen(on: boolean): void {
   if (typeof window === 'undefined') return;
   for (const type of EVENTS) {
-    if (on) window.addEventListener(type, onEvent, true);
-    else window.removeEventListener(type, onEvent, true);
+    if (on) window.addEventListener(type, onEvent, CAPTURE);
+    else window.removeEventListener(type, onEvent, CAPTURE);
   }
 }
 
