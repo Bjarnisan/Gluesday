@@ -64,7 +64,7 @@ describe('the name on the envelope', () => {
 
   it('is written as new writing is, in the hand the card is written in', () => {
     const name = (c: Parameters<typeof frontProject>[4]) => frontProject(195, 155, 0.5, 'Gran', c).layers.flatMap((l) => (l.kind === 'text' ? [l.written] : []))[0];
-    expect(name(card)).toMatchObject({ e: 4, flow: 1, bite: 1, hand: handOfCard(card.id) });
+    expect(name(card)).toMatchObject({ e: 4, flow: 2, bite: 1, hand: handOfCard(card.id) });
     const words = createTextLayer(card, 'Dear Gran');
     words.written = { v: 1, tool: 'felt', hand: 'narrow' };
     expect(name({ ...card, layers: [words] })?.hand).toBe('narrow');
