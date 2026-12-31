@@ -9,6 +9,7 @@ import { mat3Apply, type Mat3 } from '../render/glkit';
 import { dropCrumbs, ragAt, ragShift, widened } from './rag';
 import { blackStripSteps, holeFarSteps, joinedGone, joinedScorch, lipMm } from './meet';
 import { singeSteps } from './edges';
+import { finishStrip, type Strip } from './tape';
 import { underChar } from './layered';
 import { HOLE_F, LEVELS, Sim, incombustible, type SimParts } from './sim';
 
@@ -53,18 +54,22 @@ const marked = (m: BurnMap): BurnMap => {
   return to;
 };
 
+/** Beyond the edge of the card a strip of tape is warmed so far, mm. */
+const HEAT_MM = 4;
+
 /** What `read` says where the fire did nothing. */
 const UNTOUCHED = [0, 0, 0] as const;
 
 /**
  * A map made from `read` over a box of `w` x `h` cells, never less than what was there; null = nothing new. `toMm2`: how many cells a square mm has
- * (0: crumbs are kept).
+ * (0: crumbs are kept). `last`: does something more to a map that is new.
  */
 function* mapOf(
   old: BurnMap | undefined,
   x0: number, y0: number, cell: number, w: number, h: number,
   read: (x: number, y: number) => readonly [number, number, number],
   toMm2 = 0,
+  last?: (g: BurnGrid) => void,
 ): Generator<void, BurnMap | null> {
   const g = emptyGrid(x0, y0, cell, w, h);
   const was = old ? decodeBurn(old) : null;
@@ -90,6 +95,7 @@ function* mapOf(
   }
   yield;
   if (fresh && toMm2) dropCrumbs(g.gone, w, h, CRUMB_MM2 * toMm2);
+  if (fresh) last?.(g);
   yield;
   return fresh ? encoded(g) : null;
 }
@@ -144,6 +150,8 @@ export interface MarksLayer {
   behind?: boolean;
   /** The marks it had. */
   burn?: BurnMap;
+  /** A strip of paper tape (burn/tape.ts). */
+  strip?: Strip;
   /** The box round what is built of it, own units; null: nothing is. */
   box?: [number, number, number, number] | null;
 }
@@ -362,10 +370,21 @@ export function* marksSteps(ask: MarksAsk, own = false): Generator<void, MarksMa
     // canvas px per local unit
     const s = Math.sqrt(Math.abs(m[0] * m[4] - m[1] * m[3])) || 1;
     const cell = cellPx / s / FINER;
-    let joins = false;
+    let joins = false, left = 1;
     const read = (x: number, y: number): readonly [number, number, number] => {
-      const [cx, cy] = mat3Apply(m, x, y);
-      if (cellAt(cx, cy) < 0) return UNTOUCHED;
+      let [cx, cy] = mat3Apply(m, x, y);
+      if (cellAt(cx, cy) < 0) {
+        if (!layer.strip) return UNTOUCHED;
+        // (a strip that hangs out over the edge is as hot there as at the edge, less and less)
+        const X = Math.min((w - 0.5) * cellPx, Math.max(0.5 * cellPx, cx)), Y = Math.min((h - 0.5) * cellPx, Math.max(0.5 * cellPx, cy)), away = Math.hypot(X - cx, Y - cy) / k;
+        if (away > HEAT_MM) return UNTOUCHED;
+        [cx, cy] = [X, Y];
+        const [s, g, melt] = on(cx, cy);
+        return [s * (1 - away / HEAT_MM), away < 0.6 ? g : 0, melt * (1 - away / HEAT_MM)];
+      }
+      return on(cx, cy);
+    };
+    const on = (cx: number, cy: number): readonly [number, number, number] => {
       // beyond the paper's own outline lies what was smeared out round it (glue): that goes where what it lies on goes
       // (holes pricked in the card go where the card goes)
       const v = seen(cx, cy, l ?? 0, (i) => {
@@ -379,8 +398,19 @@ export function* marksSteps(ask: MarksAsk, own = false): Generator<void, MarksMa
       const d = far(cx, cy), lip = lipAt(cx, cy);
       return [joinedScorch(cardBrown(cx, cy), v[0], d - lip), joinedGone(d, lip), v[2]];
     };
-    const burn = yield* mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), read, toMm2);
-    if (burn) out.layers.push({ id: layer.id, burn: joins || layer.burn?.met || ask.marked ? marked(burn) : burn });
+    const burn = yield* mapOf(layer.burn, x0, y0, cell, Math.min(2000, Math.ceil((x1 - x0) / cell)), Math.min(2000, Math.ceil((y1 - y0) / cell)), read, toMm2, layer.strip && ((made) => {
+      left = finishStrip(made, layer.strip!, (x, y) => {
+        const [cx, cy] = mat3Apply(m, x, y), c = cellAt(cx, cy);
+        if (c < 0) return layer.strip!.held;
+        const card = !!sim.mat[0][c] && sim.f[0][c] > 0 && far(cx, cy) > 0;
+        if (card) return true;
+        for (let q = 1; q < (l ?? 0); q++) if (sim.mat[q][c] && !incombustible(sim.mat[q][c]) && !g.joined[q][c] && sim.f[q][c] >= HOLE_F) return true;
+        return false;
+      });
+    }));
+    // (hardly any of the strip is left)
+    if (burn && left < 0.08) out.layers.push({ id: layer.id, remove: true });
+    else if (burn) out.layers.push({ id: layer.id, burn: joins || layer.burn?.met || ask.marked ? marked(burn) : burn });
   }
 
   // (the same mark on the card's own: its holes get ash and cracks, build/burnPiece.ts)
