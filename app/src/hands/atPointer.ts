@@ -6,13 +6,13 @@ import type { ToolPrefs } from '../ui/panels/toolPrefs';
 import type { useDraw } from '../ui/viewport/drawStore';
 import { COME_MS, GO_MS, SeeThrough } from './hold';
 import { awayAt } from './path';
-import type { ToolId } from './tools';
+import { penOf, type ToolId } from './tools';
 
 export interface InHand { tool: ToolId; colour: string }
 
 /** What a press on the card does now, if it is work for a tool in a hand. (No scissors: the line under the pointer has to be seen.) */
 export function inHand(ui: Pick<AppState['ui'], 'tool'>, prefs: Pick<ToolPrefs, 'glitterStep' | 'glitterInk' | 'glitterBusy'>, draw: Pick<ReturnType<typeof useDraw.getState>, 'on' | 'tool' | 'color'>): InHand | null {
-  if (ui.tool === 'text') return draw.on ? { tool: draw.tool, colour: draw.color } : null;
+  if (ui.tool === 'text') return draw.on ? { tool: penOf(draw.tool), colour: draw.color } : null;
   const glue: InHand = { tool: 'glue', colour: '' };
   if (ui.tool === 'glue') return glue;
   if (ui.tool !== 'glitter' || prefs.glitterBusy) return null;

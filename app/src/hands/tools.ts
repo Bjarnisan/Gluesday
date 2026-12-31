@@ -6,6 +6,7 @@
  */
 import type { Pt } from '../motion/handMotion';
 import type { Project, Vec2 } from '../model/types';
+import type { MarkTool } from '../build/marks/types';
 import { cutThing, type CutHand } from './cut';
 import type { Limb, PoseId } from './shape';
 
@@ -14,6 +15,8 @@ const TOP = 84;
 export const ahead: Pt = [0, TOP];
 
 export type ToolId = 'crayon' | 'felt' | 'pencil' | 'poster' | 'glue' | 'shaker' | 'broom';
+/** What a hand holds to write with this. (Cut out of card a ballpoint is as thin a stick as a pencil.) */
+export const penOf = (t: MarkTool): ToolId => (t === 'ballpoint' ? 'pencil' : t);
 
 interface Part { ring: readonly Vec2[]; colour: string | null }
 interface Tool {

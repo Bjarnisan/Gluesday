@@ -107,6 +107,21 @@ export function paintNeedleHole(cv: Canvas, h: NeedleShape): void {
     }
 }
 
+/** (CraftLayer.fitV) The paper pressed in round a needle hole: a little shade on the side by the lamp, a little light across from it. */
+export function paintPressed(cv: Canvas, h: NeedleShape): void {
+  const ppm = cv.ppm, n = h.ring.length;
+  const mx = h.ring.reduce((v, q) => v + q[0], 0) / n, my = h.ring.reduce((v, q) => v + q[1], 0) / n;
+  const R = 2 * ppm * (h.ring.reduce((v, q) => v + Math.hypot(q[0] - mx, q[1] - my), 0) / n);
+  const cx = mx * ppm - cv.x0, cy = my * ppm - cv.y0;
+  for (let j = Math.max(0, Math.floor(cy - R)); j <= Math.min(cv.h - 1, cy + R); j++)
+    for (let i = Math.max(0, Math.floor(cx - R)); i <= Math.min(cv.w - 1, cx + R); i++) {
+      const dx = i + 0.5 - cx, dy = j + 0.5 - cy, d = Math.hypot(dx, dy) || 1e-6;
+      const w = clamp(2 * (1 - d / R)), toward = (dx + dy) / (1.41 * d);
+      if (w * Math.abs(toward) < 0.05) continue;
+      cv.put(j * cv.w + i, (toward < 0 ? 0.16 : 0.24) * w * Math.abs(toward), toward < 0 ? [0.25, 0.22, 0.19] : [1, 0.98, 0.94], 0.01, { gloss: 0, rough: 0.9, op: 0.15 });
+    }
+}
+
 /**
  * A hole of the needle tool (px of the canvas's own space, not mm): a small dark point in a ring of pushed-up paper.
  * Cheap on purpose: a picture has thousands.

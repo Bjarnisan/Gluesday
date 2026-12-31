@@ -23,8 +23,9 @@ beforeAll(async () => {
 }, 90000);
 
 /** A green card with one red square on it. */
-async function made(card: { type: PaperTypeId; picture?: boolean }, piece: { type: PaperTypeId; print: PrintModeId; tint?: RGB }): Promise<{ card: Sheet3D; piece: Sheet3D; door: readonly number[] }> {
+async function made(card: { type: PaperTypeId; picture?: boolean }, piece: { type: PaperTypeId; print: PrintModeId; tint?: RGB }, before?: 'foiledAs'): Promise<{ card: Sheet3D; piece: Sheet3D; door: readonly number[] }> {
   const p = createProject({ dpi: 100 });
+  if (before) delete p[before];
   p.id = 'sides';
   p.background = { ...p.background, color: GREEN, paper: { ...p.background.paper, type: card.type, tint: null } };
   const l = createShapeLayer(p, 'rect', RED);
@@ -89,9 +90,13 @@ describe('every view', () => {
     shows(m.piece, coreColor, backColor, m.door);
   }, 60000);
   it('shows glitter card and foil with a pale edge and back', async () => {
-    const g = getPaperType('glitter'), f = getPaperType('foil'), m = await made({ type: 'glitter' }, { type: 'foil', print: 'none' });
+    const g = getPaperType('glitter'), f = getPaperType('foil'), m = await made({ type: 'glitter' }, { type: 'foil', print: 'none' }, 'foiledAs');
     shows(m.card, g.coreColor, g.backColor);
     shows(m.piece, f.coreColor, f.backColor, m.door);
+  }, 60000);
+  it('shows foil with an edge of its own metal on a card made since Project.foiledAs (RND-231), and the same pale back', async () => {
+    const m = await made({ type: 'glitter' }, { type: 'foil', print: 'none' });
+    shows(m.piece, RED, getPaperType('foil').backColor, m.door);
   }, 60000);
   it('is coloured inside too when a card of plain coloured paper is folded, and pale inside glitter card', () => {
     const inside = (type: PaperTypeId): RGB => { const p = createProject(); return pageContent(foldCard({ ...p, background: { ...p.background, color: GREEN, paper: { ...p.background.paper, type, tint: null } } }, 'side'), 'inside-right').face.color; };

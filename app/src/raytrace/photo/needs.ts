@@ -4,6 +4,7 @@
  *
  * In the text such a part stands between marks: slash-star ?foil star-slash ... slash-star ! star-slash. A mark names one need.
  */
+import { grips } from '../../build/marks/bite';
 import { groupIndex } from '../../model/groups';
 import { resolveLook } from '../../model/look';
 import type { Project } from '../../model/types';
@@ -14,6 +15,7 @@ export const NEEDS = [
   'clear', // glue and tape with a body
   'crepe', // masking and washi tape
   'marks', // felt tip, crayon, pencil, paint on the paper
+  'grip', // writing that catches on the bumps of its sheet
   'chips', // glitter: card, poured, in glue
   'foil',
   'mirror', // foil that mirrors the room (cards with the mark mirroredAs)
@@ -44,6 +46,7 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
       if (clear.kind === 'dye' || clear.kind === 'wax') out.add('marks');
       if (clear.kind === 'wool') out.add('wool');
       if (clear.kind === 'chips' || clear.kind === 'gel') out.add('chips');
+      if (m.grip) out.add('grip');
     } else if (m.body || m.gel || (m.opacity ?? 1) < 1) out.add('solid');
     if (m.paper && m.flakeMm) out.add('chips');
     else if (m.paper && (m.metal ?? 0) > 0) out.add('foil');
@@ -80,12 +83,12 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
     if (l.kind === 'tape') add(l.tape === 'duct' || l.tape === 'electrical' ? [] : ['clear'], WORDS[l.tape]);
     else if (l.kind === 'glue') add(WORDS[l.glue]);
     else if (l.kind === 'glitter') add(['clear', 'chips']);
-    else if (l.kind === 'craft') add(l.craft === 'cotton' ? ['clear', 'wool'] : []);
+    else if (l.kind === 'craft') add(l.craft === 'cotton' && (l.cottonV !== 2 || l.burn) ? ['clear', 'wool'] : []);
     else {
       const { paper, glue } = resolveLook(p, l);
       // (what a piece is stuck down with shows as a smear, which any photo knows; but hot glue draws threads)
       add(WORDS[paper.type], WORDS[paper.printMode], glue.type === 'hot-glue' ? ['clear', 'solid'] : []);
-      if (l.kind === 'text' && l.written) add(['clear', 'marks']);
+      if (l.kind === 'text' && l.written) add(['clear', 'marks'], l.written.bite && grips(l.written.tool) ? ['grip'] : []);
     }
   }
   if (p.mirroredAs && out.has('foil')) out.add('mirror');

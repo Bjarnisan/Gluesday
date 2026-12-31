@@ -27,7 +27,7 @@ const samples = fs.readdirSync(at('./samples/')).filter((f) => f.endsWith('.glue
 const sample = (f: string): Project => unpackProject(new Uint8Array(fs.readFileSync(at('./samples/') + f))).project;
 
 /** A card without any of the fields the walk may write, for comparing what was chosen. */
-const MARK_KEYS = new Set(['burnedAs', 'edgeSeen', 'foldedAs', 'easedAs', 'printedAs', 'softFold', 'finishedAs', 'dustedAs', 'curledAs', 'rimmedAs', 'mirroredAs', 'lit', 'hole', 'foot', 'stampFit', 'drawV', 'handV', 'clipV', 'pressingV', 'sewV', 'holeV', 'metal', 'e', 'wave', 'f', 'o', 'met', 'folds', 'over', 'meet', 'shade', 'gel', 'bridge', 'film', 'flow']);
+const MARK_KEYS = new Set(['burnedAs', 'edgeSeen', 'foldedAs', 'easedAs', 'printedAs', 'softFold', 'finishedAs', 'dustedAs', 'curledAs', 'rimmedAs', 'mirroredAs', 'lit', 'hole', 'foot', 'stampFit', 'drawV', 'handV', 'clipV', 'pressingV', 'sewV', 'holeV', 'cottonV', 'metal', 'e', 'wave', 'f', 'o', 'met', 'folds', 'over', 'meet', 'shade', 'gel', 'bridge', 'film', 'flow', 'bite', 'fibredAs', 'tracedAs', 'fitV', 'foiledAs']);
 // (the card's own "over the edge" is a mark while nobody was asked: absent. A chosen 'cut' is checked below)
 const chosen = (p: Project): unknown => JSON.parse(JSON.stringify({ ...p, background: { ...p.background, overEdge: undefined } }, (k, v) => (MARK_KEYS.has(k) ? undefined : k === 'v' && typeof v === 'number' && v > 1 ? undefined : v)));
 
@@ -46,7 +46,7 @@ describe.each(samples)('%s brought up to date', (file) => {
     const again = unpackProject(bytes).project;
     expect(olderLook(again).items).toEqual([]);
     expect(again.layers).toEqual(now.layers);
-    expect([again.burnedAs, again.edgeSeen, again.foldedAs, again.easedAs, again.printedAs, again.softFold, again.curledAs, again.rimmedAs, again.mirroredAs, again.crease?.lit]).toEqual([now.burnedAs, now.edgeSeen, now.foldedAs, now.easedAs, now.printedAs, now.softFold, now.curledAs, now.rimmedAs, now.mirroredAs, now.crease?.lit]);
+    expect([again.burnedAs, again.edgeSeen, again.foldedAs, again.easedAs, again.printedAs, again.softFold, again.curledAs, again.rimmedAs, again.mirroredAs, again.foiledAs, again.crease?.lit]).toEqual([now.burnedAs, now.edgeSeen, now.foldedAs, now.easedAs, now.printedAs, now.softFold, now.curledAs, now.rimmedAs, now.mirroredAs, now.foiledAs, now.crease?.lit]);
   });
   it('leaves the card it was given alone', () => {
     expect(was).toEqual(sample(file));

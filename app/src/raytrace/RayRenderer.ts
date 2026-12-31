@@ -47,7 +47,7 @@ import { FilmReader, type RtFilm } from './films';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from './fromScene3d';
 import { dustStrength } from './matter/dust';
 import { aim, ANGLES, anglesOf, partOf, type Body, type PhotoAngle } from './photo/camera';
-import { boxOf, FINER, HALO, handyBy, OPENING, partsOf, SOFT, takeInParts } from './photo/fine';
+import { boxOf, FINER, HALO, handyBy, OPENING, partsOf, SOFT, takeInParts, twoParts } from './photo/fine';
 import { casual, lensTint, lightOf, nightOf, warmLean, warmLit, whiteOf, type Take } from './photo/casual';
 import { deviceOf, flashAt } from './photo/device';
 import { finished, finishingOf } from './photo/finish';
@@ -58,7 +58,7 @@ import type { ShotSize } from './photo/session';
 import { breathe, givenUp, heavy, painted } from './photo/heavy';
 import { lightness, metered } from './photo/meter';
 import { needsOf, needsOfCard, type Need } from './photo/needs';
-import { takeTracer, tracerFor } from './photo/ready';
+import { covers, dropAhead, refused, takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
 import { aimByLamp, aimOf, evened, onPages, PAPER, WHITE_LAMP, whiteOnPages } from './photo/standingWhite';
 import { exposureOf, flatOf, intoTurn, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
@@ -86,6 +86,7 @@ import { cornerOf, placeRiser, raise, riserScenes, type RiserScene } from './sha
 import type { CalendarScene, CalendarShot } from './shape/calendar';
 import { addFold, bend, exposed, foldedCard, join, otherSide, stand, type CardShot, type FoldedCard, type Pages } from './shape/standing';
 import { RayTracer, sheetFlags } from './tracer';
+import { AUX_BYTES, fitOf, pictureFits, SURE_BINDING, TOO_BIG } from './fit';
 
 /** Samples per pixel of a settled viewport picture, a kept export and a small preview. */
 export const SAMPLES = { view: 256, final: 256, preview: 32 } as const;
@@ -497,7 +498,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const thread = sewn?.v === 2 ? sewn : null;
         if (!thread && (l.kind !== 'craft' || l.craft !== 'yarn' || l.handle || l.burn)) return [];
         const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
-        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(!thread && spec.cord && { cotton: true as const }), ...(thread && { thread: hexLinear(spec.color) }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && (spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(!thread && spec.yarn === 'tinsel' && { tinsel: true as const }), ...(!thread && spec.pipeV === 2 && { crisp: true as const }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(!thread && spec.cord && { cotton: true as const }), ...(thread && { thread: hexLinear(spec.color) }), ...(thread?.fitV === 1 && { fit: true as const }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && (spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(!thread && spec.yarn === 'tinsel' && { tinsel: true as const }), ...(!thread && spec.pipeV === 2 && { crisp: true as const }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
       })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' && !l.laid?.film : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ...cardInkOf(input) };
   }
@@ -592,7 +593,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     clear();
     const own = from(size.fine ? { ...angle, blur: angle.blur * OPENING } : angle, width / height), sheet = { w, h, mid: body?.face ?? ([w / 2, h / 2, top] as V3), stands: body?.yaw !== undefined };
     // (what the tracer is to work on first: all of it, a part, or for the very best photo the whole of it as a quick picture)
-    const part = size.part, shown = part ? partOf(own.camera, width, height, part) : own.camera, first = part ?? (size.fine ? { width: Math.round(width / FINER), height: Math.round(height / FINER) } : { width, height });
+    // (a picture too large for one binding of the graphics card here: in two halves after a small one of all of it, as the very best is. Only then)
+    const part = size.part, halved = !part && !size.fine && width * height * AUX_BYTES > SURE_BINDING && !pictureFits(width, height, await RayTracer.limitsHere());
+    const shown = part ? partOf(own.camera, width, height, part) : own.camera, first = part ?? (size.fine || halved ? { width: Math.round(width / FINER), height: Math.round(height / FINER) } : { width, height });
     // whoever takes it, round the camera; and the lamps so that their shadow lies on the card as much as is asked for (photo/person/)
     const lampWas = lamps.lamps[0] ? ([w / 2, h / 2, top].map((m, k) => lamps.lamps[0].center[k] - m) as V3) : lamps.suns[0]?.direction;
     let someone: Person | null = null;
@@ -642,13 +645,23 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const seen = steps(Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), 1.6), pxPerMm = steps(Math.max(...all.map((x) => x.pxPerMm)), 1.4);
     const key = [input, pxPerMm, seen, small && !(folded && things) && !dark ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : []), ...(take ? ['shot'] : []), ...(dark ? ['shadow', turn] : []), ...(behind ? [behind, !!angle.lit, turn] : []), ...(behind && (who || isFramed(framing)) ? ['tall'] : []), ...((dark || !small) && isFramed(framing) ? [JSON.stringify(framing)] : [])], view = { x: 0, y: 0, width: w, height: h };
     // (the graphics card was restarted since the last picture: what was on it is made again)
+    if (await refused(this.photoTracer)) this.photoTracer = this.staged = null;
     if (this.staged && (await this.photoTracer?.tracer)?.lost) this.photoTracer = this.staged = null;
-    const tracer = async (needs: ReadonlySet<Need> = new Set(), anew = false): Promise<RayTracer> => {
+    const tracer = async (needs: ReadonlySet<Need> = new Set(), anew = false, split = false): Promise<RayTracer> => {
+      // (a card too large for one binding of its triangles: the program that reads them in halves, fit.ts, made at once with all that the card
+      // needs, so that the driver builds it once: half a minute each time on some graphics cards. Rare, and only on some of them)
+      if (split && ((await this.photoTracer?.tracer.catch(() => null))?.split == null || !covers(this.photoTracer!.needs, needs))) {
+        const had = this.photoTracer, all = new Set([...(had?.needs ?? []), ...needs]);
+        void had?.tracer.then((t) => t.dispose(), () => undefined);
+        dropAhead();
+        this.photoTracer = { needs: all, tracer: RayTracer.create('photo', all, undefined, true) };
+        this.staged = null;
+      }
       const held = tracerFor(this.photoTracer, needs, takeTracer);
       if (held !== this.photoTracer) this.staged = null;
       this.photoTracer = held;
       const t = await this.photoTracer.tracer.catch((e: unknown) => ((this.photoTracer = null), Promise.reject(e)));
-      if (t.lost) return (this.photoTracer = this.staged = null), needs.size && !anew ? tracer(needs, true) : Promise.reject(new Error(RESTARTED));
+      if (t.lost) return (this.photoTracer = this.staged = null), needs.size && !anew ? tracer(needs, true, split) : Promise.reject(new Error(RESTARTED));
       return t;
     };
     // (the person: the same scene with them in it, sent anew when the camera or the lamps have moved)
@@ -660,7 +673,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(lamps.key, input.project);
       const materials = someone ? [...rt.materials] : rt.materials, meshes = someone ? [...rt.meshes, ...meshOf(someone).put(materials, 0, 0, 0, 0)] : rt.meshes;
       const sheets = await heavy('sheets', { meshes, flags: sheetFlags(materials) }, on?.signal);
-      const t = await tracer(needsOf(materials)), todo = t.pictures(rt.textures);
+      // (what fits is known from the sizes and the graphics card, before a tracer is chosen)
+      const fit = fitOf({ nodes: sheets.nodes.byteLength, tris: sheets.tris.byteLength, attrs: sheets.attrs.byteLength }, await RayTracer.limitsHere());
+      if (fit === 'too big') throw new Error(TOO_BIG);
+      const t = await tracer(needsOf(materials), false, fit === 'split');
+      const todo = t.pictures(rt.textures);
       const pictures = await this.gently(todo, breathe); // (to the end: they are on the graphics card)
       if (on?.signal?.aborted) return pictures.atlas.destroy(), Promise.reject(givenUp());
       this.staged = null;
@@ -739,9 +756,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       // (on the way only the light end and the contrast, which cost little; sharpened once, when it is all there, and a preview not at all)
       const hooks: PhotoHooks | undefined = how && on?.look ? { ...on, look: (px) => on.look!(finished(px, { tone: how.tone, sharp: 0 })) } : on;
       const last = (px: PixelImage): PixelImage => finished(px, how && (small || part ? { tone: how.tone, sharp: 0 } : how));
-      if (!size.fine || part) return last(await develop(t, samples, hooks, device.corner, again));
-      const parts = partsOf(width, height, samples, boxOf([...round, ...(besides ?? [])], own.camera, width, height));
-      return last(await takeInParts(t, { width, height, camera: own.camera, view, first, parts, corner: device.corner, soft: angle.clean ? 0 : SOFT }, hooks ?? {}, again));
+      if ((!size.fine && !halved) || part) return last(await develop(t, samples, hooks, device.corner, again));
+      const parts = halved ? twoParts(width, height, samples) : partsOf(width, height, samples, boxOf([...round, ...(besides ?? [])], own.camera, width, height));
+      const soft = angle.clean ? 0 : halved ? (device.soft * long) / 1200 : SOFT;
+      return last(await takeInParts(t, { width, height, camera: own.camera, view, first, parts, corner: device.corner, soft, same: halved }, hooks ?? {}, again));
     } finally {
       this.photoGoesOn = false;
       if (spare && !this.gone && this.photoTracer) this.photoTracer = { ...this.photoTracer, tracer: Promise.resolve(spare) };

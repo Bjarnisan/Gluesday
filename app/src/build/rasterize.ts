@@ -35,7 +35,7 @@ import { rasterizeInside, boxBlur } from '../geometry/raster';
 import { propagateClosestPoints } from '../geometry/edt';
 import { fbm2D } from '../geometry/noise';
 import { hashSeed } from '../util/random';
-import { drewRound, paintTemplateLine } from '../cut/templateLine';
+import { drewRound, paintRemains, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
 
@@ -182,7 +182,7 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
     t = t2;
   };
   // ---- albedo
-  const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase, st.pxPerMm);
+  const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase, st.pxPerMm, cut.rings);
   if (src.folds) shadeFolds(albedo, w, h, ox, oy, st.pxPerMm, src.folds);
   lap('albedo');
 
@@ -755,13 +755,15 @@ function computeLift(
 // ---------------------------------------------------------------------------
 
 /** The pencil line a child drew round the template (cut/templateLine.ts): coloured shapes and letters cut with scissors. */
-function templateLine(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, mm: number): void {
+function templateLine(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, mm: number, rings: readonly Ring[]): void {
   const { look } = src;
-  if (!look.paper.template || look.cut.tool !== 'scissors' || look.cut.punched || src.fill.kind !== 'color' || !src.outline?.length) return;
+  if (!(look.paper.template || look.paper.remains) || look.cut.tool !== 'scissors' || look.cut.punched || src.fill.kind !== 'color' || !src.outline?.length) return;
   const print = look.paper.printMode === 'auto' ? paper.defaultPrint : look.paper.printMode;
   if (print !== 'none' && print !== 'silhouette' && print !== 'posterize') return;
   const key = hashSeed(src.seed >>> 0, src.key);
-  if (drewRound(look.cut, key)) paintTemplateLine(data, w, h, ox, oy, mm, src.outline, key);
+  // (a card with the mark tracedAs: only short remains of the line, where the piece was cut)
+  if (look.paper.remains) paintRemains(data, w, h, ox, oy, mm, rings, look.cut.skill, key);
+  else if (drewRound(look.cut, key)) paintTemplateLine(data, w, h, ox, oy, mm, src.outline, key);
 }
 
 /** Where on a handmade sheet a piece was cut: from its layer id (copies keep layer.seed); image layers' paperSeed is this already. */
@@ -773,13 +775,13 @@ function hexRgb(hex: string): [number, number, number] {
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
-function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray, pxPerMm?: number): Uint8ClampedArray {
+function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray, pxPerMm?: number, rings: readonly Ring[] = []): Uint8ClampedArray {
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
   // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
   if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, sheetSeed(src), src.fill.kind === 'color');
-  if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm);
+  if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm, rings);
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
     if (src.fill.kind === 'image' && look.paper.homeInk && !look.paper.clearFilm && printsDull(paper.id, look.paper.printMode)) applyHomeInk(data);
     if (!paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm)) printAtHome(src, paper, data, w, h, ox, oy, pxPerMm);
