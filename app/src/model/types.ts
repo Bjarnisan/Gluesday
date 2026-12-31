@@ -489,6 +489,8 @@ export interface TapeLayer extends LayerBase {
   laid?: { v: 1 | 2 | 3 | 4; skill: number };
   /** What it holds where it lies (model/tapeHold.ts), written when laid or moved. Absent = holds nothing. */
   holds?: TapeHolds;
+  /** Paper tape burns like thin paper (burn/tape.ts); of other tape it says nothing. Absent = a strip made before that: fire makes it shorter and darker, as plastic. */
+  charV?: 1;
 }
 
 /** The pieces a strip of tape holds, and whether it also reaches the card (then they do not slide). */

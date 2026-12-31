@@ -57,6 +57,7 @@ export const MARKS: Record<string, true | string> = {
   'CraftLayer.cordV': true,
   'CraftLayer.pipeV': true,
   'CraftLayer.holeV': true,
+  'TapeLayer.charV': true,
   'TapeLayer.laid': true,
   'TapeLayer.laid.v': true,
   'TapeLaid.v': true,
@@ -263,6 +264,8 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     l.laid = tapeLaid(l.laid.skill);
     note('tape');
   }
+  // (nothing to be seen of it, and nothing said: it counts when the strip burns from now on. One that shrank before stays as short as it is)
+  if (l.kind === 'tape' && l.charV !== NEW_PIECE_MARKS.charV) l.charV = NEW_PIECE_MARKS.charV;
   if (l.kind === 'glue' && l.laid && !l.sibling) {
     const now = { ...l.laid, ...N.glueLaid(l.glue, l.laid.skill) };
     if (Object.entries(now).some(([k, v]) => (l.laid as unknown as Record<string, unknown>)[k] !== v)) {
