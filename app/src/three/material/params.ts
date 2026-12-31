@@ -188,7 +188,7 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
       clamp(0.003 + 0.012 * Math.sqrt(s.albedo[0]), 0.003, 0.008) * (opts.pale === undefined ? 1 : formationOf(s, opts.pale) / Math.max(s.albedo[0], 1e-6)) * gain)),
     blotchCv: plain ? 0 : ts * 0.15 * s.albedo[3] * of('clouds'),
     fibreCv: metal > 0 ? 0 : ts * (RAW_PULP[paper.id]?.[1] ?? clamp((0.045 + 0.045 * dyed) * (opts.pale === undefined ? s.toothAlbedo : grainOf(s, opts.pale)), 0, 0.018 + 0.018 * dyed) * gain * of('grain')),
-    lightFibres: plain ? 0 : ts * of('fibres') * (paper.id in OWN_SLOPE ? 1.8 * s.albedo[1] * (1 + 1.5 * dyed) : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale) * (1 + 3 * dyed)),
+    lightFibres: plain ? 0 : ts * of('fibres') * (opts.nature?.loose ?? 1) * (paper.id in OWN_SLOPE ? 1.8 * s.albedo[1] * (1 + 1.5 * dyed) : opts.pale === undefined ? s.albedo[1] : paleFibresOf(s, opts.pale) * (1 + 3 * dyed)),
     specks: plain || opts.pale === undefined ? 0 : ts * 8 * specksOf(s, opts.pale, gain) * of('fibres'),
     darkFlecks: plain ? 0 : ts * (paper.id in OWN_SLOPE ? 1 : 2) * s.albedo[2],
     fleckTint: s.fleckTint,

@@ -6,6 +6,8 @@
  *   printed with a picture or a pattern       the paper type's own inside and back, white or cream; dyed paper: the sheet under the print
  *   foil, glitter, glossy photo, gift wrap,   a skin on a pale sheet: always the paper type's own inside and back
  *   magazine page (its colour is ink)
+ *
+ * The one exception: the cut edge of a piece of foil on a card with Project.foiledAs is metal, not pale (RND-231, three/scene3d/build.ts, render/Renderer.ts).
  */
 import { getPaperType } from './papers';
 import type { Background, PaperType, RGB } from './types';

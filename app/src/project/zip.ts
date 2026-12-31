@@ -26,6 +26,7 @@ import { printBorderMm } from '../build/printBorder';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
 import { normalizeAdvent } from '../model/advent';
+import { isHand } from '../fonts/handwriting/hands';
 import { normalizeCandle, sanitizeCandleFields } from '../model/candle';
 import { normalizeShow } from '../model/show';
 import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer, NEW_PIECE_MARKS, DEFAULT_PROJECT_NAME, PROJECT_FORMAT } from '../model/factory';
@@ -443,6 +444,10 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   // the mark of paint that waves its sheet, on a hand-drawn stroke: any other value is dropped (= painted before: flat)
   // the mark of the hand that writes now (flow.ts): any other value is dropped (= written as before)
   if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1) delete l.written.flow;
+  // (and of writing that takes hold of its sheet: absent = drawn as before, the same on every sheet)
+  if (isObj(l.written) && l.written.bite !== undefined && l.written.bite !== 1) delete l.written.bite;
+  // (whose handwriting: one this version does not know is written as the one there was before)
+  if (isObj(l.written) && l.written.hand !== undefined && !isHand(l.written.hand)) delete l.written.hand;
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
@@ -450,6 +455,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.holeV !== undefined && glue.holeV !== 2) delete glue.holeV;
+  if (glue && glue.fitV !== undefined && glue.fitV !== 1) delete glue.fitV;
   if (glue && glue.wet !== undefined && glue.wet !== true) delete glue.wet;
   if (l.wet !== undefined && !(layer.kind === 'glue' && l.wet === true)) delete l.wet;
   const paper = isObj(l.look) && isObj((l.look as Record<string, unknown>).paper) ? ((l.look as Record<string, unknown>).paper as Record<string, unknown>) : undefined;
@@ -584,6 +590,12 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (json.rimmedAs === 1) p.rimmedAs = 1;
   delete p.mirroredAs;
   if (json.mirroredAs === 1) p.mirroredAs = 1;
+  delete p.fibredAs;
+  if (json.fibredAs === 1) p.fibredAs = 1;
+  delete p.tracedAs;
+  if (json.tracedAs === 1) p.tracedAs = 1;
+  delete p.foiledAs;
+  if (json.foiledAs === 1) p.foiledAs = 1;
   if (json.burnedAs === 2 || json.burnedAs === 3) p.burnedAs = json.burnedAs;
   if (json.edgeSeen === 1) p.edgeSeen = 1;
 
@@ -853,7 +865,9 @@ function sanitizeCraft(l: CraftLayer): void {
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
   if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;
+  if (l.cottonV !== undefined && (l.craft !== 'cotton' || l.cottonV !== 2)) delete l.cottonV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
+  if (l.fitV !== undefined && (l.craft !== 'thread' || l.fitV !== 1)) delete l.fitV;
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)
   if (l.craft === 'yarn') l.yarn = l.yarn === 'cord' || l.yarn === 'pipe' || l.yarn === 'tinsel' ? l.yarn : 'wool';
   else delete l.yarn;

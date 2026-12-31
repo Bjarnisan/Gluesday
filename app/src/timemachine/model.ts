@@ -172,7 +172,7 @@ export function inkClass(paper: PaperTypeId, mode: Exclude<PrintModeId, 'auto'>,
   if (mode === 'photo' || paper === 'glossy-photo' || paper === 'matte-photo') return inkIndex('photo');
   return inkIndex('inkjet');
 }
-export const markClass = (t: MarkTool): number => inkIndex(t);
+export const markClass = (t: MarkTool): number => inkIndex(t === 'ballpoint' ? 'felt' : t);
 
 // ---- skill --------------------------------------------------------------------------------------
 

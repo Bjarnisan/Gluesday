@@ -34,6 +34,8 @@ import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp,
 import { TRANSMIT_MIN_T, ambientColor, castShadowSoftTrim, castShadowStrength, pieceTilt, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEAN, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested, piecePathNeedsFull } from './shaders/piece';
 import { fragMap } from './fragMap';
+import { FOIL_FOLLOWS, FOIL_MM, foilRough, isCutFoil } from '../sheet/foilEdge';
+import { FACET_SHARE, facetDeep } from '../sheet/foilRelief';
 import { setFilmContact } from '../sticker/filmContact';
 import { defaultPressing } from '../glue/contact';
 import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
@@ -128,6 +130,8 @@ import { creaseEpoch } from '../crumple/maps';
 
 /** RMS slope of one size of foil's facets (the shader adds two). */
 const FOIL_SLOPE = 0.34;
+/** FOIL_TILE_MM of render/shaders/paper.ts. */
+const FOIL_TILE = 38.4;
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
 const CARD_EDGE_SKILL = 0.475;
@@ -3198,7 +3202,9 @@ export class Renderer {
     const hC = surf.bump[3] * fs * rs;
     const pat = surf.pattern;
     const gloss = pp.gloss ?? paper.gloss;
-    const core = hexToRgb(paper.coreColor);
+    // (cut foil since Project.foiledAs: no thickness and no white core, and its outline goes with its creases, sheet/foilEdge.ts)
+    const { foil } = cut as { foil?: true };
+    const core = !foil ? hexToRgb(paper.coreColor) : own ? own.map((v) => Math.min(1, v) ** (1 / 2.2)) : base;
     // such a sheet has its own colour on the back, not the catalogue's (a green piece folded over red)
     const back = through ? [-1, -1, -1] : hexToRgb(paper.backColor);
     // laminated foil is a slightly hazy mirror (rolled film), not optically flat
@@ -3239,7 +3245,8 @@ export class Renderer {
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
-      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm, pp.evenness))
+      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? (foil ? FOIL_MM : paper.thicknessMm), pp.evenness))
+      .f('u_foilEdge', foil ? foilRough(regLadder) * FOIL_FOLLOWS * FOIL_SLOPE * FOIL_TILE * facetDeep() * FACET_SHARE : 0)
       .f('u_gloss', gloss)
       .f('u_rough', specRough)
       .f('u_fibScale', fs)
@@ -3267,7 +3274,7 @@ export class Renderer {
       .f('u_warm', warmSpecks(paper.id) ? 1 : 0)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       // (dyed card: fewer loose pale hairs, they look combed. The real one is a felt: references/14 construction-paper__magenta)
-      .f('u_surfA', form * (nature?.clouds ?? 1) * ts * patchy, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
+      .f('u_surfA', form * (nature?.clouds ?? 1) * ts * patchy, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * (nature?.loose ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
       .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (cloud?.dye || Math.abs(flocs) > formW ? flocs : formW) * ts * patchy, surf.glossMottle, surf.peel)
       .f('u_flocDye', flocDye)
       .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
@@ -4464,7 +4471,7 @@ export class Renderer {
     const ga = paperGrainAngle(piece, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07);
     const lip = look.paper.clearFilm ? 0 : look.cut.punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
     const own = print === 'none' ? meanColor(piece) : null;
-    this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
+    this.setPaper(prog, paper, look.paper, { ...look.cut, lip, ...(project.foiledAs && isCutFoil(look, rl.layer) ? { foil: true } : {}) }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
     }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, sheetColour(paper, print, own, fillTint ?? look.paper.tint ?? paper.baseColor)), paper.dyedThrough || pieceSides(rl.layer, piece, print).own);

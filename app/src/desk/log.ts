@@ -12,7 +12,7 @@ import {
   type Desk, type DeskEvent, type DeskInk, type DeskOutline, type DeskPaper, type DeskRing, type DiscardManner,
 } from './types';
 
-const PENS: ReadonlySet<unknown> = new Set(['felt', 'crayon', 'pencil', 'poster']);
+const PENS: ReadonlySet<unknown> = new Set(['felt', 'crayon', 'pencil', 'poster', 'ballpoint']);
 
 export const emptyDesk = (): Desk => ({ v: 1, events: [] });
 
