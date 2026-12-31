@@ -258,7 +258,12 @@ function swing(b: Book, pose: Pose): Map3 {
 /** How much of their bend the leaves have (leafBend.ts): only as far as the card stands, and nothing near shut, where they would meet. */
 const bentBy = (pose: Pose): number => pose.stand * ease(pose.theta / 0.7);
 /** Their bend at that pose; a tent's legs give besides (legs.ts). */
-const bendOf = (b: Book, pose: Pose, amp: number): LeafBend | undefined => (!(amp > 0) || (b.crumple && !b.crumple.gentle) ? undefined : b.legs !== undefined ? onItsLegs(b, b.legs, pose.theta, b.bend) : b.bend);
+const bendOf = (b: Book, pose: Pose, amp: number): LeafBend | undefined => {
+  if (!(amp > 0)) return undefined;
+  // (a crumpled card has a shape of its own and no bend; that its legs give is another matter)
+  const bend = b.crumple && !b.crumple.gentle ? undefined : b.bend;
+  return b.legs !== undefined ? onItsLegs(b, b.legs, pose.theta, bend) : bend;
+};
 
 /** Page coordinates (x, y, height above that page's face) -> the posed book frame. */
 function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {

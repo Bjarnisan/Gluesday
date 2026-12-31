@@ -62,16 +62,18 @@ export function pageSize(front: Project): { W: number; H: number; t: number } {
  * Asked of the card as it stands usually; the give grows and shrinks with the opening by itself.
  */
 function legsOf(b: Book): number {
-  const first = byTheFold(b);
-  if (!b.rims) return first;
+  const first = byTheFold(b), now = b.crumple && !b.crumple.gentle ? b.crumple.at : null;
+  if (!b.rims && !now) return first;
+  // (the foot of a crumpled leg is where its creases have put it: up, down and along the leg)
+  const footOf = (page: 'front' | 'back'): readonly (readonly [number, number])[] => b.rims?.[page].rings[0] ?? Array.from({ length: 129 }, (_, i) => [(b.W * i) / 128, -b.H] as const);
   // (a foot: the lowest spot of the outline of that half of the leg)
   const uneven = (legs: number): number => {
     const posed = placedPages({ ...b, legs }, { theta: nominalTarget('standing', 'top'), lag: 0, stand: 1, flip: 0 }), n: V3 = [0, 0, 0], spots: { p: V3; at: number }[] = [];
     for (const page of ['front', 'back'] as const) {
       const place = posed(page);
-      for (const [x, y] of b.rims![page].rings[0]) {
-        const p: V3 = [0, 0, 0];
-        place(x, y, 0, 0, 0, 1, p, n);
+      for (const [x, y] of footOf(page)) {
+        const p: V3 = [0, 0, 0], [h, dx, dy] = now ? now[page](x, y) : [0, 0, 0];
+        place(x + dx, y + dy, h, 0, 0, 1, p, n);
         spots.push({ p, at: (page === 'front' ? 0 : 2) + (alongFold(b, page, x, y) < -b.W / 2 ? 1 : 0) });
       }
     }
@@ -102,7 +104,7 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   const dents = pageDents(of, fold, W, H);
   const bend = of.front.curledAs ? leafBend(of.front, { fold, W, H, t }, pages.front) : undefined;
   const book: Book = { ...cut, ...(bend ? { bend } : {}), ...(dents ? { dents } : {}), ...(rests ? { rests } : {}), ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
-  if (legs && (!book.crumple || book.crumple.gentle)) book.legs = legsOf(book);
+  if (legs) book.legs = legsOf(book);
   return book;
 }
 
