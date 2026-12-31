@@ -43,7 +43,7 @@ function styleFinishFor(styleId: string, skill: number = defaultsSkill({ styleId
 /** The marks of a new card: how what is on it is drawn (model/types.ts says each). project/newestLook.ts gives them to an old card. */
 export const NEW_CARD_MARKS = { burnedAs: 3, edgeSeen: 1, foldedAs: 2, easedAs: 1, printedAs: 1, softFold: 1, finishedAs: 1, dustedAs: 1, curledAs: 1, rimmedAs: 1 } as const;
 /** The marks of a new piece: `handV` of every kind made here, `drawV` of photos, lettering and shapes, `clipV` of lettering. */
-export const NEW_PIECE_MARKS = { handV: 2, drawV: 9, clipV: 2 } as const;
+export const NEW_PIECE_MARKS = { handV: 2, drawV: 10, clipV: 2 } as const;
 
 /** project.json `format` id written by Gluesday (files from before the rename say 'xmascard'; both are read). */
 export const PROJECT_FORMAT = 'gluesday' as const;
