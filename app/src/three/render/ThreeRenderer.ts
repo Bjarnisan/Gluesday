@@ -832,7 +832,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     // (hot glue whose slow shape is still being worked out: a file waits for it, render/onItsWay.ts)
     if (slowShapePending(input.layers.map((rl) => rl.layer.id))) this.lack('the slow shape of the hot glue', hotSlowReady());
     const { pose } = this;
-    const { input: asked, key, swell } = this.sceneAsk(input);
+    const { input: asked, key, swell } = this.sceneAsk(input), given = input, flat0 = this.flats.painted;
     const shapes = hotSimGeneration();
     const held = this.heldScene(asked, key, light, swell);
     // (while a hand holds pieces, all that is painted is painted as it was: they are only moved)
@@ -864,6 +864,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       pxPerMm,
     );
     this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input }, this.small);
+    // (the standard renderer painted those, in a room without the photographer: the map of the room is one for both, and the first passes of this picture
+    // were lit by that one. A file is left as it always was)
+    if (this.flats.painted !== flat0 && this.want.spread && !this.filing) this.sceneLight(given, given.project.background.paper.thicknessMm ?? getPaperType(given.project.background.paper.type).thicknessMm);
     if (this.peelTex && !pose && !input.project.peels?.length) (this.peelTex.tex && this.kit.gl.deleteTexture(this.peelTex.tex)), (this.peelTex = null);
     // (the glue pass's backdrop is only wanted while films are painted, and is as large as the largest of them: up to 125 MB)
     if (this.decals.painted + this.flats.painted !== painted) this.glue.trim?.();
