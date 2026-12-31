@@ -11,6 +11,7 @@
  *
  * AXES. The book has y up, the tracer y down: the change is made in stand() and nowhere else.
  */
+import type { Beside } from '../../three/scene3d/photo';
 import { straightEdge } from '../../crumple/record';
 import { fbm2D } from '../../geometry/noise';
 import { PAGE_IDS, type PageId } from '../../model/pages';
@@ -230,14 +231,14 @@ function* panelOf(p: Project): Generator<void, SheetAtRest | null> {
 }
 
 /** The four pages of a folding card as flat scenes, their card replaced by the panels of the one sheet, in small parts. */
-export function* foldedCard(project: Project, given: Pages<RenderInput>, light: LightInfo): Generator<void, FoldedCard> {
+export function* foldedCard(project: Project, given: Pages<RenderInput>, light: LightInfo, beside?: Beside): Generator<void, FoldedCard> {
   const inputs = pagesOf((page) => ({ ...given[page], project: straightEdge(given[page].project) })), scenes = {} as Pages<Scene3D>;
   const heights = new Map<Project, Folds | null>();
   const size = pageSize(inputs.front.project), dents = pageDents(pagesOf((page) => inputs[page].project), project.opening!.fold, size.W, size.H);
   for (const page of PAGE_IDS) {
     const { project: p } = inputs[page];
     heights.set(p, yield* LIFE.folds(p));
-    scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true, dented: dents?.[page] });
+    scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true, dented: dents?.[page], beside });
   }
   const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true }, shape = foldShape(inputs.front.project);
   book.mark = foldMark(shape, book.fold, bookSize(book).Hc, book.t, !!project.softFold);

@@ -20,7 +20,7 @@ const stage = async ({ what, n, move }) => {
   for (let i = 0; i < n; i++) {
     if (move) await K.move(move, i & 1 ? -6 : 6, i & 1 ? -4 : 4);
     if (what === 'paper') await K.live(told);
-    else if (what === 'photo') w.shot = K.photo(told);
+    else if (what === 'photo') w.shot = await K.photoBeside(told);
     else if (what === 'sheets') w.sheets = K.rays(w.shot, told);
     else { const t = performance.now(); K.tree(w.sheets); told.ms = told.longest = performance.now() - t; }
     all.ms += told.ms / n;

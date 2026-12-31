@@ -77,7 +77,7 @@ function run<T>(g: Generator<void, T>, told: Told): T {
 }
 
 const K = {
-  engine, made, craft,
+  engine, made, craft, SB: SceneBuilder, wrapSteps: null as ((g: Generator<void, any>) => any) | null,
   /** What the dresses of cards.mjs draw by lot (ids, seeds) is the same each time; null: as ever. */
   seeded: (n: number | null) => setSeededRandom(n),
   layers: () => st().project.layers.map((l) => l.id),
@@ -96,11 +96,27 @@ const K = {
     const i = wholeInput(engine.renderInput(st().project));
     return { input: i, scene: run(photo.buildSteps(i, { light: lightOf(i), photo: LIFE }), told) };
   },
+  /** The same with the sheets settled in workers (raytrace/shape/beside.ts), as a photo does it; code without them does it on the spot. `forget`: nothing is known from before. */
+  async photoBeside(told: Told = { ms: 0, longest: 0 }, { count, forget = true }: { count?: number; forget?: boolean } = {}) {
+    const files = import.meta.glob('../../src/raytrace/shape/beside.ts'), load = Object.values(files)[0] as (() => Promise<any>) | undefined, B = await load?.();
+    if (!B) return K.photo(told);
+    if (forget) B.forgetSettled();
+    const i = wholeInput(engine.renderInput(st().project)), beside = B.settleBeside(count), work = photo.buildSteps(i, { light: lightOf(i), photo: LIFE, beside } as any), t0 = performance.now();
+    told.longest = 0;
+    for (let since = t0; ; ) {
+      const t = performance.now(), r = work.next(), now = performance.now();
+      told.longest = Math.max(told.longest, now - t);
+      if (r.done) { told.ms = now - t0; beside.close(); return { input: i, scene: r.value }; }
+      await beside.there();
+      // (as the photo does: the page has its turn every 40 ms, heavy.ts breathe)
+      if (performance.now() - since > 40) { await new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = ok; c.port2.postMessage(0); }); since = performance.now(); }
+    }
+  },
   /** The sheets for the tracer, every painted film the same small picture. */
   rays({ input, scene }: { input: any; scene: any }, told: Told = { ms: 0, longest: 0 }, quality = 'photo') {
     const like: any = { cardPic: null, cardPicture: (RayRenderer.prototype as any).cardPicture };
     const adapted = (RayRenderer.prototype as any).adapt.call(like, scene, input), films = new Map(scene.sheets.filter((s: any) => s.material.decal).map((s: any) => [s.id, film]));
-    const rt = run(fromScene3DSteps(scene, { quality, ...adapted, view: { x: 0, y: 0, width: scene.widthMm, height: scene.heightMm }, films, ground: { color: [0.5, 0.5, 0.5] } } as any), told);
+    const rt: ReturnType<typeof fromScene3DSteps> extends Generator<void, infer R> ? R : never = run((K.wrapSteps ?? ((g) => g))(fromScene3DSteps(scene, { quality, ...adapted, view: { x: 0, y: 0, width: scene.widthMm, height: scene.heightMm }, films, ground: { color: [0.5, 0.5, 0.5] } } as any)), told);
     withLaced(rt, holesIn(input), adapted.yarn, input.project);
     return rt;
   },

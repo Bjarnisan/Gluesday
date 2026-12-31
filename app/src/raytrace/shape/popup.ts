@@ -4,6 +4,7 @@
  * a strip round its folds. Neither is a board: where its foot and its strip hold it a piece stands as it should, above that it curls and turns
  * by a few degrees, and a strip bows a little on its way.
  */
+import type { Beside } from '../../three/scene3d/photo';
 import type { Riser, Way } from '../../popup/photo';
 import type { LightInfo, RenderInput } from '../../render/contracts';
 import { styleDefaultOf } from '../../model/pieceDefaults';
@@ -22,13 +23,13 @@ export interface RiserScene {
 }
 
 /** The risers as flat scenes. `inputs[i]`: what riser i is cut from. */
-export function* riserScenes(risers: readonly Riser[], inputs: readonly RenderInput[], light: LightInfo): Generator<void, RiserScene[]> {
+export function* riserScenes(risers: readonly Riser[], inputs: readonly RenderInput[], light: LightInfo, beside?: Beside): Generator<void, RiserScene[]> {
   const out: RiserScene[] = [];
   for (const [i, riser] of risers.entries()) {
     const ids = new Set(riser.ids), all = only(inputs[i], (id) => ids.has(id), false);
     // (nothing is under a strip: it is one of many in its card, all in one place)
     const input = riser.kind === 'piece' ? all : { ...all, layers: all.layers.map((l) => ({ ...l, baseHeightMm: 0 })) };
-    const made = yield* new SceneBuilder().buildSteps(input, { light, photo: LIFE, flat: true });
+    const made = yield* new SceneBuilder().buildSteps(input, { light, photo: LIFE, flat: true, beside });
     out.push({ riser, input, scene: { ...made, sheets: made.sheets.map((s) => (s.layerId && ids.has(s.layerId) ? s : { ...s, kind: 'film', material: { ...s.material, decal: null } })) } });
     yield;
   }

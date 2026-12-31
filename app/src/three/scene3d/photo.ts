@@ -6,6 +6,7 @@ import type { BuiltPiece } from '../../build/types';
 import type { Ring } from '../../geometry/polygon';
 import type { PieceLook, Project, TapeLayer } from '../../model/types';
 import type { CreaseHeights } from '../../crumple/heights';
+import type { Plate } from '../../raytrace/shape/plate';
 import type { Grid } from './heightfield';
 
 /** A torn edge as a shape, at sheet mm. */
@@ -79,6 +80,20 @@ export interface Hole extends Opening {
   scrap: { rings: Ring[]; outside(X: number, Y: number): number; z(X: number, Y: number): number } | null;
 }
 
+/** Something a worker was asked for. `got`: null when it could not: then it is done on the spot. */
+export interface Ask {
+  done: boolean;
+  got: Float32Array | null;
+}
+/** Settling sheets beside the page (raytrace/shape/beside.ts). */
+export interface Beside {
+  rest(p: Plate, rounds: readonly number[]): Ask;
+  /** Worked out on the spot after all: to be known the next time. */
+  keep(of: Ask, z: Float32Array): void;
+  /** What the work that runs in steps waits for now, or null. Whoever runs the steps need not go on before it is `done`. */
+  waits: Ask | null;
+}
+
 export interface PhotoShape {
   /** Part of every mesh key. */
   key: string;
@@ -106,9 +121,9 @@ export interface PhotoShape {
   /** A piece crosses the edge of what it lies on in a bend so many times wider than in the live picture: long and faint. */
   over: number;
   /** The underside of a piece pressed down on `support`, in place of drape(): it spans what it cannot bend into. */
-  lay(support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number }): Generator<void, Grid>;
+  lay(support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number; beside?: Beside }): Generator<void, Grid>;
   /** All its swells and puckers as paper has them: flat faces and ridges, no round hills. In place. */
-  asPaper(b: Grid, support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number }): Generator<void, void>;
+  asPaper(b: Grid, support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number; beside?: Beside }): Generator<void, void>;
   /** Height of a loose edge or corner from what the piece's own field says, mm: faint lift everywhere is none. */
   lifted(mm: number, piece?: BuiltPiece): number;
   /**

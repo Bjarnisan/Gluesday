@@ -3,6 +3,7 @@
  * made as a card of its own, lying flat and shut, and only then its bodies are bent up along its crease. The card keeps what lies behind the
  * door. How far it is open and how the paper bows is what the moving card on screen says (mech/left.ts).
  */
+import type { Beside } from '../../three/scene3d/photo';
 import type { OpenDoor } from '../../mech/left';
 import { getPaperType } from '../../model/papers';
 import type { LightInfo, RenderInput } from '../../render/contracts';
@@ -42,7 +43,7 @@ export interface DoorScene {
 }
 
 /** The open doors, each as a flat scene of its own. `card`: the scene of the card without them. `flat`: it is a page of a folding card, which is bent afterwards. */
-export function* doorScenes(input: RenderInput, doors: readonly OpenDoor[], card: Scene3D, light: LightInfo, flat = false): Generator<void, DoorScene[]> {
+export function* doorScenes(input: RenderInput, doors: readonly OpenDoor[], card: Scene3D, light: LightInfo, flat = false, beside?: Beside): Generator<void, DoorScene[]> {
   const out: DoorScene[] = [];
   if (!doors.length) return out;
   const { project } = input, paper = project.background.paper, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm;
@@ -50,7 +51,7 @@ export function* doorScenes(input: RenderInput, doors: readonly OpenDoor[], card
   const ground = (x: number, y: number): number => thick + (flat ? 0 : bow.z(x, -y)) + (folds?.at(x, y) ?? 0);
   for (const door of doors) {
     const own = only(input, (id) => door.ids.has(id), false);
-    const made = yield* new SceneBuilder().buildSteps(own, { light, photo: LIFE, flat });
+    const made = yield* new SceneBuilder().buildSteps(own, { light, photo: LIFE, flat, beside });
     // (sheets are known by their number: what is not of the door stays in the list, as a film that is not painted)
     const scene: Scene3D = { ...made, sheets: made.sheets.map((s) => (s.layerId && door.ids.has(s.layerId) ? s : { ...s, kind: 'film', material: { ...s.material, decal: null } })) };
     const round = Math.min(MOST_MM, INSIDE_MM + highest(scene, door, ground, -6, 6));
