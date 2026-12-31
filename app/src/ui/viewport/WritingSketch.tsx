@@ -7,10 +7,11 @@ import { useShownView } from '../../state/shownView';
 
 export function WritingSketch() {
   const sketches = useSketch();
-  const project = useStore((s) => s.project);
+  const any = Object.keys(sketches).length > 0;
+  const project = useStore((s) => (any ? s.project : null)); // (nobody is writing: a drag never draws it)
   const { zoom, panX, panY } = useShownView();
-  const layers = project.layers.filter((l) => sketches[l.id]);
-  if (!layers.length) return null;
+  const layers = project?.layers.filter((l) => sketches[l.id]) ?? [];
+  if (!project || !layers.length) return null;
   const perMm = project.canvas.dpi / 25.4;
   return (
     <svg className="writing-sketch" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
