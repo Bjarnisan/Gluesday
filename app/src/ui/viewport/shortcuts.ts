@@ -342,6 +342,7 @@ export function pastePieces(at?: [number, number], exact = false): void {
         }
       : undefined,
   ));
+  if (held.spots && r.copies) void import('../../glitter/spots/make').then((m) => m.bringSpots(r.copies!, held.spots!));
   // the next paste lands a bit further along
   if (r.clipboard) clipboard = r.clipboard;
   if (exact && r.pasted.length) continueLastStep('Paste exact copy', `paste-exact:${r.pasted.join(',')}`);

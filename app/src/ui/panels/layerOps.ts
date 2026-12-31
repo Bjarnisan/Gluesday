@@ -6,6 +6,7 @@ import { placeByHand } from '../../state/placeByHand';
 import type { Draft } from 'immer';
 import { continueLastStep, useStore } from '../../state/store';
 import { exactCopy, imperfectCopy } from '../../state/recutRules';
+import { pairsOn } from '../../glitter/spots/record';
 import { deletePicked, duplicatePicked, lockedStayedMessage, moveRelative, restackWithinParent } from '../../state/groupOps';
 import { groupIndex } from '../../model/groups';
 import { transformPlan } from '../viewport/groupCanvas';
@@ -97,7 +98,8 @@ export function duplicateSelection(offsetMm = 4, exact = false): ID[] {
   if (exact && clones.length) continueLastStep('Exact copy', `exact-copy:${clones.join(',')}`);
   if (clones.length) st().setUi({ status: copyStatus(clones.length, exact) });
   // a photo's made glitter comes with its copy
-  if (clones.length && project.layers.some((l) => l.kind === 'glue' && l.spots)) void import('../../glitter/spots/make').then((m) => m.copySpots(copies));
+  const pairs = clones.length ? pairsOn(project.layers.filter((l) => copies.has(l.id)), project) : null;
+  if (pairs?.size) void import('../../glitter/spots/make').then((m) => m.bringSpots(copies, pairs));
   return clones;
 }
 

@@ -4,7 +4,7 @@
  * two sliders work on what was found, without looking at the photo a second time. Pure and DOM-free.
  */
 import { framingOf, pictureRect } from '../../model/cardFraming';
-import type { CropRect, GlueStroke, ID, Project, Transform, Vec2 } from '../../model/types';
+import type { CropRect, GlitterLayer, GlueLayer, GlueStroke, ID, Project, Transform, Vec2 } from '../../model/types';
 
 import { GLITTER_INKS } from '../model';
 import type { Patch } from './patch';
@@ -87,6 +87,46 @@ export function readSpots(raw: unknown): GlueSpots | null {
   if (o.v === 2 ? !things.length : !list.length) return null;
   const strong = fin(o.strong) ? Math.min(list.length, Math.max(1, Math.round(o.strong))) : list.length;
   return { v: things.length ? 2 : 1, of: o.of, list, ...(things.length ? { things } : {}), strong: list.length ? strong : 0, many: unit(o.many), much: unit(o.much) };
+}
+
+/** The glue and the glitter that were made on a photo piece. */
+export interface MadePair {
+  glue: GlueLayer;
+  glitter: GlitterLayer;
+}
+export function madePairOf(project: Pick<Project, 'layers'>, photo: ID): MadePair | null {
+  const glue = project.layers.find((l): l is GlueLayer => l.kind === 'glue' && l.spots?.of === photo);
+  const glitter = glue && project.layers.find((l): l is GlitterLayer => l.kind === 'glitter' && l.follow?.glue.length === 1 && l.follow.glue[0] === glue.id);
+  return glue && glitter ? { glue, glitter } : null;
+}
+
+/** The pairs on these photos, by photo. */
+export function pairsOn(photos: readonly Project['layers'][number][], project: Pick<Project, 'layers'>): Map<ID, MadePair> {
+  const out = new Map<ID, MadePair>();
+  if (project.layers.some((l) => l.kind === 'glue' && l.spots)) for (const l of photos) {
+    const pair = l.kind === 'image' ? madePairOf(project, l.id) : null;
+    if (pair) out.set(l.id, pair);
+  }
+  return out;
+}
+
+/** What a thrown-away photo keeps of its made glitter (desk events): all it takes to lay the same again when it is fetched back. */
+export interface KeptSpots {
+  rec: GlueSpots;
+  /** The seeds of the glue and of the glitter: the same hand, the same grains. */
+  seeds: [number, number];
+  /** GlitterLayer.metal. */
+  metal?: 2;
+}
+export function keptSpots(project: Pick<Project, 'layers'>, photo: ID): KeptSpots | null {
+  const pair = madePairOf(project, photo), rec = readSpots(pair?.glue.spots);
+  return pair && rec ? { rec, seeds: [pair.glue.seed, pair.glitter.seed], ...(pair.glitter.metal === 2 ? { metal: 2 } : {}) } : null;
+}
+/** From a file, never trusted. */
+export function readKept(raw: unknown): KeptSpots | null {
+  const o = raw as Partial<KeptSpots> | null | undefined, rec = o && typeof o === 'object' ? readSpots(o.rec) : null;
+  if (!rec || !Array.isArray(o!.seeds) || o!.seeds.length !== 2 || !o!.seeds.every(fin)) return null;
+  return { rec, seeds: [o!.seeds[0], o!.seeds[1]], ...(o!.metal === 2 ? { metal: 2 } : {}) };
 }
 
 /** How many spots the "How many spots" slider takes: its middle is the clearly strong ones, right is all that were found. */
