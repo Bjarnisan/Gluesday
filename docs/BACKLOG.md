@@ -328,6 +328,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
+| Clear tape that sticks out over the card’s edge is almost invisible on the table and on the mat (0.15 of what is behind it; seen 1 Jan while looking at the home PDF, which is fine). Real clear tape shows its toothed end, a line along its sides and a glint. New cards only; before and after to the owner. | the tape shader, all three views | small | Clear tape one can see where it leaves the card. |
 | A new blind test (white paper, torn edges, whole cards). Round 2 of the guessing game needs better pictures. Needs this computer and the real photos. | scripts, review page | middle | The list of what still gives our cards away |
 | The quick hot glue and the slow one differ at Daycare (GLU-164, target 0.9 at every level). 26 Dec on `team/next-glue-paper`: 0.92 at the three levels above it, Daycare 0.86 (was 0.78). Left: Daycare's dots and dabs. | glue/sim/joint/falls.ts, quickMatch.test.ts | small | The photo shows what was seen while working |
 | Evening photos, compared 26 Dec (web-sized real photos only): noise is within their spread and was left; white is now less evenly warm (RND-215); corner tint of a lens cannot be told from light in any photo here. Left: no evening phone photo at full size on this computer; a few light specks on pages in shade at Quick quality only (chance noise; all but gone at Good). | raytrace/photo/camera.ts, wgsl.ts | small | Cleaner dark places |
