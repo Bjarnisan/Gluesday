@@ -487,6 +487,8 @@ export interface TapeLayer extends LayerBase {
    * Absent = the plain look (automatic strips, older cards). See glue/tapeSkill.ts.
    */
   laid?: { v: 1 | 2 | 3 | 4; skill: number };
+  /** How the flakes of glitter tape are drawn in a photo (model/newMarks.ts TAPE_FLAKES). Absent = as before 31 Dec 2026. */
+  flakeV?: 2;
   /** What it holds where it lies (model/tapeHold.ts), written when laid or moved. Absent = holds nothing. */
   holds?: TapeHolds;
 }

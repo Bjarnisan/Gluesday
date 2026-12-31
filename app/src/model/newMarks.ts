@@ -13,6 +13,8 @@ export const STITCH_MARKS = { sewV: 2, holeV: 2 } as const;
 export const CORD_MARK = { cordV: 2 } as const;
 /** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV). */
 export const PIPE_MARK = { pipeV: 2 } as const;
+/** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
+export const TAPE_FLAKES = 2 as const;
 /** The brighter metal of poured glitter (glitter/render/look.ts). */
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */

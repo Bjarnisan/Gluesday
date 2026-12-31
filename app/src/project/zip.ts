@@ -444,6 +444,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   // the mark of the hand that writes now (flow.ts): any other value is dropped (= written as before)
   if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1) delete l.written.flow;
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
+  if ('flakeV' in l && ((l as { kind?: string }).kind !== 'tape' || (l as { flakeV?: unknown }).flakeV !== 2)) delete (l as { flakeV?: unknown }).flakeV;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
   if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8 && l.drawV !== 9 && l.drawV !== 10) delete l.drawV;
@@ -804,7 +805,7 @@ function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, 
       return rest;
     }
     case 'tape': {
-      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, ...rest } = createTapeLayer(p, 0, 0);
+      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, flakeV: _f, ...rest } = createTapeLayer(p, 0, 0);
       return rest;
     }
     case 'glue': {
