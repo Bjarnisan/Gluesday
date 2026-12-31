@@ -59,6 +59,18 @@ export function partsOf(width: number, height: number, samples: number, card: re
   return out.sort((a, b) => a.far - b.far).map(({ far: _, ...p }) => p);
 }
 
+/**
+ * A picture too large for one binding of the graphics card here (fit.ts pictureFits) in two halves along its long side, each with what the filter
+ * needs around it, and every dot with all its samples: as the whole picture, only in two goes.
+ */
+export function twoParts(width: number, height: number, samples: number): Part[] {
+  const tall = height >= width, n = tall ? height : width, cut = Math.floor(n / 2), a = Math.min(n, cut + AROUND), b = Math.max(0, cut - AROUND);
+  const of = (from: number, size: number, use: number, used: number): Part => tall
+    ? { x: 0, y: from, width, height: size, use: { x: 0, y: use, width, height: used }, samples, cost: 1 }
+    : { x: from, y: 0, width: size, height, use: { x: use, y: 0, width: used, height }, samples, cost: 1 };
+  return [of(0, a, 0, cut), of(b, n - b, cut, n - cut)];
+}
+
 /** Where these points of the scene are in the picture, dots, as x0, y0, x1, y1. All of it, when one of them is behind the camera. */
 export function boxOf(points: readonly V3[], cam: RtCamera, width: number, height: number): [number, number, number, number] {
   const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -126,6 +138,8 @@ export interface Whole {
   corner: number;
   /** How soft the lens is for the parts, dots. */
   soft: number;
+  /** The parts look as the whole picture would have (twoParts): not finer, the halo as it is. */
+  same?: boolean;
 }
 
 /** `t` holds the scene and looks at the whole of it, as large as the quick picture. Stopped early, the quick picture is what one gets, with all parts in it that were ready. */
@@ -148,7 +162,7 @@ export async function takeInParts(t: RayTracer, of: Whole, on: PhotoHooks, again
   done = first.width * first.height * FIRST_SAMPLES;
   const black = t.black, [fine, halo, ...rest] = t.finish, whole: PixelImage = { width, height, data: new Uint8Array(width * height * 4) };
   for (const p of parts) {
-    Object.assign(t, { fine: true, soft: of.soft, finish: [fine, halo * HALO, ...rest], black, whole: [width, height, p.x, p.y] });
+    Object.assign(t, of.same ? { soft: of.soft, black, whole: [width, height, p.x, p.y] } : { fine: true, soft: of.soft, finish: [fine, halo * HALO, ...rest], black, whole: [width, height, p.x, p.y] });
     t.setView(of.view, p.width, p.height, partOf(of.camera, width, height, p));
     const px = await develop(t, p.samples, hooks(p.width * p.height * p.cost), of.corner, anew, false);
     if (on.enough?.()) return small;
