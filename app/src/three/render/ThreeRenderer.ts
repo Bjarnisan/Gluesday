@@ -285,6 +285,21 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.held = null;
   }
 
+  /**
+   * The hand has let go (Engine.setInteracting): the build of the card as it now lies starts now, as the next picture would start it
+   * (heldScene), which may first wait for the graphics chip to be through with the last picture of the drag. That picture finds it
+   * on its way, by its key; where the card has changed meanwhile it starts it anew, as before.
+   */
+  letGo(input: RenderInput): void {
+    if (!this.ready || !this.held || this.held.job || this.filing || !this.want.spread || this.host.interacting?.() || this.gone) return;
+    const { project } = input;
+    const thick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
+    const { input: asked, key, swell } = this.sceneAsk(input);
+    // (what render() does first, before the build is on its way: the next picture is drawn anew)
+    this.heldLetGo();
+    this.heldScene(asked, key, this.sceneLight(input, thick).light, swell);
+  }
+
   /** The hand has let go: nothing of the card has changed since the last picture, and the next one is still to be drawn anew. */
   private heldLetGo(): void {
     if (!this.held || this.held.job || this.host.interacting?.()) return;
