@@ -92,9 +92,13 @@ export const hotState = (layers: readonly string[]): HotState => ({ came: gen, l
 function keep(map: Map<string, StrokeShape>, key: string, s: StrokeShape, isSlow: boolean): void {
   map.set(key, s);
   let bytes = (isSlow ? bytesSlow : bytesQuick) + s.height.byteLength;
+  // (a slow shape that a layer shows stays: it would fall back to its quick one, and nothing would ask for the slow one again)
+  const inUse = isSlow && bytes > ROOM ? shownKeys() : null;
   for (const [k, old] of map) {
     if (bytes <= ROOM || k === key) break;
+    if (inUse?.has(k)) continue;
     map.delete(k); bytes -= old.height.byteLength;
+    if (isSlow) pressedGroups.delete(k);
   }
   if (isSlow) { bytesSlow = bytes; gen++; } else bytesQuick = bytes;
 }
@@ -279,7 +283,7 @@ export function laySlow(jobs: readonly StrokeJob[], o: { progress?: (p: LayProgr
 /** For tests: forget everything. */
 export function clearHotSim(): void {
   memoOn(false);
-  quick.clear(); slow.clear(); overs.clear(); lastOver.clear(); asked.clear(); wanted.clear(); queue.length = 0; bytesQuick = bytesSlow = 0; gen++;
+  quick.clear(); slow.clear(); overs.clear(); lastOver.clear(); pressedGroups.clear(); asked.clear(); wanted.clear(); queue.length = 0; bytesQuick = bytesSlow = 0; gen++;
   stopSettle(() => true); shown.clear(); jobs.clear(); failed.clear(); came.clear();
 }
 
@@ -303,6 +307,22 @@ export interface PressJob { parts: PlacedShape[]; pieces: PressPiece[]; ox: numb
 /** The press of a layer: its key, the slow keys of the strokes it needs, and how its job is made once they are there. */
 export interface PressAsk { key: string; make: () => PressJob | OverJob | null }
 const pressAsks = new Map<string, { strokes: string[]; make: () => PressJob | OverJob | null }>(), pressedGroups = new Map<string, PressedGroup>(), PRESSED_KEPT = 12;
+/** Every key a layer shows now. */
+const shownKeys = (): Set<string> => new Set([...shown.values()].flat());
+/**
+ * Keeps the pressed glue of a place: of all that a layer shows, and of the PRESSED_KEPT places left last. What goes, goes with its slow
+ * shape: that one alone says "here" (hotSettleKey, startSettle) for glue that is gone, and the layer would show its quick press for good.
+ */
+function keepPressed(key: string, g: PressedGroup): void {
+  pressedGroups.set(key, g);
+  if (pressedGroups.size <= PRESSED_KEPT) return;
+  const inUse = shownKeys(), left = [...pressedGroups.keys()].filter((k) => k !== key && !inUse.has(k));
+  for (const k of left.slice(0, Math.max(0, left.length - PRESSED_KEPT))) {
+    pressedGroups.delete(k);
+    bytesSlow -= slow.get(k)?.height.byteLength ?? 0;
+    slow.delete(k); came.delete(k);
+  }
+}
 /** The pressed glue of a layer once it has come; end as liveShape: 'from' only once it has settled. */
 export function pressedLive(key: string, end: 'from' | 'to' = 'to', owner?: string): PressedGroup | undefined {
   const g = pressedGroups.get(key);
@@ -399,6 +419,8 @@ export function settleLayer(owner: string, list: readonly StrokeJob[], press?: P
   const strokes = list.map((j) => jobKey(j, 'slow')), keys = press ? [...strokes, press.key] : strokes, was = shown.get(owner);
   if (was && was.length === keys.length && was.every((k, i) => k === keys[i])) return;
   shown.set(owner, keys);
+  // (the place left last goes last: a piece is most often put back from there)
+  for (const k of was ?? []) { const g = pressedGroups.get(k); if (g) { pressedGroups.delete(k); pressedGroups.set(k, g); } }
   list.forEach((job, i) => { if (!jobs.has(keys[i])) jobs.set(keys[i], { job, seq: ++seq }); });
   if (press) {
     pressAsks.set(press.key, { strokes, make: press.make });
@@ -483,8 +505,7 @@ function startSettle(): boolean {
     me.w?.terminate();
     runs.delete(what.key);
     if (pressed) {
-      pressedGroups.set(what.key, pressed);
-      if (pressedGroups.size > PRESSED_KEPT) pressedGroups.delete(pressedGroups.keys().next().value!);
+      keepPressed(what.key, pressed);
       shape = pressed.part.shape;
     }
     if (shape) { keep(slow, what.key, shape, true); warm(what.key); } else failed.add(what.key);

@@ -170,23 +170,26 @@ function remember<T>(m: Map<string, T>, key: string, v: T, most: number): void {
   m.set(key, v);
   if (m.size > most) m.delete(m.keys().next().value!);
 }
-/** The glue of a layer to show now, and what it was made from; null: none has come yet. undefined: not off the page, make it here. */
-function offPage(site: GlueSite, l: GlueLayer, key: string, ppm: number, hand: GlueHand): { key: string; laid: LaidGlue } | null | undefined {
-  const id = `3d|${site.input?.project.id}|${l.id}`, at = `${id}|${key}`;
+/** The glue of a layer to show now, and what it was made from (`keyNow`); null: none has come yet. undefined: not off the page, make it here. */
+function offPage(site: GlueSite, l: GlueLayer, keyNow: () => string, ppm: number, hand: GlueHand): { key: string; laid: LaidGlue } | null | undefined {
+  const id = `3d|${site.input?.project.id}|${l.id}`;
+  let at = `${id}|${keyNow()}`;
   if (!site.later || hotSimSyncing() || hotMapFailed(at) || !hotMapWorker()) return void dropHotMap(id);
   let laid = known.get(at);
   if (laid) dropHotMap(id);
   else {
-    const { came, until } = askHotLayer(id, at, l, ppm, hand);
+    const { key, came, until } = askHotLayer(id, () => `${id}|${keyNow()}`, l, ppm, hand);
+    at = key;
     if (came) {
       if (came.steady) remember(known, came.key, came.laid, KNOWN_KEPT);
       remember(shown, id, { key: came.key.slice(id.length + 1), laid: came.laid }, SHOWN_KEPT);
       if (came.key === at) laid = came.laid;
     }
+    if (!laid && (laid = known.get(at))) dropHotMap(id);
     if (!laid && !until) return undefined;
     if (!laid) site.later(until!);
   }
-  if (laid) remember(shown, id, { key, laid }, SHOWN_KEPT);
+  if (laid) remember(shown, id, { key: at.slice(id.length + 1), laid }, SHOWN_KEPT);
   return shown.get(id) ?? null;
 }
 /** Asks for a layer of hot glue ahead of the scene (SceneBuilder.hotGlue), so it is there when that is built. */
@@ -194,7 +197,7 @@ export function askHotGlue(site: Pick<GlueSite, 'input' | 'rl' | 'mmPer'>, later
   const l = site.rl.layer;
   if (l.kind !== 'glue' || l.glue !== 'hot-glue' || !l.strokes.length) return;
   const ppm = ppmOf(site), full = { ...site, later } as GlueSite, maker = handOf(full, l, ppm);
-  if (maker) offPage(full, l, `${layerKey(l, ppm, maker.key)}|${hotSettleKey(l.id)}`, ppm, maker.hand);
+  if (maker) offPage(full, l, () => `${layerKey(l, ppm, maker.key)}|${hotSettleKey(l.id)}`, ppm, maker.hand);
 }
 
 /** What askHotGlue asked for is not wanted any more (the pieces went on): one still waiting is not worked out, one being worked out is dropped. */
@@ -229,7 +232,7 @@ export function glueSolids(site: GlueSite): Solid3D[] {
   // glue settles onto its slow shape, glue/hotSim/cache.ts)
   const settle = type !== 'hot-glue' ? '' : site.photo ? `|${hotSimGeneration()}` : piece ? '' : `|${hotSettleKey(l.id)}`;
   let fieldKey = `${piece || l.kind !== 'glue' ? `${type}|${ppm}|${wet}|${piece ? piece.version : `${l.seed}|${maker?.key}`}` : layerKey(l, ppm, maker?.key)}${settle}`;
-  const off = !piece && l.kind === 'glue' && type === 'hot-glue' && !site.photo && m?.fieldKey !== fieldKey ? offPage(site, l, fieldKey, ppm, maker!.hand) : undefined;
+  const off = !piece && l.kind === 'glue' && type === 'hot-glue' && !site.photo && m?.fieldKey !== fieldKey ? offPage(site, l, () => `${layerKey(l, ppm, maker!.key)}|${hotSettleKey(l.id)}`, ppm, maker!.hand) : undefined;
   if (off === null) return [];
   if (off) fieldKey = off.key;
   if (!m || m.fieldKey !== fieldKey) {
@@ -243,7 +246,9 @@ export function glueSolids(site: GlueSite): Solid3D[] {
       if (one) fields = [one];
       if (type === 'hot-glue' && what === 'over') strings = pieceStrings(piece, ppm);
     } else if (l.kind === 'glue') {
-      if (type === 'hot-glue') { const hot = off ? null : hotLayer(l, ppm, maker!.hand, !!site.photo), laid = off?.laid ?? laidOf(hot!); ({ fields, hairs: strings, sim, set, foot, shade } = laid); if (site.photo) parts = hot?.sim; }
+      if (type === 'hot-glue') { const hot = off ? null : hotLayer(l, ppm, maker!.hand, !!site.photo), laid = off?.laid ?? laidOf(hot!); ({ fields, hairs: strings, sim, set, foot, shade } = laid); if (site.photo) parts = hot?.sim;
+        // (made here, and only the making told the settling where the pieces lie now: not known by the name of glue that has settled there)
+        else if (!off && `|${hotSettleKey(l.id)}` !== settle) fieldKey += `|${hotSettleKey(l.id)}`; }
       else fields = layerFields(l, ppm, maker!.hand);
     }
     m = { fieldKey, sim, parts, set, foot, shade, fields, strings, planKey: '', plans: [], siteKey: '', meshKey: '', solids: [] };
