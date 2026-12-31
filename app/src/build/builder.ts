@@ -41,6 +41,7 @@ import { IDLE, runInSteps, SOON } from '../util/stepRunner';
 import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { sourceSign } from './sourceSign';
+import { burntBeside, keptBeside } from './beside';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import type { WornParts } from './cornerPiece';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -710,7 +711,7 @@ export class LayerBuilder {
     /** What the workers made of the last step (below) already. */
     const corners = new Map<BuiltPiece, WornParts | null>();
     let pieces: BuiltPiece[];
-    const pool = this.useWorkers ? getPiecePool() : null;
+    const pool = this.useWorkers ? getPiecePool() : null, beside = { pool, signal, priority: preview ? 1 : 0 };
     let t2 = nowMs();
     const stats: BuildPiecesStats = { path: 'kept', workerMs: 0 };
     if (cut) {
@@ -795,9 +796,8 @@ export class LayerBuilder {
     // fetched back from the desk (build/keptPiece.ts, loaded only for such a layer): before stains and burns, which lie on it
     const kept = layer.fromDesk;
     if (kept && (kept.text === undefined || (layer.kind === 'text' && layer.text === kept.text))) {
-      const { keptPieces } = await import('./keptPiece');
       const kpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-      pieces.splice(0, pieces.length, ...keptPieces(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }));
+      pieces.splice(0, pieces.length, ...(await keptBeside(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }, beside)));
     }
     // what spilt cocoa left on it (build/spillPiece.ts, loaded only for a stained layer)
     if (layer.spill) {
@@ -807,9 +807,8 @@ export class LayerBuilder {
     }
     // what fire left on it (build/burnPiece.ts, loaded only for a burnt layer)
     if (layer.burn) {
-      const { burnPieces } = await import('./burnPiece');
       const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-      pieces.splice(0, pieces.length, ...burnPieces(pieces, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: `b${hashString(layer.burn.data)}` }));
+      pieces.splice(0, pieces.length, ...(await burntBeside(pieces, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: `b${hashString(layer.burn.data)}` }, beside)));
     }
     // holes poked through it (build/pokePiece.ts, loaded only for a layer that has any)
     const poked = layer.pokes && { pokes: layer.pokes, buildScale, pxPerMm: canvasPxPerMm, tag: `h${hashString(JSON.stringify(layer.pokes))}` };

@@ -19,6 +19,7 @@ import type { PieceRect } from '../rasterize';
 import type { MaskCrop } from '../maskResample';
 import type { CraftSpec } from '../../craftbox/model';
 import type { Sprite } from '../../craftbox/canvas';
+import type { BurnOpts } from '../burnPiece';
 import type { KeptOpts } from '../keptPiece';
 import type { WornParts } from '../cornerPiece';
 import type { PackedMap } from '../../render/shadowMap';
@@ -164,6 +165,8 @@ export type ToWorker =
   | { type: 'craft'; id: number; spec: CraftSpec; pxPerMm: number; fine: number }
   /** Tear pieces along a map, as build/keptPiece.ts keptPieces (a piece across the card's torn edge, build/ownTear.ts). Reply 'kept'. */
   | { type: 'kept'; id: number; pieces: KeptWire[]; opts: KeptOpts }
+  /** What fire left on pieces, as build/burnPiece.ts burnPieces (build/beside.ts). Reply 'burnt'. */
+  | { type: 'burnt'; id: number; pieces: KeptWire[]; opts: BurnOpts }
   /** Forget a kept cut (the build was cancelled between the phases). No reply. */
   | { type: 'drop'; cutId: number };
 
@@ -175,6 +178,7 @@ export type FromWorker =
   | { type: 'fill'; id: number; albedo: Uint8ClampedArray; ms: number }
   | { type: 'craft'; id: number; sprite: Sprite; ms: number }
   | { type: 'kept'; id: number; pieces: WirePiece[]; ms: number }
+  | { type: 'burnt'; id: number; pieces: BurntWire[]; ms: number }
   | { type: 'error'; id: number; message: string };
 
 /** The last steps of a piece, for the worker that makes it: asked only where nothing else is put on the piece in between (build/builder.ts). */
@@ -212,6 +216,12 @@ export interface KeptWire {
 
 export function keptToWire(p: BuiltPiece): KeptWire {
   return { wire: pieceToWire(p), look: p.look, paper: p.paper.id, ...(p.grainAngle !== undefined ? { grainAngle: p.grainAngle } : {}) };
+}
+
+/** A piece of a 'burnt' job that is left: which one it was, and what the fire made of it (null: it did not reach it). */
+export interface BurntWire {
+  of: number;
+  burnt: { wire: WirePiece; byFire?: Float32Array; charred: boolean } | null;
 }
 
 /** Main thread: a torn piece back from the worker over the piece it came from (all else of that piece kept). */
