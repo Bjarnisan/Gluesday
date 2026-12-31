@@ -4,6 +4,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import * as assets from '../../src/assets/assetStore';
+import { underReady } from '../../src/burn/underPage';
 import { createCraftLayer } from '../../src/craftbox/model';
 import { creaseMap, startBake } from '../../src/crumple/maps';
 import { engine } from '../../src/engine/Engine';
@@ -41,6 +42,9 @@ async function made(): Promise<void> {
     if (!creaseMap(id)) throw new Error(`the creases of ${id} are not there`);
   }
   await Promise.all(p.layers.map((l) => engine.builder.ensure(p, l)));
+  // The page that shows through a hole in a folded card is drawn beside all this. Asked for twice: the first time only loads what draws it.
+  // (Without it a scene had that page or not, by chance, and the same code differed from itself.)
+  if (p.opening && p.burn) for (let i = 0; i < 2; i++) { engine.renderInput(p); await new Promise((r) => setTimeout(r, 300)); await underReady(); }
 }
 
 /** Puts things of the craft box, hot glue and a pipe cleaner that stands up on the card there is. */
