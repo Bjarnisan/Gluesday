@@ -24,6 +24,8 @@ export interface CreaseSheet {
   core: { w: number; h: number; data: Uint8Array };
   /** Its folds run along a ruler and its print cracks as in cracks.ts. Absent: it is from version 1.0.0 and goes on looking as it did (cracksV1.ts). */
   ruled?: boolean;
+  /** What the paper it was made of had to say (feel.ts), 1 thin .. -1 thick: flat facets between sharp creases. Absent: crumpled before that, and baked as it was. */
+  feel?: number;
 }
 
 const MAGIC = 0x32524347; // 'GCR2'
@@ -33,6 +35,8 @@ const MAGIC_1 = 0x31524347;
 const TWO_BITS = 0x02000000;
 /** Here a `ruled` sheet has a 1. Version 1.0.0 leaves it 0 and never looks: it opens such a sheet and draws it in its own way. */
 const RULED_AT = 28;
+/** A byte that was always 0: 1 + 100 x (feel + 1). Who does not know it draws the sheet as a ruled one. */
+const FEEL_AT = 29;
 const Z_UNIT = 0.002;
 const ANGLE_UNIT = 2.8 / 127;
 const MAX_POINTS = 60000;
@@ -44,6 +48,7 @@ export function encodeSheet(s: CreaseSheet): Uint8Array {
   const d = new DataView(out.buffer);
   d.setUint32(0, (s.off ? MAGIC : MAGIC_1) + (two ? TWO_BITS : 0), true);
   d.setUint8(RULED_AT, s.ruled ? 1 : 0);
+  d.setUint8(FEEL_AT, s.feel === undefined ? 0 : 101 + Math.round(Math.min(1, Math.max(-1, s.feel)) * 100));
   d.setFloat32(4, s.w, true);
   d.setFloat32(8, s.h, true);
   d.setUint32(12, nv, true);
@@ -72,6 +77,7 @@ export function decodeSheet(bytes: Uint8Array): CreaseSheet {
   const first = bytes.length < 32 ? 0 : d.getUint32(0, true), two = first === MAGIC + TWO_BITS || first === MAGIC_1 + TWO_BITS, magic = two ? first - TWO_BITS : first;
   if (magic !== MAGIC && magic !== MAGIC_1) throw new Error('not a crumpled sheet');
   const ruled = d.getUint8(RULED_AT) === 1;
+  const felt = d.getUint8(FEEL_AT), feel = felt >= 1 && felt <= 201 ? (felt - 101) / 100 : undefined;
   const w = d.getFloat32(4, true), h = d.getFloat32(8, true);
   const nv = d.getUint32(12, true), nt = d.getUint32(16, true), nb = d.getUint32(20, true);
   const cw = d.getUint16(24, true), ch = d.getUint16(26, true);
@@ -96,5 +102,5 @@ export function decodeSheet(bytes: Uint8Array): CreaseSheet {
   const data = new Uint8Array(cw * ch);
   const row = Math.ceil(data.length / 8);
   for (let i = 0; i < data.length; i++) data[i] = two && (bytes[o + row + (i >> 3)] >> (i & 7)) & 1 ? 2 : (bytes[o + (i >> 3)] >> (i & 7)) & 1;
-  return { w, h, mat, tris, bend, z, ...(off ? { off } : {}), ...(ruled ? { ruled } : {}), peak, rest, core: { w: cw, h: ch, data } };
+  return { w, h, mat, tris, bend, z, ...(off ? { off } : {}), ...(ruled ? { ruled } : {}), ...(feel === undefined ? {} : { feel }), peak, rest, core: { w: cw, h: ch, data } };
 }

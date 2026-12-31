@@ -59,6 +59,23 @@ export function temperOf(seed: number, w: number, h: number): Temper {
   ];
   return { kind: KINDS[kind], bulge, long, folds, ...by[kind] };
 }
+/**
+ * The same hands on another paper (feel.ts). Thick paper gives later and in fewer places, has wide facets, and keeps standing in broad
+ * waves; thin paper lies flatter and is pinched less.
+ */
+export function temperFor(t: Temper, feel: number | undefined): Temper {
+  if (!feel) return t;
+  const thin = Math.max(0, feel), thick = Math.max(0, -feel);
+  return {
+    ...t,
+    stands: t.stands * (1 + 0.8 * thick),
+    size: t.size * (1 + 0.55 * thick),
+    nips: Math.round(t.nips * (1 - 0.6 * thin) * (1 - 0.8 * thick)),
+    grab: t.grab * (1 - 0.2 * thick),
+    wave: t.wave * (1 - 0.3 * thin) + (2.5 + 1.2 * t.wave) * thick,
+    long: t.long * (1 + 0.5 * thick),
+  };
+}
 /** How high the broad waves lift every point of a sheet (mm, from 0): three of them, each its own way. */
 export function wavesOf({ wave, long }: Temper, seed: number, mat: ArrayLike<number>): Float32Array {
   const r = mulberry(seed + 77), z = new Float32Array(mat.length / 2);
