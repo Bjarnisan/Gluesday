@@ -27,12 +27,13 @@ import { planCrashRestore } from './history/plan';
 import { shiftHistoryClamped } from './history/nav';
 import { getHistoryPrefs } from './history/prefs';
 import { HISTORY_FILE_NAME, SAVED_CARD_PEEK_TIMEOUT_MS, type CleanMark, type HistoryAssetMeta, type HistoryEntryV2, type RecoverySummary } from './history/format';
+import { packCard } from './pack';
 import {
+  cardParts,
   docForWrite,
   formatBytes,
   isDefaultProjectName,
   nameFromFileName,
-  packProject,
   PROJECT_EXT,
   PROJECT_FILE_ACCEPT,
   ProjectFileError,
@@ -41,7 +42,6 @@ import {
   stripProjectExt,
   tooBigToOpen,
   unpackProject,
-  type PackedAsset,
   type TooBig,
 } from './zip';
 import { DEFAULT_PROJECT_NAME } from '../model/factory';
@@ -232,7 +232,8 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
     }
   }
   const missing: string[] = [];
-  const packed: PackedAsset[] = [];
+  // (the pictures as blobs: they are read, and cleaned of camera notes, where the file is put together)
+  const packed: { id: ID; mime: string; bytes: Blob }[] = [];
   for (const [id, meta] of Object.entries(assets)) {
     const blob = getAssetBlob(id);
     if (!blob) {
@@ -240,8 +241,8 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
       continue;
     }
     const mime = meta.mime && meta.mime !== 'application/octet-stream' ? meta.mime : blob.type || 'application/octet-stream';
-    // pictures are written without camera notes (they are already kept that way; this is the last gate)
-    packed.push({ id, mime, bytes: cleanedOrSame(new Uint8Array(await blob.arrayBuffer()), mime) });
+    // pictures are written without camera notes (they are already kept that way; pack.ts is the last gate)
+    packed.push({ id, mime, bytes: blob });
   }
   const doc: Project = assets === project.assets ? project : { ...project, assets };
   const made = opts.thumbnail === false ? null : opts.thumbnail instanceof Uint8Array ? opts.thumbnail : await thumbnailWithin(project, opts.waitMs ?? 25_000);
@@ -268,7 +269,7 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
         const meta = getAssetMeta(id);
         if (!blob || packed.some((a) => a.id === id)) continue;
         const mime = meta?.mime && meta.mime !== 'application/octet-stream' ? meta.mime : blob.type || 'application/octet-stream';
-        packed.push({ id, mime, bytes: cleanedOrSame(new Uint8Array(await blob.arrayBuffer()), mime) });
+        packed.push({ id, mime, bytes: blob });
       }
       extraEntries = (projectJson) => ({ [HISTORY_FILE_NAME]: enc.finish(projectJson) });
     }
@@ -276,7 +277,8 @@ export async function buildProjectZip(project: Project, opts: { thumbnail?: bool
     redoInFile = false;
     log.warn('io', `the undo history was not saved: ${(e as Error).message}`);
   }
-  return { bytes: packProject(doc, packed, thumb, extraEntries), missing, saved: { project, redo: redoInFile ? live.future : null }, late: made === LATE };
+  const redo = redoInFile ? live.future : null;
+  return { bytes: await packCard(cardParts(doc, packed, thumb, extraEntries)), missing, saved: { project, redo }, late: made === LATE };
 }
 
 function triggerDownload(bytes: Uint8Array, fileName: string): void {
@@ -321,6 +323,33 @@ function once(fn: () => Promise<void>): Promise<void> {
     inflight = null;
   });
   return inflight;
+}
+
+/** The card as the save that runs took it; null while it still asks for a name, and when none runs. */
+let taken: Project | null = null;
+/** The card as it was last written under its name. */
+let written: Project | null = null;
+/** For a save of another kind that is asked for while one runs: after it. (While a name is asked for, that question is the answer.) */
+function after(fn: () => Promise<void>): Promise<void> {
+  if (!inflight) return once(fn);
+  return taken ? inflight.catch(() => {}).then(() => after(fn)) : inflight;
+}
+let again: Promise<void> | null = null;
+/**
+ * Ctrl+S while a save runs. The one that runs has the card as it was when it began: what was changed since is saved after it, unless it
+ * failed (that was said, and the card still counts as not saved) or another card was opened.
+ */
+function saveAgain(): Promise<void> {
+  const from = taken, still = sameCard();
+  if (!from || useStore.getState().project === from) return inflight!;
+  again ??= inflight!
+    .catch(() => {})
+    .then(() => {
+      again = null;
+      const st = useStore.getState();
+      return written === from && still() && st.dirty && st.savedName ? saveProject() : undefined;
+    });
+  return again;
 }
 
 /** Ask for a project name (with an overwrite warning for existing backend projects). */
@@ -417,6 +446,7 @@ async function saveUnder(name: string): Promise<void> {
   const before = useStore.getState().project.name;
   const still = sameCard();
   const snapshot = renameProject(clean);
+  taken = snapshot;
   busy('Saving…');
   log.info('io', `saving “${clean}” (${snapshot.layers.length} pieces)`);
   try {
@@ -431,6 +461,7 @@ async function saveUnder(name: string): Promise<void> {
       await backendFetch(projectUrl(clean), { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: bytes as Uint8Array<ArrayBuffer> });
       finishSaved(saved, clean, still);
       if (still()) rememberCard('saved', clean, Date.now());
+      written = snapshot;
       log.info('io', `saved “${clean}” (${formatBytes(bytes.length)}${missing.length ? `, ${missing.length} missing picture(s) skipped` : ''})`);
       status(`Saved “${clean}” (${formatBytes(bytes.length)})`);
       toast(missing.length ? `Saved “${clean}” — ${missing.length} missing picture(s) skipped` : `Saved “${clean}”`, missing.length ? 'warn' : 'ok');
@@ -452,6 +483,7 @@ async function saveUnder(name: string): Promise<void> {
     toast(`Save failed: ${(e as Error).message}`, 'error');
     throw e;
   } finally {
+    taken = null;
     busy(null);
   }
 }
@@ -469,6 +501,7 @@ async function askNameForThisCard(title: string): Promise<string | null> {
 
 /** Save to the backend under the project's current saved name (asks for a name the first time). */
 export function saveProject(): Promise<void> {
+  if (inflight) return saveAgain();
   return once(async () => {
     let name = useStore.getState().savedName;
     if (!name) {
@@ -481,12 +514,12 @@ export function saveProject(): Promise<void> {
 
 /** Save under a new name (backend). */
 export function saveProjectAs(name: string): Promise<void> {
-  return once(() => saveUnder(name));
+  return after(() => saveUnder(name));
 }
 
 /** Asks for a new name, then saves under it. */
 export function saveProjectAsInteractive(): Promise<void> {
-  return once(async () => {
+  return after(async () => {
     const name = await askNameForThisCard('Save card as…');
     if (name) await saveUnder(name).catch(() => {});
   });
