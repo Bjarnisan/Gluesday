@@ -3,14 +3,24 @@
  * every strip made before (no TapeLayer.charV), shrinks and darkens as it always did.
  */
 import { describe, expect, it } from 'vitest';
-import { layerMatrix } from '../../engine/Engine';
+import { InProcessWorker } from '../../build/__tests__/fakeWorker';
+import { bakeStripSteps } from '../../build/burnPiece';
+import { ownEdgeAt } from '../../build/ownTear';
+import { tapeHoles } from '../../build/tapeHoles';
+import { PieceWorkerPool } from '../../build/worker/pool';
+import { engine, layerMatrix } from '../../engine/Engine';
+import { tapeFS } from '../../glue/shaders';
 import { decodeBurn, emptyGrid, encodeBurn, sampleBurn, type BurnMap } from '../../model/burn';
 import { createProject, createTapeLayer } from '../../model/factory';
 import type { Project, TapeKind, TapeLayer } from '../../model/types';
 import { mat3Apply, mat3Invert } from '../../render/glkit';
+import { SceneBuilder } from '../../three/scene3d';
+import { finish } from '../../util/steps';
+import { askFire } from '../ask';
 import { singeEdges } from '../edges';
 import { buildGrid, burnResult, writeBurn, type BurnResult, type Shapes } from '../grid';
 import { burnsAsPaper } from '../tape';
+import { differs } from './sameWays';
 
 const shapes: Shapes = { built: () => undefined, matrix: (l, b) => layerMatrix(l, b) };
 const card = (): Project => ({ ...createProject({ dpi: 100, sizeMm: { w: 100, h: 140 } }), id: 'a card with tape' });
@@ -132,6 +142,61 @@ describe('any other strip', () => {
       expect(c.burn, kind).toBeUndefined();
       expect(c.tape!.lengthMm, kind).toBeLessThan(40);
       expect(c.tape!.color, kind).not.toBe(l.color);
+    }
+  });
+});
+
+describe('burnt paper tape as every view shows it', () => {
+  const burnt = (): { p: Project; l: TapeLayer; r: BurnResult } => {
+    const p = card(), r = (p.layers = [strip(p, 'masking', 95, 70, { overEdge: 'out' })], edges(p));
+    writeBurn(p, r);
+    return { p, l: p.layers[0] as TapeLayer, r };
+  };
+
+  it('its outline ends at the fire, on the side of the card, and only a burnt strip has one', () => {
+    const { p, l, r } = burnt(), m = layerMatrix(l, null), e = tapeHoles(p, l, m, null)!, gone = of(l, r);
+    expect(tapeHoles(p, { ...l, burn: undefined }, m, null)).toBeNull();
+    for (const [x, y] of [[78, 70], [90, 66], [90, 74]]) expect(ownEdgeAt(e, x * mm, y * mm), `${x}, ${y}`).toBeGreaterThan(0.5);
+    for (const [x, y] of [[104, 70], [112, 72], [104, 60], [112, 80]]) expect(ownEdgeAt(e, x * mm, y * mm), `${x}, ${y}`).toBeLessThan(-0.5);
+    let off = 0;
+    for (let y = 64; y <= 76; y += 1) for (let x = 80; x < 110; x += 0.5) if (gone(x, y) > 0.5 !== ownEdgeAt(e, x * mm, y * mm) < 0) off++;
+    expect(off).toBeLessThan(12);
+  });
+
+  it('3D paper and photos build the strip only as far as it is there', () => {
+    const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+    g.requestAnimationFrame ??= () => 1;
+    const { p } = burnt(), area = (q: Project): number => {
+      const s = new SceneBuilder().build(engine.renderInput(q)).sheets.find((v) => v.layerId === 'masking')!, { position: P, index: I } = s.mesh;
+      let a = 0;
+      for (let i = 0; i < I.length; i += 3) { const [u, v, w] = [I[i], I[i + 1], I[i + 2]].map((k) => 3 * k); a += Math.abs((P[v] - P[u]) * (P[w + 1] - P[u + 1]) - (P[w] - P[u]) * (P[v + 1] - P[u + 1])) / 4; }
+      return a;
+    };
+    const whole = area({ ...p, layers: [{ ...p.layers[0], burn: undefined } as TapeLayer] });
+    expect(area(p)).toBeLessThan(0.75 * whole);
+    expect(area(p)).toBeGreaterThan(0.3 * whole);
+  }, 30_000);
+
+  it('is browned and charred at the rim and left alone away from it, the same from a worker', async () => {
+    const { l } = burnt(), own = [227, 211, 164], b = finish(bakeStripSteps(l.burn!, own, mm)), at = (x: number, y: number) => { const [u, v] = mat3Apply(mat3Invert(layerMatrix(l, null)), x * mm, y * mm), i = Math.floor(((u - b.rect[0]) / b.rect[2]) * b.w), j = Math.floor(((v - b.rect[1]) / b.rect[3]) * b.h), q = 4 * (j * b.w + i); return own.map((c, k) => (c * b.mul[q + k]) / 255 + b.add[q + k]); };
+    expect(at(78, 70)).toEqual(own);
+    let dark = 0, brown = 0;
+    for (let y = 64; y <= 76; y += 0.2) for (let x = 85; x < 100; x += 0.2) { const [R, G, B] = at(x, y); if (R < 70) dark++; else if (R > 90 && R < 200 && R > B + 40 && G < R) brown++; }
+    expect(dark).toBeGreaterThan(20);
+    expect(brown).toBeGreaterThan(40);
+    const pool = new PieceWorkerPool(1, () => new InProcessWorker() as unknown as Worker);
+    expect(differs(await askFire<'strip'>({ what: 'strip', map: { ...l.burn! }, own, pxPerMm: mm }, { signal: new AbortController().signal, pool }), b)).toBe('');
+  });
+
+  it('has a program of its own: that of every other strip is the one it was, without a word of fire', () => {
+    for (const k of [1, 2]) {
+      const plain = tapeFS(k), fire = tapeFS(k, 0, true);
+      expect(plain).not.toMatch(/fire/i);
+      // (it only adds: every line of the plain one is there, in its order)
+      let at = 0;
+      const lines = fire.split('\n');
+      for (const line of plain.split('\n')) { while (at < lines.length && lines[at] !== line) at++; expect(at, line).toBeLessThan(lines.length); at++; }
+      expect(lines.length).toBeGreaterThan(plain.split('\n').length + 10);
     }
   });
 });

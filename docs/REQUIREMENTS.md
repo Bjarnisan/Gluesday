@@ -12807,6 +12807,14 @@ Said on the review page about our 16 cards of the two blind tests.
 - Source: the owner photographed a strip on a real card and asked for it (30 Dec).
 - Weak: one real strip in one photo to go by, so the numbers are estimates. In a photo the grain is still a little coarser and the sparks fewer than on the real one. Standard and 3D paper paint their own flakes: the same family, not the same flakes as the photo.
 - Test: `glue/__tests__/tapeGlitter.test.ts`; side by side with the photo.
+**TAP-005 · Paper tape browns, chars and burns through** - *Built, waits for the owner's yes* · stated
+
+- Masking and washi tape are thin paper: on a strip laid from now on they brown, char and burn through with the paper they are stuck on. Over a hole or beside the card they hang free and burn a third faster. What is cut loose and lies on no paper falls off. Right at the rim the glue came through: a little darker and shinier. Clear, glitter, duct and electrical tape shrink and darken as before.
+- A strip saved before has no mark (`TapeLayer.charV`) and burns as it did, the same to the last bit; "Update" gives it the mark.
+- All three views paint a strip with the same pass and cut it along the same line, so they agree.
+- Test: `burn/__tests__/tape.test.ts`, `project/__tests__/tapeLaidFile.test.ts`.
+- Weak: no photo of real burnt tape to go by. Where the edge of the card only got hot, the part that hangs out over it browns no further than 4 mm.
+
 ## Rows from team/next-ray-speed, 27 Dec (numbers to be given)
 
 **NFR-163 · The Ray traced view is quicker with the very same picture** — *Met* on the development PC, not measured on the ARM computer · user

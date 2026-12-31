@@ -1318,7 +1318,7 @@ export class Engine {
         continue;
       }
       if (built && torn) rl = this.ownEdge(project, rl, onScreen);
-      else if (layer.kind === 'tape' && (torn || layer.pokes)) rl = this.ownTape(project, rl, onScreen, torn);
+      else if (layer.kind === 'tape' && (torn || layer.pokes || layer.burn)) rl = this.ownTape(project, rl, onScreen, torn);
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
       if (built?.seam) layers.push(seamLayer(rl));
@@ -1465,7 +1465,7 @@ export class Engine {
 
   private tapeCache = new WeakMap<Layer, { mk: string; out: ReturnType<typeof tapeTear>; whole?: Layer; holes: OwnEdge | null }>();
   /** Tape across a torn card edge (build/ownTear.ts tapeTear): paper tape torn on its own line, film whole over the table. As ownEdge, it waits until it lies still.
-   *  And tape with holes in it (build/tapeHoles.ts), on any card. */
+   *  And tape with holes in it, or burnt through (build/tapeHoles.ts), on any card. */
   private ownTape(project: Project, rl: RenderLayer, onScreen: boolean, torn: boolean): RenderLayer {
     const l = rl.layer;
     if (l.kind !== 'tape') return rl;

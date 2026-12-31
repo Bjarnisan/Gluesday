@@ -426,6 +426,46 @@ export function* burnSpriteSteps<S extends BurntSprite>(sprite: S, o: BurnOpts, 
   return { ...sprite, alb, ...(holes ? { holes } : {}) };
 }
 
+/** What fire left on a strip of paper tape as a picture (burn/tape.ts): what its colour is multiplied by, and what is added. `a` of `add`: how near the hole is. */
+export interface StripBurn {
+  w: number;
+  h: number;
+  /** Its corner and size, in the strip's own units. */
+  rect: [number, number, number, number];
+  mul: Uint8ClampedArray<ArrayBuffer>;
+  add: Uint8ClampedArray<ArrayBuffer>;
+}
+/** Texels a mm at the best, and in all at the most. */
+const STRIP_BEST = 8, STRIP_MOST = 400_000;
+/** The rim of a burnt strip: so far from the hole `a` of `add` falls to nothing, mm. */
+export const STRIP_RIM_MM = 2;
+/** `own`: the colour of the tape, sRGB 0..255; `pxPerMm`: own units to a mm. */
+export function* bakeStripSteps(map: BurnMap, own: readonly number[], pxPerMm: number): Generator<void, StripBurn> {
+  const W = map.w * map.cell, H = map.h * map.cell, k = Math.min(STRIP_BEST / pxPerMm, Math.sqrt(STRIP_MOST / (W * H))), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)), n = w * h, pxmm = pxPerMm * k;
+  const mul = new Uint8ClampedArray(4 * n).fill(255), add = new Uint8ClampedArray(4 * n), rows = stepRows(w);
+  const f = yield* fieldSteps(map, map.x0 * k, map.y0 * k, w, h, k, pxmm);
+  // (read off a black pixel and one of its own colour, so that the brown is a shade of that)
+  const lo = new Uint8ClampedArray(4), hi = new Uint8ClampedArray(4), base = own.map((v) => Math.max(24, v));
+  for (let j = 0; j < h; j++) {
+    if (j % rows === 0) yield;
+    for (let i = 0; i < w; i++) {
+      const at = j * w + i, q = 4 * at;
+      if (f.s[at] < 0.03 && f.dist[at] > RIM_MM) continue;
+      lo.fill(0);
+      hi.set(base);
+      const mx = (map.x0 * k + i) / pxmm, my = (map.y0 * k + j) / pxmm;
+      colour(lo, 0, f, at, w, h, i, j, mx, my, false, pxmm, true);
+      colour(hi, 0, f, at, w, h, i, j, mx, my, false, pxmm, true);
+      for (let c = 0; c < 3; c++) {
+        add[q + c] = lo[c];
+        mul[q + c] = (Math.max(0, hi[c] - lo[c]) * 255) / base[c];
+      }
+      add[q + 3] = 255 * Math.min(1, Math.max(0, 1 - f.dist[at] / STRIP_RIM_MM));
+    }
+  }
+  return { w, h, rect: [map.x0, map.y0, W, H], mul, add };
+}
+
 /**
  * The card's own burn as pictures of w x h texels: what its colour is multiplied by, what is added, and where it is gone.
  * `paper` (0..1 for each texel): where a card with a shape is; it goes into the alpha of `add`, and beside it nothing is coloured.
