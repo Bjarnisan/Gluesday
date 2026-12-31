@@ -401,7 +401,11 @@ export const BODY_STEP = /* wgsl */ `
         let bent = normalize(nOut - vec3f(by * sign(ng.z), 0.0));
         if (dot(bent, wo) > 0.02) { s.n = bent; s.nd = bent; if (b == 0u) { sN += vec4f(bent - ns, 0.0); } }
         s.a = FOIL_ROUGH; s.w = sharpness(s.a); s.F0 = 0.04 + 0.92 * (s.F0 - 0.012) / 0.988;   // (under a clear lacquer, which mirrors white)
-/*?mirror*/        if (gleamFoil) { s.a = MIRROR_ROUGH; s.w = sharpness(s.a); s.R *= 0.3; }
+/*?mirror*/        if (gleamFoil) {
+          let hue = max(s.F0 - 0.04, vec3f(1e-3)); let top = max(hue.r, max(hue.g, hue.b)); let dyed = smoothstep(0.1, 0.4, 1.0 - min(hue.r, min(hue.g, hue.b)) / top);
+          s.a = mix(select(MIRROR_GLINT, MIRROR_ROUGH, scn.lights[0].p1 == 1.0), MIRROR_GLINT, dyed); s.w = sharpness(s.a); s.R *= 0.3;
+          s.F0 = mix(s.F0, min(vec3f(1.0), 0.04 + hue * (pow(top, MIRROR_DYE) / top)), dyed);
+        }
 /*!*/        // (where it was bent sharply the metal is cracked: its paper shows)
         let z = tornAt(matter[ix], uv, p.xy); if (z.x > 0.0 && walkRand() < tornInk(z, true)) { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.9 * matter[ix].core.rgb; }
       }

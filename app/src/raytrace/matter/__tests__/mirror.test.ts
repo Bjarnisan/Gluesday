@@ -34,7 +34,7 @@ describe('foil mirrors the room in a photo', () => {
   });
   it('without the need not a word of it is in the shader', () => {
     const old = new Set<Need>(NEEDS.filter((n) => n !== 'mirror'));
-    expect(traceWgsl('photo', old)).not.toMatch(/mirrorL|gleamFoil|MIRROR_|ROOM_BACK/);
+    expect(traceWgsl('photo', old)).not.toMatch(/mirrorL|gleamFoil|MIRROR_|ROOM_/);
     expect(traceWgsl('live', new Set(NEEDS))).not.toMatch(/mirrorL|gleamFoil/);
     const t = traceWgsl('photo', new Set<Need>(['foil', 'mirror']));
     for (const w of ['fn mirrorL', 'fn holder', 'var<private> gleamFoil']) expect(t.split(w).length, w).toBe(2);

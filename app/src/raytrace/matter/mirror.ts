@@ -14,12 +14,17 @@ export const MIRROR_WGSL = /* wgsl */ `/*?mirror*/
 /** This ray left a foil that mirrors the room. */
 var<private> gleamFoil: bool;
 const MIRROR_ROUGH = 0.07;   // GGX alpha of metallised paper: the edges of what it mirrors are soft, but they are there
+const MIRROR_GLINT = 0.11;   // the same by lamp, and of coloured foil, whose dye is not quite level: the few glints of a dark sheet are drawn a little larger
+const MIRROR_DYE = 0.25;     // coloured foil is bright metal under a clear dye. Its colour is saved as the sheet looks on the whole, dark folds and all; the metal
+                             // itself mirrors more, in the same hue: its strongest colour to this power. Silver stays as it is
 const MIRROR_CALM = 0.35;    // how much of the small unrest between the creases is left: a sheet mirrors one thing over some mm, then the next
 const MIRROR_ROUND = 3.0;    // the turns between the creases are this much rounder: light runs over them, it does not jump
 const MIRROR_BOW = 1.4;      // mm: a glued sheet is not level over some cm, so its ends see different parts of the room
 const MIRROR_SHADE = 0.3;    // of a lamp's light, what goes through its shade to the sides and back
 const ROOM_ROOF = 1700.0;    // from the table to the ceiling
-const ROOM_BACK = 0.22;      // light that has gone round in the room, of what a white card on the table gets (half as much from one lamp in the evening)
+const ROOM_BACK = 0.22;      // light that has gone round in the room, of what a white card on the table gets (by lamp ROOM_DARK)
+const ROOM_DARK = 0.015;     // one lamp does not fill a room: far from it there is next to nothing
+const ROOM_LAMP = 0.35;      // and this much of what wallLit makes of the lamp's own light on the walls
 /** What a white thing at q that faces n shows of the lamps of this photo. */
 fn litAt(q: vec3f, n: vec3f) -> vec3f {
   var e = vec3f(0.0);
@@ -33,10 +38,11 @@ fn litAt(q: vec3f, n: vec3f) -> vec3f {
   return e;
 }
 /**
- * The same on a wall or the ceiling. photo/light.ts puts a lamp up to some metres off, so that its light goes evenly over the card; a wall between the two would
- * then be far lighter than the card itself, which no room shows. So by lamp it is held back, the more the lighter it is, to twice what the card gets (own) at the very most. (A window is where it would be.)
+ * The same on a wall or the ceiling. photo/light.ts puts a lamp up to some metres off, so that its light goes evenly over the card, and over the room: every wall was about
+ * as light as the card, and foil by lamp an even grey. A real lamp stands near, and its light is gone some way off. So what gets less than the card (own) gets less still,
+ * and what gets more is held back to about twice that. (A window is where it would be.)
  */
-fn wallLit(q: vec3f, n: vec3f, own: vec3f) -> vec3f { let e = litAt(q, n); if (scn.lights[0].p1 == 1.0) { return e; } let y = vec3f(0.2126, 0.7152, 0.0722); return e / (1.0 + 0.45 * dot(e, y) / max(dot(own, y), 1e-3)); }
+fn wallLit(q: vec3f, n: vec3f, own: vec3f) -> vec3f { let e = litAt(q, n); if (scn.lights[0].p1 == 1.0) { return e; } let y = vec3f(0.2126, 0.7152, 0.0722); let k = dot(e, y) / max(dot(own, y), 1e-3); return ROOM_LAMP * e * k / ((0.6 + k) * (1.0 + 0.45 * k)); }
 /** Does the ray pass within r of the line from a to b? How far off its middle it does, 0..1; 2 = it does not. */
 fn meetsRod(o: vec3f, d: vec3f, a: vec3f, b: vec3f, r: f32) -> f32 {
   let u = b - a; let w = o - a; let uu = dot(u, u); let ud = dot(u, d); let uw = dot(u, w); let dw = dot(d, w);
@@ -77,7 +83,7 @@ fn mirrorL(o: vec3f, d: vec3f) -> vec3f {
   let wall = vec2f(select(-1500.0, far + select(800.0, 40.0, day), e.x > 0.0), select(-1900.0, 1050.0, e.y > 0.0));
   let tw = (wall - q0) / select(vec2f(1e-6), e, abs(e) > vec2f(1e-6)); let tz = (roof - o.z) / max(d.z, 1e-6);
   let t = min(tz, min(tw.x, tw.y)); let q = q0 + e * t; let z = o.z + d.z * t;
-  let round_ = own * select(0.5, 1.0, day) * ROOM_BACK; let at = vec3f(mid + a * q.x + b * q.y, z);
+  let round_ = own * select(ROOM_DARK, ROOM_BACK, day); let at = vec3f(mid + a * q.x + b * q.y, z);
   if (t == tz) {
     // the ceiling, and a lamp that is not lit
     let off = length(q - vec2f(-260.0, 330.0)); let c = select(vec3f(0.80), vec3f(0.30, 0.28, 0.25), off < 170.0);
