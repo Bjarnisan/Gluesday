@@ -21,7 +21,7 @@ const { layWrite } = await import('../../inkRun');
 const PX = 300 / 25.4, W = 420, H = 200;
 const sum = (a: Uint8ClampedArray): number => { let h = 2166136261; for (const v of a) h = Math.imul(h ^ v, 16777619); return h >>> 0; };
 const line = (tool: MarkTool, color: string, widthMm = 2.2) => ({ tool, color, widthMm, seed: 5, skill: 0.5, points: Array.from({ length: 30 }, (_, i) => [3 + i, 8 + 2 * Math.sin(i / 5), 0.75]) }) as never;
-const lay = (tool: MarkTool, color = '#b01c22') => layGrip(W, H, 0, 0, PX, [line(tool, color)]);
+const lay = (tool: MarkTool, color = '#b01c22', paper = 'construction') => layGrip(W, H, 0, 0, PX, [line(tool, color)], getPaperType(paper as never));
 
 describe('writing from before', () => {
   it('is drawn dot for dot as it was', () => {
@@ -80,7 +80,7 @@ describe('the stick and the lead', () => {
   });
 
   it('a pencil is a thin line, half a millimetre and a little more, and grey however black its colour', () => {
-    const g = lay('pencil', '#000000');
+    const g = lay('pencil', '#000000', 'printer');
     let wide = 0, n = 0, least = 255;
     for (let x = 90; x < 330; x++) {
       let k = 0;
@@ -96,5 +96,46 @@ describe('the stick and the lead', () => {
 
   it('is the same every time', () => {
     expect(sum(lay('crayon').press)).toBe(sum(lay('crayon').press));
+  });
+});
+
+describe('the felt pen and the ballpoint', () => {
+  const depth = (g: ReturnType<typeof lay>, x: number, y: number): number => g.rgba[(Math.round(y * PX) * W + Math.round(x * PX)) * 4 + 3];
+
+  it('leaves more ink where it stopped than where it went by', () => {
+    // (the ink of one dot is chance: the mean of several strokes)
+    const points = (line('felt', '') as unknown as { points: number[][] }).points, mean = (ns: number[]): number => {
+      let s = 0;
+      for (let seed = 1; seed <= 8; seed++) {
+        const g = layGrip(W, H, 0, 0, PX, [{ ...(line('felt', '#1f4f9a') as object), seed } as never], getPaperType('construction'));
+        for (const n of ns) s += depth(g, points[n][0], points[n][1]) / ns.length / 8;
+      }
+      return s;
+    };
+    expect(mean([28, 29])).toBeGreaterThan(1.12 * mean([10, 12, 14, 16, 18, 20]));
+  });
+
+  it('is darker where two lines cross', () => {
+    const cross = (n: number) => layGrip(W, H, 0, 0, PX, [[[4, 8, 0.7], [30, 8, 0.7]], [[17, 2, 0.7], [17, 15, 0.7]]].slice(0, n).map((points, i) => ({ tool: 'felt', color: '#1f4f9a', widthMm: 1.6, seed: 3 + i, skill: 0.5, points })) as never, getPaperType('cardstock'));
+    expect(depth(cross(2), 17, 8)).toBeGreaterThan(1.2 * depth(cross(1), 17, 8));
+  });
+
+  it('skips a little in the hollows of a rough sheet and not on a smooth one', () => {
+    expect(held('felt', 0.7, roughOf('watercolor'), 0.03)).toBeLessThan(0.5);
+    expect(held('felt', 0.7, roughOf('printer'), 0.03)).toBeGreaterThan(0.7);
+    expect(held('felt', 0.7, roughOf('watercolor'), 0.6)).toBeGreaterThan(0.9);
+  });
+
+  it('creeps further into soft paper', () => {
+    const area = (paper: string) => lay('felt', '#1f4f9a', paper).press.reduce((n, v) => n + (v > 40 ? 1 : 0), 0);
+    expect(area('construction')).toBeGreaterThan(1.03 * area('foil'));
+  });
+
+  it('a ballpoint is a thin line', () => {
+    const g = layGrip(W, H, 0, 0, PX, [line('ballpoint', '#1c3f94', 0.45)], getPaperType('printer'));
+    let n = 0;
+    for (let x = 90; x < 330; x++) for (let y = 0; y < H; y++) if (g.press[y * W + x] > 60) n++;
+    expect(n / 240 / PX).toBeLessThan(0.65);
+    expect(n / 240 / PX).toBeGreaterThan(0.2);
   });
 });

@@ -317,6 +317,14 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw; let at = (*o + *d * h.t).xy; let on = u32(M.nature.x) - 1u; let its = matter[on];
     let press = textureSampleLevel(atlas, samp, (*m).behindUv.xy + q * (*m).behindUv.zw, i32((*m).fleck.z), 0.0).r; let high = gripHigh(on, at, M.nature.z);
     let held = gripHeld(M.nature.z, press, M.nature.y, high);
+    if (M.kind < 4.5) {
+      // (ink that soaked in, as below)
+      let T = pow(clamp(own * milk / max((*m).color, vec3f(0.02)) + 1.0 - milk, vec3f(0.004), vec3f(1.0)), vec3f(held));
+      *thr *= sqrt(T); let gone = -log(T) / (3.2 * M.sd); let p = *o + *d * h.t;
+      if (over.on == 0u) { over = Over(2u, p, nOut, ng, M.sd, 1.0, gone, false, 0.0, vec3f(1.0)); }
+      else { over.eat = (over.eat * over.deep + gone * M.sd) / (over.deep + M.sd); over.deep += M.sd; }
+      return 0u;
+    }
     milk *= held; f0 *= min(1.0, 1.4 * held); there = select(0.0, 1.0, milk > 0.003);
     n = normalize(nOut - vec3f((matTap(its, at, 0.0).slope + feltSlope(its, at)) * (1.0 - 0.45 * held), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
   } else /*!*/if (M.kind > 3.5 && film) {

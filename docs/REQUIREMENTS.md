@@ -6572,6 +6572,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 **TXT-21 · Handwriting takes hold of the paper under it** — *Partly met* · owner: realism first
 
 - What a pen leaves and what the paper keeps of it are two things. Wax and graphite stay on the bumps one sees and leave the hollows bare, with streaks along the stroke, less at the side of the tip; a pencil line is thin, grey and shines a little. On smooth paper a line is nearly whole, on rough paper it is broken.
+- A felt pen skips a little in deep hollows, creeps into soft paper, is darker where it stopped and where lines cross. A ballpoint is a thin line with a small blob at a start now and then.
 - Where a line runs over the edge of a piece it breaks beside the edge, comes down a little aside and leaves more on the edge itself.
 - Only writing made from now on (`written.bite`); older writing draws the same dots until Update card. Free drawings are as they were.
 - Source: two blind judges named the writing first and second among what gave our cards away (31 Dec): a clean outline, no answer to rough paper or to a step between sheets, blotches that do not follow the bumps.

@@ -19,7 +19,7 @@ const project = createProject();
 const PX = project.canvas.dpi / 25.4;
 
 function word(): Layer {
-  const paper = getPaperType('construction'), g = layGrip(W, H, 0, 0, PX, [{ tool: 'crayon', color: '#b01c22', widthMm: 2, seed: 3, skill: 0.5, points: Array.from({ length: 24 }, (_, i) => [1.5 + i * 0.95, 5, 0.8]) } as never]);
+  const paper = getPaperType('construction'), g = layGrip(W, H, 0, 0, PX, [{ tool: 'crayon', color: '#b01c22', widthMm: 2, seed: 3, skill: 0.5, points: Array.from({ length: 24 }, (_, i) => [1.5 + i * 0.95, 5, 0.8]) } as never], paper);
   const ink = onPaper(g, W, H, 0, 0, PX, paper, () => 0.6);
   const piece = { key: '0', seed: 4, x: 0, y: 0, width: W, height: H, rings: [], paper, look: { paper: {} }, elevationMm: 0, version: 'w', albedo: { width: W, height: H, data: ink.rgba }, ink: { ...ink, rgba: undefined, grip: g } };
   return { layer: { id: 'w' }, layerMatrix: mat3Translate(100, 100), elevationMm: 0, built: { pieces: [piece], version: 'b' } } as never;

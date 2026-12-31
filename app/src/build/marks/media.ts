@@ -556,7 +556,8 @@ function poster(c: Ctx, st: MarkStroke, path: Sample[], seed: number): void {
   });
 }
 
-const MEDIA = { crayon, felt, pencil, poster };
+/** (a ballpoint only writes with a bite, bite.ts; a thin felt pen where one comes without) */
+const MEDIA = { crayon, felt, pencil, poster, ballpoint: felt };
 
 /**
  * No two strokes weigh the same (edge 4): a hand bears down more on one than on the next, and eases and leans along each. Only for wax and
@@ -632,7 +633,7 @@ export interface Ink {
 /** Strokes as a transparent layer of their own, to be laid over the card or a piece. One tool per call. */
 export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, seed: number, strokes: MarkStroke[]): Ink {
   const n = w * h;
-  const multiply = strokes[0]?.tool === 'felt';
+  const multiply = strokes[0]?.tool === 'felt' || strokes[0]?.tool === 'ballpoint';
   // (edge 4: the bumps lie where they lie on the card, not where this stroke's own rect begins, so that all strokes meet the same ones)
   const onCard = strokes.some((s) => s.edge === 4);
   const x = hash01(seed, 'ink', 'x') * 400 + (onCard ? ox / pxPerMm : 0), y = hash01(seed, 'ink', 'y') * 400 + (onCard ? oy / pxPerMm : 0);

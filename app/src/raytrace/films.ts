@@ -2,6 +2,7 @@
  * Tape, glue, glitter, ink and everything without a shape of its own for the tracer. The 3D paper mode's DecalPainter paints each one once with the app's own passes; here
  * the picture is read back, cut to the part that is painted, and kept as long as the painter keeps it.
  */
+import { FELT_FULL } from '../build/marks/bite';
 import type { GluePassApi } from '../render/contracts';
 import type { GLKit } from '../render/glkit';
 import { DecalPainter, type DecalSource } from '../three/render/decals';
@@ -105,6 +106,15 @@ function gripFilm(q: Ink3D, g: NonNullable<NonNullable<Ink3D['piece']['ink']>['g
   for (let i = 0; i < n; i++) {
     if (!g.press[i]) continue;
     const o = i * 4;
+    if (g.tool === 'felt') {
+      const T = [0, 1, 2].map((j) => 1 + (Math.pow(g.rgba[o + j] / 255, (2.2 * g.rgba[o + 3]) / 255 / FELT_FULL) - 1) * q.opacity), rest = Math.min(...T);
+      if (1 - rest < 0.004) continue;
+      for (let j = 0; j < 3; j++) out[o + j] = Math.round(255 * Math.min(1, toSrgb(q.under[j] * (T[j] - rest))));
+      out[o + 3] = Math.round(255 * (1 - rest));
+      skin[o] = Math.round(255 * toSrgb(g.press[i] / 255));
+      skin[o + 3] = 255;
+      continue;
+    }
     for (let j = 0; j < 3; j++) ink[j] = g.rgba[o + j] / 255;
     const A = overInLight(ink, under, q.under, (g.rgba[o + 3] / 255) * q.opacity, lin);
     if (A < 0.004) continue;

@@ -73,11 +73,12 @@ const TIP: Record<MarkTool, [number, number, number]> = {
   felt: [0.1, 0.6, 2.6],
   crayon: [0.17, 1.2, 3.8],
   pencil: [0.09, 0.75, 1.7],
+  ballpoint: [0.045, 0.36, 0.62],
   poster: [0.18, 1.4, 5.5],
 };
 export const tipWidth = (tool: MarkTool, capMm: number): number => Math.max(TIP[tool][1], Math.min(TIP[tool][2], TIP[tool][0] * capMm));
 /** How much a calligrapher's broad tip differs between its thick and thin direction. */
-const NIB: Record<MarkTool, number> = { felt: 0.78, crayon: 0.5, pencil: 0.55, poster: 0.72 };
+const NIB: Record<MarkTool, number> = { felt: 0.78, crayon: 0.5, pencil: 0.55, poster: 0.72, ballpoint: 0.2 };
 
 /** Letters whose downstroke turns up into an exit stroke in a calligraphic hand. */
 const EXIT = 'adhiklmnu';

@@ -72,6 +72,7 @@ const PEN: Record<MarkTool, { p: number; pool: number; wide: number }> = {
   felt: { p: 0.72, pool: 0.08, wide: 1 },
   crayon: { p: 0.69, pool: 0.03, wide: 0.86 },
   pencil: { p: 0.78, pool: 0, wide: 1 },
+  ballpoint: { p: 0.76, pool: 0, wide: 1 },
   poster: { p: 0.8, pool: 0.06, wide: 0.78 },
 };
 

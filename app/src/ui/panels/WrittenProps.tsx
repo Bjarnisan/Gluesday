@@ -17,6 +17,7 @@ import { SKILL_STOPS } from './LookSections';
 
 const PENS: { value: MarkTool; label: string; hint: string }[] = [
   { value: 'felt', label: 'Felt-tip', hint: 'Soaks into the paper' },
+  { value: 'ballpoint', label: 'Ballpoint', hint: 'A thin line, with a blob now and then' },
   { value: 'crayon', label: 'Crayon', hint: 'Waxy, skips over the paper’s grain' },
   { value: 'pencil', label: 'Pencil', hint: 'A thin coloured pencil' },
   { value: 'poster', label: 'Paint', hint: 'Thick poster paint with a brush' },
@@ -93,7 +94,7 @@ export function WrittenControls({ project, layer, swatches }: { project: Project
       </Setting>
       <Setting level="simple">
         <div className="pp-sub">Write with</div>
-        <ChoiceChips<MarkTool> ariaLabel="Write with" value={layer.written!.tool} columns={4} options={PENS} onChange={(v) => edit(layer, (l) => void (l.written = { ...l.written, v: 1, tool: v }), 'Pen')} />
+        <ChoiceChips<MarkTool> ariaLabel="Write with" value={layer.written!.tool} columns={3} options={PENS} onChange={(v) => edit(layer, (l) => void (l.written = { ...l.written, v: 1, tool: v }), 'Pen')} />
       </Setting>
       <Setting level="simple">
         <div className="pp-frow pp-tint">

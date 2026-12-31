@@ -3,7 +3,7 @@
  * down; here the sheet under it is asked how high it stands at that very point, by the same patterns that give it its light and shade: the
  * pebble of watercolour paper, the felt of toothed and smooth paper (felt.ts), a paper's own tile, and its fibres. The rest is `held` of bite.ts.
  */
-import { FELT_FULL, GRIP } from '../../build/marks/bite';
+import { GRIP } from '../../build/marks/bite';
 
 /** Order of RtMaterial.grip.tool in the shader's table. */
 export const GRIP_TOOLS = ['crayon', 'pencil', 'felt'] as const;
@@ -37,10 +37,11 @@ fn sheetHigh(ix: u32, p: vec2f, fine: f32) -> f32 {
 fn gripHigh(ix: u32, p: vec2f, tool: f32) -> f32 { return 1.0 / (1.0 + exp(-1.7 * sheetHigh(ix, p, select(1.0, 1.7, tool == 1.0)))); }
 /** build/marks/bite.ts held */
 fn gripHeld(tool: f32, press: f32, rough: f32, high: f32) -> f32 {
-  let lead = tool > 0.5; let q = clamp(press * (select(${f(GRIP.wax[0])}, ${f(GRIP.graphite[0])}, lead) - select(${f(GRIP.wax[1])}, ${f(GRIP.graphite[1])}, lead) * min(1.3, rough)), 0.0, 1.0);
+  let wet = tool > 1.5; let lead = tool > 0.5 && !wet;
+  let q = clamp(press * (select(select(${f(GRIP.wax[0])}, ${f(GRIP.graphite[0])}, lead), ${f(GRIP.ink[0])}, wet) - select(select(${f(GRIP.wax[1])}, ${f(GRIP.graphite[1])}, lead), ${f(GRIP.ink[1])}, wet) * min(1.3, rough)), 0.0, 1.0);
   if (q <= 0.0) { return 0.0; }
   let soft = select(${f(GRIP.soft)}, ${f(GRIP.greySoft)}, lead); let on = smoothstep(1.0 - q - soft, 1.0 - q + soft, high) * min(1.0, 5.0 * q);
+  if (wet) { return max(on * (1.0 + ${f(GRIP.pooled)} * rough * (0.5 - high)), ${f(GRIP.inkFilm)} * q); }
   return max(on * (${f(1 - GRIP.heap)} + ${f(GRIP.heap)} * clamp((high - 1.0 + q) / 0.45, 0.0, 1.0)), select(${f(GRIP.waxFilm)}, ${f(GRIP.graphiteFilm)}, lead) * q);
 }
-const FELT_FULL = ${f(FELT_FULL)};
 `;

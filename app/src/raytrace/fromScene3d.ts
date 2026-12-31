@@ -325,6 +325,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const kind = o.tape?.get(s.layerId ?? '');
     return realTape(withoutPaintedHairs(painted, wideMm, kind === 'clear'), kind, wideMm, s.material.seed);
   };
+  /** Felt pen and ballpoint: ink in the paper, with no skin of its own (that of a pen with a bite says how hard it bore down). */
+  const soaks = (film: RtFilm): boolean => !film.skin || film.grip === 'felt';
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
   const addFilm = (s: Sheet3D, painted: RtFilm, ink?: Ink3D): void => {
     const film = photo && s.kind === 'tape' && !ink ? tapeFilm(s, painted) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : marked && !ink && s === peels ? marked.film : painted;
@@ -342,7 +344,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     let step = ink ? 1 : 0;
     if (ink || s.kind === 'film') {
       // (felt-tip only filters the light, so strokes of it may lie in any order: the lowest height that is free)
-      const dye = !!ink && !film.skin, met = placed.filter((p) => p.box[0] < box[2] && box[0] < p.box[2] && p.box[1] < box[3] && box[1] < p.box[3]);
+      const dye = !!ink && soaks(film), met = placed.filter((p) => p.box[0] < box[2] && box[0] < p.box[2] && p.box[1] < box[3] && box[1] < p.box[3]);
       for (const p of met) if (!dye || !p.dye) step = Math.max(step, p.step + 1);
       if (dye) { const taken = new Set(met.map((p) => p.step)); while (taken.has(step)) step++; }
       step = Math.min(step, FILM_MOST);
@@ -353,7 +355,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (the painted relief of tape and glue is in their colour already)
     if (film.skin) material.skin = { texture: tex(film.skin), relief: ink ? 'own' : o.tape?.has(s.layerId ?? '') ? 'tape' : 'painted', metal: s.layerId && o.tape?.get(s.layerId) === 'duct' ? DUCT_METAL : 0 };
     // (dye takes from the light what it takes from a sheet of this colour: inkFilm)
-    if (ink && photo) Object.assign(material, film.skin ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
+    if (ink && photo) Object.assign(material, !soaks(film) ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     // (crayon and pencil are so thin that the grain of the paper shows through their shine and shade: matter/clear.ts, extra.y)
     if (ink?.piece.ink!.dry && photo) material.grain = 1;
     // (it asks the bumps of the sheet it is on: matter/grip.ts)

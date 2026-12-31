@@ -64,7 +64,7 @@ function render(box: InkResult['box'], pxPerMm: number, paper: PaperTypeId, seed
   const x = Math.floor(box[0]), y = Math.floor(box[1]);
   const width = Math.max(4, Math.ceil(box[2]) - x), height = Math.max(4, Math.ceil(box[3]) - y);
   if (bite && strokes.length && grips(strokes[0].tool)) {
-    const grip = layGrip(width, height, x, y, pxPerMm, strokes);
+    const grip = layGrip(width, height, x, y, pxPerMm, strokes, getPaperType(paper));
     const high = reliefOf({ paper, spot: [hash01(seed, 'ink', 'x') * 400, hash01(seed, 'ink', 'y') * 400], grain: [1, 0] });
     return { ...onPaper(grip, width, height, x, y, pxPerMm, getPaperType(paper), high), grip, x, y, width, height, box };
   }
