@@ -25,6 +25,8 @@ export function rollSection(skill: number): number {
 }
 
 export interface PressedGroup {
+  /** Kept glue of the slow shapes (cache.ts): its number, the same for the same glue however often it is unpacked. */
+  mark?: number;
   part: PlacedShape;
   /** Glue laid over the edges of pieces (over.ts overGroup): the heights it lies at. Nothing is pressed then. */
   over?: OverHeights;
