@@ -13,15 +13,22 @@
  * moment each write the whole map, and the last one can put back a map in which the other was still running. The next
  * start then reported a crash that never was. It reads these keys, and clears them.
  *
+ * The browser writes localStorage to the disk some seconds later: when all of it is killed before that, this marker is lost with the
+ * page. For that there is a mark of its own (startMark.ts).
+ *
  * Liveness of another tab: each session holds a Web Lock named `gluesday.session.<id>` for its whole
  * life. The browser drops the lock when the page dies (crash, out of memory, killed), so a 'running'
  * session WITHOUT its lock is a crash even if its heartbeat is only a second old, and a session WITH
  * its lock is another open tab even if its (throttled) heartbeat is old. Without Web Locks the
  * heartbeat decides: no beat for 20 s (90 s for a hidden tab, whose timers the browser throttles).
  *
+ * A tab that is closed while its page stands still never says goodbye: the browser ends it after half a second. diag/still.ts leaves a
+ * note then, and such a session was closed, not crashed, unless something else speaks for a crash (`crashedAllTheSame`).
+ *
  * assessPrevious() is pure (tests); the runtime part below only reads/writes the map.
  */
 import type { MarkerStep } from '../project/history/format';
+import { stoodStill } from './still';
 
 export const SESSIONS_KEY = 'gluesday.sessions';
 export const LOCK_PREFIX = 'gluesday.session.';
@@ -57,6 +64,8 @@ export interface SessionRecord {
   project?: SessionProjectInfo;
   lastAutosaveAt?: number;
   restoredAt?: number;
+  /** The session that wrote the autosave restored then (until this one has written it anew, it still stands under that name). */
+  restoredFrom?: string;
   lastError?: { msg: string; at: number };
   /** Set once a later session has reported this crash (it is reported only once). */
   reviewed?: boolean;
@@ -64,6 +73,10 @@ export interface SessionRecord {
   hidden?: boolean;
   /** The browser froze the page (a background tab): if it is gone later, it was discarded, not crashed. */
   frozen?: boolean;
+  /** It was closed while its page stood still, without a goodbye. */
+  still?: boolean;
+  /** The page used most of the memory it may have (install.ts): if it is gone later, that is the likely cause. */
+  lowMemory?: boolean;
   build?: string;
   /** The card's last history step / load (diag/stepMarker.ts): what the crash note's plan reads. */
   step?: MarkerStep;
@@ -103,6 +116,15 @@ export function isCrashLoop(s: SessionRecord): boolean {
   return d >= 0 && d < CRASH_LOOP_MS;
 }
 
+/**
+ * A page that stood still when it went was closed by somebody who had waited long enough, or it broke down over what it was busy with.
+ * The second, when it was short of memory, when it had just restored a card (the card itself may be the cause), and when the same tab
+ * was loaded again: one that is closed does not come back.
+ */
+function crashedAllTheSame(s: SessionRecord, sameTab: string | null): boolean {
+  return s.id === sameTab || !!s.lowMemory || isCrashLoop(s);
+}
+
 /** Keeps the `max` most recent sessions (by start), plus every id in `protect`. */
 export function pruneSessions(map: SessionMap, max = MAX_SESSIONS, protect: Iterable<string> = []): SessionMap {
   const keep = new Set(protect);
@@ -124,8 +146,10 @@ export function pruneSessions(map: SessionMap, max = MAX_SESSIONS, protect: Iter
  *
  * @param liveIds  ids whose Web Lock is held or pending (other open pages), or null when the
  *                 browser can't tell (then only the heartbeat decides).
+ * @param still    sessions whose page stood still when it was last heard of (diag/still.ts), and since when.
+ * @param sameTab  the session this very tab had before it was loaded again.
  */
-export function assessPrevious(sessions: SessionMap, now: number, mySessionId: string, opts: { liveIds?: ReadonlySet<string> | null } = {}): Assessment {
+export function assessPrevious(sessions: SessionMap, now: number, mySessionId: string, opts: { liveIds?: ReadonlySet<string> | null; still?: ReadonlyMap<string, number>; sameTab?: string | null } = {}): Assessment {
   const live = opts.liveIds ?? null;
   const out: SessionMap = {};
   const alive: string[] = [];
@@ -141,6 +165,7 @@ export function assessPrevious(sessions: SessionMap, now: number, mySessionId: s
         // frozen in the background and then gone: the browser discarded the tab to save memory
         // (no pagehide, no lock) - a close, not a crash (its unsaved work is offered as usual)
         if (dead && s.frozen) s = { ...s, state: 'closed', lastBeat: s.lastBeat };
+        else if (dead && opts.still?.has(id) && !crashedAllTheSame(s, opts.sameTab ?? null)) s = { ...s, state: 'closed', lastBeat: Math.max(s.lastBeat, opts.still.get(id)!), still: true };
         else if (dead) s = { ...s, state: 'crashed' };
         else alive.push(id);
       } else if (s.state === 'crashed' && !s.reviewed && live?.has(id)) {
@@ -292,6 +317,18 @@ function lockManager(): LockManagerLike | null {
   return l && typeof l.request === 'function' && typeof l.query === 'function' ? l : null;
 }
 
+/** The session this tab had when it was loaded before, and from now on this one. (sessionStorage goes with the tab, also through a crash.) */
+function tabHad(now: string): string | null {
+  try {
+    const k = 'gluesday.tab', had = sessionStorage.getItem(k), nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    sessionStorage.setItem(k, now);
+    // (a closed tab that is opened again brings its storage back, but is not loaded by "reload")
+    return nav?.type === 'reload' ? had : null;
+  } catch {
+    return null;
+  }
+}
+
 async function liveSessionIds(): Promise<Set<string> | null> {
   const locks = lockManager();
   if (!locks) return null;
@@ -320,7 +357,7 @@ export function startSession(opts: { build?: string } = {}): SessionStart {
     // held until the page goes away (never resolves)
     void locks.request(LOCK_PREFIX + id, { mode: 'exclusive' }, () => new Promise<void>(() => {})).catch(() => undefined);
   }
-  const before = readMap();
+  const before = readMap(), sameTab = tabHad(id);
   touch({});
   assessed = (async () => {
     if (!store) return null;
@@ -329,7 +366,10 @@ export function startSession(opts: { build?: string } = {}): SessionStart {
     const closed = readGoodbyes();
     const map = withGoodbyes({ ...before, ...readMap() }, closed);
     if (current) map[current.id] = current;
-    const a = assessPrevious(map, Date.now(), id, { liveIds });
+    // (asked only when somebody seems to have crashed: every other start is as quick as it was)
+    let a = assessPrevious(map, Date.now(), id, { liveIds });
+    const { alive } = a;
+    if (a.crash) a = assessPrevious(map, Date.now(), id, { liveIds, still: await stoodStill((x) => x !== id && !alive.includes(x)), sameTab });
     // write back only the other sessions' changes (ours stays as touch() keeps it)
     const fresh = readMap();
     const merged: SessionMap = { ...a.sessions };

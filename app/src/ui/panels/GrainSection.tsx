@@ -10,6 +10,7 @@ import { Slider, Toggle } from '../kit';
 import { Section } from './controls';
 import { Setting } from '../level/Setting';
 import { editLayers } from './layerOps';
+import { useWho } from './who';
 
 const RAD = Math.PI / 180;
 
@@ -34,7 +35,7 @@ export function setGrainAngle(ids: string[], deg: number | undefined, label: str
 
 export function GrainSection(props: { layers: Layer[] }) {
   const { layers } = props;
-  const ids = layers.map((l) => l.id);
+  const ids = useWho(layers);
   const degs = layers.map(grainDegOf);
   const set = degs.some((d) => d !== undefined);
   const first = degs.find((d) => d !== undefined) ?? 0;
@@ -46,7 +47,7 @@ export function GrainSection(props: { layers: Layer[] }) {
           label="Set the grain by hand"
           checked={set}
           hint="Choose which way the fibres of the sheet run through this piece. Off follows the sheet's own grain."
-          onChange={(on) => setGrainAngle(ids, on ? 0 : undefined, on ? 'Set grain' : 'Reset grain')}
+          onChange={(on) => setGrainAngle(ids(), on ? 0 : undefined, on ? 'Set grain' : 'Reset grain')}
         />
       </Setting>
       {set && (
@@ -64,7 +65,7 @@ export function GrainSection(props: { layers: Layer[] }) {
             ends={['-90°', '+90°']}
             format={(v) => `${Math.round(v)}°`}
             hint="The direction the paper fibres run in the piece. 90° is a quarter turn: tears and cuts follow the fibres a little."
-            onChange={(v) => setGrainAngle(ids, v, 'Grain angle', 'grain-angle')}
+            onChange={(v) => setGrainAngle(ids(), v, 'Grain angle', 'grain-angle')}
           />
         </Setting>
       )}

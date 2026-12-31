@@ -14,9 +14,9 @@ import { creaseView } from '../crumple/record';
 import { asCut, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
 import type { GroupSet } from './groups';
-import type { BurnMap } from './burn';
+import { mirrorBurn, type BurnMap } from './burn';
 import type { SpillMap } from './spill';
-import type { Pokes } from './pokes';
+import { mirrorPokes, type Pokes } from './pokes';
 import type { Pinches } from './pinches';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
@@ -46,7 +46,7 @@ const WHOSE = {
   sewnBack: 'card', format: 'card', version: 'card', id: 'card', name: 'card', createdAt: 'card', updatedAt: 'card', styleId: 'card', canvas: 'card',
   lighting: 'card', finish: 'card', candle: 'card', opening: 'card', sheets: 'card', popup: 'card', show: 'card', puppet: 'card', advent: 'card',
   pieceDefaults: 'card', crease: 'card', dryFitMoves: 'card', editMode: 'card', desk: 'card', quick: 'card', burnedAs: 'card', edgeSeen: 'card',
-  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', woodAs: 'card', assets: 'card', referenceAssetIds: 'card',
+  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', woodAs: 'card', assets: 'card', referenceAssetIds: 'card',
 } as const satisfies Record<keyof Project, 'page' | 'mark' | 'card' | 'named'>;
 type Whose<W> = { [K in keyof typeof WHOSE]: (typeof WHOSE)[K] extends W ? K : never }[keyof typeof WHOSE];
 export type PagePart = Whose<'page' | 'mark'>;
@@ -217,10 +217,30 @@ export function allLayers(p: Pick<Project, 'layers' | 'opening'>): Layer[] {
   return [...p.layers, ...Object.values(p.opening.parked).flatMap((c) => c.layers)];
 }
 
-/** Fold the card (or change how it is folded). */
+/**
+ * Fold the card (or change how it is folded). A hole goes through the leaf: what was poked or burnt into the front before is on the page
+ * behind it from the first moment, seen from there, as it is when it is made in a folded card (holes/make.ts, burn/grid.ts).
+ */
 export function foldCard(p: Project, fold: FoldKind): Project {
-  if (p.opening) return p.opening.fold === fold ? p : { ...p, opening: { ...p.opening, fold } };
-  return { ...p, opening: { v: OPENING_VERSION, fold, open: 'front', parked: {} } };
+  if (p.opening?.fold === fold) return p;
+  const next: Project = p.opening ? { ...p, opening: { ...p.opening, fold } } : { ...p, opening: { v: OPENING_VERSION, fold, open: 'front', parked: {} } };
+  // (only the front's leaf: the back and the page behind it are turned over the same way in both folds)
+  const front = pageContent(p, 'front'), behind = OTHER_FACE.front, inside = pageContent(next, behind);
+  const over = (f: FoldKind): ['x' | 'y', number] => { const axis = otherFaceAxis(f, 'front'); return [axis, axis === 'x' ? p.canvas.widthPx : p.canvas.heightPx]; };
+  const pokes = (list: Pokes['list'], f: FoldKind): Pokes['list'] => { const [axis, size] = over(f); return mirrorPokes(list, size, axis); };
+  const burnt = (m: BurnMap, f: FoldKind): BurnMap => { const [axis, size] = over(f), r = mirrorBurn(m, size, axis); return m.met ? { ...r, met: m.met } : r; };
+  const was = p.opening?.fold, had = was && inside.pokes ? pokes(pokes(inside.pokes.list, was), fold) : [];
+  const list = [...had, ...pokes((front.pokes?.list ?? []).filter((q) => !had.some((o) => o.n === q.n)), fold)];
+  // (a mark without its picture has no hole to take along)
+  const burn = was && inside.burn?.data ? burnt(burnt(inside.burn, was), fold) : front.burn?.data ? burnt(front.burn, fold) : undefined;
+  if (!list.length && !burn) return next;
+  return withPageContent(next, behind, { ...inside, ...(list.length ? { pokes: { v: 1, list } } : {}), ...(burn ? { burn } : {}) });
+}
+
+/** The card with another content on this page. */
+function withPageContent(p: Project, page: PageId, c: PageContent): Project {
+  const o = p.opening!;
+  return page === o.open ? withOpenContent(p, c, o) : { ...p, opening: { ...o, parked: { ...o.parked, [page]: c } } };
 }
 
 /** A single card again: the front stays, the other pages go. */

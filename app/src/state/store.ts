@@ -23,6 +23,7 @@ import { newId } from '../util/random';
 import { isCleanState, offsetOf, shiftHistory } from '../project/history/nav';
 import { editRuns } from '../project/history/coalesce';
 import { getFileHistorySteps } from '../project/history/prefs';
+import { finishNow } from './unfinished';
 import type { CleanMark, HistoryEntryV2,HistoryLeftOut, HistoryTarget, LoadKind } from '../project/history/format';
 
 export type ToolId =
@@ -132,7 +133,7 @@ export interface AppState {
    * consecutive edits (slider drags, moves) into a single undo step: all of a drag held open with
    * beginDrag, otherwise edits less than 1.2 s apart (project/history/coalesce.ts).
    */
-  updateProject(recipe: (draft: Draft<Project>) => void, opts?: { label?: string; coalesce?: string; noHistory?: boolean }): void;
+  updateProject(recipe: (draft: Draft<Project>) => void, opts?: { label?: string; coalesce?: string; noHistory?: boolean; asOf?: AsOf }): void;
   updateLayer(id: ID, recipe: (draft: Draft<Layer>) => void, opts?: { label?: string; coalesce?: string }): void;
   addLayer(layer: Layer, opts?: { index?: number; select?: boolean }): void;
   removeLayers(ids: ID[]): void;
@@ -211,6 +212,11 @@ export function continueLastStep(label: string, coalesce: string): void {
   editRuns.wrote(coalesce, performance.now(), id);
 }
 
+/** An edit that was made a moment ago and took until now to be worked out (state/unfinished.ts): what was picked when it was made. */
+export interface AsOf {
+  selection: ID[];
+}
+
 /** Where the undo history stood when a drag began (see `rewindTo`). */
 export interface HistoryMark {
   /** What Undo offered at that moment (the lists are never changed in place, so this stays as it was). */
@@ -219,9 +225,10 @@ export interface HistoryMark {
   future: HistoryEntry[];
 }
 
+let lastMark: HistoryMark | null = null;
 export function markHistory(): HistoryMark {
   const { past, future } = useStore.getState();
-  return { past, future };
+  return (lastMark = { past, future });
 }
 
 /**
@@ -312,6 +319,7 @@ export const useStore = create<AppState>((set, get) => ({
   loaded: { seq: 0, at: 0, kind: 'new', fileName: null, offset: 0, steps: 0 },
 
   setProject(p, opts) {
+    finishNow();
     const was = get().loaded;
     const project = normalizeProjectGroups(p); // (an opened or recovered card never carries invalid groups; the same object when valid)
     // a new card that was never saved has no file, so no redo list to differ from
@@ -339,6 +347,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   jumpBy(offset) {
+    finishNow();
     const { past, future, project, selection } = get();
     if (offset === 0) return true;
     const back = offset < 0 ? past[past.length + offset]?.project : undefined;
@@ -361,6 +370,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   jumpTo(target) {
+    finishNow();
     const { past, future } = get();
     const ids = (l: HistoryEntry[]): string[] => l.map((e) => e.id ?? '');
     const o = offsetOf(ids(past), ids(future), target);
@@ -368,6 +378,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   updateProject(recipe, opts) {
+    if (!opts?.asOf) finishNow();
     const prev = get().project;
     // (healAfterProduce: one property read on a card without groups; it keeps the layers and groups in step otherwise)
     // (followGlitter: glitter poured on glue moves with that glue; returns the same object when nothing follows)
@@ -397,8 +408,10 @@ export const useStore = create<AppState>((set, get) => ({
     } else {
       const id = newId('h_');
       editRuns.wrote(opts?.coalesce, now, id);
-      const past = [...get().past, { project: prev, label: opts?.label ?? 'Edit', selection: get().selection, id, at: Date.now() }];
+      const before = get().past, past = [...before, { project: prev, label: opts?.label ?? 'Edit', selection: opts?.asOf?.selection ?? get().selection, id, at: Date.now() }];
       if (past.length > MAX_HISTORY) past.shift();
+      // (a drag that began meanwhile began after this edit: taking the drag back must not stop at it)
+      if (opts?.asOf && lastMark?.past === before) (lastMark.past = past), (lastMark.future = []);
       set({ project: next, dirty: true, past, future: [] });
     }
   },
@@ -468,6 +481,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   undo() {
+    finishNow();
     const { past, future, project, ui, selection } = get();
     const e = past[past.length - 1];
     if (!e) return;
@@ -484,6 +498,7 @@ export const useStore = create<AppState>((set, get) => ({
     });
   },
   redo() {
+    finishNow();
     const { past, future, project, ui, selection } = get();
     const e = future[0];
     if (!e) return;

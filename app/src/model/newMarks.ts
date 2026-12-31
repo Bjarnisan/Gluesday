@@ -7,18 +7,24 @@ import type { GlueLayer, GlueTypeId } from './types';
 
 /** An explicit Pressing also presses the edges down (glue/contact.ts). */
 export const PRESSING_V = 2 as const;
-/** Sewn flat, with thread as good as the hand; a careless hand's holes are torn (craftbox/thread.ts). */
-export const STITCH_MARKS = { sewV: 2, holeV: 2 } as const;
+/** Sewn flat, with thread as good as the hand; a careless hand's holes are torn; a sure hand's are filled by the thread (craftbox/thread.ts). */
+export const STITCH_MARKS = { sewV: 2, holeV: 2, fitV: 1 } as const;
 /** Yarn, of which only cord reads it: matt cotton string with fur and undone ends (CraftLayer.cordV). */
 export const CORD_MARK = { cordV: 2 } as const;
 /** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV). */
 export const PIPE_MARK = { pipeV: 2 } as const;
+/** Cotton wool that nothing shows through: a wad with a skin of fine fibres (CraftLayer.cottonV). */
+export const COTTON_MARK = { cottonV: 2 } as const;
+/** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
+export const TAPE_FLAKES = 2 as const;
 /** The brighter metal of poured glitter (glitter/render/look.ts). */
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */
 export const WRITTEN_EDGE = 4 as const;
 /** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts). */
 export const WRITTEN_FLOW = 1 as const;
+/** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
+export const WRITTEN_BITE = 1 as const;
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */
 export const PAINT_WAVE = 1 as const;
 /** A poked hole: the paper itself bent and torn (holes/form.ts). */

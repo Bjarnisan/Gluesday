@@ -202,6 +202,12 @@ const GT_BARE = 0.2;
 const GT_SILVER = 1.1;
 const GT_PALE = 0.02;
 const GT_THERE = 0.35;
+// (silver since 31 Dec: how much the flakes' light and colour differ, the clumps and their size, mm)
+const GS_DARK = 0.7;
+const GS_BRIGHT = 2.6;
+const GS_TINT = 0.5;
+const GS_CLUMP = 0.08;
+const GS_CLUMP_MM = 0.8;
 // Glitter glue as a clear gel (GlueLayer.laid.gel; seen on black paper in a video of two lines squeezed there): half of a line is under half
 // as bright as its brighter parts, because the paper shows between the flakes. So the gel hardly scatters (mm^-1) and its flakes lie thinner.
 const GEL_HAZE = 0.12;
@@ -237,6 +243,19 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
         var dye = mix(turned, own * mix(GT_GREEN, GT_BLUE, a.x), cool) * (0.55 + 1.1 * a.y * a.y);
     dye = mix(dye, vec3f(GT_SILVER), step(1.0 - GT_BARE, a.z));
     dye = min(mix(dye, vec3f(dot(dye, vec3f(0.3, 0.55, 0.15))), GT_PALE), vec3f(0.92));
+    // Since 31 Dec 2026 (milk 2), a silver or grey tape: the lift below made nearly every flake the same white. Each keeps its own light and its own
+    // faint colour, and they lie in clumps (one real strip by lamp: mid grey, single sparks from dark to bright).
+    let most = max(own.r, max(own.g, own.b));
+    let silver = select(0.0, 1.0 - smoothstep(0.1, 0.3, (most - min(own.r, min(own.g, own.b))) / max(most, 1e-3)), M.free > 1.5);
+    if (silver > 0.0) {
+      let g = mm / GS_CLUMP_MM; let c = floor(g); let w = smoothstep(vec2f(0.0), vec2f(1.0), g - c);
+      let clump = mix(mix(hash4(c + 7.0).x, hash4(c + vec2f(1.0, 0.0) + 7.0).x, w.x), mix(hash4(c + vec2f(0.0, 1.0) + 7.0).x, hash4(c + vec2f(1.0, 1.0) + 7.0).x, w.x), w.y);
+      let tint = vec3f(1.0) + GS_TINT * (hash4(id + 131.0).xyz - 0.5);
+      let mine = own * tint * (1.0 - GS_CLUMP + 2.0 * GS_CLUMP * clump);
+      dye = mix(dye, min(mine * (0.4 + 1.2 * a.y), vec3f(0.92)), silver);
+      if (k.on && walkRand() < GT_GLOW) { *thr *= min(mine * (GS_DARK + GS_BRIGHT * e.x * e.x * e.x) * pow(0.7, k.deep), vec3f(0.95)); skinN = normalize(nOut - vec3f(0.5 * k.lean, 0.0)); return 3u; }
+      if (k.on) { *thr *= chipMirrors(dye, clamp(dot(normalize(nOut - vec3f(k.lean, 0.0)), -*d), 0.0, 1.0), k.deep); skinN = normalize(nOut - vec3f(k.lean, 0.0)); skinA = GT_ROUGH; return 2u; }
+    }
     var bent = normalize(nOut - vec3f(k.lean, 0.0)); if (dot(bent, -*d) < 0.05) { bent = nOut; }
     // (between the flakes and deep among them: the dyed glue, darker)
     if (!k.on) { *thr *= 0.5 * dye; skinN = nOut; return 3u; }
@@ -312,7 +331,22 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       }
       let id = floor(at / 3.6); let k = hash4(id + 51.0); if (k.x < 0.16) { let r = 0.18 + 0.45 * k.y * k.y; let v = (at / 3.6 - id - 0.25 - 0.5 * k.zw) * 3.6; let g = length(v * vec2f(1.0, 1.25)) / r; if (g < 1.0) { touch_ = 0.0; n = normalize(n + vec3f(select(0.22 * g, 0.1 * ramp(0.6, 0.9, g), M.pad1 < 0.0) * v / r, 0.0)); } } }
   }
-/*?marks*/  if (M.kind > 3.5 && film) {
+/*?marks*/  /*?grip*/if (M.nature.x > 0.5 && film) {
+    // (writing that catches on its sheet: the skin says how hard the tip bore down, the sheet below how high it stands here: grip.ts)
+    let q = (uv - (*m).fibre.xy) / (*m).fibre.zw; let at = (*o + *d * h.t).xy; let on = u32(M.nature.x) - 1u; let its = matter[on];
+    let press = textureSampleLevel(atlas, samp, (*m).behindUv.xy + q * (*m).behindUv.zw, i32((*m).fleck.z), 0.0).r; let high = gripHigh(on, at, M.nature.z);
+    let held = gripHeld(M.nature.z, press, M.nature.y, high);
+    if (M.kind < 4.5) {
+      // (ink that soaked in, as below)
+      let T = pow(clamp(own * milk / max((*m).color, vec3f(0.02)) + 1.0 - milk, vec3f(0.004), vec3f(1.0)), vec3f(held));
+      *thr *= sqrt(T); let gone = -log(T) / (3.2 * M.sd); let p = *o + *d * h.t;
+      if (over.on == 0u) { over = Over(2u, p, nOut, ng, M.sd, 1.0, gone, false, 0.0, vec3f(1.0)); }
+      else { over.eat = (over.eat * over.deep + gone * M.sd) / (over.deep + M.sd); over.deep += M.sd; }
+      return 0u;
+    }
+    milk *= held; f0 *= min(1.0, 1.4 * held); there = select(0.0, 1.0, milk > 0.003);
+    n = normalize(nOut - vec3f((matTap(its, at, 0.0).slope + feltSlope(its, at)) * (1.0 - 0.45 * held), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
+  } else /*!*/if (M.kind > 3.5 && film) {
     // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
     let dry = M.kind > 4.5 && (*m).extra.y > 0.5; var F = Matter(); F.mat = 1.0; F.relief = select(0.24, DRY_TOOTH, dry); F.seed = M.seed; let f = matTap(F, (*o + *d * h.t).xy, 0.0); let high = clamp(f.h / (0.0122 * F.relief), -3.0, 3.0);
     if (M.kind < 4.5) {

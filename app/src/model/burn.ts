@@ -150,13 +150,21 @@ export function mirrorBurn(m: BurnMap, size: number, axis: 'x' | 'y'): BurnMap {
       out.gone[j] = g.gone[i];
       out.melt[j] = g.melt[i];
     }
-  return encodeBurn(out);
+  const map = encodeBurn(out);
+  keepDecoded(map, out);
+  return map;
 }
 
 /** Does this map open a hole anywhere? */
 export function hasHoles(map: BurnMap | undefined): boolean {
-  return !!map && !map.filled && (!!map.pokes || decodeBurn(map).gone.some((v) => v > 96));
+  if (!map || map.filled) return false;
+  if (map.pokes) return true;
+  // (asked for every picture that is drawn)
+  let is = holed.get(map);
+  if (is === undefined) holed.set(map, (is = decodeBurn(map).gone.some((v) => v > 96)));
+  return is;
 }
+const holed = new WeakMap<BurnMap, boolean>();
 
 /** A card burnt right away: what a renderer shows with it is only what lies under the card. */
 export function allGone(widthPx: number, heightPx: number): BurnMap {

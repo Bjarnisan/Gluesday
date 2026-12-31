@@ -1,10 +1,16 @@
 /** A hand does not cut a square corner (cut/offSquare.ts): by skill, on new pieces only. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cutPiece } from '..';
 import { offSquareRing } from '../offSquare';
 import { resample, type Ring } from '../../geometry/polygon';
 import type { CutToolId, Vec2 } from '../../model/types';
 import { circleRing, lookFor, maskFromRings, MM, source, starRing } from './fixtures';
+
+// One drawn outline is cut many times here, by other hands: how far each spot lies from it is the same for all of them.
+vi.mock('../../geometry/edt', async (orig) => {
+  const real = await orig<typeof import('../../geometry/edt')>(), { keptAnswers } = await import('../../util/__tests__/keptAnswers');
+  return { ...real, sdfFromCoverage: keptAnswers(real.sdfFromCoverage, 6) };
+});
 
 const W = Math.round(100 * MM), C = W / 2;
 const rectangle: Vec2[] = [[15 * MM, 20 * MM], [85 * MM, 20 * MM], [85 * MM, 80 * MM], [15 * MM, 80 * MM]];

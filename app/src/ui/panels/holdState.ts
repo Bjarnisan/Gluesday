@@ -15,7 +15,7 @@ import type { Layer, Project } from '../../model/types';
 import type { ToolId } from '../../state/store';
 import { effectiveLook } from './layerOps';
 import { storedMode, type EditMode } from '../../state/mode';
-import { tapedSetOf, tapedSets } from '../../model/tapeHold';
+import { tapedMap } from '../../state/tapedMap';
 
 export type HoldKind = 'loose' | 'glued' | 'taped' | 'foam' | 'smear' | 'tape-strip' | 'glitter';
 
@@ -41,10 +41,7 @@ export function moveNote(editMode: EditMode | undefined): { long: string; short:
 
 export type TapedTo = 'card' | 'pieces' | null;
 /** What tape holds a piece to: the card, other pieces only, or nothing. */
-export const tapedTo = (project: Project, layer: Layer): TapedTo => {
-  const t = isStickable(layer) ? tapedSetOf(project, layer.id) : undefined;
-  return t ? (t.anchors.length ? 'card' : 'pieces') : null;
-};
+export const tapedTo = (project: Project, layer: Layer): TapedTo => (isStickable(layer) ? (tapedMap(project).get(layer.id) ?? null) : null);
 
 /**
  * `project.layers` given: a piece that a strip of tape holds reads as taped. (`tapedTo`: what the tape holds it to, when the caller knows it
@@ -117,8 +114,8 @@ export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'l
   // (chosen "leaves no mark": glue is on, but nothing counts as stuck down yet, so it must not say that it is)
   const trying = chosen === 'dry-fit';
   // tape to the card holds in every answer (state/tapeRule.ts): those pieces do not move freely
-  const down = new Set(tapedSets(project as Project).flatMap((s) => (s.anchors.length ? s.pieces.map((p) => p.id) : [])));
-  const taped = pieces.filter((l) => down.has(l.id)).length;
+  const down = tapedMap(project);
+  const taped = pieces.filter((l) => down.get(l.id) === 'card').length;
   const text =
     held === 0 ? 'Nothing stuck yet'
     : trying ? (taped === 0 ? 'Pieces move freely' : taped === pieces.length ? 'Every piece is taped down' : `${taped} of ${pieces.length} pieces taped down`)

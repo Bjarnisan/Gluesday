@@ -7,7 +7,7 @@
 import type { BuiltPiece } from '../build/types';
 import { layerFootprints } from '../engine/stacking';
 import type { RenderLayer } from '../render/contracts';
-import { mat3Invert, mat3Mul } from '../render/glkit';
+import { mat3Invert, mat3Mul, type Mat3 } from '../render/glkit';
 
 /** Even-odd: is the point inside these rings? */
 export function insideRings(rings: readonly (readonly (readonly [number, number])[])[], x: number, y: number): boolean {
@@ -41,6 +41,12 @@ export function runsUnder(rings: readonly (readonly (readonly [number, number])[
   return false;
 }
 
+/**
+ * Where a piece lies, for a key: moved by a hundredth of a px, turned or sized by a hundred-thousandth. (All to a hundredth, a turn of a
+ * sixth of a degree was no change, and what was worked out before it stayed: 0.1 mm off at the ends of a piece.)
+ */
+export const placeKey = (m: Mat3): string => Array.from(m, (v, i) => Math.round(v * (i < 6 ? 1e5 : 100))).join();
+
 const told = new WeakMap<BuiltPiece, { key: string; on: boolean }>();
 
 /** `layers`: the shown layers in the draw order (what is hidden, also by a group, never gets here); `rl`: the piece's own. */
@@ -49,12 +55,12 @@ export function liesOnHotGlue(layers: readonly RenderLayer[] | undefined, rl: Re
   if (at <= 0 || !rl.built) return false;
   const hot = layers!.slice(0, at).filter((o) => o.layer.kind === 'glue' && o.layer.glue === 'hot-glue' && (o.layer.opacity ?? 1) > 0.001 && o.layer.strokes.length > 0);
   if (!hot.length) return false;
-  let key = `${rl.built.version}|${Array.from(rl.layerMatrix, (v) => Math.round(v * 100)).join()}`;
+  let key = `${rl.built.version}|${placeKey(rl.layerMatrix)}`;
   for (const o of hot) {
     if (o.layer.kind !== 'glue') continue;
     let h = 2166136261;
     for (const s of o.layer.strokes) for (const [x, y] of s.points) { h = Math.imul(h ^ Math.round(x * 4), 16777619); h = Math.imul(h ^ Math.round(y * 4), 16777619); }
-    key += `|${o.layer.id}.${h >>> 0}.${Array.from(o.layerMatrix, (v) => Math.round(v * 100)).join()}`;
+    key += `|${o.layer.id}.${h >>> 0}.${placeKey(o.layerMatrix)}`;
   }
   const was = told.get(piece);
   if (was?.key === key) return was.on;

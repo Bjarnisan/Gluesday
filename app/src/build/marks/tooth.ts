@@ -5,7 +5,7 @@
  */
 import { releaseGpu } from '../../gpu/loss';
 import { GLKit } from '../../render/glkit';
-import { bakePaperTexture, createNoiseTexture } from '../../render/resources';
+import { bakeFormationTexture, bakePaperTexture, createNoiseTexture } from '../../render/resources';
 
 const RES = 1024;
 let data: Uint8Array | null = null;
@@ -59,4 +59,32 @@ export function toothSampler(fibScaleMm: number, grain: [number, number]): (px: 
     o.fib = Math.max(a[1], b[1] * 0.85) + Math.max(a[2], b[2] * 0.85);
     o.cell = (a[3] + b[3]) * 0.5;
   };
+}
+
+/** Standard's paper tile (1024 x 1024) and the slow wander its taps are slid by: the texture beside it at its sixth step down (16 x 16). RGBA8. */
+export interface PaperData {
+  tile: Uint8Array;
+  warp: Uint8Array;
+}
+const WARP_LEVEL = 6;
+let warp: Uint8Array | null = null;
+
+/** For relief.ts. Made once; the ink worker makes it anyway and hands it on (inkClient.ts), so that the page need not. */
+export function paperData(): PaperData {
+  const tile = bake();
+  if (!warp) {
+    const gl = new OffscreenCanvas(16, 16).getContext('webgl2')!, kit = new GLKit(gl), n = RES >> WARP_LEVEL;
+    const tex = bakeFormationTexture(kit, createNoiseTexture(kit));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, WARP_LEVEL);
+    const out = new Uint8Array(n * n * 4);
+    gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    releaseGpu(gl.canvas);
+    warp = out;
+  }
+  return { tile, warp };
+}
+export function givePaperData(d: PaperData): void {
+  data ??= d.tile;
+  warp ??= d.warp;
 }

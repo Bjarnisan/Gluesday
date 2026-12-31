@@ -166,6 +166,8 @@ export interface PaperParams {
   clearFilm?: boolean;
   /** Never stored: from drawV 5. The pencil line round the template is drawn where the shape was, into the print (cut/templateLine.ts). */
   template?: true;
+  /** Never stored: from the card's mark tracedAs (model/look.ts). Of that line only short remains are left, at the cut (cut/templateLine.ts). */
+  remains?: true;
   /** Never stored: from drawV 6. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
   oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
@@ -202,6 +204,8 @@ export interface GlueParams {
   sewV?: 2;
   /** With sewV 2: a careless hand's holes are torn, laced holes (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
+  /** With sewV 2: 1 = the needle hole fits its thread and two stitches share the hole at a corner (craftbox/thread.ts). Absent = as before. */
+  fitV?: 1;
   /** Never stored: from the layer's drawV (model/look.ts). Absent = glitter-glue curl and slide on glossy paper drawn as in 1.0.0.
    * 3 (drawV 8): 2, and a glue stick's strokes go as a hand's do (glue/stickHand.ts). */
   v?: 2 | 3;
@@ -394,6 +398,8 @@ export interface ImageLayer extends LayerBase {
 export type TextColorMode = 'single' | 'alternate' | 'palette-random' | 'custom';
 
 /** Cut-out lettering: every glyph becomes its own paper piece. */
+/** Whose handwriting it is (fonts/handwriting/hands.ts). 'plain' = absent = the one hand there was. */
+export type HandId = 'plain' | 'round' | 'narrow' | 'school' | 'capitals' | 'hurried';
 export interface TextLayer extends LayerBase {
   kind: 'text';
   /** Die-cut sticker (model/sticker.ts): every letter becomes its own die-cut sticker piece. Absent = not a sticker. */
@@ -407,6 +413,11 @@ export interface TextLayer extends LayerBase {
   fontId: string;
   /** Cap height in mm. */
   sizeMm: number;
+  /**
+   * The line became smaller to fit the card in another font (fonts/fitFont.ts): the height the person had, and the one it got.
+   * Counts only while `mm` is still its height. Absent = it has the height that was chosen.
+   */
+  fontFit?: { chosenMm: number; mm: number };
   /** Extra tracking in em. */
   letterSpacing: number;
   /** Line advance as a multiple of the cap height. */
@@ -422,7 +433,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1 };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1; bite?: 1; hand?: HandId };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
   /**
@@ -487,6 +498,8 @@ export interface TapeLayer extends LayerBase {
    * Absent = the plain look (automatic strips, older cards). See glue/tapeSkill.ts.
    */
   laid?: { v: 1 | 2 | 3 | 4; skill: number };
+  /** How the flakes of glitter tape are drawn in a photo (model/newMarks.ts TAPE_FLAKES). Absent = as before 31 Dec 2026. */
+  flakeV?: 2;
   /** What it holds where it lies (model/tapeHold.ts), written when laid or moved. Absent = holds nothing. */
   holds?: TapeHolds;
 }
@@ -607,8 +620,12 @@ export interface CraftLayer extends LayerBase {
   pipeV?: 2;
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
   sewV?: 2;
+  /** Cotton wool: 2 = a dense wad with a rim of fine fibres, in all three views (craftbox/cotton.ts). Absent = the see-through tuft of before. */
+  cottonV?: 2;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
+  /** With sewV 2: 1 = the needle hole fits its thread and two stitches share the hole at a corner (craftbox/thread.ts). Absent = as before. */
+  fitV?: 1;
   kind: 'craft';
   /** Layer version. */
   v: 1;
@@ -1281,6 +1298,12 @@ export interface Project {
   rimmedAs?: 1;
   /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. */
   mirroredAs?: 1;
+  /** A card made since: the loose fibres one sees on its coloured paper are mostly of the sheet's own colour, half sunk in, of many lengths and unevenly strewn; some sheets have hardly any, smooth card none (model/pulp.ts looseOf, PAP-076). Absent = as before. */
+  fibredAs?: 1;
+  /** A card made since: of the pencil line round a template only short remains are left, running into the cut and out of it, in every view (cut/templateLine.ts, CUT-239). Absent = as before. */
+  tracedAs?: 1;
+  /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). Absent = as before. */
+  foiledAs?: 1;
   /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). Absent = as before. */
   woodAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */

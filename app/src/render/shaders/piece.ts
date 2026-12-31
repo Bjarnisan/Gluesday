@@ -18,6 +18,7 @@ import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
 import { FILM_CONTACT } from '../../sticker/filmContact';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from '../../three/material/noise';
+import { FOIL_OUT_MM } from '../../sheet/foilEdge';
 import { BITS_GLSL } from '../../three/material/paperTiles';
 import { IMPERF } from './imperfections';
 import { RIG } from './rig';
@@ -115,6 +116,7 @@ uniform float u_padShow;      // foam pad under thin paper: how much the white p
 uniform float u_hotShow;      // hot glue under thin paper: how much the clear lump darkens the spot above it (glueMap hotGlueShow; 0 = off, exact)
 uniform float u_ageTint;      // aged rubber cement / foam / tape adhesive: yellow-brown tint of the glue footprint (glueMap adhesiveAgeTint; 0 = off, exact)
 uniform float u_foilWarp;    // hot glue under thin metallic foil: dents and a raised bead outline with a bright edge (glueMap hotGlueFoilWarp; 0 = off, exact)
+uniform float u_foilEdge;     // cut foil: how far its outline follows its creases, mm for one unit of their height (sheet/foilEdge.ts; 0 = off, exact)
 uniform float u_sheetBow;         // big thin sheet glued only at points: unglued stretches puff (glueMap bigSheetBow; 0 = off, exact)
 uniform float u_tornCurl;    // torn edge lifts/curls where glue is absent or wet (glueMap tornEdgeCurl; 0 = off, exact)
 uniform float u_slide;       // glossy paper slid on wet glue: bright squeeze-out smear on one side (glueMap glossySlideSmear; 0 = off, exact)
@@ -179,6 +181,17 @@ vec4 albedoAt(vec2 t, float pixTex, float blurLod) {
   return textureGrad(u_albedo, uv, vec2(g * u_imgMap.z, 0.0), vec2(0.0, g * u_imgMap.w));
 }
 
+/** How far the cut edge of foil is out at a spot, mm: where a crease of its relief (the one below that lights it) meets it (sheet/foilEdge.ts foilOut). */
+float foilRise(vec2 pmm, float pixMm) {
+  mat2 R = mat2(0.8, 0.6, -0.6, 0.8);
+  vec4 fP = foilPatch(pmm / ${FOIL_PATCH_MM.toFixed(1)});
+  mat2 fM = mat2(fP.x, fP.y, -fP.y, fP.x);
+  vec2 uv = fM * pmm / FOIL_TILE_MM + fP.zw * 4.0;
+  float lod = max(0.0, log2(pixMm * 1024.0 / FOIL_TILE_MM));
+  float h = 0.8 * (textureLod(u_crumple, uv, lod).a - 0.5) + 0.822 * (textureLod(u_crumple, R * uv / 1.37, lod).a - 0.5);
+  return ${FOIL_OUT_MM.toFixed(2)} * tanh(6.0 * h * u_foilEdge / ${FOIL_OUT_MM.toFixed(2)});
+}
+
 void main() {
   vec2 fragG = gl_FragCoord.xy + u_tileOrg;
   vec2 v_tex = (u_fragToTex * vec3(fragG, 1.0)).xy;
@@ -220,6 +233,7 @@ void main() {
   // from the unmoved outline, and would peek out as a dark rim. 3D paper and Ray traced move the mesh itself, pieces too)
   // (since the mark 2 a piece's runs in waves too, mostly outwards: its shadow is drawn from the unmoved outline)
   if (u_foldAmt.x > 0.0 && (card ? edgeOn : u_foldMarks > 0.5) && e < 2.0) e -= foldRag((v_tex - u_texSize * 0.5) * mmPerTex, u_texSize * mmPerTex) - (card ? 0.0 : 0.6 * ragMost());
+  if (u_foilEdge > 0.0 && abs(e) < 2.0) e += foilRise(v_tex * mmPerTex + u_seedOff, pixMm);
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
   F.b = max(F.b, 0.0);

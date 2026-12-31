@@ -34,6 +34,8 @@ import { GLUE_TRANSLUCENCY, PATTERN_ID, PATTERN_SHAPE, PRINT_ID, TOOL_ID, clamp,
 import { TRANSMIT_MIN_T, ambientColor, castShadowSoftTrim, castShadowStrength, pieceTilt, computeLight, effectiveLighting, lightNorm, lightRoleKey, lightRoleOf } from './light';
 import { HEIGHT_FS, PIECE_FS, PIECE_FS_LEAN, PIECE_FS_LEGACY_TORN, PIECE_VS, legacyTornRequested, piecePathNeedsFull } from './shaders/piece';
 import { fragMap } from './fragMap';
+import { FOIL_FOLLOWS, FOIL_MM, foilRough, isCutFoil } from '../sheet/foilEdge';
+import { FACET_SHARE, facetDeep } from '../sheet/foilRelief';
 import { setFilmContact } from '../sticker/filmContact';
 import { defaultPressing } from '../glue/contact';
 import { EF_REACH_MAX_MM, edgeFibresOn, edgeFibresStrength, packEdgeFibreUniforms, resolveEdgeFibres, type EdgeFibreParams } from './edgeFibres';
@@ -96,10 +98,13 @@ import { drawPeels, type PeelTexture } from './peelDraw';
 import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
+import { ProgramSteps } from './programSteps';
+import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
 import { CARD_SHEET, CUT_PIECE, piecesNeed, plainSheet } from './standIns';
 import { withFire } from '../holes/drawn';
-import { afterFire, pastTheEdge, wholeCard } from './burntShape';
+import { afterFire, keepBeyond, knowsBeyond, pastTheEdge, wholeCard } from './burntShape';
+import { askFire } from '../burn/ask';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { EdgeWarp, wavyEdge } from './edgeWarp';
 import { SpillCardPass } from './spillCard';
@@ -117,7 +122,7 @@ import { besides, throughWindow } from './window';
 import { HeldAbove, onHeldPicked, onHeldPressed, picked, trialOn as heldTrialOn, type Raw, noFurther } from './heldAbove';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
-import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
+import { CORNER_KEEP_FS, CornerKeep, dotsOnCard, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
 import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
@@ -128,6 +133,8 @@ import { creaseEpoch } from '../crumple/maps';
 
 /** RMS slope of one size of foil's facets (the shader adds two). */
 const FOIL_SLOPE = 0.34;
+/** FOIL_TILE_MM of render/shaders/paper.ts. */
+const FOIL_TILE = 38.4;
 
 /** The card's own edge and handling skill, a LADDER value (model/skill.ts): .475 = research .7, the pre-ladder look. */
 const CARD_EDGE_SKILL = 0.475;
@@ -462,6 +469,8 @@ export class Renderer {
   private wholeWait: Promise<void> | null = null;
   private sheetWait: Promise<void> | null = null;
   private cutWait: Promise<void> | null = null;
+  /** Drawing in software, what the first picture does not need is made one after another (programSteps.ts). Null: all is handed over at once. */
+  private steps: ProgramSteps | null = null;
   /** Draws on screen in place of the whole piece program until that is there (pieceProgram). */
   private bridge: PieceBridge | null = null;
   /** The scene that is being drawn is the one on screen. */
@@ -562,6 +571,7 @@ export class Renderer {
    * the extension they are finished one per tick. Resolves when everything is ready (compile errors
    * are logged, not thrown: the next render() reports them). While it runs, render() returns a plain
    * placeholder instead of blocking on a half-compiled program.
+   * Drawing in software (GLKit.software) only what every card needs is handed over at once; table, tape and glue go through `steps`.
    */
   warmUp(): Promise<void> {
     if (this.warming) return this.warming;
@@ -582,9 +592,13 @@ export class Renderer {
         (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
       ),
     );
+    const app = this.deferFullPiece && this.constructor === Renderer;
+    // (an engine that is not on screen waits for all of them anyway: Engine.whenWarm asks hurry())
+    const steps = (this.steps = app && kit.software ? new ProgramSteps(() => kit.hand() === 0, () => kit.gpuIdle()) : null);
+    const inTurn = (name: string, make: () => Promise<unknown>): Promise<unknown> => (steps ? steps.later(name, make) : make());
     const glueWarm = async (part: 'first' | 'later'): Promise<void> => {
       try {
-        await this.glue.warmUp?.(part);
+        await this.glue.warmUp?.(part, steps ?? undefined);
         times[part === 'first' ? 'glue' : 'glueLater'] = Math.round(performance.now() - t0);
       } catch (e) {
         console.error('[renderer] glue warmUp failed', e);
@@ -595,7 +609,16 @@ export class Renderer {
     const isLater = ([n]: (typeof RENDER_PROGRAMS)[number]): boolean => RENDER_LATER.includes(n);
     const first = RENDER_PROGRAMS.filter((p) => !isLater(p)), rest = RENDER_PROGRAMS.filter(isLater);
     // (let the driver finish whatever it defers to a program's first draw, off the main thread)
-    const primed = (list: readonly Source[]): Promise<void> => (this.prime(list), kit.gpuIdle());
+    // (in software one by one: what the page asks meanwhile, and a page that is left, then wait for one of them and not for all. And not
+    // at all where the real draw makes the program anew: the first picture came 3 s later for it)
+    const primed = async (list: readonly Source[]): Promise<void> => {
+      if (kit.software === 'per draw') return;
+      for (const part of kit.software ? list.map((p) => [p]) : [list]) {
+        if (pageGone()) return;
+        this.prime(part);
+        await kit.gpuIdle();
+      }
+    };
     const firstJobs = [...ask(first), glueWarm('first')];
     this.firstWarm = Promise.all(firstJobs)
       .then(() => {
@@ -608,13 +631,17 @@ export class Renderer {
         times.first = Math.round(performance.now() - t0);
         this.invalidate();
       });
-    const small = this.deferFullPiece && LEAN_PIECE && this.constructor === Renderer ? (this.bridge = new PieceBridge(kit, PROG['render-piece'] as Source)) : null;
+    const small = app && LEAN_PIECE ? (this.bridge = new PieceBridge(kit, PROG['render-piece'] as Source)) : null;
     const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)])).catch(() => {});
     if (small) {
       this.sheetWait = standIn(CARD_SHEET).then(() => void (this.sheetWait = null));
       this.cutWait = standIn(CUT_PIECE).then(() => void (this.cutWait = null));
     }
-    const [whole, table] = rest.map((p) => Promise.all(ask([p])).then(() => primed([p])).catch(() => {}));
+    // (the whole piece program never waits for its turn: the first drag needs it, for the pictures of what lies above the piece in hand)
+    const [whole, table] = rest.map((p) => {
+      const make = (): Promise<unknown> => Promise.all(ask([p])).then(() => primed([p])).catch(() => {});
+      return p[0] === 'render-piece' ? make() : inTurn(p[0], make);
+    });
     this.wholeWait = whole.then(() => {
       this.wholeWait = null;
       this.invalidate(); // (what a stand-in drew is drawn again)
@@ -652,10 +679,30 @@ export class Renderer {
       ...(project.layers.some((l) => l.kind === 'glitter') && !this.glitterThere ? [this.primeGlitter()] : []),
     ];
   }
+  /** A card was opened: what it is drawn with is begun now, if it still waited for its turn (stillFor). */
+  wantFor(project: Project, beside: readonly Layer[] = []): void {
+    if (!this.steps?.left) return;
+    this.steps.hold();
+    this.stillFor(project, beside);
+  }
+  /** The tape or the glue was taken in hand: its programs are begun now. */
+  wantTool(tool: 'tape' | 'glue'): void {
+    this.steps?.want((n) => n.startsWith(tool === 'tape' ? 'glue-tape-' : 'glue-surface-'));
+  }
+  /** Somebody waits for every program (a file, the Render tab): those that wait for their turn are begun now. Null: none does. */
+  hurry(): Promise<void> | null {
+    return this.steps?.left ? this.steps.all() : null;
+  }
+  takesTurns(): boolean {
+    return !!this.steps?.left;
+  }
   /** The table under this card, or what the card's own sheet is drawn with, if it is not there yet: then no picture can be made at all. */
   sheetFor(project: Project): Promise<unknown> | null {
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return null;
-    if (this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn))) return this.tableWait;
+    if (this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn))) {
+      this.steps?.want((n) => n === 'render-table');
+      return this.tableWait;
+    }
     return this.wholeOr(plainSheet(project) ? this.sheetWait : undefined);
   }
   /** What is still to be waited for: the whole piece program or a stand-in, whichever comes first (`standIn` null: it is there; undefined: none fits). */
@@ -698,12 +745,18 @@ export class Renderer {
     // (the other modes draw with programs of their own, asked for when all of these are there)
     if (this.constructor !== Renderer) return this.warmUp();
     void this.warmUp();
+    const need = (): Promise<unknown>[] => {
+      const c = card();
+      return c ? this.stillFor(c.project, c.beside) : [];
+    };
+    if (this.steps) need(); // (its own are begun beside those of every card)
     await this.firstWarm;
     for (;;) {
-      const c = card(), wait = c ? this.stillFor(c.project, c.beside) : [];
-      if (!wait.length) return;
+      const wait = need();
+      if (!wait.length) break;
       await Promise.allSettled(wait);
     }
+    this.steps?.begin();
   }
   /** Is tape, or glue, still being made after the start? 'piece': something in the picture on screen is left out until it can be drawn. */
   coming(): ('tape' | 'glue' | 'piece')[] {
@@ -729,6 +782,7 @@ export class Renderer {
   prefetchCapturePrograms(ahead = false): void {
     if (!this.warmDone) {
       if (this.prefetchWanted !== 'now') this.prefetchWanted = ahead ? 'ahead' : 'now';
+      if (!ahead && this.firstDone) void this.hurry();
       return;
     }
     this.prefetchWanted = false;
@@ -884,6 +938,10 @@ export class Renderer {
   private fullPieceFailed = false;
   /** The new torn edge of the card that a draw did without (cardTearTex.ts). */
   private tearWait: Promise<void> | null = null;
+  /** What fire left on the card, being painted by a worker (burnCard.ts). */
+  private burnWait: Promise<void> | null = null;
+  /** What fire means beyond the card's edge, being worked out by one (beyondThere). */
+  private beyondWait: Promise<void> | null = null;
 
   /** The picture on screen holds a lean stand-in (cleared whenever the view's scene is drawn again). */
   private standInDrawn = false;
@@ -893,9 +951,10 @@ export class Renderer {
     return this.standInDrawn && this.fullPieceWait !== null;
   }
 
-  /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
+  /** What draws are waiting for (a compile, the torn edge, a burn), or null. It resolves when the next frame will have it. */
   pieceWait(): Promise<void> | null {
-    return this.fullPieceWait ?? this.tearWait ?? this.lookWait ?? null;
+    // (the burn first: it comes soon, and the frame drawn then asks for the next)
+    return this.beyondWait ?? this.burnWait ?? this.fullPieceWait ?? this.tearWait ?? this.lookWait ?? null;
   }
 
   private lookWait: Promise<void> | null = null;
@@ -1114,7 +1173,7 @@ export class Renderer {
     const c = input.candle;
     const code = c ? candleCode() : null;
     if (c && code) {
-      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null,
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? this.burnt((pass) => pass.mask(p.burn!, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p, null)) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null,
         outline: (p, project, k) => void setTear(p.f('u_pxPerMm', project.canvas.dpi / 25.4), this.kit, project.background.shape ? this.tear : null, k, this.cache.dummyTex()) });
       if (this.bentCandle) [this.candlePass.bent, this.bentCandle] = [this.bentCandle, null];
       this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
@@ -1176,12 +1235,65 @@ export class Renderer {
   /** Where one looks through the card at what lies under it. */
   private seenThrough({ project: p, underImage }: RenderInput): WebGLTexture | null {
     if (!p.burn || underImage || !hasHoles(p.burn)) return null;
-    return (this.burnPass ??= new BurnCardPass(this.kit)).mask(this.burnOf(p.burn), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p);
+    return this.burnt((pass) => pass.mask(this.burnOf(p.burn!), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p, this.tear?.tear.shaped ? this.tear.tear : null));
   }
-  /** The card's burn: on a card with a shape its holes run on past the edge. */
-  private burnOf(burn: BurnMap): BurnMap {
+  /** Something done with the card's own burn. Where it is not painted yet it is drawn without it, or as it was, and drawn again when it is there. */
+  private burnt<T>(draw: (pass: BurnCardPass) => T): T {
+    const pass = (this.burnPass ??= new BurnCardPass(this.kit));
+    pass.later = this.burnLater();
+    const made = draw(pass), wait = pass.wait;
+    pass.wait = null;
+    if (wait) {
+      if (wait !== this.burnComes) {
+        this.burnComes = wait;
+        this.burnWait = wait.then(() => {
+          if (this.burnComes === wait) this.burnComes = this.burnWait = null;
+          this.invalidate();
+        });
+      }
+      this.lack('what fire left on the card', this.burnWait!);
+    }
+    return made;
+  }
+  private burnComes: Promise<void> | null = null;
+  /** What fire means beyond the edge, on its way, by the fire: the view and a file may each want one, and neither stops the other. */
+  private readonly beyondComes = new Map<BurnMap, { key: string; wait: Promise<void>; stop: AbortController }>();
+  private readonly beyondHere = new WeakSet<BurnMap>();
+  /** Is it known what the fire means beyond the edge `o` (burntShape.ts)? If not a worker finds out, and the draw does without for now. */
+  private beyondThere(fire: BurnMap, o: CardOutline): boolean {
+    if (!this.burnLater() || this.beyondHere.has(fire) || knowsBeyond(fire, o)) return true;
+    let c = this.beyondComes.get(fire);
+    if (c?.key !== o.key) {
+      c?.stop.abort();
+      const stop = new AbortController(), wait = askFire<'beyond'>({ what: 'beyond', map: fire, outline: o }, { signal: stop.signal, priority: 2 }).then(
+        (made) => keepBeyond(fire, o, made),
+        (e: unknown) => {
+          if (stop.signal.aborted) return;
+          // (then the page does it, as it would without this)
+          console.error('what fire left of the card could not be worked out beside the page', e);
+          this.beyondHere.add(fire);
+        },
+      ).then(() => {
+        if (this.beyondComes.get(fire)?.stop !== stop) return;
+        this.beyondComes.delete(fire);
+        this.beyondWait = this.beyondComes.values().next().value?.wait ?? null;
+        this.invalidate();
+      });
+      this.beyondComes.set(fire, (c = { key: o.key, wait, stop }));
+    }
+    this.beyondWait = c.wait;
+    this.lack('what fire left of the card', c.wait);
+    return false;
+  }
+  /** May a draw do without what is still worked out of a burn? Not where its picture is kept (outlineNow). */
+  protected burnLater(): boolean {
+    return this.deferFullPiece && !this.outlineNow;
+  }
+  /** The card's burn: on a card with a shape its holes run on past the edge. null: that is being worked out. */
+  private burnOf(burn: BurnMap): BurnMap | null {
     const fire = this.fireAt ? fireOf(burn) : undefined;
     if (!fire || !hasHoles(fire)) return burn;
+    if (!this.beyondThere(fire, this.fireAt!)) return null;
     const past = pastTheEdge(fire, this.fireAt!);
     return burn.pokes ? withFire(burn, past) : past;
   }
@@ -1239,6 +1351,7 @@ export class Renderer {
       return this.drawOnScreen(input, reg, f);
     } finally {
       this.onScreen = false;
+      this.steps?.hold();
     }
   }
   private drawOnScreen(input: RenderInput, reg: Region, f: Frame): SceneInfo {
@@ -2898,6 +3011,8 @@ export class Renderer {
 
   dispose(): void {
     const gl = this.kit.gl;
+    this.steps?.dispose();
+    this.steps = null;
     this.heldOff();
     this.heldTimer?.stop();
     this.heldPressOff();
@@ -2944,6 +3059,9 @@ export class Renderer {
     this.spillPass = null;
     this.burnPass?.dispose();
     this.burnPass = null;
+    for (const c of this.beyondComes.values()) c.stop.abort();
+    this.beyondComes.clear();
+    this.beyondWait = null;
     this.creases?.rest();
     this.creases = null;
     this.sheetPass?.rest();
@@ -3198,7 +3316,9 @@ export class Renderer {
     const hC = surf.bump[3] * fs * rs;
     const pat = surf.pattern;
     const gloss = pp.gloss ?? paper.gloss;
-    const core = hexToRgb(paper.coreColor);
+    // (cut foil since Project.foiledAs: no thickness and no white core, and its outline goes with its creases, sheet/foilEdge.ts)
+    const { foil } = cut as { foil?: true };
+    const core = !foil ? hexToRgb(paper.coreColor) : own ? own.map((v) => Math.min(1, v) ** (1 / 2.2)) : base;
     // such a sheet has its own colour on the back, not the catalogue's (a green piece folded over red)
     const back = through ? [-1, -1, -1] : hexToRgb(paper.backColor);
     // laminated foil is a slightly hazy mirror (rolled film), not optically flat
@@ -3239,7 +3359,8 @@ export class Renderer {
     p.f('u_base', Math.min(base[0] * tone, 1), Math.min(base[1] * tone, 1), Math.min(base[2] * tone, 1))
       .f('u_coreC', core[0], core[1], core[2])
       .f('u_backC', back[0], back[1], back[2])
-      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? paper.thicknessMm, pp.evenness))
+      .f('u_thick', thicknessFor(paper, cut['skill'], thickSeed, pp.thicknessMm ?? (foil ? FOIL_MM : paper.thicknessMm), pp.evenness))
+      .f('u_foilEdge', foil ? foilRough(regLadder) * FOIL_FOLLOWS * FOIL_SLOPE * FOIL_TILE * facetDeep() * FACET_SHARE : 0)
       .f('u_gloss', gloss)
       .f('u_rough', specRough)
       .f('u_fibScale', fs)
@@ -3267,7 +3388,7 @@ export class Renderer {
       .f('u_warm', warmSpecks(paper.id) ? 1 : 0)
       .f('u_surfHd', hT * mtf(1.3), hF * mtf(0.15), hK * mtf(0.35), hC * mtf(1.7))
       // (dyed card: fewer loose pale hairs, they look combed. The real one is a felt: references/14 construction-paper__magenta)
-      .f('u_surfA', form * (nature?.clouds ?? 1) * ts * patchy, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
+      .f('u_surfA', form * (nature?.clouds ?? 1) * ts * patchy, (paleFibresOf(surf, pale) / gain) * (nature?.fibres ?? 1) * (nature?.loose ?? 1) * ts * (surf.fine === undefined && !paperTile(paper.id) ? 1 - 0.55 * plain : 1), surf.albedo[2] * ts, surf.albedo[3] * (nature?.clouds ?? 1) * ts)
       .f('u_surfA2', toothOf(surf, pale) * (nature?.grain ?? 1) * ts, (cloud?.dye || Math.abs(flocs) > formW ? flocs : formW) * ts * patchy, surf.glossMottle, surf.peel)
       .f('u_flocDye', flocDye)
       .f('u_mottle', 1 - 0.7 * plain, lightK, grainOf(surf, pale) / Math.max(toothOf(surf, pale), 1e-6), shade * keep)
@@ -3396,7 +3517,7 @@ export class Renderer {
     // (a card that opens: under what burnt away lies its inside, which still has the whole shape and its shadow)
     this.fireAt = burntThrough && hasHoles(fireOf(project.burn)) && (shaped || showTable) && !input.underImage ? this.tear?.tear ?? wholeCard(W, H, pxPerMm) : null;
     // (the table: what fire took from the card throws no shadow)
-    const ground = this.fireAt && showTable && !this.tears?.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(fireOf(project.burn)!, this.fireAt)) ?? this.tear : this.tear;
+    const ground = this.fireAt && showTable && !this.tears?.wait && this.beyondThere(fireOf(project.burn)!, this.fireAt) ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(fireOf(project.burn)!, this.fireAt)) ?? this.tear : this.tear;
     if (ground === this.tear) this.fireTears?.rest();
     const beside = (low: number, shadow: number): void => {
       // the card's rectangle was filled with the card's height: beside its shape lies something else
@@ -3607,10 +3728,10 @@ export class Renderer {
       // what fire left on the card (render/burnCard.ts)
       if (project.burn) {
         try {
-          (this.burnPass ??= new BurnCardPass(kit)).draw(this.burnOf(project.burn), {
+          this.burnt((pass) => pass.draw(this.burnOf(project.burn!), {
             view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
             beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : this.fireAt ? 0.6 * pxPerMm : 0, open, cast: ground !== this.tear, shape: this.tear?.tear.shaped ? this.tear.tear : null, project, edge: this.tear?.tear ?? null,
-          });
+          }));
         } catch (e) {
           console.error('burn marks failed', e);
           gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -3705,7 +3826,8 @@ export class Renderer {
 
     // glue never ends up on the table: scissor glue passes to the card when the table is shown
     {
-      const [sx0, sy0, sx1, sy1] = cardBox;
+      // (with nothing around the card only dots whose middle is on it: glue takes what is under it for paper, and wrote "nothing" back as black)
+      const [sx0, sy0, sx1, sy1] = open ? dotsOnCard(reg, W, H) : cardBox;
       this.cardScissor = onSurface
         ? () => {
             gl.enable(gl.SCISSOR_TEST);
@@ -4464,7 +4586,7 @@ export class Renderer {
     const ga = paperGrainAngle(piece, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07);
     const lip = look.paper.clearFilm ? 0 : look.cut.punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
     const own = print === 'none' ? meanColor(piece) : null;
-    this.setPaper(prog, paper, look.paper, { ...look.cut, lip }, base, print, {
+    this.setPaper(prog, paper, look.paper, { ...look.cut, lip, ...(project.foiledAs && isCutFoil(look, rl.layer) ? { foil: true } : {}) }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
     }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, sheetColour(paper, print, own, fillTint ?? look.paper.tint ?? paper.baseColor)), paper.dyedThrough || pieceSides(rl.layer, piece, print).own);

@@ -5,6 +5,7 @@
 import { AGE_FLOATS } from './age';
 import { CREASE_FLOATS } from './crease';
 import { feltOf } from './felt';
+import { GRIP_TOOLS } from './grip';
 import { NATURE_FLOATS, natureRow } from './nature';
 import type { RtMaterial } from '../scene';
 import { MATS } from './fibres';
@@ -54,7 +55,7 @@ export interface ClearMatter {
   crepe: number;
 }
 export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated';
-export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-film' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-hot-shade' | 'glue-air' | 'tape-clear' | 'tape-flat' | 'tape-masking' | 'tape-washi' | 'tape-glitter' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
+export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-film' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-hot-shade' | 'glue-air' | 'tape-clear' | 'tape-flat' | 'tape-masking' | 'tape-washi' | 'tape-glitter' | 'tape-glitter-2' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
 export const CLEAR: Record<ClearId, ClearMatter> = {
@@ -90,6 +91,8 @@ export const CLEAR: Record<ClearId, ClearMatter> = {
   'tape-washi': { kind: 'film', ior: 1.45, eat: [0, 0, 0], milk: 0.6, rough: 0.34, touch: 0, relief: 1, spread: 0.35, thick: 0.08, crepe: 0.05 },
   /** Paper tape covered in very fine glitter (TAP-004). milk above 0 tells it from loose glitter in the shader; thick: how wide a flake is, mm. */
   'tape-glitter': { kind: 'chips', ior: 1, eat: [0, 0, 0], milk: 1, rough: 0, touch: 0, relief: 0, spread: 0, thick: 0.15, crepe: 0 },
+  /** The same since 31 Dec 2026 (TapeLayer.flakeV): milk 2 tells the shader. */
+  'tape-glitter-2': { kind: 'chips', ior: 1, eat: [0, 0, 0], milk: 2, rough: 0, touch: 0, relief: 0, spread: 0, thick: 0.13, crepe: 0 },
   /** Drawn on the paper. Felt tip soaks in. Crayon, pencil and paint lie on top (their picture and skin say how thick and how shiny). */
   'ink-felt': { kind: 'dye', ior: 1, eat: [0, 0, 0], milk: 0, rough: 1, touch: 0, relief: 0, spread: 0, thick: 0.01, crepe: 0 },
   'ink-wax': { kind: 'wax', ior: 1.45, eat: [0, 0, 0], milk: 0, rough: 0.2, touch: 0, relief: 1, spread: 0, thick: 0.02, crepe: 0 },
@@ -170,6 +173,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     if (isClear(m.matter)) {
       const c = CLEAR[m.matter];
       out.set([{ clear: 2, film: 3, dye: 4, wax: 5, chips: 6, gel: 7, wool: 8 }[c.kind], c.ior, c.milk, c.rough, ...c.eat, c.touch, c.relief, c.spread, c.thick, c.crepe], k * MATTER_FLOATS);
+      if (m.grip) out.set([m.grip.on + 1, m.grip.rough, GRIP_TOOLS.indexOf(m.grip.tool)], k * MATTER_FLOATS + 12);
       return;
     }
     const q = MATTER[m.matter];

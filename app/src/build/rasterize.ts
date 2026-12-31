@@ -35,7 +35,7 @@ import { rasterizeInside, boxBlur } from '../geometry/raster';
 import { propagateClosestPoints } from '../geometry/edt';
 import { fbm2D } from '../geometry/noise';
 import { hashSeed } from '../util/random';
-import { drewRound, paintTemplateLine } from '../cut/templateLine';
+import { drewRound, paintRemains, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
 
@@ -182,7 +182,7 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
     t = t2;
   };
   // ---- albedo
-  const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase, st.pxPerMm);
+  const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase, st.pxPerMm, cut.rings);
   if (src.folds) shadeFolds(albedo, w, h, ox, oy, st.pxPerMm, src.folds);
   lap('albedo');
 
@@ -313,6 +313,205 @@ export function stampThin(thin: readonly number[], fields: Float32Array, w: numb
 // Signed distance
 // ---------------------------------------------------------------------------
 
+/*
+ * The parts of signedDistance. Each is a small function that is called for every segment or row: a large one that runs once for a piece, with all
+ * the loops in it, is never compiled as a whole, only a loop at a time and that again and again.
+ */
+
+/** The pixels within BAND of a line, each with the nearest place on it: exact. */
+class Band {
+  /** Per pixel its slot, -1: none. */
+  readonly slot: Int32Array;
+  cnt = 0;
+  private cap = 1 << 14;
+  /** Per slot: the distance squared, the nearest place, the pixel. */
+  best = new Float32Array(this.cap);
+  qx = new Float32Array(this.cap);
+  qy = new Float32Array(this.cap);
+  pix = new Int32Array(this.cap);
+
+  constructor(private readonly w: number, private readonly h: number) {
+    this.slot = new Int32Array(w * h).fill(-1);
+  }
+
+  /** One segment, row by row: only the pixels that part of it within BAND above and below the row can be near to. */
+  along(ax: number, ay: number, bx: number, by: number): void {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, il2 = l2 > 1e-12 ? 1 / l2 : 0;
+    const y0 = Math.max(0, Math.floor((ay < by ? ay : by) - BAND - 0.5)), y1 = Math.min(this.h - 1, Math.ceil((ay > by ? ay : by) + BAND - 0.5));
+    const flat = Math.abs(dy) < 1e-9;
+    for (let y = y0; y <= y1; y++) {
+      let xa = ax, xb = bx;
+      if (!flat) {
+        const up = (y + 0.5 - BAND - ay) / dy, down = (y + 0.5 + BAND - ay) / dy;
+        const from = Math.max(0, Math.min(up, down)), to = Math.min(1, Math.max(up, down));
+        if (from > to) continue;
+        xa = ax + from * dx;
+        xb = ax + to * dx;
+      }
+      // (a millionth of a pixel to spare, for the rounding; what is too far is told by its distance)
+      const x0 = Math.max(0, Math.floor((xa < xb ? xa : xb) - BAND - 0.5 - 1e-6)), x1 = Math.min(this.w - 1, Math.ceil((xa > xb ? xa : xb) + BAND - 0.5 + 1e-6));
+      this.row(y, x0, x1, ax, ay, dx, dy, il2);
+    }
+  }
+
+  /** One segment, in boxes round every 3 px of it: gives out the slots in the order they were always given out. */
+  inBoxes(ax: number, ay: number, bx: number, by: number): void {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, il2 = l2 > 1e-12 ? 1 / l2 : 0;
+    const parts = Math.max(1, Math.ceil(Math.sqrt(l2) / 3));
+    for (let p = 0; p < parts; p++) {
+      const t0 = p / parts, t1 = (p + 1) / parts;
+      const sx = ax + dx * t0, sy = ay + dy * t0, ex = ax + dx * t1, ey = ay + dy * t1;
+      const x0 = Math.max(0, Math.floor((sx < ex ? sx : ex) - BAND - 0.5));
+      const x1 = Math.min(this.w - 1, Math.ceil((sx > ex ? sx : ex) + BAND - 0.5));
+      const y0 = Math.max(0, Math.floor((sy < ey ? sy : ey) - BAND - 0.5));
+      const y1 = Math.min(this.h - 1, Math.ceil((sy > ey ? sy : ey) + BAND - 0.5));
+      for (let y = y0; y <= y1; y++) this.row(y, x0, x1, ax, ay, dx, dy, il2);
+    }
+  }
+
+  private row(y: number, x0: number, x1: number, ax: number, ay: number, dx: number, dy: number, il2: number): void {
+    // (room for a whole row more)
+    if (this.cnt + x1 - x0 >= this.cap) this.grow();
+    const { slot, best, qx, qy, pix } = this, cy = y + 0.5, row = y * this.w, B2 = BAND * BAND;
+    let cnt = this.cnt;
+    for (let x = x0; x <= x1; x++) {
+      const cx = x + 0.5;
+      let tt = ((cx - ax) * dx + (cy - ay) * dy) * il2;
+      tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+      const px = ax + tt * dx, py = ay + tt * dy;
+      const d2 = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+      if (d2 >= B2) continue;
+      const k = row + x;
+      let sl = slot[k];
+      if (sl < 0) {
+        sl = slot[k] = cnt++;
+        best[sl] = d2;
+        qx[sl] = px;
+        qy[sl] = py;
+        pix[sl] = k;
+      } else if (d2 < best[sl]) {
+        best[sl] = d2;
+        qx[sl] = px;
+        qy[sl] = py;
+      }
+    }
+    this.cnt = cnt;
+  }
+
+  private grow(): void {
+    while (this.cnt + this.w >= this.cap) this.cap *= 2;
+    const wider = <T extends Float32Array | Int32Array>(a: T, b: T): T => (b.set(a), b);
+    this.best = wider(this.best, new Float32Array(this.cap));
+    this.qx = wider(this.qx, new Float32Array(this.cap));
+    this.qy = wider(this.qy, new Float32Array(this.cap));
+    this.pix = wider(this.pix, new Int32Array(this.cap));
+  }
+}
+
+/** The slot of each cell of `f` x `f` pixels: of the band's pixels in it the one whose place is nearest to the cell's middle. */
+function coarseSlots(pix: Int32Array, qx: Float32Array, qy: Float32Array, cnt: number, w: number, cw: number, ch: number, f: number): Int32Array {
+  const cslot = new Int32Array(cw * ch).fill(-1);
+  const cbest = new Float32Array(cw * ch).fill(Infinity);
+  for (let s = 0; s < cnt; s++) {
+    const k = pix[s];
+    const y = (k / w) | 0, x = k - y * w;
+    const cx = (x / f) | 0, cy = (y / f) | 0;
+    const c = cy * cw + cx;
+    const ccx = (cx + 0.5) * f, ccy = (cy + 0.5) * f;
+    const d2 = (ccx - qx[s]) * (ccx - qx[s]) + (ccy - qy[s]) * (ccy - qy[s]);
+    if (d2 < cbest[c]) {
+      cbest[c] = d2;
+      cslot[c] = s;
+    }
+  }
+  return cslot;
+}
+
+/** The distances of one row, where every pixel is a cell of its own. */
+function fineRow(y: number, w: number, clampPx: number, slot: Int32Array, cslot: Int32Array, best: Float32Array, qx: Float32Array, qy: Float32Array, inside: Uint8Array, res: Float32Array, stride: number): void {
+  const row = y * w, cy = y + 0.5, clampSq = clampPx * clampPx;
+  for (let x = 0; x < w; x++) {
+    const k = row + x, sl = slot[k];
+    let d = clampPx;
+    if (sl >= 0) d = Math.sqrt(best[sl]);
+    else {
+      const s = cslot[k];
+      if (s >= 0) {
+        const ddx = x + 0.5 - qx[s], ddy = cy - qy[s], e = ddx * ddx + ddy * ddy;
+        // (beyond the clamp the exact root is not needed: sqrt is monotone, clampPx is an integer)
+        if (e < clampSq) d = Math.sqrt(e);
+      }
+    }
+    if (d > clampPx) d = clampPx;
+    res[k * stride] = inside[k] ? d : -d;
+  }
+}
+
+/** The same where a cell is `f` pixels wide. */
+function coarseRow(y: number, w: number, cw: number, ch: number, f: number, clampPx: number, slot: Int32Array, cslot: Int32Array, best: Float32Array, qx: Float32Array, qy: Float32Array, inside: Uint8Array, res: Float32Array, stride: number): void {
+  const NEAR2 = 16 * 16;
+  const clampSq = clampPx * clampPx;
+  const row = y * w;
+  const cy = y + 0.5;
+  const gy = (y / f) | 0;
+  const crow = gy * cw;
+  // with a coarse grid also try the neighbouring cells on this pixel's side of its cell (fixes
+  // the medial-axis error of using the cell centre's closest point)
+  const ey = f > 1 ? (y - gy * f >= f / 2 ? (gy + 1 < ch ? cw : 0) : gy > 0 ? -cw : 0) : 0;
+  for (let x = 0; x < w; x++) {
+    const k = row + x;
+    let d: number;
+    const sl = slot[k];
+    if (sl >= 0) d = Math.sqrt(best[sl]);
+    else {
+      const gx = (x / f) | 0;
+      const c = crow + gx;
+      const s = cslot[c];
+      if (s < 0) d = clampPx;
+      else {
+        const cx = x + 0.5;
+        let ddx = cx - qx[s], ddy = cy - qy[s];
+        let e = ddx * ddx + ddy * ddy;
+        // far from the edge the cell's closest point is within ~1 px of exact: skip the fix-up
+        if (f > 1 && e < NEAR2) {
+          const ex = x - gx * f >= f / 2 ? (gx + 1 < cw ? 1 : 0) : gx > 0 ? -1 : 0;
+          if (ex !== 0) {
+            const s2 = cslot[c + ex];
+            if (s2 >= 0 && s2 !== s) {
+              ddx = cx - qx[s2];
+              ddy = cy - qy[s2];
+              const e2 = ddx * ddx + ddy * ddy;
+              if (e2 < e) e = e2;
+            }
+          }
+          if (ey !== 0) {
+            const s3 = cslot[c + ey];
+            if (s3 >= 0 && s3 !== s) {
+              ddx = cx - qx[s3];
+              ddy = cy - qy[s3];
+              const e3 = ddx * ddx + ddy * ddy;
+              if (e3 < e) e = e3;
+            }
+            if (ex !== 0) {
+              const s4 = cslot[c + ey + ex];
+              if (s4 >= 0 && s4 !== s) {
+                ddx = cx - qx[s4];
+                ddy = cy - qy[s4];
+                const e4 = ddx * ddx + ddy * ddy;
+                if (e4 < e) e = e4;
+              }
+            }
+          }
+        }
+        // (beyond the clamp the exact root is not needed: sqrt is monotone, clampPx is an integer)
+        d = e >= clampSq ? clampPx : Math.sqrt(e);
+      }
+    }
+    if (d > clampPx) d = clampPx;
+    res[k * stride] = inside[k] ? d : -d;
+  }
+}
+
 /**
  * Exact signed distance (px, + inside) of the ring set on a w x h grid whose pixel (0,0) is at
  * (ox, oy) in ring coordinates. Written to out[k * stride] (a new array if not given).
@@ -332,153 +531,28 @@ export function signedDistance(rings: readonly Ring[], w: number, h: number, ox:
   };
   const inside = rasterizeInside(rings as Ring[], w, h, ox, oy);
   sub('sdf.inside');
+  // Propagate closest edge points (dead reckoning, true point distances) on a (possibly 2x coarser)
+  // grid: every pixel then measures its exact distance to its cell's closest edge point.
+  const f = n > 300_000 ? 2 : 1;
   // exact distances in a band around every segment; band pixels get a compact slot
-  const B2 = BAND * BAND;
-  const slot = new Int32Array(n).fill(-1);
-  let cap = 1 << 14;
-  let cnt = 0;
-  let best = new Float32Array(cap), qx = new Float32Array(cap), qy = new Float32Array(cap), pix = new Int32Array(cap);
-  const grow = () => {
-    cap *= 2;
-    const nb = new Float32Array(cap), nx = new Float32Array(cap), ny = new Float32Array(cap), np = new Int32Array(cap);
-    nb.set(best);
-    nx.set(qx);
-    ny.set(qy);
-    np.set(pix);
-    best = nb;
-    qx = nx;
-    qy = ny;
-    pix = np;
-  };
+  const band = new Band(w, h);
   for (const r of rings) {
     const m = r.length;
     for (let i = 0; i < m; i++) {
       const A = r[i], B = r[(i + 1) % m];
-      const ax = A[0] - ox, ay = A[1] - oy, bx = B[0] - ox, by = B[1] - oy;
-      const dx = bx - ax, dy = by - ay;
-      const l2 = dx * dx + dy * dy;
-      const il2 = l2 > 1e-12 ? 1 / l2 : 0;
-      const parts = Math.max(1, Math.ceil(Math.sqrt(l2) / 3));
-      for (let p = 0; p < parts; p++) {
-        const t0 = p / parts, t1 = (p + 1) / parts;
-        const sx = ax + dx * t0, sy = ay + dy * t0, ex = ax + dx * t1, ey = ay + dy * t1;
-        const x0 = Math.max(0, Math.floor((sx < ex ? sx : ex) - BAND - 0.5));
-        const x1 = Math.min(w - 1, Math.ceil((sx > ex ? sx : ex) + BAND - 0.5));
-        const y0 = Math.max(0, Math.floor((sy < ey ? sy : ey) - BAND - 0.5));
-        const y1 = Math.min(h - 1, Math.ceil((sy > ey ? sy : ey) + BAND - 0.5));
-        for (let y = y0; y <= y1; y++) {
-          const cy = y + 0.5;
-          const row = y * w;
-          for (let x = x0; x <= x1; x++) {
-            const cx = x + 0.5;
-            let tt = ((cx - ax) * dx + (cy - ay) * dy) * il2;
-            tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
-            const px = ax + tt * dx, py = ay + tt * dy;
-            const d2 = (cx - px) * (cx - px) + (cy - py) * (cy - py);
-            if (d2 >= B2) continue;
-            const k = row + x;
-            let sl = slot[k];
-            if (sl < 0) {
-              if (cnt === cap) grow();
-              sl = slot[k] = cnt++;
-              best[sl] = d2;
-              qx[sl] = px;
-              qy[sl] = py;
-              pix[sl] = k;
-            } else if (d2 < best[sl]) {
-              best[sl] = d2;
-              qx[sl] = px;
-              qy[sl] = py;
-            }
-          }
-        }
-      }
+      // (the order in which slots are given out only matters where a cell has several pixels)
+      if (f > 1) band.inBoxes(A[0] - ox, A[1] - oy, B[0] - ox, B[1] - oy);
+      else band.along(A[0] - ox, A[1] - oy, B[0] - ox, B[1] - oy);
     }
   }
   sub('sdf.band');
-  // Propagate closest edge points (dead reckoning, true point distances) on a (possibly 2x coarser)
-  // grid: every pixel then measures its exact distance to its cell's closest edge point.
-  const f = n > 300_000 ? 2 : 1;
+  const { slot, best, qx, qy, pix, cnt } = band;
   const cw = Math.ceil(w / f), ch = Math.ceil(h / f);
-  const cslot = new Int32Array(cw * ch).fill(-1);
-  const cbest = new Float32Array(cw * ch).fill(Infinity);
-  for (let s = 0; s < cnt; s++) {
-    const k = pix[s];
-    const y = (k / w) | 0, x = k - y * w;
-    const cx = (x / f) | 0, cy = (y / f) | 0;
-    const c = cy * cw + cx;
-    const ccx = (cx + 0.5) * f, ccy = (cy + 0.5) * f;
-    const d2 = (ccx - qx[s]) * (ccx - qx[s]) + (ccy - qy[s]) * (ccy - qy[s]);
-    if (d2 < cbest[c]) {
-      cbest[c] = d2;
-      cslot[c] = s;
-    }
-  }
+  const cslot = f > 1 ? coarseSlots(pix, qx, qy, cnt, w, cw, ch, f) : slot.slice();
   propagateClosestPoints(cslot, qx, qy, cw, ch, f);
   sub('sdf.prop');
-  const NEAR2 = 16 * 16;
-  const clampSq = clampPx * clampPx;
-  for (let y = 0; y < h; y++) {
-    const row = y * w;
-    const cy = y + 0.5;
-    const gy = (y / f) | 0;
-    const crow = gy * cw;
-    // with a coarse grid also try the neighbouring cells on this pixel's side of its cell (fixes
-    // the medial-axis error of using the cell centre's closest point)
-    const ey = f > 1 ? (y - gy * f >= f / 2 ? (gy + 1 < ch ? cw : 0) : gy > 0 ? -cw : 0) : 0;
-    for (let x = 0; x < w; x++) {
-      const k = row + x;
-      let d: number;
-      const sl = slot[k];
-      if (sl >= 0) d = Math.sqrt(best[sl]);
-      else {
-        const gx = (x / f) | 0;
-        const c = crow + gx;
-        const s = cslot[c];
-        if (s < 0) d = clampPx;
-        else {
-          const cx = x + 0.5;
-          let ddx = cx - qx[s], ddy = cy - qy[s];
-          let e = ddx * ddx + ddy * ddy;
-          // far from the edge the cell's closest point is within ~1 px of exact: skip the fix-up
-          if (f > 1 && e < NEAR2) {
-            const ex = x - gx * f >= f / 2 ? (gx + 1 < cw ? 1 : 0) : gx > 0 ? -1 : 0;
-            if (ex !== 0) {
-              const s2 = cslot[c + ex];
-              if (s2 >= 0 && s2 !== s) {
-                ddx = cx - qx[s2];
-                ddy = cy - qy[s2];
-                const e2 = ddx * ddx + ddy * ddy;
-                if (e2 < e) e = e2;
-              }
-            }
-            if (ey !== 0) {
-              const s3 = cslot[c + ey];
-              if (s3 >= 0 && s3 !== s) {
-                ddx = cx - qx[s3];
-                ddy = cy - qy[s3];
-                const e3 = ddx * ddx + ddy * ddy;
-                if (e3 < e) e = e3;
-              }
-              if (ex !== 0) {
-                const s4 = cslot[c + ey + ex];
-                if (s4 >= 0 && s4 !== s) {
-                  ddx = cx - qx[s4];
-                  ddy = cy - qy[s4];
-                  const e4 = ddx * ddx + ddy * ddy;
-                  if (e4 < e) e = e4;
-                }
-              }
-            }
-          }
-          // (beyond the clamp the exact root is not needed: sqrt is monotone, clampPx is an integer)
-          d = e >= clampSq ? clampPx : Math.sqrt(e);
-        }
-      }
-      if (d > clampPx) d = clampPx;
-      res[k * stride] = inside[k] ? d : -d;
-    }
-  }
+  if (f > 1) for (let y = 0; y < h; y++) coarseRow(y, w, cw, ch, f, clampPx, slot, cslot, best, qx, qy, inside, res, stride);
+  else for (let y = 0; y < h; y++) fineRow(y, w, clampPx, slot, cslot, best, qx, qy, inside, res, stride);
   sub('sdf.final');
   return res;
 }
@@ -755,13 +829,15 @@ function computeLift(
 // ---------------------------------------------------------------------------
 
 /** The pencil line a child drew round the template (cut/templateLine.ts): coloured shapes and letters cut with scissors. */
-function templateLine(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, mm: number): void {
+function templateLine(src: PieceSource, paper: PaperType, data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, mm: number, rings: readonly Ring[]): void {
   const { look } = src;
-  if (!look.paper.template || look.cut.tool !== 'scissors' || look.cut.punched || src.fill.kind !== 'color' || !src.outline?.length) return;
+  if (!(look.paper.template || look.paper.remains) || look.cut.tool !== 'scissors' || look.cut.punched || src.fill.kind !== 'color' || !src.outline?.length) return;
   const print = look.paper.printMode === 'auto' ? paper.defaultPrint : look.paper.printMode;
   if (print !== 'none' && print !== 'silhouette' && print !== 'posterize') return;
   const key = hashSeed(src.seed >>> 0, src.key);
-  if (drewRound(look.cut, key)) paintTemplateLine(data, w, h, ox, oy, mm, src.outline, key);
+  // (a card with the mark tracedAs: only short remains of the line, where the piece was cut)
+  if (look.paper.remains) paintRemains(data, w, h, ox, oy, mm, rings, look.cut.skill, key);
+  else if (drewRound(look.cut, key)) paintTemplateLine(data, w, h, ox, oy, mm, src.outline, key);
 }
 
 /** Where on a handmade sheet a piece was cut: from its layer id (copies keep layer.seed); image layers' paperSeed is this already. */
@@ -773,13 +849,13 @@ function hexRgb(hex: string): [number, number, number] {
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
-function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray, pxPerMm?: number): Uint8ClampedArray {
+function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray, pxPerMm?: number, rings: readonly Ring[] = []): Uint8ClampedArray {
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
   // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
   if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, sheetSeed(src), src.fill.kind === 'color');
-  if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm);
+  if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm, rings);
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
     if (src.fill.kind === 'image' && look.paper.homeInk && !look.paper.clearFilm && printsDull(paper.id, look.paper.printMode)) applyHomeInk(data);
     if (!paintOnWatercolour(src, paper, data, w, h, ox, oy, pxPerMm)) printAtHome(src, paper, data, w, h, ox, oy, pxPerMm);

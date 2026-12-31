@@ -81,11 +81,19 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
   };
 }
 
-function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null): Look {
+/** (three/foldShadows.ts) The folds of a crumpled card, for the materials with GD_FOLDS. */
+type Ridge = { gdRidge: { value: THREE.Texture | null }; gdRidgeAt: { value: THREE.Vector2 } };
+
+function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null, ridge: Ridge): Look {
   // (a card made since Project.burnedAs shows in 3D paper that it was crumpled or is old, as in the other views)
   const own = s.kind === 'card' && card?.burnedAs ? { wrinkle: 0.65 * card.background.paper.wrinkle, aging: card.background.paper.aging } : {};
   const p = paperMaterialsForSheet(s, { envDiffuse: false, ...own, texture: card?.finish.paperTexture,natureOf: card ? (paper, colour) => sheetNature(card, paper, colour) : undefined });
   for (const m of [p.front, p.back]) m.defines = { ...m.defines, GD_GAIN: '1.05' };
+  if (s.ridged) {
+    const inner = p.front.onBeforeCompile.bind(p.front);
+    p.front.defines = { ...p.front.defines, GD_FOLDS: '' };
+    p.front.onBeforeCompile = (sh, r) => (inner(sh, r), void Object.assign(sh.uniforms, ridge));
+  }
   return { materials: [p.front, p.back, p.wall], caster: casterFor(pass, null, p.front.userData.paperUniforms as FaceColour), through: throughOf(p.front), dispose: () => p.dispose() };
 }
 
@@ -193,6 +201,24 @@ export class SheetSet {
     return new Map([...this.entries].map(([id, e]) => [id, e.key]));
   }
 
+  private ridgeKey = '';
+  private readonly ridge: Ridge = { gdRidge: { value: null }, gdRidgeAt: { value: new THREE.Vector2(1, 1) } };
+  /** (three/foldShadows.ts) The folds' heights for the materials that ask for them. True: they are other ones. */
+  private ridgesNow(r: Scene3D['ridges']): boolean {
+    if ((r?.key ?? '') === this.ridgeKey) return false;
+    this.ridgeKey = r?.key ?? '';
+    this.ridge.gdRidge.value?.dispose();
+    this.ridge.gdRidge.value = null;
+    if (!r) return true;
+    // (half floats: every graphics card blends those between two values)
+    const half = Uint16Array.from(r.data, (v) => THREE.DataUtils.toHalfFloat(v)), t = new THREE.DataTexture(half, r.w, r.h, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    this.ridge.gdRidge.value = t;
+    this.ridge.gdRidgeAt.value.set(1 / (r.w * r.cell), 1 / (r.h * r.cell));
+    return true;
+  }
+
   /** Returns true when something changed. */
   sync(scene: Scene3D, films: Map<string, Decal3D>, card: Project | null = null, held: Held | null = null): boolean {
     const kind = card ? `${card.id} ${flawless(card)}` : '';
@@ -203,18 +229,19 @@ export class SheetSet {
       e.home = undefined;
     }
     this.flat = scene.flatGlow !== false;
+    if (this.ridgesNow(scene.ridges)) changed = true;
     this.filmKey = [...films.values()].map((f) => f.key).join();
     const seen = new Set<string>();
     scene.sheets.forEach((sheet, order) => {
       const film = films.get(sheet.id);
       if (sheet.material.decal && !film) return;
       seen.add(sheet.id);
-      const key = film ? film.key : `${sheet.materialVersion} ${kind} ${card?.finish.paperTexture ?? 1}`;
+      const key = film ? film.key : `${sheet.materialVersion} ${kind} ${card?.finish.paperTexture ?? 1}${sheet.ridged ? ' folds' : ''}`;
       let e = this.entries.get(sheet.id);
       if (!e || e.key !== key || e.meshVersion !== sheet.meshVersion) {
         changed = true;
         const geometry = e && e.meshVersion === sheet.meshVersion ? e.mesh.geometry : geometryOf(sheet);
-        const look = e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass, card);
+        const look = e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass, card, this.ridge);
         if (e) {
           this.group.remove(e.mesh);
           if (e.shadow) this.casters.remove(e.shadow);
@@ -448,6 +475,7 @@ export class SheetSet {
     this.nothing.dispose();
     for (const [id, e] of [...this.entries]) this.drop(id, e);
     this.blocks.dispose();
+    this.ridgesNow(undefined);
     disposePaperTextures();
   }
 }

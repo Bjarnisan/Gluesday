@@ -41,6 +41,9 @@ export interface DoorScene {
   round: number;
 }
 
+/** What each open door is made from. */
+export const doorInputs = (input: RenderInput, doors: readonly OpenDoor[]): RenderInput[] => doors.map((door) => only(input, (id) => door.ids.has(id), false));
+
 /** The open doors, each as a flat scene of its own. `card`: the scene of the card without them. `flat`: it is a page of a folding card, which is bent afterwards. */
 export function* doorScenes(input: RenderInput, doors: readonly OpenDoor[], card: Scene3D, light: LightInfo, flat = false): Generator<void, DoorScene[]> {
   const out: DoorScene[] = [];
@@ -48,8 +51,9 @@ export function* doorScenes(input: RenderInput, doors: readonly OpenDoor[], card
   const { project } = input, paper = project.background.paper, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm;
   const bow = LIFE.bow(project, card.widthMm, card.heightMm), folds = yield* LIFE.folds(project);
   const ground = (x: number, y: number): number => thick + (flat ? 0 : bow.z(x, -y)) + (folds?.at(x, y) ?? 0);
-  for (const door of doors) {
-    const own = only(input, (id) => door.ids.has(id), false);
+  const inputs = doorInputs(input, doors);
+  for (const [i, door] of doors.entries()) {
+    const own = inputs[i];
     const made = yield* new SceneBuilder().buildSteps(own, { light, photo: LIFE, flat });
     // (sheets are known by their number: what is not of the door stays in the list, as a film that is not painted)
     const scene: Scene3D = { ...made, sheets: made.sheets.map((s) => (s.layerId && door.ids.has(s.layerId) ? s : { ...s, kind: 'film', material: { ...s.material, decal: null } })) };

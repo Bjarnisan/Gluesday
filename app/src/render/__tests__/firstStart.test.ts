@@ -8,13 +8,15 @@ import type { GLKit } from '../glkit';
 import { RENDER_PROGRAMS, Renderer } from '../Renderer';
 
 /** A kit that makes a program when it is told to. */
-function fakeKit() {
+function fakeKit(software: 'per draw' | 'at once' | null = null) {
   const asked: string[] = [], end = new Map<string, () => void>(), there = new Set<string>();
   const base = { isContextLost: () => false };
   const gl = new Proxy(base, { get: (t: Record<string, unknown>, k: string) => (k in t ? t[k] : k === k.toUpperCase() ? 1 : () => null) });
   const kit = {
     gl,
     colorBufferFloat: false,
+    software,
+    hand: () => 0,
     asked,
     programAsync: (n: string) => (asked.push(n), new Promise<void>((res) => end.set(n, () => (there.add(n), res())))),
     isReady: () => false, // (nothing is primed: there is no graphics chip here)
@@ -30,9 +32,9 @@ function fakeKit() {
   return { kit: kit as unknown as GLKit, asked, finish };
 }
 /** `app`: as in the program, with stand-ins for the whole piece program. */
-function rig(app = false) {
-  const k = fakeKit(), glue = createGluePass(k.kit);
-  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, deferFullPiece: app, wholeWait: null, sheetWait: null, cutWait: null, bridge: null, onScreen: false, leftOut: false, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
+function rig(app = false, software: 'per draw' | 'at once' | null = null) {
+  const k = fakeKit(software), glue = createGluePass(k.kit);
+  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, deferFullPiece: app, steps: null, wholeWait: null, sheetWait: null, cutWait: null, bridge: null, onScreen: false, leftOut: false, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
   return { ...k, glue, r };
 }
 const LATER = /^(render-table|render-piece|glue-tape-\d|glue-surface-[56])$/;
@@ -88,6 +90,50 @@ describe('the programs of a first start', () => {
     await finish((n) => n === 'render-table');
     expect(r.sheetFor(on(true))).toBeNull();
     expect(s.yet).toBe(true);
+  });
+});
+
+describe('drawing in software', () => {
+  const inTurn = /^(render-table|glue-tape-\d|glue-surface-\d)$/;
+  it('hands over what every card needs and the piece programs; table, tape and glue wait for their turn', async () => {
+    const { r, asked, finish } = rig(true, 'per draw'), p = card(), s = shown(r, p);
+    expect(asked.some((n) => inTurn.test(n))).toBe(false);
+    expect(asked).toEqual(expect.arrayContaining(['render-piece-card', 'render-piece-extras-0', 'render-piece', 'render-desk', 'glue-copy']));
+    await finish(() => true);
+    expect(s.yet).toBe(true);
+    // (one would be made twice there: Renderer.prime)
+    expect((r as unknown as { prime: ReturnType<typeof vi.fn> }).prime).not.toHaveBeenCalled();
+    expect(asked.some((n) => inTurn.test(n))).toBe(false);
+  });
+
+  it('a card with tape begins with its own tape at once, beside the rest', () => {
+    const base = card(), tape = { ...createTapeLayer(base, 100, 100), tape: 'washi' as const }, { r, asked } = rig(true, 'per draw');
+    shown(r, card(tape));
+    expect(asked.filter((n) => inTurn.test(n))).toEqual(['glue-tape-2']);
+  });
+
+  it('a card opened later, a tool taken in hand and a file do not wait for a turn', async () => {
+    const { r, asked, finish } = rig(true, 'at once');
+    shown(r, card());
+    await finish(() => true);
+    const base = card(), strip = { ...createTapeLayer(base, 100, 100), tape: 'masking' as const };
+    r.wantFor({ ...base, layers: [strip], finish: { ...base.finish, showSurface: true } });
+    expect(asked.filter((n) => inTurn.test(n)).sort()).toEqual(['glue-tape-1', 'render-table']);
+    r.wantTool('tape');
+    expect(asked.filter((n) => n.startsWith('glue-tape-')).length).toBeGreaterThan(3);
+    expect(asked.some((n) => n.startsWith('glue-surface-'))).toBe(false);
+    const all = r.hurry();
+    expect([...asked].filter((n) => !/^render-piece-/.test(n)).sort()).toEqual([...RENDER_PROGRAMS.map(([n]) => n), ...glueProgramList().map(([n]) => n)].sort());
+    await finish(() => true);
+    await all;
+    expect(r.hurry()).toBeNull();
+    expect(r.coming()).toEqual([]);
+  });
+
+  it('other views and files on their own engine get all of them at once, as with a graphics card', () => {
+    const { r, asked } = rig(false, 'per draw');
+    void r.warmUp();
+    expect(asked.filter((n) => inTurn.test(n)).length).toBeGreaterThan(8);
   });
 });
 

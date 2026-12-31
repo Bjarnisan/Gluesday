@@ -28,6 +28,19 @@ const tell = (name: string, r: Pressed): void => {
   told.push(`${name}: volume ${r.volumeIn.toFixed(3)} -> ${r.volumeOut.toFixed(3)} mm3, squeezed out ${r.squeezed.toFixed(3)}, on the piece ${r.onTop.toFixed(3)}, gap ${r.gapLow.toFixed(3)}..${r.gapHigh.toFixed(3)} mm, force ${r.force.toFixed(1)} N, ${r.seconds.toFixed(2)} s, ${r.steps} steps`);
 };
 
+/** The line under the left edge and what it is pressed into: two tests look at it, neither changes it. */
+let atEdge: { g: Float32Array; r: Pressed } | undefined;
+const edgeLine = (): { g: Float32Array; r: Pressed } => { if (!atEdge) { const g = bead(9, 11, 9, 19, 1.6, 1.2); atEdge = { g, r: press(g) }; } return atEdge; };
+/** A dab of 3 mm under a strip 5 mm wide, pressed by a hand of this skill: the same for both tests that ask for it. */
+const strip = { rings: [[[12.5, 5], [17.5, 5], [17.5, 25], [12.5, 25]] as [number, number][]], pressing: 0.5, mm: 0.3 };
+const dab = () => ({ w: W, h: H, cell: CELL, x0: 0, y0: 0, height: bead(15, 15, 15, 15, 2.2, 1.6), strands: [], bubbles: [], by: 'slow' as const });
+const stripped = new Map<number, ReturnType<typeof pressGroup>>();
+const underStrip = (skill: number): ReturnType<typeof pressGroup> => {
+  const r = stripped.get(skill) ?? pressGroup([{ shape: dab(), x: 0, y: 0 }], [strip], 0, 0, W * CELL, H * CELL, skill, 7);
+  stripped.set(skill, r);
+  return r;
+};
+
 describe('a piece pressed onto hot glue', () => {
   it('a dot in the middle: pressed wide and thin, the piece level, nothing comes out', () => {
     const g = bead(15, 15, 15, 15, 2.5, 1.4), r = press(g, 1);
@@ -46,7 +59,7 @@ describe('a piece pressed onto hot glue', () => {
 
   it('a line under one edge: glue comes out at that edge only, and the piece lies higher there', () => {
     // (2 mm inside the left edge at x = 7)
-    const g = bead(9, 11, 9, 19, 1.6, 1.2), r = press(g);
+    const { g, r } = edgeLine();
     tell('line under the edge', r);
     expect(Math.abs(r.volumeOut - r.volumeIn)).toBeLessThan(1e-3 * r.volumeIn);
     const left = outside(r, g, (x) => x < 7), rest = outside(r, g, (x) => x >= 7);
@@ -61,7 +74,7 @@ describe('a piece pressed onto hot glue', () => {
   }, 240000);
 
   it('what comes out is a round roll: 30 to 60 degrees at its front, no corner, and no air against the side of the piece', () => {
-    const g = bead(9, 11, 9, 19, 1.6, 1.2), r = press(g), t = r.thick, at = (i: number, j: number): number => t[j * W + i];
+    const { r } = edgeLine(), t = r.thick, at = (i: number, j: number): number => t[j * W + i];
     const { z, ax, ay, cx, cy } = r.plate, gapAt = (k: number): number => z + ax * (((k % W) + 0.5) * CELL - cx) + ay * ((Math.floor(k / W) + 0.5) * CELL - cy);
     const angles: number[] = [];
     let air = 0, touching = 0;
@@ -97,12 +110,8 @@ describe('a piece pressed onto hot glue', () => {
     expect(r.squeezed).toBeGreaterThan(20);
   }, 240000);
   it('a Weekend crafter lays less under a narrow piece than was drawn: the roll is no lake', () => {
-    // a dab of 3 mm under a strip 5 mm wide
-    const g = bead(15, 15, 15, 15, 2.2, 1.6);
-    const shape = { w: W, h: H, cell: CELL, x0: 0, y0: 0, height: g, strands: [], bubbles: [], by: 'slow' as const };
-    const strip = { rings: [[[12.5, 5], [17.5, 5], [17.5, 25], [12.5, 25]] as [number, number][]], pressing: 0.5, mm: 0.3 };
     const roll = (skill: number) => {
-      const r = pressGroup([{ shape, x: 0, y: 0 }], [strip], 0, 0, W * CELL, H * CELL, skill, 7), t = r.part.shape.height;
+      const r = underStrip(skill), t = r.part.shape.height;
       let high = 0, wide = 0;
       for (let i = 0; i < W; i++) { const x = (i + 0.5) * CELL, v = t[60 * W + i]; if (x < 12.5 && v > 0.03) { wide += CELL; high = Math.max(high, v); } }
       return { r, high, wide };
@@ -118,13 +127,10 @@ describe('a piece pressed onto hot glue', () => {
   }, 400000);
 
   it('a third piece laid across the roll and onto the first piece is not pressed into the glue: the roll stays and carries it', () => {
-    const g = bead(15, 15, 15, 15, 2.2, 1.6);
-    const shape = { w: W, h: H, cell: CELL, x0: 0, y0: 0, height: g, strands: [], bubbles: [], by: 'slow' as const };
-    const strip = { rings: [[[12.5, 5], [17.5, 5], [17.5, 25], [12.5, 25]] as [number, number][]], pressing: 0.5, mm: 0.3 };
     // (from 6 mm left of the strip, over its roll, to 1.5 mm onto it)
     const third = { rings: [[[6.5, 13], [14, 13], [14, 17], [6.5, 17]] as [number, number][]], pressing: 0.5, mm: 0.3 };
-    const one = pressGroup([{ shape, x: 0, y: 0 }], [strip], 0, 0, W * CELL, H * CELL, 0.5, 7);
-    const two = pressGroup([{ shape, x: 0, y: 0 }], [strip, third], 0, 0, W * CELL, H * CELL, 0.5, 7);
+    const one = underStrip(0.5);
+    const two = pressGroup([{ shape: dab(), x: 0, y: 0 }], [strip, third], 0, 0, W * CELL, H * CELL, 0.5, 7);
     const at = (x: number, y: number): number => Math.floor(y / CELL) * W + Math.floor(x / CELL);
     let roll = 0;
     for (let i = 0; i < W; i++) if ((i + 0.5) * CELL < 12.5) roll = Math.max(roll, two.part.shape.height[60 * W + i]);

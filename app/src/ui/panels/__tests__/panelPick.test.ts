@@ -122,6 +122,13 @@ describe('the properties after a pick', () => {
     expect(panelView().selection).toEqual(['c']);
   });
 
+  it('and the same for a button that stays there for the next piece; with the same piece it is let through', () => {
+    st().select(['b']);
+    expect(at('pointerdown', true).cancelBubble).toBe(true);
+    st().updateLayer('b', (l) => void (l.name = 'other'));
+    expect(at('pointerdown', true).cancelBubble).toBe(false);
+  });
+
   it('listen to nothing once they have caught up', async () => {
     st().select(['b']);
     await painted();

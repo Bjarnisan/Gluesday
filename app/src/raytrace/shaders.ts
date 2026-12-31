@@ -83,7 +83,43 @@ const SOBOL: Record<'new' | 'old', { second: string; pair: string }> = {
   },
 };
 
-export function traceWgsl(quality: Quality, needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = 'new'): string {
+/**
+ * The tracer's program with the triangles and their attributes in two buffers each, for a scene too large for one binding (fit.ts): the
+ * second halves from triangle `at` on, at bindings 17 and 18. Every `tris[i]` and `attrs[i]` reads through triAt / attrAt; nothing else changes.
+ */
+export function splitTris(code: string, at: number): string {
+  const one = (text: string, name: string, fn: string): string => {
+    let out = '', from = 0;
+    for (;;) {
+      const k = text.slice(from).search(new RegExp(`\\b${name}\\[`));
+      if (k < 0) return out + text.slice(from);
+      const open = from + k + name.length;
+      let depth = 0, close = open;
+      for (; close < text.length; close++) {
+        if (text[close] === '[') depth++;
+        else if (text[close] === ']' && --depth === 0) break;
+      }
+      if (close >= text.length) throw new Error(`${name}[ without its ]`);
+      out += text.slice(from, from + k) + `${fn}(${text.slice(open + 1, close)})`;
+      from = close + 1;
+    }
+  };
+  const decl = (name: string, type: string, binding: number, other: number, fn: string) => [
+    `@group(0) @binding(${binding}) var<storage, read> ${name}: array<${type}>;`,
+    `@group(0) @binding(${binding}) var<storage, read> ${name}0: array<${type}>;\n@group(0) @binding(${other}) var<storage, read> ${name}1: array<${type}>;\nfn ${fn}(i: u32) -> ${type} { if (i < ${at}u) { return ${name}0[i]; } return ${name}1[i - ${at}u]; }`,
+  ] as const;
+  let c = code;
+  for (const [was, now] of [decl('tris', 'Tri', 2, 17, 'triAt'), decl('attrs', 'Attr', 3, 18, 'attrAt')]) {
+    const n = c.split(was).length - 1;
+    if (n !== 1) throw new Error(`splitTris: ${n} declarations of ${was}`);
+    c = c.replace(was, now);
+  }
+  // (tris0[ and tris1[ are other words)
+  return one(one(c, 'tris', 'triAt'), 'attrs', 'attrAt');
+}
+
+export function traceWgsl(quality: Quality, needs: ReadonlySet<Need> = new Set(NEEDS), way: Way = 'new', split?: number): string {
+  if (split !== undefined) return splitTris(traceWgsl(quality, needs, way), split);
   const photo = (wgsl: string): string => (quality === 'photo' ? wgsl : '');
   const plain = (wgsl: string): string => (quality === 'photo' ? '' : wgsl);
   const v = quality === 'photo' ? 'var' : 'let'; // (in a photo light comes out of the paper somewhere else than it went in)
