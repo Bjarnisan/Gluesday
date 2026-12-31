@@ -14,6 +14,8 @@ import { openLastCard, startNew, useLastCard } from '../project/lastCardQuestion
 import { sameCard, useStore } from '../state/store';
 import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, StickyNote } from '../ui/kit';
 import { confirmBox, toast } from '../ui/project/overlays';
+import { useOlderCard } from '../ui/version/VersionLine';
+import { keptOld } from '../project/updateCard';
 import { aboutLastCard, LastCardPicture, LastCardQuestion, useLastCardCheck } from '../ui/viewport/LastCardQuestion';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, replaceCard, setAskFirst, startCard, takeOff, withoutPlaces, wordsFor } from './actions';
 import { MOST_PHOTOS, type QuickPhoto } from './composeCard';
@@ -355,6 +357,7 @@ function Quick() {
           />
         </section>
         <aside className="q-side">
+          {!picked && !saved && <OlderNote />}
           {picked && <Actions role={picked} project={project} act={act} off={off} />}
           {kept.length > 0 && (
             <div className="q-kept" role="group" aria-label={T.earlier}>
@@ -513,6 +516,20 @@ function Makers(props: { theme: string; skill: LevelId; pick: (s: LevelId) => vo
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** An older card, told in this view's own way: a note beside it, and the same window as the full view has, with the card before and after. */
+export function OlderNote() {
+  const older = useOlderCard(), id = useStore((s) => s.project.id);
+  // (read again when the window has closed: "Keep the old look" may just have been said there)
+  useStore((s) => s.ui.dialog);
+  if (!older || keptOld(id)) return null;
+  return (
+    <div className="q-actions q-older" role="group" aria-label={T.older}>
+      <StickyNote>{T.older}</StickyNote>
+      <Button size="lg" onClick={() => useStore.getState().openDialog('update-card')}>{T.olderShow}</Button>
     </div>
   );
 }
