@@ -366,8 +366,10 @@ export function raiseGround(g: Grid, solids: readonly Solid3D[]): GlueTop[] {
     const m = s.mesh;
     if (!isGlueMesh(m) || m.look === 'thread') return [];
     const grid = [g.x0, g.y0, g.w, g.h, g.cell].join();
-    let c = tops.get(m);
-    if (c?.grid !== grid) tops.set(m, (c = topOf(m, g, grid)));
+    // (one for the ground of a card with no room and one for the ground with it: buildSteps raises both)
+    const kept = tops.get(m) ?? [];
+    let c = kept.find((t) => t.grid === grid);
+    if (!c) tops.set(m, [(c = topOf(m, g, grid)), ...kept].slice(0, 2));
     for (let k = 0; k < c.at.length; k++) if (c.z[k] > g.z[c.at[k]]) g.z[c.at[k]] = c.z[k];
     return [{ ...c.box, version: s.meshVersion }];
   });
@@ -383,7 +385,7 @@ export interface GlueTop {
   version: string;
 }
 /** Per mesh: the nodes of the ground under it and its height there. */
-const tops = new WeakMap<GlueMesh, { grid: string; box: Omit<GlueTop, 'version'>; at: number[]; z: number[] }>();
+const tops = new WeakMap<GlueMesh, { grid: string; box: Omit<GlueTop, 'version'>; at: number[]; z: number[] }[]>();
 
 function topOf(m: GlueMesh, g: Grid, grid: string) {
   const { position: p, index } = m;
