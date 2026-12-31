@@ -6,7 +6,7 @@ import { createProject, createShapeLayer, createTapeLayer } from '../../model/fa
 import type { Layer, Project } from '../../model/types';
 import type { GLKit } from '../glkit';
 import { RENDER_PROGRAMS, Renderer } from '../Renderer';
-import { sheetNeeds } from '../standIns';
+import { KNIFE_PIECE, sheetNeeds } from '../standIns';
 
 /** A kit that makes a program when it is told to. */
 function fakeKit(software: 'per draw' | 'at once' | null = null) {
@@ -35,7 +35,7 @@ function fakeKit(software: 'per draw' | 'at once' | null = null) {
 /** `app`: as in the program, with stand-ins for the whole piece program. */
 function rig(app = false, software: 'per draw' | 'at once' | null = null) {
   const k = fakeKit(software), glue = createGluePass(k.kit);
-  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, deferFullPiece: app, steps: null, wholeWait: null, sheetWait: null, cutWait: null, wrinkledWait: undefined, askWrinkled: null, bridge: null, onScreen: false, leftOut: false, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
+  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, deferFullPiece: app, steps: null, wholeWait: null, sheetWait: null, cutWait: null, ownWaits: new Map(), askOwn: null, bridge: null, onScreen: false, leftOut: false, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
   return { ...k, glue, r };
 }
 const LATER = /^(render-table|render-piece|glue-tape-\d|glue-surface-[56])$/;
@@ -210,6 +210,35 @@ describe('the stand-in for a wrinkled sheet', () => {
     expect(wrinkled({ background: { ...base.background, paper: { ...base.background.paper, type: 'foil' } } })).toBeNull();
     expect(sheetNeeds(createProject({ styleId: 'zine' }))).toBeNull();
     expect(sheetNeeds(card())).toBe('flat');
+  });
+});
+
+describe('the stand-in for pieces cut with a craft knife', () => {
+  const base = card(), star = createShapeLayer(base, 'star'), cut = (tool: 'scissors' | 'knife' | 'pinking'): Layer => ({ ...star, id: tool, look: { ...star.look, cut: { ...star.look?.cut, tool } } }) as Layer;
+  const NAME = KNIFE_PIECE.name, asks = (a: string[]): number => a.filter((n) => n === NAME).length;
+  it('is made only for a card that has such pieces; it is shown when that and all else it needs is there', async () => {
+    const { r, asked, finish } = rig(true), both = shown(r, card(cut('scissors'), cut('knife')));
+    expect(NAME).toBe('render-piece-extras-1');
+    expect(asks(asked)).toBe(1);
+    await finish((n) => !LATER.test(n) && n !== NAME && n !== 'render-piece-extras-0');
+    expect(both.yet).toBe(false);
+    await finish((n) => n === NAME);
+    expect(both.yet).toBe(false); // (the piece cut with scissors)
+    await finish((n) => n === 'render-piece-extras-0');
+    expect(both.yet).toBe(true);
+    const plain = rig(true);
+    shown(plain.r, card(cut('scissors')));
+    await plain.finish(() => true);
+    expect(asks(plain.asked)).toBe(0);
+  });
+
+  it('none of a card\'s own is made where another piece on it waits for the whole program', async () => {
+    const { r, asked, finish } = rig(true), p = { ...createProject({ styleId: 'kindergarten' }), layers: [cut('knife'), cut('pinking')] }, s = shown(r, p);
+    await finish((n) => n !== 'render-piece');
+    expect(asked.filter((n) => n === NAME || n === 'render-piece-wrinkled')).toEqual([]);
+    expect(s.yet).toBe(false);
+    await finish((n) => n === 'render-piece');
+    expect(s.yet).toBe(true);
   });
 });
 
