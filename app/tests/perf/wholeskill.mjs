@@ -2,12 +2,14 @@
 /**
  * Moving the skill of the whole card ("Every piece" in the Style tab) on a card with many pieces: every piece is cut anew.
  *
- *   node tests/perf/wholeskill.mjs --base http://127.0.0.1:8766 [--what skill,glue] [--reps 3] [--steps 60] [--every 40] [--zoom 1]
+ *   node tests/perf/wholeskill.mjs --base http://127.0.0.1:8766 [--what skill,level,glue,wrinkle] [--reps 3] [--steps 60] [--every 40] [--zoom 1]
  *                                  [--exe <a Chromium in place of Edge>] [--soft [--no-draw]] [--json out.json] [--list]
  *
  * --base is a test build (`npm run build:test`, `npm run preview:test`) or the dev server. The card is made here, always the same: the demo
  * card's pieces and more like them, 40 that follow the card's skill (shapes, two photos four times, three texts), fixed ids and seeds.
  * The real slider is dragged with the mouse: --steps moves, one each --every ms, from Weekend crafter down and up again to the end value.
+ * level: one click on Kindergarten. glue: one click on White glue, for every piece. wrinkle: all pieces picked, the wrinkles of their paper
+ * dragged. For these `first` and `all` are what counts.
  * --zoom: so many times closer than the whole card, so that some pieces lie outside the view. --soft: without a graphics card; the drawing
  * then costs far more than the cutting. --no-draw leaves out just the graphics card's part (nothing is drawn, the page does all else): the
  * times are those of the cutting. Middle of --reps, ms:
@@ -125,27 +127,40 @@ async function run(what) {
   await page.evaluate(() => window.__whole.watch());
   await sleep(600);
   await still();
-  await page.evaluate(() => window.__whole.start());
-  if (what === 'skill') {
-    const r = await slider.boundingBox(), y = r.y + r.height / 2, at = (v) => r.x + 10 + (r.width - 20) * v;
-    await page.mouse.move(at(0.6), y);
+  /** The thumb pressed and dragged, `to` a part of the way along (0..1) for each part of the time. */
+  const drag = async (slider, to) => {
+    const r = await slider.boundingBox(), y = r.y + r.height / 2, at = (v) => r.x + 10 + (r.width - 20) * v, moves = [];
+    await page.mouse.move(at(to(0)), y);
     await page.mouse.down();
     let t = performance.now();
-    const moves = [];
     for (let i = 1; i <= STEPS; i++) {
-      // (down to .25, and up to .85: what a hand does that tries)
-      const q = i / STEPS, v = q < 0.5 ? 0.6 - 0.7 * q : 0.25 + 1.2 * (q - 0.5);
       // (not waited for: a hand does not wait for the page either)
-      moves.push(page.mouse.move(at(v), y));
+      moves.push(page.mouse.move(at(to(i / STEPS)), y));
       t += EVERY;
       await sleep(Math.max(0, t - performance.now()));
     }
     await Promise.all(moves);
     await page.evaluate(() => { window.__whole.let = performance.now(); });
     await page.mouse.up();
+  };
+  await page.evaluate(() => window.__whole.start());
+  if (what === 'skill') {
+    // (down to .25, and up to .85: what a hand does that tries)
+    await drag(slider, (q) => (q < 0.5 ? 0.6 - 0.7 * q : 0.25 + 1.2 * (q - 0.5)));
   } else {
     await page.evaluate(() => { window.__whole.let = performance.now(); });
-    await page.locator('.sp-every').getByRole('radio', { name: 'White glue' }).or(page.locator('.sp-every button', { hasText: 'White glue' })).first().click();
+    if (what === 'glue') await page.locator('.sp-every').getByRole('radio', { name: 'White glue' }).or(page.locator('.sp-every button', { hasText: 'White glue' })).first().click();
+    else if (what === 'level') await page.locator('.sp-every button', { hasText: 'Kindergarten' }).first().click();
+    else {
+      // every piece picked, and the wrinkles of their paper dragged in the properties
+      await page.keyboard.press('Control+a');
+      await page.getByRole('tab', { name: 'Layers' }).click();
+      const w = page.locator('.rp-props').getByRole('slider', { name: /wrinkle/i }).first();
+      await w.scrollIntoViewIfNeeded();
+      await still();
+      await page.evaluate(() => window.__whole.start());
+      await drag(w, (q) => 0.2 + 0.5 * q);
+    }
   }
   await still();
   const got = await page.evaluate(() => {
