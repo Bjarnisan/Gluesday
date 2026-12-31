@@ -8,9 +8,10 @@
  * All sizes in mm. Warmer and more golden than the table of wood.ts, a little darker.
  */
 import { BOTH } from './boards';
+import { USED } from './used';
 import { WOOD_PARTS } from './wood';
 
-export const BOARDS = /* glsl */ `${WOOD_PARTS}${BOTH}
+export const BOARDS = /* glsl */ `${WOOD_PARTS}${BOTH}${USED}
 /** Where the k-th end joint of a stave lies, along it (mm): pieces of 2 to 8 widths, never in step with the stave beside it. */
 float endAt(float k, float i) { return 240.0 * (k + 0.62 * (hash42(vec2(k, i + 71.0)).x - 0.5)); }
 void photoBoards(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
@@ -65,7 +66,9 @@ void photoBoards(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, ou
   c *= 1.0 - line * (flatSawn ? 0.7 : 1.0) * vec3(0.050, 0.080, 0.125);
   c *= 1.0 + 0.052 * fib;
   // (birch from near: a fine even speckle of short fibres)
-  c *= 1.0 + (grain(vec2(x * 0.55, v * 3.2) + h.zy * 300.0) - 0.5) * 0.045 * (1.0 - smoothstep(0.1, 0.35, pixMm));
+  c *= 1.0 + (grain(vec2(x * 0.55, v * 3.2) + h.zy * 300.0) - 0.5) * 0.065 * (1.0 - smoothstep(0.1, 0.35, pixMm));
+  // (and finer still: the pores and rays of birch, short and pale or dark)
+  c *= 1.0 + (grain(vec2(x * 1.5, v * 7.0) + h.xz * 300.0) - 0.5) * 0.075 * (1.0 - smoothstep(0.08, 0.3, pixMm));
   // ---- dark pith dashes along the fibres, 5 to 15 mm, in a loose group or two on a few pieces; most have none
   float dash = 0.0;
   if (m.x < 0.22) {
@@ -76,13 +79,13 @@ void photoBoards(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, ou
       for (int q = 0; q < 6; q++) {
         vec4 o = hash42(vec2(cell * 6.0 + float(q), i * 17.0 + joint + 0.5));
         vec2 from = vec2(x, v) - mid - vec2((o.x - 0.5) * 90.0, (o.y - 0.5) * 30.0);
-        float long_ = 5.0 + 10.0 * o.z * o.z, wide = (0.16 + 0.2 * o.w) * (1.0 - 0.7 * smoothstep(0.15, 0.5, abs(from.x) / long_));
+        float long_ = 5.0 + 10.0 * o.z * o.z, wide = (0.11 + 0.12 * o.w) * (1.0 - 0.7 * smoothstep(0.15, 0.5, abs(from.x) / long_));
         float here_ = (1.0 - smoothstep(0.3 * long_, 0.5 * long_, abs(from.x))) * clamp((wide - abs(from.y)) / max(pixMm, 0.05) + 0.5, 0.0, 1.0) * min(1.0, 2.5 * wide / max(pixMm, 0.01));
         dash = max(dash, here_ * (0.55 + 0.45 * fract(o.z * 13.0)));
       }
     }
   }
-  c *= 1.0 - dash * vec3(0.32, 0.43, 0.52);
+  c *= 1.0 - dash * vec3(0.27, 0.37, 0.45);
   // (and the short brown flecks birch is full of)
   c *= 1.0 - 0.075 * smoothstep(0.72, 0.92, vnoise(vec2(x * 0.13, v * 2.1) + h.xw * 90.0)) * (1.0 - smoothstep(0.2, 0.6, pixMm)) * vec3(0.8, 1.0, 1.3);
   c *= 1.0 - 0.10 * knot.z * vec3(0.8, 1.0, 1.2);
@@ -120,11 +123,7 @@ void photoBoards(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, ou
   // (the lamp lies on it as a broad soft patch, in which the fibres, the years and every hair scratch show)
   gloss = 0.80 * (1.0 - 0.18 * matt) * (1.0 + 0.2 * hair - 0.3 * fine + 0.35 * streak + 0.3 * fib + 0.08 * wave - 0.15 * line) * (1.0 - 0.3 * seam) * (1.0 - 0.3 * dash);
   rough = 0.350 + 0.10 * matt - 0.03 * line + 0.09 * streak - 0.06 * fib + 0.10 * hair + 0.13 * fine + 0.12 * dash;
-  if (u_lived > 0.5) {
-    vec3 was = c;
-    livedIn(pmm, pc, vec4(1e3), i, pixMm, c, grad, gloss, rough); // (no old dirt along the joints: a glued top has none)
-    c = mix(was, c, 0.3);
-  }
+  if (u_lived > 0.5) usedBirch(pmm, pc, pixMm, c, grad, gloss, rough);
   alb = toLin(c);
 }
 `;

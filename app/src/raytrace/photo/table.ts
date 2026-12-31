@@ -22,6 +22,7 @@ import { KRAFT } from './kraft';
 import { MAT, matUniforms } from './matLook';
 import { GREY_PAPER } from './places/greyPaper';
 import { VARNISHED } from './places/varnish';
+import { usedUniforms } from './used';
 import { LIVED_IN, wearUniforms } from './wear';
 import { WOOD } from './wood';
 
@@ -160,6 +161,7 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
       // (no cup ring on the boards of RND-232: it looked drawn)
       const logs = look === 'boards' || look === 'oldBoards';
       if (logs || look === 'wood' || look === 'dark' || look === 'grey' || look === 'mat') for (const [name, ...value] of [['u_lived', LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...(logs && name === 'u_ring' ? [0, 0, 0, 0] : value));
+      if (logs) for (const [name, ...value] of usedUniforms(project.id, w, h)) p.f(name, ...value);
       if (look === 'wood') p.f('u_whole', fine ? 1 : 0);
       if (look === 'mat') for (const [name, ...value] of matUniforms(mat!)) p.f(name, ...value);
       kit.drawQuad();

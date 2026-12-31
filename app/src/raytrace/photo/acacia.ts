@@ -4,16 +4,17 @@
  * log that lies askew and wavers, so that where the saw meets them they are broad soft bands of colour (pale brown, red brown, nearly black)
  * and, in them, bundles of dark lines with frayed edges: close and thin at the sides of an arch, far apart in its middle. The pores are short
  * dark dashes, very many, each lying along the line it is in and turning with it round an arch or a knot. Now and then a streak of cream
- * sapwood along one side of a strip, a small knot, fine pale scratches. Matt. The pattern is kept below the strength of the real thing, so
+ * sapwood along one side of a strip, a small knot. Matt, and used (used.ts). The pattern is kept below the strength of the real thing, so
  * that the card is looked at first. All sizes in mm; on the whole as dark as the table of places/varnish.ts.
  */
 import { BOTH } from './boards';
+import { USED } from './used';
 import { WOOD_PARTS } from './wood';
 
 /** How much of the contrast of a real oiled board is kept. */
 export const STRENGTH = 0.65;
 
-export const OLD_BOARDS = /* glsl */ `${WOOD_PARTS}${BOTH}
+export const OLD_BOARDS = /* glsl */ `${WOOD_PARTS}${BOTH}${USED}
 /** Where strip i begins, across the table: strips of 40 to 60 mm. */
 float stripAt(float i) { return 50.0 * i + 10.0 * (hash42(vec2(i, 83.0)).x - 0.5); }
 void photoOldBoards(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, out float gloss, out float rough) {
@@ -84,17 +85,13 @@ void photoOldBoards(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad,
   // ---- oiled, nearly matt; fine pale scratches every way, hardly seen
   float hair = hairs(pmm, pixMm);
   float fine = min(1.0, scratch(pmm + 41.0, 9.0, 61.0, pixMm) + scratch(pmm + 13.0, 14.0, 67.0, pixMm) + scratch(pmm + 29.0, 11.0, 73.0, pixMm));
-  c += vec3(0.050, 0.040, 0.028) * min(1.0, hair + 0.6 * fine);
+  c += vec3(0.022, 0.018, 0.013) * min(1.0, hair + 0.6 * fine);
   grad = vec2(0.0, (e1 * 0.05 + e2 * 0.03) + fib * 0.02);
   grad += (vnoised(pmm / 61.0).yz * vec2(0.7, 1.0) + vnoised(pmm / 17.0 + 7.0).yz * 0.4 + vnoised(pmm / 4.3 + 3.0).yz * 0.22) * 0.012;
   float wiped = fbm3(pmm * vec2(0.012, 0.02) + 12.0 + u_wearSeed) - 0.5;
   gloss = 0.34 * (1.0 - 0.5 * pores) * (1.0 + 0.3 * wiped);
   rough = 0.60 + 0.14 * wiped + 0.10 * pores - 0.05 * fib;
-  if (u_lived > 0.5) {
-    vec3 was = c;
-    livedIn(pmm, pc, vec4(1e3), i, pixMm, c, grad, gloss, rough);
-    c = mix(was, c, 0.3);
-  }
+  if (u_lived > 0.5) usedAcacia(pmm, pc, py, sw, i, pixMm, c, grad, gloss, rough);
   // (tilt and roughness are kept in steps of 1/255: without this the shine has contours like a map)
   vec4 even = hash42(pmm / pixMm) - 0.5;
   grad += 0.0078 * even.xy;
