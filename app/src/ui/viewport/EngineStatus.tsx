@@ -19,6 +19,7 @@ export interface EngineStatusInfo {
   lastBuildMs?: number;
   finishing?: boolean;
   coming?: ('tape' | 'glue' | 'piece')[];
+  older?: boolean;
 }
 
 type BuilderStatusApi = {
@@ -34,7 +35,7 @@ type StatusApi = {
   builder?: BuilderStatusApi;
 };
 
-const same = (a: EngineStatusInfo, b: EngineStatusInfo) => a.warming === b.warming && a.building === b.building && a.finishing === b.finishing && a.coming?.join() === b.coming?.join();
+const same = (a: EngineStatusInfo, b: EngineStatusInfo) => a.warming === b.warming && a.building === b.building && a.finishing === b.finishing && a.older === b.older && a.coming?.join() === b.coming?.join();
 
 function fallbackStatus(): EngineStatusInfo {
   const b = (engine as unknown as StatusApi).builder;
@@ -105,7 +106,8 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay({ quiet = f
   // (at once: nothing is drawn while warming, the note covers an otherwise black canvas)
   const warming = useDebounced(s.warming && !switching && !quiet, 0, 0);
   const mixing = useDebounced(s.warming && !switching && quiet, 600, 0);
-  const cutting = useDebounced(s.building > 0 && !s.warming, 260, 350);
+  // (3D paper shows the card from before while it puts a large change together: that says so when it takes long, and goes on from the cutting)
+  const cutting = useDebounced((s.building > 0 || !!s.older) && !s.warming, s.building > 0 ? 260 : 700, 350);
   // another view is on its way (3D paper asked for right after the start waits for the shaders, then makes its own)
   const next = pending ?? (switching ? mode : null);
   const coming = useDebounced(!!next && (!s.warming || switching), 260, 0);
@@ -158,7 +160,7 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay({ quiet = f
         </div>
       )}
       {cutting && !coming && !notYet && (
-        <div className="vp-cutting" role="status" aria-live="polite" title={`Cutting ${s.building} piece${s.building === 1 ? '' : 's'}…`}>
+        <div className="vp-cutting" role="status" aria-live="polite" title={s.building ? `Cutting ${s.building} piece${s.building === 1 ? '' : 's'}…` : 'The card is being put together. It shows in a moment'}>
           <Icon name="scissors" className="vp-cutting-icon" />
           <span>cutting{s.building > 1 ? ` ${s.building}` : ''}…</span>
         </div>
