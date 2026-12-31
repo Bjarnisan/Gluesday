@@ -43,6 +43,8 @@ export interface RtMaterial {
   tooth: number;
   /** 0..1: the sheen takes the colour of the material (foil). */
   metal?: number;
+  /** Photo: foil that mirrors the room (matter/mirror.ts). */
+  mirrors?: true;
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
   netColor?: boolean;
   paper?: RtPaper;

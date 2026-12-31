@@ -37,7 +37,8 @@ fn printGleam(d: vec3f) -> vec3f {
   return warm * 26.0 * (1.0 - smoothstep(0.02, 0.13, length((q + vec2f(0.08, 0.0)) * vec2f(1.0, 0.75))));
 }
 fn gleamL(o: vec3f, d: vec3f) -> vec3f {
-  if (gleam.x + gleam.y + gleam.z <= 0.0 || P.lightCount == 0u || d.z <= 0.0) { return vec3f(0.0); }
+/*?mirror*/  if (gleamFoil) { return mirrorL(o, d); }
+/*!*/  if (gleam.x + gleam.y + gleam.z <= 0.0 || P.lightCount == 0u || d.z <= 0.0) { return vec3f(0.0); }
   if (gleamPrint) { return printGleam(d); }
   let Lt = scn.lights[0]; var L = vec3f(0.0);
   if (Lt.p1 == 1.0) {   // (by day: photo/light.ts SHAPE)

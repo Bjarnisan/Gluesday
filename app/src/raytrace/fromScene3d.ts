@@ -53,6 +53,8 @@ export interface AdapterOptions {
   seed: number;
   /** A trace of dust on a photographed card (matter/dust.ts); absent or 0: none. */
   dust?: number;
+  /** Photo: foil mirrors the room (matter/mirror.ts); absent: as on cards made before that. */
+  mirrors?: boolean;
   /** How much the card was handled (shape/outline.ts wearOf). */
   wear?: number;
   /** Id of the card: which sheets of paper it was made from (model/pulp.ts). */

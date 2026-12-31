@@ -17,6 +17,7 @@ import { groupIndex } from '../model/groups';
 import * as N from '../model/newMarks';
 import { finishingOf } from '../raytrace/photo/finish';
 import { dustStrength } from '../raytrace/matter/dust';
+import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
 import type { Pokes } from '../model/pokes';
@@ -39,6 +40,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.dustedAs': true,
   'Project.curledAs': true,
   'Project.rimmedAs': true,
+  'Project.mirroredAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -166,6 +168,7 @@ const SAY = {
   dust: () => 'Photos of the card show a trace of dust, as real paper does.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
+  foil: () => 'Foil in photos of the card mirrors the room round it.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -349,6 +352,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.rimmedAs !== NEW_CARD_MARKS.rimmedAs) {
       d.rimmedAs = NEW_CARD_MARKS.rimmedAs;
       if (d.opening || lists(d as Project).some(({ layer }) => isPiece(layer))) note('rims', 'card');
+    }
+    if (d.mirroredAs !== NEW_CARD_MARKS.mirroredAs) {
+      d.mirroredAs = NEW_CARD_MARKS.mirroredAs;
+      if (needsOfCard(d as Project).has('foil')) note('foil', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;

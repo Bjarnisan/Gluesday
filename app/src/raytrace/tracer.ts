@@ -394,7 +394,7 @@ export class RayTracer {
       const i = m.print, c = m.coat;
       if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: i.riso ? 4 : 3 }[i.kind]], o + 36);
       if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);
-      scn.set([m.flakeMm || -(c?.smudge ?? 0), p?.cavity ?? m.grain ?? 0, m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
+      scn.set([m.flakeMm || -(c?.smudge ?? 0), p?.cavity ?? m.grain ?? 0, m.mirrors ? -1 : m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
       // (behind.w: -2 = the same as this side, -1 = a plain colour, else the page of its picture)
       const h = m.behind, ht = h?.texture;
       scn.set(h ? [...h.color, ht === undefined ? -1 : slots[ht].page] : [0, 0, 0, -2], o + 52);

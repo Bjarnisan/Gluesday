@@ -27,6 +27,8 @@ export function handleSprite(it: Pick<CraftSpec, 'color' | 'yarn'>, look: Handle
     const h = Math.hypot(p[0] - look.a[0], p[1] - look.a[1]) < Math.hypot(p[0] - look.b[0], p[1] - look.b[1]) ? 0 : 1, e = look.edge[h], [hx, hy] = h ? look.b : look.a;
     return p[2] < -0.8 * R || e === null || ((p[0] - hx) * form.v[0] + (p[1] - hy) * form.v[1]) * side < e;
   };
+  // (the coarse first look, fine below 1: a share of the hairs, each as much thicker, so that they cover the wire as all of them do)
+  const keep = Math.min(1, fine), thick = 1 / keep;
   const shade = (k: number, pale = 0): Rgb => base.map((c) => clamp(c * k * (1 - pale) + pale)) as Rgb;
   form.strands.forEach((s, i) => {
     const seed = (look.seed + 7919 * i) >>> 0, rand = rng(seed + 3), total = (s.at.length - 1) * STEP, pitch = PITCH_CRISP * sizeMm;
@@ -44,13 +46,18 @@ export function handleSprite(it: Pick<CraftSpec, 'color' | 'yarn'>, look: Handle
         }
       }
     } else for (let n = 0, count = Math.round(total * HAIRS); n < count; n++) {
+      // (a hair left out still draws its 7 random numbers, as many as one drawn takes: those drawn are hairs of the full picture, and so is all after them)
+      if (keep < 1 && Math.floor((n + 1) * keep) === Math.floor(n * keep)) {
+        for (let j = 0; j < 7; j++) rand();
+        continue;
+      }
       const t = tufted(rand() * total, rand() * 2 * Math.PI, pitch, seed, true), d = Math.min(total, Math.max(0, t.d)), { from, along, side: u, up, k } = placeOn(s, d), end = Math.max(0, 1 - Math.min(d, total - d) / 0.9), stray = rand() < 0.004;
       const flat = 1 - squashed(d, seed, slop), out = add([u[0] * Math.cos(t.turn), u[1] * Math.cos(t.turn), u[2] * Math.cos(t.turn)], up, Math.sin(t.turn) * flat), way = add(out, along, (rand() - 0.5) * (0.34 + 0.3 * slop) + (d < total / 2 ? -0.4 : 0.4) * end * end), long = R * (stray ? 1.06 + 0.1 * rand() : 0.93 + 0.1 * rand());
       const wave = (rand() - 0.5) * 0.24, mid = settled(form, s, k, from, add(add(from, way, 0.5 * long), along, wave)), tip = settled(form, s, k, from, add(from, way, long)), v = (0.92 + 0.16 * rand()) * (1 + 0.08 * out[2] - 0.035 * (out[0] + out[1]));
       if (hidden(tip) || hidden(from)) continue;
       const occ = 0.9 * dark(k, from[2]), cover = stray ? 0.5 : 0.8, normal = (q: number): V3 => [out[0] * q, out[1] * q, 0];
-      bits.push({ a: from, b: mid, w: 0.085, w1: 0.07, c: shade(v * 0.7), c1: shade(v * 0.92, 0.012), n: normal(0.14), z: (from[2] + mid[2]) / 2, low: from[2] - 0.6 * R, gloss: 0.02, rough: 0.85, occ, cover });
-      bits.push({ a: mid, b: tip, w: 0.07, w1: 0.05, c: shade(v * 0.94, 0.012), c1: shade(v * 1.06, 0.05), n: normal(0.36), z: (mid[2] + tip[2]) / 2, low: from[2] - 0.6 * R, gloss: 0.02, rough: 0.85, occ, cover: 0.85 * cover });
+      bits.push({ a: from, b: mid, w: 0.085 * thick, w1: 0.07 * thick, c: shade(v * 0.7), c1: shade(v * 0.92, 0.012), n: normal(0.14), z: (from[2] + mid[2]) / 2, low: from[2] - 0.6 * R, gloss: 0.02, rough: 0.85, occ, cover });
+      bits.push({ a: mid, b: tip, w: 0.07 * thick, w1: 0.05 * thick, c: shade(v * 0.94, 0.012), c1: shade(v * 1.06, 0.05), n: normal(0.36), z: (mid[2] + tip[2]) / 2, low: from[2] - 0.6 * R, gloss: 0.02, rough: 0.85, occ, cover: 0.85 * cover });
     }
     // the bare wire at its cut ends
     const bare = 0.15 + 1.2 * slop * slop * (0.6 + 0.8 * rand()), last = s.at.length - 1;
