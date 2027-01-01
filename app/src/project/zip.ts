@@ -461,6 +461,12 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
+  // (the letter height a line had before a wider font made it smaller, fonts/fitFont.ts: kept only while it can be right)
+  if (l.fontFit !== undefined) {
+    const f = l.fontFit, mm = isObj(f) ? f.mm : 0, chosenMm = isObj(f) ? f.chosenMm : 0;
+    if (layer.kind === 'text' && mm === l.sizeMm && typeof chosenMm === 'number' && chosenMm > (mm as number) && chosenMm <= 200) l.fontFit = { chosenMm, mm };
+    else delete l.fontFit;
+  }
   if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8 && l.drawV !== 9 && l.drawV !== 10) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;

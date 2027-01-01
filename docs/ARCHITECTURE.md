@@ -609,12 +609,16 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 - A heavy layer (last full build of 140 ms or more, `PREVIEW_MIN_MS`) that the user edits in a gesture is rebuilt at
   half build scale ("preview"), then at full scale once edits pause for 220 ms (`IDLE_MS`) or the pointer is released.
   `ensure()` and `Engine.whenIdle()` resolve on full builds only, so exports and the harness never see a preview.
+- Where more layers are to be made anew than can be worked on at once (the skill of the whole card), they take turns
+  (`takeTurns`): one layer more than there are workers at a time, each begun with the value of that moment. While the hand is
+  at work each gets previews only, those in sight, the one with the fewest first and then the one that changes most on the
+  screen for its work (`Engine.onScreenPx`, the workers' time for its last build). New layers do not stand in line.
 
 ### Workers
 
 | Worker | Files | What it does | Without it |
 |---|---|---|---|
-| Piece workers | `app/src/build/worker/pieceWorker.ts` (entry), `handler.ts`, `pool.ts`, `protocol.ts`; driven by `app/src/build/pieceJobs.ts` | Cut + rasterize: signed distance field, fields, glue map, albedo; resampling of image masks | Main thread, bit-identical results |
+| Piece workers | `app/src/build/worker/pieceWorker.ts` (entry), `handler.ts`, `pool.ts`, `protocol.ts`; driven by `app/src/build/pieceJobs.ts` | Cut + rasterize: signed distance field, fields, glue map, albedo; resampling of image masks. And all that fire does (`burn/work.ts`, asked for by `burn/ask.ts`) | Main thread, bit-identical results |
 | Magic wand | `app/src/ai/wand.worker.ts`, `ai/wand.ts` | The cutting mat's magic wand (the picture is sent once, each click only sends a point) | Main thread |
 | UI textures | `app/src/ui/theme/textures.worker.ts`, `textures.ts`, `textureGen.ts` | Procedural paper, desk and tape textures of the UI themes | Main thread |
 
@@ -854,7 +858,13 @@ names or typed text (the name on the envelope is part of its picture).
 threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: one per
 tick). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
-warm-up settles. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
+warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
+programs are handed over at once; table, tape and glue follow one at a time with a rest between, once the picture is out and
+nothing has gone on for 3 s (`render/programSteps.ts`), or at once if somebody waits (a card that has them, the tool in hand, a
+file). There the tiny first draw (`prime`) is left out where the browser makes a program anew for its real draw. What is asked
+for after the start comes at most two at a time, only while the page is in sight, and after `pagehide` nothing is handed
+over or asked (`render/pageSight.ts`). In software no picture is begun from `beforeunload` on either: the browser reads each
+one back, and the page stands still that long. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
 Render tab's gallery tiles show "Preparing..." until their idle program is ready (`CAPTURE_CAPS.ready`).
 
 **Rules** (`render/contracts.ts`, requirements NFR-093 to NFR-099):
@@ -1007,7 +1017,14 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - **Nothing waits after a press**: the pictures and the grid are made once, when the match is taken (about 1 s), and the
   fire goes on in the same grid. The builder rebuilds the card behind the live view, which leaves when the real picture
   is ready. Undo and redo put the grid back from memory (one snapshot per project the match has seen).
-- **One press = one undo step**, written when the fire is out. Escape or Ctrl+Z while it burns leaves nothing.
+- **Beside the page**: what the fire did is worked out by the piece workers, as jobs of plain numbers (`burn/work.ts` lists them; `burn/ask.ts` asks): the
+  marks (`burn/result.ts`), each burnt piece (`build/burnPiece.ts`), the card's own colours (`render/burnCard.ts`), what is left beyond a burnt edge
+  (`render/burntShape.ts`). Each is one generator, which a worker runs to its end and a page without workers runs in steps, so the bits are the same
+  (`burn/__tests__/worker.test.ts`). Large arrays are copied in steps and then handed over. A draw that lacks one of them says so (`Renderer.lack`).
+- **Meanwhile the edit counts as made** (`state/unfinished.ts`): the store has it worked out on the page at once and written before any other edit,
+  undo, redo or another card, and so does every press of the hand or a key except on what is marked `data-unfinished-ok` (picking a piece, the match).
+  Burns are written in the order they were made, with what was picked then (`updateProject` `asOf`). Tests: `burn/__tests__/meanwhile.test.ts`.
+- **One press = one undo step**, worked out when the fire is out. Escape or Ctrl+Z while it burns leaves nothing.
 - **Skill is the hand** (`burn/hand.ts`): shake, lag, how long it holds on, how far the fire gets from the flame.
   God-like burns exactly where it points.
 - The fire goes out by itself when 42 % of the card shows as a hole (counted where the picture cuts it, `HOLE_F`);
@@ -1111,6 +1128,12 @@ map in localStorage (`gluesday.sessions`) records running / closed / crashed; lo
 the marker survives a renderer crash. Each session holds a Web Lock (`gluesday.session.<id>`) for its whole life: a
 "running" session without its lock crashed, one with its lock is another open window. Without Web Locks a 5 s
 heartbeat decides.
+
+**A start that was cut short** (`app/src/diag/startMark.ts`). The browser writes localStorage to the disk about 5 s later, so
+when all of it is killed in the first seconds of a start the marker is lost. A copy of it stands in a small IndexedDB
+database (`gluesday-start`), on the disk before a card is loaded (at the page's start, at Restore, at opening), and goes
+once the card is drawn and 7 s have passed. A session that said goodbye never counts. One such start is a line in the log;
+two in a row are told with the crash note, as a crash that comes again. `app/tests/diag/start-killed.mjs` kills a real browser.
 
 **Frontend log** (`app/src/diag/log.ts`): `log.debug / info / warn / error(source, message, data?)`. A ring of the last
 1000 entries; a crash-surviving mirror of the last ~300 entries in localStorage (`gluesday.log.<session>`, last 3

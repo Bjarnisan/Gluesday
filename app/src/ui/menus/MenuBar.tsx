@@ -5,7 +5,6 @@
  * accelerators.
  * OWNER: UI theme agent.
  */
-import { hasOlderLook } from '../../project/newestLook';
 import { DUPLICATE_HINT } from '../panels/layerOps';
 import { openSnowflake } from '../../snowflake/ops';
 import { foldItems } from '../pages/pageMenu';
@@ -37,6 +36,7 @@ import { tidyItems, wholeDeskItem } from '../../desk/ui/actions';
 import { crumpleItems } from '../../crumple/actions';
 import { postItems } from '../../post/menu';
 import { showCardShape } from '../cardShape/ops';
+import { looksOlder } from '../version/older';
 import { AiStatusDialog } from '../dialogs/AiStatusDialog';
 import { useInterfaceLevel } from '../level/useInterfaceLevel';
 import { LevelSwitch } from '../level/LevelSwitch';
@@ -102,7 +102,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
   // (only while the File menu is open: a drag never asks)
-  const older = useStore((s) => id === 'file' && open && hasOlderLook(s.project));
+  const older = useStore((s) => id === 'file' && open && looksOlder(s.project));
   switch (id) {
     case 'file':
       return [

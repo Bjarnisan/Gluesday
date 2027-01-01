@@ -174,6 +174,43 @@ describe('the slow shape in the background (GLU-166)', () => {
     expect(working()[0].asked[0].press).toBeDefined(); // (the stroke's slow shape is kept: only the press is made again)
   }, 60_000);
 
+  it('keeps the pressed glue of every layer a crowded card shows; of a place left long ago it goes whole, and is asked for again there', async () => {
+    const { buildHotLayerMap } = await import('../../strokes');
+    const { pressGroup } = await import('../pressed');
+    const glue = [{ points: [[300, 300]] as [number, number][], widthMm: 3 }];
+    const pressOf = (x: number) => ({ above: [{ rings: [[[x, 250], [x + 100, 250], [x + 100, 350], [x, 350]]], mm: 0.3, pressing: 0.5 }], below: [] } as unknown as NonNullable<Parameters<typeof buildHotLayerMap>[4]>);
+    const map = (owner: string, x: number) => buildHotLayerMap(glue, 10, 7, 0.5, pressOf(x), { sim: 'wait', owner })!;
+    let presses = 0;
+    const settle = (): void => {
+      vi.advanceTimersByTime(600);
+      for (let w = working()[0]; w; w = working()[0]) {
+        const { job, press: q } = w.asked[0];
+        if (q) { presses++; w.answerWith({ pressed: pressGroup(q.parts, q.pieces, q.ox, q.oy, q.wMm, q.hMm, q.skill, q.seed, q.join) }); } else w.answer(slowOf(job));
+      }
+      vi.advanceTimersByTime(2000);
+    };
+    // (more lines of glue with a piece on them than places are kept for)
+    const layers = Array.from({ length: 14 }, (_, i) => ({ owner: `L${i}`, x: 240 + i }));
+    for (const l of layers) map(l.owner, l.x);
+    settle();
+    expect(presses).toBe(14);
+    for (const l of layers) expect(map(l.owner, l.x).sim?.under, l.owner).toBeDefined();
+    // one of the pieces goes to many places; the others' glue stays
+    for (let n = 1; n <= 14; n++) { map('L0', 260 + n); settle(); }
+    expect(presses).toBe(28);
+    for (const l of layers.slice(1)) expect(map(l.owner, l.x).sim?.under, l.owner).toBeDefined();
+    // put back: not said to be settled while its press is not there, and the press comes
+    map('L0', 240);
+    expect(cache.slowShapePending(['L0'])).toBe(true);
+    expect(cache.hotSettleKey('L0')).toBe('1,');
+    settle();
+    expect(presses).toBe(29);
+    expect(map('L0', 240).sim?.under).toBeDefined();
+    // and the place it came from last is still there
+    map('L0', 274);
+    expect(cache.slowShapePending(['L0'])).toBe(false);
+  }, 60_000);
+
   it('glue over the edge of a piece: the quick shape first, the slow one after it, and a dragged piece keeps the settled bead (GLU-168)', async () => {
     const { buildHotLayerMap } = await import('../../strokes');
     const { overGroup, overJob } = await import('../over');

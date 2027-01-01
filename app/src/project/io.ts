@@ -52,6 +52,7 @@ import { runInSteps, URGENT } from '../util/stepRunner';
 import { forgetCard, rememberCard } from './lastCard';
 import { askText, confirmBox, toast } from '../ui/project/overlays';
 import { log } from '../diag/log';
+import { cardComing } from '../diag/startMark';
 
 export { startAutosave, restoreAutosaveIfAny, autosaveNow } from './autosave';
 export { formatBytes, sanitizeProjectName } from './zip';
@@ -621,12 +622,15 @@ async function openInSteps(bytes: Uint8Array, opts: { savedName: string | null; 
   const hist = await inSteps(readFileHistorySteps(up.raw, up.project, { renamedFrom, isRegistered: (id) => up.assets.has(id) }));
   for (const x of hist.extraAssets) pictures.push([x.meta as unknown as AssetMeta, await pictureOf(x)]);
   const { whenRimsReady } = await import('../crumple/maps');
+  const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
+  // (on the disk before the card is drawn: one that brings the browser down is told at the next start. Before the old card is let go: it
+  // keeps its pictures that long)
+  await cardComing({ id: shifted.project.id, name: shifted.project.name, layers: shifted.project.layers.length, savedName: opts.savedName, fileName: opts.fileName ?? null, kind: 'open', offset: shifted.offset, past: shifted.past as HistoryEntryV2<Project>[], future: shifted.future });
   // (the card that goes was worked on while the new one was being read: that is kept too)
   if (hasUnautosavedChanges()) await checkpointBeforeOpening();
 
   clearAssets();
   for (const [meta, blob] of pictures) registerAsset(meta, blob);
-  const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
   // a crumpled card has its own outline from the first picture (crumple/maps.ts)
   await whenRimsReady();
   const st = useStore.getState();

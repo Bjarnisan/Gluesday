@@ -28,6 +28,7 @@ import { getPaperType } from '../../model/papers';
 import { isOverridden } from '../../model/look';
 import { letteringName } from '../../model/factory';
 import { cardWidthMm, wasArranged } from '../../model/textWrap';
+import { OVER_MM } from '../../fonts/fitFont';
 import { measureLettering, measureNow, type LetteringSize } from '../../fonts/measure';
 import { mmToPx, pxToMm } from '../../model/units';
 import { openCuttingMat } from '../ai/actions';
@@ -35,7 +36,8 @@ import { getAssetMeta } from '../../assets/assetStore';
 import { NumField, ovrLabel, Row, Section } from './controls';
 import { Setting } from '../level/Setting';
 import { PhotoColourSection } from './PhotoColourSection';
-import { editLayers,effectiveLook, fontOverride } from './layerOps';
+import { editLayers, effectiveLook } from './layerOps';
+import { pickFont } from './fontPick';
 import { PAINTABLE_GLUES, TAPE_KINDS, tapeKindDef, useToolPrefs } from './toolPrefs';
 import { SHAPE_NAMES, ShapeGlyph } from './shapeIcons';
 import { ShapePicker } from './ShapePicker';
@@ -128,44 +130,13 @@ function FontPreview(props: { font: CutoutFont; colors: string[] }) {
   return url ? <img className="pp-font-img" src={url} alt="" draggable={false} /> : <span ref={place} className="pp-font-ph">Hello</span>;
 }
 
-function FontPicker(props: { project: Project; layer: TextLayer }) {
-  const { project, layer } = props;
-  const pick = (f: CutoutFont) => {
-    const prev = getFont(layer.fontId);
-    // what the style + the new font's look give for tool / paper without the layer's own overrides
-    const bare = (sec: 'cut' | 'paper', key: string): TextLayer => {
-      const s = { ...((layer.look[sec] as Record<string, unknown> | undefined) ?? {}) };
-      delete s[key];
-      return { ...layer, fontId: f.id, look: { ...layer.look, [sec]: s } };
-    };
-    const tool = fontOverride(layer.look.cut?.tool, prev.defaults?.cutTool, f.defaults?.cutTool, effectiveLook(project, bare('cut', 'tool')).cut.tool);
-    const paper = fontOverride(layer.look.paper?.type, prev.defaults?.paper, f.defaults?.paper, effectiveLook(project, bare('paper', 'type')).paper.type);
-    // one undo step: font + only the suggestions that change something (Reset to style undoes them)
-    edit(
-      layer,
-      (l) => {
-        l.fontId = f.id;
-        if (f.defaults?.backing) l.backing = 'font';
-        // letters clipped out of print that are chosen now are made as they are now, also on a card saved before
-        if (l.fontId !== prev.id && (f.id === 'ransom' || f.id === 'headline')) l.clipV = 2;
-        const setOvr = (sec: 'cut' | 'paper', key: string, v: unknown) => {
-          const cur = { ...((l.look[sec] as Record<string, unknown> | undefined) ?? {}) };
-          if (v === undefined) delete cur[key];
-          else cur[key] = v;
-          if (Object.keys(cur).length) (l.look as Record<string, unknown>)[sec] = cur;
-          else delete (l.look as Record<string, unknown>)[sec];
-        };
-        setOvr('cut', 'tool', tool);
-        setOvr('paper', 'type', paper);
-      },
-      'Change font',
-    );
-  };
+function FontPicker(props: { layer: TextLayer }) {
+  const { layer } = props;
   const colors = layer.palette.length ? layer.palette.slice(0, 4) : [PAPER.red];
   return (
     <div className="pp-fonts">
       {FONTS.map((f) => (
-        <Button key={f.id} className="pp-font" active={f.id === layer.fontId} onClick={() => pick(f)} title={f.description}>
+        <Button key={f.id} className="pp-font" active={f.id === layer.fontId} onClick={() => void pickFont(layer.id, f)} title={f.description}>
           <FontPreview font={f} colors={colors} />
           <span className="pp-font-name">{f.name}</span>
         </Button>
@@ -241,7 +212,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
       live = false;
     };
   }, [project, layer]);
-  const tooWide = !!size && size.widthMm > cardWidthMm(project) + 0.5;
+  const tooWide = !!size && size.widthMm > cardWidthMm(project) + OVER_MM;
 
   const setText = (v: string) => {
     // lettering the owner has moved or resized before it ever needed a second line does not start breaking by itself
@@ -294,7 +265,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
         </Setting>
         <Setting level="simple">
         <div className="pp-sub">Font — {font.name}</div>
-        <FontPicker project={project} layer={layer} />
+        <FontPicker layer={layer} />
         <LetteringOverrides project={project} layer={layer} />
         </Setting>
         {multiLine && (

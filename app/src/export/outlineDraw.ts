@@ -1,6 +1,7 @@
 /** Drawing a card with an outline of its own on paper: its picture, the colour that runs on past it, and the line to cut along. */
 import { bounds, type Ring } from '../geometry/polygon';
-import { cutRings, runOn } from './outline';
+import type { Film } from './film';
+import { cutRings, filmOnWhite, runOn } from './outline';
 
 /** At home: a thin dark line just outside the card, and white beside it, so that it shows on any colour (mm). */
 const LINE_MM = 0.25, HALO_MM = 0.35;
@@ -21,13 +22,14 @@ export function trace(ctx: OffscreenCanvasRenderingContext2D, rings: readonly Ri
 
 /**
  * `img`: the card, see-through where it is not. The page is `padMm` larger on every side. `runMm`: so far the colours run on (0 = white
- * beside the card); `line`: with the line to cut along.
+ * beside the card); `line`: with the line to cut along. `films`: what one sees through and that sticks out: cut out with the card.
  */
-export function onPaper(img: ImageBitmap, o: { pxPerMm: number; padMm: number; runMm: number; line: boolean }): OnPaper {
+export function onPaper(img: ImageBitmap, o: { pxPerMm: number; padMm: number; runMm: number; line: boolean; films?: readonly Film[] }): OnPaper {
   const { pxPerMm: k } = o, pad = Math.round(o.padMm * k), { width, height } = img;
   const own = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
   own.drawImage(img, 0, 0);
-  const pixels = own.getImageData(0, 0, width, height);
+  const pixels = own.getImageData(0, 0, width, height), film = !!o.films?.length && filmOnWhite(pixels, o.films);
+  if (film) own.putImageData(new ImageData(pixels.data as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
   const rings = cutRings(pixels, k).map((r) => r.map(([x, y]): [number, number] => [x + pad, y + pad]));
   const canvas = new OffscreenCanvas(width + 2 * pad, height + 2 * pad), ctx = canvas.getContext('2d')!;
   if (o.runMm > 0) {
@@ -47,7 +49,7 @@ export function onPaper(img: ImageBitmap, o: { pxPerMm: number; padMm: number; r
       ctx.stroke();
     }
   }
-  ctx.drawImage(img, pad, pad);
+  ctx.drawImage(film ? own.canvas : img, pad, pad);
   return { canvas, rings };
 }
 

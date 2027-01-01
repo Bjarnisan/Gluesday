@@ -50,6 +50,7 @@ import { confirmBox, showRestoreNote, toast } from '../ui/project/overlays';
 import { runInSteps, URGENT } from '../util/stepRunner';
 import { formatTs, log } from '../diag/log';
 import { aliveSessionIds, currentSessionId, previousCrash, updateSession } from '../diag/session';
+import { cardComing } from '../diag/startMark';
 
 /** Safety interval (the debounce does the regular saving). */
 export const AUTOSAVE_INTERVAL_MS = 20_000;
@@ -943,6 +944,9 @@ export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = '
     // anything is changed: until the card is there as a whole, the one on the screen stays as it is, its pictures too
     const there = new Set(blobs.map(([m]) => m.id));
     const back = (await runInSteps(restoreRecordHistorySteps(rec, opts.offset ?? 0, { isRegistered: (id) => there.has(id) }), { urgency: URGENT }).done)!;
+    // (on the disk before the card is drawn: one that brings the browser down is told at the next start. Before the pictures change
+    // hands: the card on the screen keeps its own that long)
+    await cardComing({ id: back.project.id, name: back.project.name, layers: back.project.layers.length, savedName: rec.savedName, fileName: null, kind: 'restore', offset: back.offset, past: back.past, future: back.future, from: rec.session });
     // (what was done on that one meanwhile is kept as before: as this window's last card, which becomes the earlier copy)
     if (hasUnautosavedChanges()) {
       restoring = false;

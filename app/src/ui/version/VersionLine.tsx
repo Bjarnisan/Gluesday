@@ -5,12 +5,13 @@
 import { useEffect, useState } from 'react';
 import { buildId, buildInfo, type BuildInfo } from '../../diag/buildInfo';
 import { usePointing } from '../../glitter/spots/pointing';
-import { hasOlderLook } from '../../project/newestLook';
 import { keptOld } from '../../project/updateCard';
 import type { Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { copyText } from '../diag/LogViewer';
 import { APP_NAME } from '../kit';
+import { useEngineStatus } from '../viewport/EngineStatus';
+import { looksOlder } from './older';
 import './version.css';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -28,13 +29,16 @@ const REST_MS = 250;
 /** (it listens to the card beside React: nothing is drawn while the card changes, only when the answer is another one) */
 export function useOlderCard(): boolean {
   const id = useStore((s) => s.project.id);
+  const cutting = !!useEngineStatus().building;
   const [older, setOlder] = useState<{ id: string; yes: boolean }>(() => ({ id: '', yes: false }));
   useEffect(() => {
+    // (asked when all pieces are cut: whether the card's edge takes something off one shows only then)
+    if (cutting) return;
     let timer: ReturnType<typeof setTimeout>;
     const ask = (project: Project): void => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        const yes = hasOlderLook(project);
+        const yes = looksOlder(project);
         setOlder((was) => (was.id === project.id && was.yes === yes ? was : { id: project.id, yes }));
       }, REST_MS);
     };
@@ -44,7 +48,7 @@ export function useOlderCard(): boolean {
       clearTimeout(timer);
       off();
     };
-  }, []);
+  }, [cutting]);
   return older.yes && older.id === id;
 }
 

@@ -10,9 +10,12 @@ vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
 
 const rect = (x0: number, y0: number, x1: number, y1: number, thick: number, raise = 0): PressPiece => ({ rings: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], pressing: 0.5, mm: thick + raise, thick, raise });
 
+/** The glue of a stroke as it leaves the gun, before it is laid over anything: once for each hand and width. */
+const shapes = new Map<string, ReturnType<typeof solveStrokeQuick>>();
 /** A line of 60 mm along y = 15 over these pieces. */
 function lay(pieces: PressPiece[], skill = 0.75, widthMm = 4) {
-  const pts: [number, number][] = [[10, 15], [70, 15]], { job, ox, oy } = strokeJob(pts, widthMm, skill, 7), shape = solveStrokeQuick(job);
+  const pts: [number, number][] = [[10, 15], [70, 15]], { job, ox, oy } = strokeJob(pts, widthMm, skill, 7), key = `${skill} ${widthMm}`, shape = shapes.get(key) ?? solveStrokeQuick(job);
+  shapes.set(key, shape);
   const j: OverJob = { over: true, parts: [{ shape, x: ox + shape.x0, y: oy + shape.y0 }], strokes: [{ pts, widthMm, skill }], pieces, ox: 0, oy: 0, wMm: 84, hMm: 30 };
   const g = overGroup(j), o = g.over!, at = (a: Float32Array, x: number, y = 15): number => a[Math.floor(y / o.cell) * o.w + Math.floor(x / o.cell)];
   return { g, o, T: g.part.shape.height, at };

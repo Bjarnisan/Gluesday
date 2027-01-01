@@ -4,10 +4,11 @@
  * draws the fire while it burns (burn/view.ts) and writes the hole (burn/grid.ts), so nothing of a piece comes back when the flame goes out. It holds
  * for what burns from now on: a map keeps what it had (burn/grid.ts mapOf). No DOM.
  */
-import { sdfFromCoverage } from '../geometry/edt';
+import { sdfFromCoverageSteps } from '../geometry/edt';
 import { fbm2D } from '../geometry/noise';
 import { unevenness } from '../cut/eaten';
-import { decodeBurn, encodeBurn, type BurnGrid, type BurnMap } from '../model/burn';
+import { decodeBurn, encodeBurn, keepDecoded, type BurnGrid, type BurnMap } from '../model/burn';
+import { finish } from '../util/steps';
 
 const clamp = (v: number): number => Math.min(1, Math.max(0, v));
 
@@ -32,11 +33,12 @@ export const joinedScorch = (card: number, own: number, farMm: number): number =
 export const joinedGone = (farMm: number, lip: number): number => clamp(0.5 + (lip + 0.12 - farMm) * 4);
 
 /** Distance (mm) from any canvas spot to the card's hole, 0 inside it. Null: the card has no hole. */
-export function holeFar(card: BurnMap, mmPerPx: number): ((cx: number, cy: number) => number) | null {
+export const holeFar = (card: BurnMap, mmPerPx: number): ((cx: number, cy: number) => number) | null => finish(holeFarSteps(card, mmPerPx));
+export function* holeFarSteps(card: BurnMap, mmPerPx: number): Generator<void, ((cx: number, cy: number) => number) | null> {
   const g = decodeBurn(card);
   const cov = Float32Array.from(g.gone, (v) => clamp((v / 255 - 0.38) * 4));
   if (!cov.some((v) => v > 0.5)) return null;
-  const sdf = sdfFromCoverage(cov, g.w, g.h, 1), mm = g.cell * mmPerPx;
+  const sdf = yield* sdfFromCoverageSteps(cov, g.w, g.h, 1), mm = g.cell * mmPerPx;
   const at = (i: number, j: number): number => Math.max(0, -sdf[Math.min(g.h - 1, Math.max(0, j)) * g.w + Math.min(g.w - 1, Math.max(0, i))]);
   return (cx, cy) => {
     const fx = (cx - g.x0) / g.cell - 0.5, fy = (cy - g.y0) / g.cell - 0.5, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
@@ -45,10 +47,12 @@ export function holeFar(card: BurnMap, mmPerPx: number): ((cx: number, cy: numbe
 }
 
 /** The card beside its hole is black where a glued sheet was met: the strip between the two edges. */
-export function blackStrip(card: BurnMap, near: (cx: number, cy: number) => boolean, far: (cx: number, cy: number) => number, mmPerPx: number, skill: number, seed: number): BurnMap {
+export const blackStrip = (card: BurnMap, near: (cx: number, cy: number) => boolean, far: (cx: number, cy: number) => number, mmPerPx: number, skill: number, seed: number): BurnMap => finish(blackStripSteps(card, near, far, mmPerPx, skill, seed));
+export function* blackStripSteps(card: BurnMap, near: (cx: number, cy: number) => boolean, far: (cx: number, cy: number) => number, mmPerPx: number, skill: number, seed: number): Generator<void, BurnMap> {
   const g: BurnGrid = decodeBurn(card);
   const scorch = g.scorch.slice();
-  for (let j = 0; j < g.h; j++)
+  for (let j = 0; j < g.h; j++) {
+    if (j % 8 === 0) yield;
     for (let i = 0; i < g.w; i++) {
       const cx = g.x0 + (i + 0.5) * g.cell, cy = g.y0 + (j + 0.5) * g.cell;
       if (!near(cx, cy)) continue;
@@ -59,5 +63,9 @@ export function blackStrip(card: BurnMap, near: (cx: number, cy: number) => bool
       const want = d <= lip + 0.3 ? 245 : d <= lip + 0.9 ? 212 : 0;
       if (want > scorch[j * g.w + i]) scorch[j * g.w + i] = want;
     }
-  return encodeBurn({ ...g, scorch });
+  }
+  yield;
+  const to = { ...g, scorch }, map = encodeBurn(to);
+  keepDecoded(map, to);
+  return map;
 }

@@ -7,6 +7,7 @@ import { App } from './ui/App';
 import { installDiagnostics } from './diag/install';
 import { handleFatalError } from './diag/fatal';
 import { getLogger, stackOf } from './diag/log';
+import { watchStart } from './diag/startMark';
 import { AppErrorBoundary, isSelfLoggingBoundary } from './ui/diag/ErrorBoundary';
 import { showBareCrashPage } from './ui/diag/CrashScreen';
 import { keepFrameLater } from './ui/startFrame';
@@ -19,6 +20,7 @@ const RayTest = new URLSearchParams(location.search).has('raytest') ? lazy(() =>
 installDiagnostics(); // idempotent: ./diag/boot already ran it
 keepFrameLater(); // for the next start
 tellWhenDrawn(engine); // the helper's AI part waits for that
+watchStart(engine); // this start went well: the next one need not worry
 
 createRoot(document.getElementById('root')!, {
   // Backstop for an error no error boundary caught (the crash screen itself failed): marks the

@@ -1,5 +1,5 @@
 /** White card that stands, by day: over many shots its white stays inside the owner's limits, on every page that is seen, from the front and from inside. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { hash01 } from '../../../render/util';
 import { createProject } from '../../../model/factory';
 import { foldCard, PAGE_IDS, pageProject, type PageId } from '../../../model/pages';
@@ -14,6 +14,12 @@ import { casual, lightOf, whiteOf } from '../casual';
 import { intoTurn, keptWarmth, placeLamps, turned, turnOf, type Placed } from '../light';
 import { addSecond } from '../places/second';
 import { aimOf, evened, inLight, onPages, PAPER, strayed, whiteOnPages } from '../standingWhite';
+
+// The same twelve cards are put down 576 times here, under other lamps and before other cameras.
+vi.mock('../../../ui/pages/card3d/book', async (orig) => {
+  const real = await orig<typeof import('../../../ui/pages/card3d/book')>(), { keptAnswers } = await import('../../../util/__tests__/keptAnswers');
+  return { ...real, putDown: keptAnswers(real.putDown) };
+});
 
 /** The colour of the room beyond what it is taken for: as under a snowy sky (measured in the room picture). */
 const SKY: Record<string, V3> = { 'snowy-day': [0.87, 1.01, 1.08] };

@@ -52,7 +52,7 @@ function tugOf(project: Project, l: Layer): number {
 }
 
 /** All of the card (its layers apart) that the facts are made from: these fields are what a look is resolved from (model/look.ts). */
-const FROM = ['styleId', 'pieceDefaults', 'editMode', 'sheets', 'burnedAs', 'foldedAs', 'easedAs', 'printedAs'] as const;
+const FROM = ['styleId', 'pieceDefaults', 'editMode', 'sheets', 'burnedAs', 'foldedAs', 'easedAs', 'printedAs', 'tracedAs'] as const;
 type From = Pick<Project, (typeof FROM)[number]>;
 
 let factsKept: { from: From; layers: readonly Layer[]; taped: TapedMap; map: ReadonlyMap<ID, RowFacts> } | null = null;
@@ -76,8 +76,8 @@ function factsOf(project: Project): ReadonlyMap<ID, RowFacts> {
     if (f !== old) changed = true;
     map.set(l.id, f!);
   }
-  const { sheets, burnedAs, foldedAs, easedAs, printedAs } = project;
-  factsKept = { from: { styleId, pieceDefaults, editMode, sheets, burnedAs, foldedAs, easedAs, printedAs }, layers, taped, map: changed ? map : was!.map };
+  const { sheets, burnedAs, foldedAs, easedAs, printedAs, tracedAs } = project;
+  factsKept = { from: { styleId, pieceDefaults, editMode, sheets, burnedAs, foldedAs, easedAs, printedAs, tracedAs }, layers, taped, map: changed ? map : was!.map };
   return factsKept.map;
 }
 
