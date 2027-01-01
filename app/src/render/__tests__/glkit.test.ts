@@ -285,6 +285,22 @@ describe('GLKit', () => {
     expect(all).toBeLessThanOrEqual(allBefore);
   });
 
+  it('where some come first the looks follow quickly for a start, and then as everywhere', async () => {
+    const wait = async (first: boolean, after: number): Promise<number> => {
+      const f = fakeGl(), kit = new GLKit(f.gl);
+      if (first) kit.first = (n) => n === 'bare';
+      await vi.advanceTimersByTimeAsync(after);
+      let there = false, ms = 0;
+      void kit.programAsync('bare', 'v', 'f').then(() => (there = true));
+      f.finishAll();
+      for (; !there && ms < 200; ms++) await vi.advanceTimersByTimeAsync(1);
+      return ms;
+    };
+    const plain = await wait(false, 0);
+    expect(await wait(true, 0)).toBeLessThan(plain / 2);
+    expect(await wait(true, 3000)).toBe(plain);
+  });
+
   it('those that come first hold nobody up while they are still being made', async () => {
     const f = fakeGl(), kit = new GLKit(f.gl), there: string[] = [];
     kit.first = (n) => n === 'bare';

@@ -60,6 +60,8 @@ export class ProgramsAhead {
   }
 
   private async run(): Promise<void> {
+    // (asked for while a picture is drawn, the first one too: that goes out before a canvas is opened, which waits behind it in the graphics process)
+    await new Promise((r) => setTimeout(r, 0));
     while (this.waiting.length && !this.ended) {
       const wanted = () => this.waiting.some((w) => !w.ahead);
       // (opening the canvas and closing it stop the page too)

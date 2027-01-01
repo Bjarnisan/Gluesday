@@ -15,6 +15,8 @@ const KEEP_PROGRAMS = !(TEST_SWITCHES && typeof location !== 'undefined' && /[?&
 const ASK_MS = 4;
 /** ... and as long as this while those that come first say that they are ready (GLKit.first). */
 const ASK_FIRST_MS = 12;
+/** The looks come quickly for so long after the start of such a kit. */
+const QUICK_MS = 2000;
 /** After this long the questions are asked even if the graphics process has not got through its work, ms. */
 const BUSY_MS = 20000;
 /** An answer older than this says nothing about now, ms. */
@@ -81,6 +83,7 @@ export class GLKit {
    * an empty card came 0.3 s later for it, at every start.
    */
   first: ((name: string) => boolean) | null = null;
+  private readonly born = performance.now();
   /** KHR_parallel_shader_compile, to ask whether a program is ready without waiting for it (undefined: not asked for yet). */
   private parallelCompile: { COMPLETION_STATUS_KHR: number } | null | undefined;
   /** Without a graphics card (null: with one): programs are handed over a few at a time (programSteps.ts). */
@@ -250,12 +253,17 @@ export class GLKit {
     this.schedulePoll();
   }
 
+  /** ms between two looks. Several follow one another before the first picture, and where the programs are there already the card waits for the looking. */
+  private step(): number {
+    return this.first && performance.now() - this.born < QUICK_MS ? 4 : 16;
+  }
+
   private schedulePoll(): void {
     if (this.pollTimer || ![...this.pending.values()].some((p) => p.made)) return;
     this.pollTimer = setTimeout(() => {
       this.pollTimer = 0;
       this.poll();
-    }, 16) as unknown as number;
+    }, this.step()) as unknown as number;
   }
 
   private poll(): void {
@@ -431,7 +439,7 @@ export class GLKit {
         if (gl.isContextLost() || performance.now() - t0 > timeoutMs || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) {
           if (!gl.isContextLost()) gl.deleteSync(sync);
           res();
-        } else setTimeout(tick, 16);
+        } else setTimeout(tick, this.step());
       };
       setTimeout(tick, 0);
     });
