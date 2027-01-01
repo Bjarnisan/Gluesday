@@ -4,7 +4,7 @@
  * that shows on it changed, and never while it is being changed: the work waits for a pause.
  */
 import { useEffect, useRef, useState } from 'react';
-import { PAGE_IDS, pageContent, pageProject, type PageId } from '../../model/pages';
+import { PAGE_IDS, PAGE_MARKS, pageContent, pageProject, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { log } from '../../diag/log';
 import { useStore } from '../../state/store';
@@ -30,7 +30,7 @@ export function thumbKey(p: Project, page: PageId): string {
   const f = c.face;
   const bg = p.background;
   return [
-    idOf(c.layers), idOf(c.groups), f.color, f.imageAssetId, f.imageZoom, idOf(f.imageOffset as object | undefined),
+    idOf(c.layers), idOf(c.groups), ...PAGE_MARKS.map((k) => idOf(c[k])), f.color, f.imageAssetId, f.imageZoom, idOf(f.imageOffset as object | undefined),
     idOf(bg.paper), bg.edge, idOf(bg.shape), idOf(p.lighting), idOf(p.finish), p.styleId, idOf(p.pieceDefaults), idOf(p.canvas), idOf(p.crease),
   ].join('|');
 }

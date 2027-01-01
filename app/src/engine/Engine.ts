@@ -1248,6 +1248,30 @@ export class Engine {
   }
 
   /**
+   * The same for a picture drawn off screen (the small pages of a folded card, a step of the history), which draws all its pieces for the first time: their
+   * shadow maps are made by the workers and their textures one at a time. Ends at once where there is nothing to do ahead.
+   */
+  async piecesReady(): Promise<void> {
+    await this.modeSettled();
+    await this.whenIdle();
+    const p = this.project, r = this.renderer, mm = p && p.canvas.dpi / 25.4, stop = new AbortController();
+    if (!p || !mm || !r?.piecesAhead) return;
+    const { shadowsSoon } = await import('../burn/ask');
+    for (const l of p.layers) {
+      const built = this.builder.latest(l.id);
+      if (!built?.pieces.length) continue;
+      for (const q of built.pieces) this.readied.add(q.version);
+      try {
+        await shadowsSoon(built.pieces, mm, built.buildScale, { signal: stop.signal });
+        if (this.renderer !== r || this.project !== p) return;
+        await runInSteps(r.piecesAhead!(built, mm)).done;
+      } finally {
+        for (const q of built.pieces) this.readied.delete(q.version);
+      }
+    }
+  }
+
+  /**
    * Render view on / off (viewport only, see `renderOn`). A change re-renders the viewport once; it never touches the
    * project, the builds, hit testing, the fit or the view (zoom / pan): pieces keep their canvas coordinates.
    */

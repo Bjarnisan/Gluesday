@@ -5,7 +5,7 @@
 import { decodeBurn, sampleBurn } from '../model/burn';
 import { isBehind } from '../model/candle';
 import { groupIndex } from '../model/groups';
-import { openPage, OTHER_FACE, otherFaceAxis, pageContent } from '../model/pages';
+import { openPage, OTHER_FACE, otherFaceAxis, pageContent, type PageId } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { mat3Apply, mat3Invert, mat3Mul, mat3Translate, type Mat3 } from '../render/glkit';
@@ -277,11 +277,24 @@ export const cardGone = (sim: Sim): number => sim.cardGone();
 
 /** Writes a result into a draft of the project (one undo step: the caller's updateProject). */
 export function writeBurn(d: Project, r: BurnResult): void {
-  if (r.card) d.burn = r.card;
+  writeOn(d, r);
   if (r.back && d.opening) {
     const content = pageContent(d, r.back.page);
     d.opening.parked[r.back.page] = { ...content, burn: r.back.burn };
   }
+}
+
+/** The same on any page of a card that opens. */
+export function writeOnPage(d: Project, page: PageId, r: BurnResult): void {
+  if (!d.opening || page === openPage(d)) return writeOn(d, r);
+  if (!changesAnything(r)) return;
+  const content = { ...pageContent(d, page) };
+  writeOn(content, r);
+  d.opening.parked[page] = content;
+}
+
+function writeOn(d: Pick<Project, 'layers' | 'burn'>, r: BurnResult): void {
+  if (r.card) d.burn = r.card;
   const by = new Map(r.layers.map((c) => [c.id, c]));
   d.layers = d.layers.filter((l) => !by.get(l.id)?.remove);
   for (const l of d.layers) {

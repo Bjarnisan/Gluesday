@@ -9,15 +9,17 @@ import { engine, layerMatrix } from '../engine/Engine';
 import { useStore } from '../state/store';
 import { groupIndex } from '../model/groups';
 import { effectiveDefault } from '../state/pieceDefaults';
-import { changesAnything, gridSteps, marksAsk, writeBurn, type BurnResult, type CardGrid, type Shapes } from './grid';
+import { changesAnything, gridSteps, marksAsk, writeBurn, writeOnPage, type BurnResult, type CardGrid, type Shapes } from './grid';
+import { allLayers, HINGE_EDGE, openPage, OTHER_FACE, otherFaceAxis, PAGE_IDS, pageProject, SHEET, type PageId } from '../model/pages';
 import type { ID, Project } from '../model/types';
+import { pxPerMm } from '../model/units';
 import { keepDecoded } from '../model/burn';
 import { anyUnfinished, unfinished, whenFinished } from '../state/unfinished';
 import { runInSteps, SOON } from '../util/stepRunner';
 import { finish } from '../util/steps';
-import { askFire } from './ask';
+import { askFire, type AskOptions } from './ask';
 import { burntOver, keepUnderChar } from './layered';
-import { marksSteps, type MarksAsk, type MarksMade } from './result';
+import { marksSteps, openSteps, type MarksAsk, type MarksMade, type OpenAsk, type OpenMade } from './result';
 import type { SimState } from './sim';
 import { burntAway } from '../desk/session';
 import { stoppedBy } from '../mech/stopped';
@@ -65,6 +67,19 @@ function news(r: BurnResult, p: Project): BurnResult {
 /** null = the fire left no mark. `stopped` says which moving parts the fire has stopped ('' = none); the status line says it too. */
 export type Burnt = { stopped: string } | null;
 
+/** The moving parts of the open page that the fire has stopped, in words ('' = none). */
+function stopParts(before: Project, d: Project): string {
+  if (!before.layers.some((l) => l.moves)) return '';
+  const s = stoppedBy(before, d);
+  // (a door or cover that was off for the moment comes back: with the part stopped, nothing could put it back)
+  for (const l of d.layers)
+    if (l.moves?.off && s.ids.includes(l.moves.id)) {
+      delete l.moves.off;
+      l.visible = true; // own flag: what working the mechanism hid
+    }
+  return s.words && `${s.words} Undo brings it back.`;
+}
+
 /** Writes a result: one undo step, as it would have been when the fire went out, with `picked` picked. */
 function write(result: BurnResult, label: string, picked: ID[]): Burnt {
   const before = useStore.getState().project;
@@ -78,15 +93,7 @@ function write(result: BurnResult, label: string, picked: ID[]): Burnt {
     st.updateProject(
       (d) => {
         writeBurn(d, r);
-        if (!before.layers.some((l) => l.moves)) return;
-        const s = stoppedBy(before, d);
-        stopped = s.words && `${s.words} Undo brings it back.`;
-        // (a door or cover that was off for the moment comes back: with the part stopped, nothing could put it back)
-        for (const l of d.layers)
-          if (l.moves?.off && s.ids.includes(l.moves.id)) {
-            delete l.moves.off;
-            l.visible = true; // own flag: what working the mechanism hid
-          }
+        stopped = stopParts(before, d);
       },
       { label, asOf: { selection: picked.some((id) => removed.has(id)) ? [] : picked } },
     ),
@@ -96,8 +103,8 @@ function write(result: BurnResult, label: string, picked: ID[]): Burnt {
 }
 
 /** The card's marks under what burnt with it came along: the next picture finds them, if they are of what the card has now. */
-function keepUnder({ result, under }: MarksMade): void {
-  const p = useStore.getState().project, over = burntOver(p);
+function keepUnder({ result, under }: MarksMade, page?: PageId): void {
+  const all = useStore.getState().project, p = page ? pageProject(all, page) : all, over = burntOver(p);
   if (!under || !p.burn || p.burn !== result.card || over.map((l) => l.id).join() !== under.ids.join()) return;
   keepUnderChar(p.burn, over.map((l) => ({ map: l.burn!, matrix: shapes.matrix(l, undefined) })), under.map);
 }
@@ -110,16 +117,30 @@ let last: Promise<unknown> = Promise.resolve();
  * cannot wait. `then` is told right after it is written.
  */
 function burnt(ask: () => Promise<MarksAsk> | MarksAsk, here: () => MarksMade, label: string, then: (b: Burnt) => void): Promise<Burnt> {
+  return beside<MarksMade>(
+    async (o) => askFire<'marks'>({ what: 'marks', marks: await ask() }, o),
+    here,
+    (made) => made.grids,
+    (made, picked) => {
+      const b = write(made.result, label, picked);
+      if (b) keepUnder(made);
+      return b;
+    },
+    then,
+  );
+}
+
+/** The same for any kind of answer: `away`: asked of a worker; `grids`: of its maps; `keep`: writes it. */
+function beside<T>(away: (o: AskOptions) => Promise<T>, here: () => T, grids: (made: T) => MarksMade['grids'], keep: (made: T, picked: ID[]) => Burnt, then: (b: Burnt) => void): Promise<Burnt> {
   const picked = useStore.getState().selection, stop = new AbortController(), before = last;
   let tell!: (b: Burnt) => void, fail!: (e: unknown) => void, over = false;
   const done = new Promise<Burnt>((ok, no) => ((tell = ok), (fail = no)));
-  const end = (result: () => MarksMade): void => {
+  const end = (result: () => T): void => {
     if (over) return;
     over = true;
     written();
     try {
-      const made = result(), b = write(made.result, label, picked);
-      if (b) keepUnder(made);
+      const b = keep(result(), picked);
       then(b);
       tell(b);
     } catch (e) {
@@ -132,10 +153,10 @@ function burnt(ask: () => Promise<MarksAsk> | MarksAsk, here: () => MarksMade, l
   }, done);
   void (async () => {
     try {
-      const made = await askFire<'marks'>({ what: 'marks', marks: await ask() }, { signal: stop.signal, priority: 2 });
+      const made = await away({ signal: stop.signal, priority: 2 });
       await before.catch(() => {});
       if (over) return;
-      for (const { map, grid } of made.grids) keepDecoded(map, grid);
+      for (const { map, grid } of grids(made)) keepDecoded(map, grid);
       end(() => made);
     } catch (e) {
       // (given up because it was done here already)
@@ -159,7 +180,79 @@ export function commit(g: CardGrid, label: string, then: (b: Burnt, was: SimStat
   return was;
 }
 
+/** Writes what an open card's fire did to all of its pages: one undo step. */
+function writeOpen(made: OpenMade, label: string, picked: ID[]): Burnt {
+  const before = useStore.getState().project;
+  if (!before.opening) return null;
+  const here = openPage(before), rs = made.map(({ page, made: m }) => ({ page, r: news(m.result, pageProject(before, page)) })).filter(({ r }) => changesAnything(r));
+  if (!rs.length) return null;
+  const st = useStore.getState(), removed = new Set(rs.flatMap(({ r }) => r.layers.filter((c) => c.remove).map((c) => c.id)));
+  if (st.selection.some((id) => removed.has(id))) st.select(st.selection === picked ? [] : st.selection.filter((id) => !removed.has(id)));
+  let stopped = '';
+  burntAway(() =>
+    st.updateProject(
+      (d) => {
+        for (const { page, r } of rs) writeOnPage(d, page, r);
+        if (rs.some(({ page }) => page === here)) stopped = stopParts(before, d);
+      },
+      { label, asOf: { selection: picked.some((id) => removed.has(id)) ? [] : picked } },
+    ),
+  );
+  if (stopped) useStore.getState().setUi({ status: stopped });
+  for (const m of made) keepUnder(m.made, m.page);
+  return { stopped };
+}
+
+/** The pieces of every page, and a card of its own for each. (A page that lies turned over has nothing built but for this.) */
+async function pagesReady(p: Project): Promise<Record<PageId, { project: Project; shapes: Shapes }>> {
+  const out = {} as Record<PageId, { project: Project; shapes: Shapes }>;
+  for (const page of PAGE_IDS) {
+    const project = pageProject(p, page), gi = groupIndex(project);
+    const built = new Map(await Promise.all(project.layers.filter((l) => gi.visible(l)).map(async (l) => [l.id, (await engine.builder.ensure(project, l)) ?? undefined] as const)));
+    out[page] = { project, shapes: { built: (l) => built.get(l.id), matrix: shapes.matrix } };
+  }
+  return out;
+}
+
+/** Held shut to the flame: the three open sides of both halves, on all four pages. */
+async function burnTheOpenSides(): Promise<void> {
+  const TEXT = 'Burn the edges';
+  let pages: Awaited<ReturnType<typeof pagesReady>>, project: Project;
+  // (a burn before this one, and the pieces as they are after it)
+  do {
+    await whenFinished();
+    project = useStore.getState().project;
+    pages = await pagesReady(project);
+  } while (anyUnfinished() || useStore.getState().project !== project);
+  const fold = project.opening!.fold, k = pxPerMm(project.canvas.dpi), wide = project.canvas.widthPx / k, high = project.canvas.heightPx / k, skill = skillNow();
+  // (the same bites whichever page one is on)
+  const seed = allLayers(project).length + Math.round(project.createdAt % 997);
+  const asks = function* (): Generator<void, OpenAsk> {
+    const one = function* (page: PageId, near: boolean, inner: boolean): Generator<void, { page: PageId; marks: MarksAsk }> {
+      const { project: p, shapes: s } = pages[page], open = { hinge: HINGE_EDGE[fold][page], wide, high, near, inner, ...(fold === 'top' && page === 'back' ? { turned: true } : {}) };
+      return { page, marks: { ...marksAsk(yield* gridSteps(p, s, true), s), edges: { skill, seed, open } } };
+    };
+    const sheets: OpenAsk['sheets'] = [];
+    for (const outer of SHEET[fold].outside) {
+      const axis = otherFaceAxis(fold, outer), near = outer === 'front';
+      sheets.push({ axis, size: axis === 'x' ? project.canvas.widthPx : project.canvas.heightPx, outer: yield* one(outer, near, false), inner: yield* one(OTHER_FACE[outer], near, true) });
+      yield;
+    }
+    return { sheets };
+  };
+  const grid = runInSteps(asks(), { urgency: SOON });
+  const done = await beside<OpenMade>(
+    async (o) => askFire<'open'>({ what: 'open', open: (await grid.done)! }, o),
+    () => finish(openSteps(grid.now()!)),
+    (made) => made.flatMap(({ made: m }) => m.grids),
+    (made, picked) => writeOpen(made, TEXT, picked),
+    () => {},
+  );
+  useStore.getState().setUi({ status: done ? done.stopped || 'The three open sides are singed, on both halves. Ctrl+Z puts them back.' : 'The open sides are burnt already.' });
+}
+
 export async function burnTheEdges(): Promise<void> {
+  if (useStore.getState().project.opening) return burnTheOpenSides();
   // (a burn before this one, and the pieces as they are after it)
   do {
     await whenFinished();
