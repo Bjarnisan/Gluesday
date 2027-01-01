@@ -37,6 +37,8 @@ export interface FontImpl extends LayoutFont {
   prepare?(env: LetterEnv): Promise<void>;
   /** Turns placed glyphs into paper pieces (letters only; generic backings are added by the caller). */
   build(glyphs: PlacedGlyph[], env: LetterEnv): PieceSource[];
+  /** Each letter is made without a look at the others: one by one gives the same pieces in the same order. */
+  apart?: true;
   /** Backing used when the layer says 'font'. */
   defaultBacking: 'none' | 'chip' | 'outline';
   /** The font draws its own backing for these modes (generic backing code skips them). */

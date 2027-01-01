@@ -3,22 +3,42 @@
  * OWNER: panels/viewport agent.
  */
 import { useStore } from '../../state/store';
+import { afterPaint } from '../../util/afterPaint';
 import { layoutOf } from '../../render/capture/caps';
 import { stepZoom } from './wheelZoom';
 import { clampPanToSurface } from './panClamp';
 import { currentWorkSurface } from './workSurfaceView';
 
 let viewportEl: HTMLElement | null = null;
+/**
+ * The size of the view as the browser told it last. Asked of the element itself in the middle of a change, everything that the change put on
+ * the page is laid out there and then: with a new card of 150 pieces half of the longest stop.
+ */
+let kept: { w: number; h: number } | null = null, watch: ResizeObserver | null = null;
+/** A fit that went by `kept`, until the next picture: should the view turn out to have another size in that one, it is done again. */
+let fitAgain: (() => void) | null = null;
 
 /** Called by the Viewport to register its element (for sizes). */
 export function registerViewportElement(el: HTMLElement | null): void {
   viewportEl = el;
+  watch?.disconnect();
+  watch = kept = fitAgain = null;
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  watch = new ResizeObserver(() => {
+    // (between layout and painting: nothing is laid out for this)
+    kept = { w: el.clientWidth, h: el.clientHeight };
+    const again = fitAgain;
+    fitAgain = null;
+    again?.();
+  });
+  watch.observe(el);
 }
 
 export const MIN_ZOOM = 0.03;
 export const MAX_ZOOM = 8;
 
 function size(): { w: number; h: number } {
+  if (kept?.w && kept.h) return kept;
   return { w: viewportEl?.clientWidth || 800, h: viewportEl?.clientHeight || 600 };
 }
 
@@ -58,6 +78,9 @@ export function zoomToFit(margin = 44): void {
   const strip = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.page-strip');
   const taken = strip?.offsetParent ? strip.offsetParent.clientHeight - strip.offsetTop : 0;
   zoomToRect(fitRect(), margin, Math.max(margin, taken + 10));
+  if (!kept) return;
+  const again = (fitAgain = (): void => zoomToFit(margin));
+  afterPaint(() => { if (fitAgain === again) fitAgain = null; });
 }
 
 /** Fit a rectangle (canvas px) into the viewport. */

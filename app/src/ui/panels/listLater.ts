@@ -1,12 +1,10 @@
 /**
- * Many pieces that arrive at once (a paste) come into the list one picture after they are on the card. Their rows are the largest part of
- * what the browser lays out and paints then; in one picture with all the rest a key waited twice as long. What the list shows till then is
- * the whole list as it was, its marks too, never half of each.
+ * Many pieces that arrive at once (a paste) come into the list one picture after they are on the card (util/oneLater.ts). Their rows are the
+ * largest part of what the browser lays out and paints then. What the list shows till then is the whole list as it was, its marks too, never
+ * half of each.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import type { ID } from '../../model/types';
-import { afterPaint } from '../../util/afterPaint';
+import { useOneLater } from '../../util/oneLater';
 import type { ListView } from './listView';
 
 /** From this many new pieces on. Fewer are there at once. */
@@ -22,20 +20,6 @@ export function manyJoined(was: ListView, now: ListView): boolean {
 
 /** The list and its picks as they are to be shown now; `catchUp`: at once, for a key that goes to a row that is not there yet. */
 export function useListLater(view: ListView, selection: ID[]): { view: ListView; selection: ID[]; catchUp: () => void } {
-  const shown = useRef<{ view: ListView; selection: ID[] } | null>(null), waited = useRef(false);
-  const [, come] = useState(0);
-  const late = !waited.current && !!shown.current && shown.current.view !== view && manyJoined(shown.current.view, view);
-  const out = late ? shown.current! : { view, selection };
-  useLayoutEffect(() => {
-    if (late) return;
-    shown.current = out;
-    waited.current = false;
-  });
-  const now = useRef(() => {});
-  now.current = () => {
-    waited.current = true;
-    come((n) => n + 1);
-  };
-  useLayoutEffect(() => (late ? afterPaint(() => now.current()) : undefined), [late]);
-  return { ...out, catchUp: () => void (late && flushSync(now.current)) };
+  const { value, catchUp } = useOneLater({ view, selection }, (was, now) => was.view !== now.view && manyJoined(was.view, now.view));
+  return { ...value, catchUp };
 }
