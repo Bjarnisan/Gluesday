@@ -7,7 +7,7 @@ import { resolveLook } from '../../../model/look';
 import { SHEET, type PageId } from '../../../model/pages';
 import { getPaperType } from '../../../model/papers';
 import type { Layer, Project } from '../../../model/types';
-import type { Scene3D } from '../../../three/scene3d';
+import type { Mesh3D, Scene3D } from '../../../three/scene3d';
 import { alongFold, bookSize, ease, onPage, type Book, type Map3, type V3 } from './book';
 
 /** The leaf on the other side of the fold, on the same face of the card. */
@@ -69,6 +69,30 @@ export function reaches(b: Book, page: PageId, position: Float32Array, mm: numbe
   }
   return had.mm < mm;
 }
+
+const splits = new WeakMap<Float32Array, { mine: Mesh3D; over: Mesh3D } | null>();
+/**
+ * A sheet that lies over the fold as two with the same points: what is on its own leaf, and what is past the crease. Shade, light and what shines through a sheet
+ * are worked out leaf by leaf (three/render/lighting.ts). Null: all of it is on the one. Once for a mesh.
+ */
+export function parted(b: Book, page: PageId, mesh: Mesh3D): { mine: Mesh3D; over: Mesh3D } | null {
+  const had = splits.get(mesh.position);
+  if (had !== undefined) return had;
+  const P = mesh.position, I = mesh.index, two: { index: number[]; groups: Mesh3D['groups'] }[] = [{ index: [], groups: [] }, { index: [], groups: [] }];
+  for (const g of mesh.groups) {
+    for (const t of two) t.groups.push({ part: g.part, start: t.index.length, count: 0 });
+    for (let i = g.start; i < g.start + g.count; i += 3) {
+      const [u, v, w] = [I[i], I[i + 1], I[i + 2]], to = two[beforeCrease(b, page, (P[3 * u] + P[3 * v] + P[3 * w]) / 3, (P[3 * u + 1] + P[3 * v + 1] + P[3 * w + 1]) / 3) < 0 ? 1 : 0];
+      to.index.push(u, v, w);
+      to.groups[to.groups.length - 1].count += 3;
+    }
+  }
+  const [mine, over] = two.map((t) => ({ ...mesh, index: Uint32Array.from(t.index), groups: t.groups })), out = mine.index.length && over.index.length ? { mine, over } : null;
+  splits.set(mesh.position, out);
+  return out;
+}
+/** Where a spot past the fold is on the page across it. */
+export const acrossAt = (b: Book, page: PageId, x: number, y: number): [number, number] => fromSheet(b, ACROSS[page], ...toSheet(b, page, x, y));
 
 const dot = (a: V3, c: V3): number => a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
 const unit = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };

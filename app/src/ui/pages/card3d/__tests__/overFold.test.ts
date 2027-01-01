@@ -45,7 +45,7 @@ async function posed(p: Project, fold: FoldKind, theta: number, stand = 0): Prom
 function overOther({ scene, book }: { scene: Scene3D; book: Book }, page: PageId, id: string, theta: number, far: number): number[] {
   const leaf = placedPages(book, { theta, lag: 0, stand: 0, flip: 0 })(ACROSS[page]), p: V3 = [0, 0, 0], n: V3 = [0, 0, 0], out: number[] = [];
   leaf(W / 2, -H / 2, 0, 0, 0, 1, p, n);
-  const flat = [...book.pages[page].sheets.slice(1), ...book.pages[page].solids].filter((s) => s.layerId === id), now = [...scene.sheets, ...scene.solids].filter((s) => s.layerId === id);
+  const flat = [...book.pages[page].sheets.slice(1), ...book.pages[page].solids].filter((s) => s.layerId === id), now = [...scene.sheets, ...scene.solids].filter((s) => s.layerId === id && !s.id.endsWith('~over the fold'));
   expect(now.length, id).toBe(flat.length);
   now.forEach((s, i) => { const a = flat[i].mesh.position, b = s.mesh.position; for (let k = 0; k < a.length; k += 3) if (beforeCrease(book, page, a[k], a[k + 1]) < -far) out.push((b[k] - p[0]) * n[0] + (b[k + 1] - p[1]) * n[1] + (b[k + 2] - p[2]) * n[2] - (a[k + 2] - T)); });
   return out;

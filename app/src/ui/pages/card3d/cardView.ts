@@ -5,7 +5,7 @@
 import { engine } from '../../../engine/Engine';
 import { openPage, PAGE_IDS, pageProject, type PageId } from '../../../model/pages';
 import { straightEdge } from '../../../crumple/record';
-import type { Project } from '../../../model/types';
+import type { Background, Project } from '../../../model/types';
 import type { LightInfo, RenderInput } from '../../../render/contracts';
 import { getPaperType } from '../../../model/papers';
 import { lazyHands } from '../../../hands/who';
@@ -77,6 +77,10 @@ interface Live {
   seen: { target: V3; widthMm: number; heightMm: number; edge: V3[]; card: Mesh3D[]; desk: readonly [number, number] } | null;
 }
 
+/** Is the open page to have a scene of its own here: the editor's ends at the fold, and something lies over it (pageProject). */
+const pastOf = (v: Pick<Live, 'project' | 'inputs'>): Background['past'] => v.inputs[openPage(v.project)].project.background.past;
+const withPast = (v: Pick<Live, 'project' | 'inputs'>, input: RenderInput): RenderInput => { const past = pastOf(v); return past ? { ...input, project: { ...input.project, background: { ...input.project.background, past } } } : input; };
+
 /** The page that is open as a flat card has it (the book bends it): made again when it has changed (its hot glue comes with `open`). */
 interface Flat { builder: SceneBuilder; of: string; scene: Scene3D | null; dented?: PageDent; /** of a page that is not in the picture yet (provider.ready) */ next?: { of: string; scene: Scene3D }; /** whose turn the builder is: who finds another's here stops */ turn?: object }
 function* flattenedSteps(f: Flat, open: Scene3D, input: RenderInput, light: LightInfo): Generator<void, Scene3D> {
@@ -144,7 +148,7 @@ function* makeSteps(v: Pick<Live, 'project' | 'inputs' | 'builders'>, open: Scen
   let whole = false;
   try {
     for (const page of PAGE_IDS)
-      if (page === shownPage) pages[page] = sheet || dents ? yield* flattenedSteps(flat, open, input, light) : open;
+      if (page === shownPage) pages[page] = sheet || dents || pastOf(v) ? yield* flattenedSteps(flat, open, withPast(v, input), light) : open;
       // (each page has a builder of its own that stays: a page that did not change is there at once)
       else pages[page] = (following[page] = yield* followSteps({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true, dented: dents?.[page] }, came, (v.builders[page] ??= new SceneBuilder()))).scene;
     yield;
@@ -203,9 +207,9 @@ const provider = (v: Live): ScenePose => ({
   },
   *ready(scene, input, light) {
     const { made } = v;
-    if (!made || !(made.book.crumple?.gentle || made.book.dents) || made.flat.of === scene.version) return;
+    if (!made || !(made.book.crumple?.gentle || made.book.dents || pastOf(v)) || made.flat.of === scene.version) return;
     // (the picture goes on asking for the page as it is; if it has to make it meanwhile, this is given up)
-    const { flat } = made, mine = (flat.turn = {}), steps = flat.builder.buildSteps(input, { light, flat: true, dented: flat.dented, later: () => {} });
+    const { flat } = made, mine = (flat.turn = {}), steps = flat.builder.buildSteps(withPast(v, input), { light, flat: true, dented: flat.dented, later: () => {} });
     for (;;) {
       const r = steps.next();
       if (r.done) return void (flat.next = { of: scene.version, scene: r.value });
@@ -218,7 +222,7 @@ const provider = (v: Live): ScenePose => ({
     else {
       const pages = { ...v.made.book.pages };
       for (const [page, f] of Object.entries(v.made.pages)) pages[page as PageId] = f.scene;
-      pages[openPage(v.project)] = v.made.book.crumple?.gentle || v.made.book.dents ? flattened(v.made.flat, scene, input, light) : scene;
+      pages[openPage(v.project)] = v.made.book.crumple?.gentle || v.made.book.dents || pastOf(v) ? flattened(v.made.flat, scene, withPast(v, input), light) : scene;
       if (versionsOf(pages) !== v.made.of) Object.assign(v.made, finish(stoodSteps(v, pages)));
     }
     const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
