@@ -109,6 +109,25 @@ describe('a round strand', () => {
     expect(Math.max(...near.map((q) => Math.hypot(q[0] - y, q[1] - z)))).toBeLessThan(1.35 * 3.2 / 2 + 0.5);
   }, 60_000);
 
+  it('wool of a card saved with 1.1.0 stays as it was there, in 3D paper and in a photo, until it is brought up to date', async () => {
+    const now = strand('a', across(31), { yarn: 'wool' }), was: CraftLayer = { ...now, roundV: 1 }, B = new SceneBuilder(), input = await build({ ...card(), layers: [was] }), s = B.build(input, {});
+    const hairs = (q: Scene3D) => q.solids.find((x) => x.strand?.part === 'hairs')!.strand!, numbers = (q: Scene3D): number[] => [...new Set(Array.from(hairs(q).shade).filter((_, k) => k % 2 === 1))];
+    // (the numbers were compared with the code of 1.1.0, as was every point of eight such strands: even bands of down, four on each of its plies, and no tuft)
+    expect([body(s, 'a').mesh.index.length / 3, s.solids.find((x) => x.strand?.part === 'hairs')!.mesh.index.length / 3]).toMatchInlineSnapshot(`
+      [
+        5536,
+        4024,
+      ]
+    `);
+    expect(numbers(s).filter((v) => v < 0).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, k) => k - 16));
+    expect(Math.max(...numbers(s))).toBeLessThanOrEqual(1);
+    expect(hairs(s).tuft).toBeUndefined();
+    const late = await build({ ...card(), layers: [now] }), t = B.build(late, {});
+    expect(body(t, 'a').meshVersion).not.toBe(body(s, 'a').meshVersion);
+    expect(Math.max(...numbers(t))).toBeGreaterThan(2);
+    expect([strandOf(input, input.layers[0])!.look.tuft, strandOf(late, late.layers[0])!.look.tuft]).toEqual([undefined, true]);
+  }, 60_000);
+
   it('under glued paper it is lower and broader, and no hair of it stands up there', async () => {
     for (const yarn of ['cord', 'wool'] as const) {
       const p = card(), sheet = createShapeLayer(p, 'rect', '#f4efe2'), paper = { ...sheet, id: 'sheet', seed: 3, width: 30 * MM, height: 30 * MM, transform: { ...sheet.transform, x: 45 * MM, y: 30 * MM, rotation: 0 } } as typeof sheet;
@@ -181,9 +200,9 @@ describe('what stays a raised picture', () => {
   }, 60_000);
 
   it('only new cord and wool have the mark, and only with the one it belongs to', () => {
-    expect((['cord', 'wool', 'pipe', 'tinsel'] as const).map((yarn) => createCraftLayer('yarn', 0, 0, { yarn }).roundV)).toEqual([1, 1, undefined, undefined]);
+    expect((['cord', 'wool', 'pipe', 'tinsel'] as const).map((yarn) => createCraftLayer('yarn', 0, 0, { yarn }).roundV)).toEqual([1, 2, undefined, undefined]);
     const p = card(), l = strand('a', across(30), { yarn: 'cord' });
-    p.layers = [l, { ...l, id: 'b', cordSim: undefined }, { ...l, id: 'c', roundV: 2 as unknown as 1 }];
-    expect(normalizeProject(JSON.parse(JSON.stringify(p))).layers.map((q) => (q as CraftLayer).roundV)).toEqual([1, undefined, undefined]);
+    p.layers = [l, { ...l, id: 'b', cordSim: undefined }, { ...l, id: 'c', roundV: 2 }, { ...l, id: 'd', yarn: 'wool', roundV: 2 }, { ...l, id: 'e', yarn: 'wool' }, { ...l, id: 'f', yarn: 'wool', roundV: 3 as unknown as 2 }];
+    expect(normalizeProject(JSON.parse(JSON.stringify(p))).layers.map((q) => (q as CraftLayer).roundV)).toEqual([1, undefined, undefined, 2, 1, undefined]);
   });
 });

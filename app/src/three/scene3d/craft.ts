@@ -347,7 +347,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
   // (burnt: what the fire left of it is in its picture only; but a ball made since stays one)
   const fire = layer.craft === 'pompom' && layer.bodyV === 1 && layer.burn && site.pxPerMm ? { map: layer.burn, pxPerMm: site.pxPerMm } : undefined, ball = layer.craft === 'pompom' && (!layer.burn || !!fire), wad = site.cotton ?? null, flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush, ball || !!wad || !!site.strand);
   const opacity = layer.opacity ?? 1;
-  const key = [site.spriteVersion, ...site.at, size, opacity, site.version, ...(site.photo && (layer.craft === 'pompom' || wad) ? ['photo'] : []), ...(site.strand ? ['round'] : [])].join('|');
+  const key = [site.spriteVersion, ...site.at, size, opacity, site.version, ...(site.photo && (layer.craft === 'pompom' || wad) ? ['photo'] : []), ...(site.strand ? [site.strand.look.tuft ? 'full' : 'round'] : [])].join('|');
   if (relief.last?.key === key) return relief.last.solids;
   const rest = restOf(site, size), eyes = eyesOf(site, size);
   const flip = a * -d - b * -c < 0;

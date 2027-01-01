@@ -319,7 +319,7 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     note('sewn');
   }
   if (l.kind === 'craft' && (l.craft === 'thread' || l.craft === 'yarn')) {
-    const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'pipe' || l.yarn === 'tinsel' ? N.PIPE_MARK : N.REST_MARK) };
+    const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'pipe' || l.yarn === 'tinsel' ? N.PIPE_MARK : N.REST_MARK), ...((l.yarn ?? 'wool') === 'wool' ? N.WOOL_MARK : {}) };
     if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV' | 'fitV' | 'cordV' | 'cordSim' | 'underV' | 'roundV' | 'pipeV' | 'furV' | 'stemV'] !== v)) {
       Object.assign(l, want);
       note('sewn');
