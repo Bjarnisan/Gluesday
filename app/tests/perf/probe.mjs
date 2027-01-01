@@ -49,11 +49,11 @@ const MADE_OF = [
 ];
 /** The browser's own work (drawing excepted), by the names it gives it. */
 const OWN = [[/^(UpdateLayoutTree|Layout|PrePaint|Paint|Layerize|UpdateLayer|UpdateLayerTree|Commit|IntersectionObserverController::computeIntersections|HitTest)$/, 'the browser: laying out and painting the panels'], [/GC/, 'memory cleared up']];
-/** From a trace of the browser: every task of the page's thread that was a stop, and the functions that ran in it. */
-export function madeOf(trace) {
+/** From a trace of the browser: every task of the page's thread that was a stop (from `least` ms on), and the functions that ran in it. */
+export function madeOf(trace, least = COUNTS_FROM) {
   const events = JSON.parse(trace.toString()).traceEvents, main = events.find((e) => e.name === 'thread_name' && e.args.name === 'CrRendererMain' && events.some((o) => o.pid === e.pid && o.tid === e.tid && o.name === 'FunctionCall'));
   const when = (name) => events.find((e) => e.name === name)?.ts ?? 0;
-  const here = events.filter((e) => e.pid === main?.pid && e.tid === main?.tid && e.ph === 'X'), tasks = here.filter((e) => /RunTask$/.test(e.name) && e.dur >= COUNTS_FROM * 1000 && e.ts > when('stops-from') && e.ts < when('stops-to')), native = OWN.map(([name, label]) => [here.filter((e) => name.test(e.name)), label]);
+  const here = events.filter((e) => e.pid === main?.pid && e.tid === main?.tid && e.ph === 'X'), tasks = here.filter((e) => /RunTask$/.test(e.name) && e.dur >= least * 1000 && e.ts > when('stops-from') && e.ts < when('stops-to')), native = OWN.map(([name, label]) => [here.filter((e) => name.test(e.name)), label]);
   const by = new Map(), up = new Map(), parts = new Map(), hot = new Map(), one = { parts: new Map(), hot: new Map() }, worst = tasks.reduce((a, e) => (e.dur > (a?.dur ?? 0) ? e : a), null), put = (m, k, ms) => m.set(k, (m.get(k) ?? 0) + ms), within = (list, t) => list.find((e) => t >= e.ts && t < e.ts + e.dur);
   // (the workers have profiles of their own)
   const mine = events.find((e) => e.name === 'Profile' && e.pid === main?.pid && e.tid === main?.tid);
