@@ -2,12 +2,10 @@
 # page does, fail on purpose twice, remove. Nothing outside -Work is written but one registry key of its own under
 # HKCU\Software, which it deletes. No internet: the release is served from this computer.
 #
-#   e2e.ps1 -Work <new folder> -Parts <folder> -PartsList <file> -Lock <file> -Dist <built app> [-Port 8850]
+#   e2e.ps1 -Work <new folder> -Parts <folder> -Dist <built app> [-Port 8850]
 param(
     [Parameter(Mandatory = $true)][string]$Work,
     [Parameter(Mandatory = $true)][string]$Parts,
-    [Parameter(Mandatory = $true)][string]$PartsList,
-    [Parameter(Mandatory = $true)][string]$Lock,
     [Parameter(Mandatory = $true)][string]$Dist,
     [int]$Port = 8850,
     [switch]$Built   # the setups in -Work are there already
@@ -52,25 +50,28 @@ function Wait-For([scriptblock]$what, [int]$seconds = 60) {
 function Get-Installed { (Get-Content -Raw (Join-Path $app "app\package.json") | ConvertFrom-Json).version }
 
 # --- three setups ----------------------------------------------------------------------------------
-$build = Join-Path $PSScriptRoot "build.ps1"
 if (-not $Built) {
-    Step "Building 1.0.0, a newer 1.1.0 and a broken 1.2.0"
-    & $build -Parts $Parts -PartsList $PartsList -Lock $Lock -Dist $Dist -Arch x64 -Out (Join-Path $Work "v1")
-    & $build -Parts $Parts -PartsList $PartsList -Lock $Lock -Dist $Dist -Arch x64 -Out (Join-Path $Work "v2") -TestVersion 1.1.0
-    # broken: fastapi that cannot be read by Python
+    Step "Building 1.0.0, a newer 1.1.0 and a broken 1.2.0, side by side"
+    # broken: a fastapi that Python cannot read, with a lock file that allows it
     $bad = Join-Path $Work "badparts"
-    New-Item -ItemType Directory -Force (Join-Path $bad "wheels") | Out-Null
-    Copy-Item (Join-Path $Parts "*.zip") $bad
-    Copy-Item (Join-Path $Parts "wheels\*.whl") (Join-Path $bad "wheels")
-    $wheel = @(Get-ChildItem (Join-Path $bad "wheels") -Filter fastapi-*.whl)[0].FullName
+    New-Item -ItemType Directory -Force $bad | Out-Null
+    Copy-Item (Join-Path $Parts "x64") $bad -Recurse -Force
+    $wheel = @(Get-ChildItem (Join-Path $bad "x64\packages") -Filter fastapi-*.whl)[0].FullName
     $was = (Get-FileHash $wheel).Hash.ToLowerInvariant()
     $zip = [IO.Compression.ZipFile]::Open($wheel, "Update")
     try {
         $zip.GetEntry("fastapi/__init__.py").Delete()
         $w = New-Object IO.StreamWriter ($zip.CreateEntry("fastapi/__init__.py").Open()); $w.Write("this is broken ("); $w.Dispose()
     } finally { $zip.Dispose() }
-    [IO.File]::WriteAllText((Join-Path $bad "lock.txt"), (Get-Content -Raw $Lock).Replace($was, (Get-FileHash $wheel).Hash.ToLowerInvariant()), $utf8)
-    & $build -Parts $bad -PartsList $PartsList -Lock (Join-Path $bad "lock.txt") -Dist $Dist -Arch x64 -Out (Join-Path $Work "v3") -TestVersion 1.2.0
+    $lock = Join-Path (Split-Path (Split-Path $PSScriptRoot)) "backend\requirements-light.lock.txt"
+    [IO.File]::WriteAllText((Join-Path $bad "lock.txt"), (Get-Content -Raw $lock).Replace($was, (Get-FileHash $wheel).Hash.ToLowerInvariant()), $utf8)
+    $build = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'build.ps1')`" -Arch x64 -Dist `"$Dist`""
+    $jobs = @(
+        "$build -Parts `"$Parts`" -Out `"$Work\v1`"",
+        "$build -Parts `"$Parts`" -Out `"$Work\v2`" -TestVersion 1.1.0",
+        "$build -Parts `"$bad`" -Lock `"$bad\lock.txt`" -Out `"$Work\v3`" -TestVersion 1.2.0"
+    ) | ForEach-Object { $p = Start-Process powershell -ArgumentList $_ -PassThru -NoNewWindow; $null = $p.Handle; $p }
+    foreach ($p in $jobs) { $p.WaitForExit(); if ($p.ExitCode) { throw "A build failed." } }
 }
 $v1 = Join-Path $Work "v1\Gluesday-Setup-x64.exe"
 $v2 = Join-Path $Work "v2\Gluesday-Setup-x64.exe"

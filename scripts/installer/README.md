@@ -9,20 +9,20 @@ Windows has itself; nothing is downloaded while building.
 | `build.ps1` | makes both setup files and `latest.json` |
 | `parts.json` | which Python zips, and their SHA-256 |
 | `Setup.cs`, `Launcher.cs`, `Common.cs`, `Installed.cs` | the setup program, and `Gluesday.exe` (starts and removes) |
-| `make-standin.ps1`, `e2e.ps1` | trying it all without downloading anything, from install to removal |
+| `e2e.ps1` | tries it all in a folder of its own, from install to removal |
 
 ## The parts (once for each Python version)
 
-A folder outside the repository:
+A folder outside the repository, with `x64` and `arm64` in it, each with:
 
-- `python-3.14.N-embed-amd64.zip` and `python-3.14.N-embed-arm64.zip` from https://www.python.org/downloads/windows/
-  ("Windows embeddable package"). Compare each file's SHA-256 with the one python.org publishes, then write it into
-  `parts.json`.
-- `wheels\`: the packages of `backend\requirements-light.lock.txt`, fetched with any pip:
+- `python\`: the "Windows embeddable package" from https://www.python.org/downloads/windows/ (now
+  `python-3.14.11-embed-amd64.zip` / `-arm64.zip`). `parts.json` names the file and its SHA-256; for another Python,
+  compare the new file's sum with the one python.org publishes and write both there.
+- `packages\`: the wheels of `backend\requirements-light.lock.txt`, fetched with any pip:
 
   ```powershell
-  python -m pip download -r backend\requirements-light.lock.txt --require-hashes --only-binary=:all: --no-deps --platform win_amd64 --python-version 3.14 -d <parts>\wheels
-  python -m pip download -r backend\requirements-light.lock.txt --require-hashes --only-binary=:all: --no-deps --platform win_arm64 --python-version 3.14 -d <parts>\wheels
+  python -m pip download -r backend\requirements-light.lock.txt --require-hashes --only-binary=:all: --no-deps --platform win_amd64 --python-version 3.14 -d <parts>\x64\packages
+  python -m pip download -r backend\requirements-light.lock.txt --require-hashes --only-binary=:all: --no-deps --platform win_arm64 --python-version 3.14 -d <parts>\arm64\packages
   ```
 
   `build.ps1` checks every wheel against the hashes of the lock file.

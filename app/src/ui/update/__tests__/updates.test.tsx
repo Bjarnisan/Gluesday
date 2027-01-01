@@ -127,7 +127,10 @@ describe('Update', () => {
   const dirty = () => useStore.setState({ dirty: true });
 
   it('saves the card first, then asks the helper, and loads the page again when the new one answers', async () => {
+    useStore.setState({ savedName: 'Gran' });
     dirty();
+    const session = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { setItem: (k: string, v: string) => void session.set(k, v) });
     const reload = vi.fn(() => did.log.push('reload'));
     setReload(reload);
     helper(answer({ version: '1.1.0', run: 'a' }), new Error('the helper is away'), info({ current: '1.1.0', newer: null, run: 'b' }));
@@ -135,6 +138,7 @@ describe('Update', () => {
     expect(did.log.slice(0, 3)).toEqual(['save', 'autosave', 'POST /api/update/start']);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(did.log.at(-1)).toBe('reload');
+    expect(session.get('gluesday.reopen')).toBe('Gran');
   });
   it('a card that is not saved: no update', async () => {
     dirty();

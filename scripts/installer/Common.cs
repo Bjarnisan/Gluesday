@@ -115,7 +115,7 @@ namespace Gluesday
         {
             Directory.CreateDirectory(LogDir);
             var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"));
-            psi.Arguments = "/d /c \"\"" + Python(dir) + "\" -u -B \"" + Path.Combine(dir, @"backend\server.py") + "\" 1>>\""
+            psi.Arguments = "/d /c \"\"" + Python(dir) + "\" -u \"" +Path.Combine(dir, @"backend\server.py") + "\" 1>>\""
                 + Path.Combine(LogDir, "console.out.log") + "\" 2>>\"" + Path.Combine(LogDir, "console.err.log") + "\"\"";
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;

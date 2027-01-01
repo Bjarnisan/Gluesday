@@ -2,23 +2,22 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\installer\build.ps1 -Parts <folder> -Out <folder>
 #
-# <Parts> holds what is not made here: Python's "embeddable" zips from python.org and, in wheels\, the packages of
-# backend\requirements-light.lock.txt. Every one is checked against a SHA-256 written in the repository (parts.json,
-# the lock file). Nothing is downloaded. The compiler is the one Windows has.
+# <Parts> holds what is not made here, one folder for x64 and one for arm64: python\ with Python's "embeddable" zip from
+# python.org, and packages\ with the wheels of backend\requirements-light.lock.txt. Every one is checked against a
+# SHA-256 written in the repository (parts.json, the lock file). Nothing is downloaded. The compiler is the one Windows has.
 param(
     [Parameter(Mandatory = $true)][string]$Parts,
     [Parameter(Mandatory = $true)][string]$Out,
     [string[]]$Arch = @("x64", "arm64"),
     [string]$Dist,                # a built app to carry; without it the app is built now (app\dist)
-    [string]$PartsList,           # (tests: another list of parts, another lock file, another version)
-    [string]$Lock,
+    [string]$Lock,                # (tests: another lock file, another version)
     [string]$TestVersion
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem, System.Drawing
 $here = $PSScriptRoot
 $root = [IO.Path]::GetFullPath((Join-Path $here "..\.."))
-if (-not $PartsList) { $PartsList = Join-Path $here "parts.json" }
+$PartsList = Join-Path $here "parts.json"
 if (-not $Lock) { $Lock = Join-Path $root "backend\requirements-light.lock.txt" }
 $full = { param($p) $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p) }
 $Parts = & $full $Parts
@@ -48,16 +47,17 @@ if (-not $locked.Count) { throw "No packages in $Lock" }
 function Find-Parts([string]$a) {
     $want = $list.python.$a
     if (-not $want) { throw "$PartsList has no Python for $a" }
-    $zips = @(Get-ChildItem -Path $Parts -Filter $want.file -File)
-    if ($zips.Count -ne 1) { throw "$($zips.Count) files in $Parts fit '$($want.file)': there must be one." }
+    $folder = Join-Path $Parts $a
+    $zips = @(Get-ChildItem -Path (Join-Path $folder "python") -Filter $want.file -File)
+    if ($zips.Count -ne 1) { throw "$folder\python has no $($want.file)." }
     $is = Get-Sha $zips[0].FullName
     if (-not $want.sha256) { throw "$PartsList has no SHA-256 for $($zips[0].Name). The file here has $is : compare it with python.org's, then write it there." }
     if ($is -ne $want.sha256.ToLowerInvariant()) { throw "$($zips[0].Name) is not the file of $PartsList (it has $is)." }
     $tag = if ($a -eq "x64") { "win_amd64" } else { "win_arm64" }
-    $all = @(Get-ChildItem -Path (Join-Path $Parts "wheels") -Filter *.whl -File | Where-Object { $_.Name -like "*-any.whl" -or $_.Name -like "*-$tag.whl" })
+    $all = @(Get-ChildItem -Path (Join-Path $folder "packages") -Filter *.whl -File | Where-Object { $_.Name -like "*-any.whl" -or $_.Name -like "*-$tag.whl" })
     $wheels = foreach ($pkg in $locked.Keys) {
         $mine = @($all | Where-Object { ($_.Name -split '-')[0].Replace('.', '_').ToLowerInvariant() -eq $pkg -and ($_.Name -split '-')[1] -eq $locked[$pkg].Version })
-        if ($mine.Count -ne 1) { throw "$($mine.Count) wheels of $pkg $($locked[$pkg].Version) for $tag in $Parts\wheels: there must be one." }
+        if ($mine.Count -ne 1) { throw "$($mine.Count) wheels of $pkg $($locked[$pkg].Version) for $tag in $folder\packages: there must be one." }
         if ($locked[$pkg].Sha -notcontains (Get-Sha $mine[0].FullName)) { throw "$($mine[0].Name) has another SHA-256 than the lock file allows." }
         $mine[0].FullName
     }

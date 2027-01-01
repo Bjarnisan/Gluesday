@@ -6,6 +6,7 @@
  */
 import { create } from 'zustand';
 import { APP_NAME } from '../kit';
+import { REOPEN_KEY } from '../../project/lastCard';
 import { useStore } from '../../state/store';
 
 /** The helper's answer. */
@@ -158,6 +159,16 @@ export function setReload(f: () => void): void {
   reload = f;
 }
 
+/** The saved card that is open comes back by itself once the page is loaded again (project/lastCardQuestion.ts). */
+function reopenAfter(): void {
+  const name = useStore.getState().savedName;
+  try {
+    if (name) sessionStorage.setItem(REOPEN_KEY, name);
+  } catch {
+    /* the page asks instead */
+  }
+}
+
 const failed = (problem: string): void => set({ step: 'idle', problem });
 
 export async function startUpdate(): Promise<void> {
@@ -183,6 +194,7 @@ export async function startUpdate(): Promise<void> {
     if (a.current === to) {
       // what was changed while it was away is saved too
       if (!(await saveFirst())) return failed(`${APP_NAME} is updated. Save your card, then close the window and start ${APP_NAME} again.`);
+      reopenAfter();
       return reload();
     }
     if (a.phase === 'failed') return failed(a.why ?? 'The update did not work.');
