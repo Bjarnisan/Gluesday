@@ -121,7 +121,10 @@ const K = {
     const files = import.meta.glob('../../src/raytrace/shape/beside.ts'), load = Object.values(files)[0] as (() => Promise<any>) | undefined, B = await load?.();
     if (!B) return K.photo(told);
     if (forget) B.forgetSettled();
-    const i = wholeInput(engine.renderInput(st().project)), beside = B.settleBeside(count);
+    const glued = Object.values(import.meta.glob('../../src/three/scene3d/photoGlue.ts'))[0], G: any = await glued?.();
+    // (as a photo: its hot glue is worked out in workers first, and only then the sheets are made)
+    await G?.photoGlue?.([wholeInput(engine.renderInput(st().project))]);
+    const i = wholeInput(engine.renderInput(st().project)), beside = ((await (Object.values(import.meta.glob('../../src/raytrace/shape/sceneBeside.ts'))[0] as any)?.())?.sceneBeside ?? B.settleBeside)(count);
     const scene = await stepped(photo.buildSteps(i, { light: lightOf(i), photo: LIFE, beside } as any), beside, told);
     beside.close();
     // (as a photo: the structure of its papers comes from a worker)
