@@ -18,37 +18,35 @@ export interface Runs {
 }
 
 /** All 0 between two uses. (Only the runner's own work lies in between: nothing here yields.) */
-let scratch: WeakRef<Float32Array> | null = null;
+let scratch: WeakRef<{ acc: Float32Array; touched: Uint8Array }> | null = null;
 
 export function coverRuns(rings: readonly Ring[], w: number, h: number): Runs {
-  const stride = w + 2, size = (stride * h + 3) & ~1, had = scratch?.deref(), acc = had && had.length >= size ? had : new Float32Array(size), pairs = new Float64Array(acc.buffer, 0, size >> 1);
+  const stride = w + 2, size = stride * h + 2, had = scratch?.deref();
+  const mine = had && had.acc.length >= size ? had : { acc: new Float32Array(size), touched: new Uint8Array((size >> 6) + 1) }, { acc, touched } = mine;
   // (if something fails in between it is not used again)
   scratch = null;
-  addSides(acc, rings, w, h);
-  let y0 = Infinity, y1 = -Infinity;
-  for (const r of rings) for (const p of r) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
-  const first = Math.max(0, Math.floor(y0)), end = Math.min(h, Math.ceil(y1) + 1), at = new Int32Array(h + 1), x: number[] = [], v: number[] = [];
-  for (let y = 0; y < h; y++) {
-    at[y] = x.length;
-    if (!(y >= first && y < end)) continue;
-    const ls = y * stride, le = ls + stride;
-    let s = 0;
-    // (two at a time: nearly all of them are 0)
-    for (let q = ls >> 1; q < (le + 1) >> 1; q++) {
-      if (pairs[q] === 0) continue;
-      for (let k = Math.max(ls, 2 * q); k < Math.min(le, 2 * q + 2); k++) {
-        const a = acc[k];
-        if (a === 0) continue;
-        acc[k] = 0;
-        if (k - ls >= w) continue;
-        s += a;
-        x.push(k - ls);
-        v.push(Math.fround(coverOf(s)));
-      }
+  addSides(acc, rings, w, h, 0, 0, 1, true, touched);
+  const at = new Int32Array(h + 1), x: number[] = [], v: number[] = [], last = (stride * h - 1) >> 6;
+  let y = 0, s = 0;
+  /** From here on it is row `to`. */
+  const row = (to: number): void => { while (y < to) at[++y] = x.length; s = 0; };
+  for (let q = touched.indexOf(1); q >= 0; q = touched.indexOf(1, q + 1)) {
+    touched[q] = 0;
+    for (let k = q << 6, end = k + 64; k < end; k++) {
+      const a = acc[k];
+      if (a === 0) continue;
+      acc[k] = 0;
+      if (q > last && k >= stride * h) continue;
+      const to = Math.floor(k / stride), X = k - to * stride;
+      if (to !== y) row(to);
+      if (X >= w) continue;
+      s += a;
+      x.push(X);
+      v.push(Math.fround(coverOf(s)));
     }
   }
-  at[h] = x.length;
-  scratch = new WeakRef(acc);
+  row(h);
+  scratch = new WeakRef(mine);
   return { w, h, at, x, v };
 }
 
