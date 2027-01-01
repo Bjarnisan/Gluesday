@@ -195,7 +195,7 @@ check('the untouched one is still shown after that', await p.evaluate(() => wind
   await q.goto(BASE);
   await real(q);
   await q.waitForTimeout(2500);
-  const look = () => q.evaluate(() => ({ parts: document.querySelector('.rp-body').children.length, drawn: !document.querySelector('.viewport-canvas').hasAttribute('data-blank') }));
+  const look = () => q.evaluate(() => ({ parts: document.querySelector('.rp-body').children.length, tabs: document.querySelectorAll('.rp-tabs [role="tab"]').length, drawn: !document.querySelector('.viewport-canvas').hasAttribute('data-blank') }));
   const early = await look();
   const took = await q.evaluate(async () => {
     const tab = [...document.querySelectorAll('.rightpanel [role="tab"]')].find((e) => /style/i.test(e.textContent)), t = performance.now();
@@ -210,7 +210,7 @@ check('the untouched one is still shown after that', await p.evaluate(() => wind
   await q.waitForFunction(() => !document.querySelector('.viewport-canvas').hasAttribute('data-blank'), null, { timeout: 90000 }).catch(() => {});
   await q.waitForTimeout(6000);
   const last = await look();
-  check('the other tabs are made after the picture', last.drawn && last.parts >= early.parts + 5, `${last.parts} parts`);
+  check('the other tabs are made after the picture', last.drawn && last.tabs > 1 && last.parts === early.parts + last.tabs - 1, `${last.parts} parts, ${last.tabs} tabs`);
   await b2.close();
 }
 // no room left: the cards come first
