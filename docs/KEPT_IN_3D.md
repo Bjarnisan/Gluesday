@@ -32,4 +32,23 @@ else changed. Found with a film of glue, by the tests (`docs/SPEED_TESTS.md`); i
 ## What it costs
 In 3D paper a sheet near which something moved asks whether the ground under it is another, and lies as it lay if not: a drag that stays clear makes as many
 sheets as before (`beyondBox.test.ts`). A card with a burnt edge takes longer when something is put down near that edge, because it was not done
-before: about 0.45 s on the slow cores of the cloud (2 s, if it did not keep how the card is cut up). In a photo a sheet with something within 0.8 mm is laid anew.
+before: see below. In a photo a sheet with something within 0.8 mm is laid anew.
+
+## The burnt edge, next to what was put down (1 Jan, `cloud/burnt-edge-quick`)
+A card of ordinary size, its edge burnt, with six pieces and two lines of glue; in the cloud, medians of 12 moves near the edge and 10 that stay clear, three runs.
+
+| One build after a move | Before | Now |
+|---|---|---|
+| near the edge | 701 ms, 934 steps | 372 ms, 258 steps |
+| clear of it | 303 ms | 319 ms (306 in a fourth run: the same but for the noise) |
+| longest single step, near the edge | 62 to 68 ms | 64 to 70 ms: the map of how far all is from the edge, in every build |
+| memory of the page after it | 128 MB | 115 MB |
+
+Most of the 0.4 s was all 293,000 points of the card, and those of the films on it, set out and bent anew; then the noise of the lift and a distance map of the
+whole sheet. Now `burntSheet.ts` keeps how the edge lifts where nothing holds it, looks only 3.5 mm round what does, compares the lift with the one before,
+and bends the points again where it is another (`bentAnew`), from the unrounded numbers they were first made from. The rest is copied. The same to the last
+bit: `burntHeld.test.ts` (it also counts the work: 1.7 million against 9.1), `samescene` with names, and 112 builds of four cards compared with the code before.
+Not so on a card that has a burnt hole as well: its mesh is bent round the hole first, with all that lies on it, and is another each time.
+
+**What is left:** about 260 of the 320 ms of every build of such a card, also of one where nothing near the edge moved, are the card's singed picture and that
+map (`build.ts` singedCard, firedBy). They go by the outline and the colour alone, and nothing keeps them. Not done here: another session works on that file.
