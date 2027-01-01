@@ -3,6 +3,7 @@
  * drawing anything. For samescene.mjs (is every number what it was?) and scenetimes.mjs (how long does it take?).
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { breathe } from '../../src/raytrace/photo/heavy';
 import { seenThrough } from '../../src/burn/underPage';
 import { hasHoles } from '../../src/model/burn';
 import * as assets from '../../src/assets/assetStore';
@@ -82,16 +83,16 @@ function run<T>(g: Generator<void, T>, told: Told): T {
   }
 }
 
-/** Work in steps with workers beside it, as a photo runs it: the page has its turn every 40 ms (heavy.ts breathe). */
+/** Work in steps with workers beside it, as a photo runs it (RayRenderer.ts gently): the page has its turn as often as there, and frames are waited for. */
 async function stepped<T>(g: Generator<void, T>, beside: { there(): Promise<void> }, told: Told): Promise<T> {
   const t0 = performance.now();
   told.longest = 0;
-  for (let since = t0; ; ) {
+  for (;;) {
     const t = performance.now(), r = g.next(), now = performance.now();
     told.longest = Math.max(told.longest, now - t);
     if (r.done) { told.ms = now - t0; return r.value; }
     await beside.there();
-    if (performance.now() - since > 40) { await new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = ok; c.port2.postMessage(0); }); since = performance.now(); }
+    await breathe();
   }
 }
 
@@ -142,7 +143,7 @@ const K = {
   /** The same for a photo, with workers beside the page as a photo has them; code without them does it on the spot. */
   async raysBeside(of: { input: any; scene: any }, told: Told = { ms: 0, longest: 0 }, count?: number) {
     const load = Object.values(import.meta.glob('../../src/raytrace/shape/sheetsBeside.ts'))[0], B: any = await load?.();
-    if (!B) return K.rays(of, told);
+    if (!B) { const { steps, end } = K.raysOf(of, 'photo'); return end(await stepped(steps, { there: () => Promise.resolve() }, told)); }
     const beside = B.sheetsBeside(count), { steps, end } = K.raysOf(of, 'photo', beside);
     // (they load while a photo paints its films)
     beside.warm();

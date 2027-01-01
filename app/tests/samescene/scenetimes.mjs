@@ -63,7 +63,8 @@ function dearest({ nodes, samples, timeDeltas }, n) {
   return [...own].sort((a, b) => b[1] - a[1]).slice(0, top).map(([k, ms]) => `${ms.toFixed(ms < 10 ? 1 : 0).padStart(8)}  ${k}`);
 }
 
-const browser = await browserOf(), sides = await Promise.all([serve(APP, browser, 5274), ...(old ? [serve(old.app, browser, 5273)] : [])]), [now, was] = await Promise.all(sides.map(measure));
+// (one after the other: each has workers beside its page, and together they would wait for each other)
+const browser = await browserOf(), sides = await Promise.all([serve(APP, browser, 5274), ...(old ? [serve(old.app, browser, 5273)] : [])]), [now, was] = [await measure(sides[0]), sides[1] && (await measure(sides[1]))];
 const ms = (r) => `${Math.round(r.ms)} (${Math.round(r.longest)})`;
 console.log(`${card}: ms (longest stretch without a stop)${old ? `, ${old.sha} -> now` : ''}`);
 now.forEach((r, i) => {
