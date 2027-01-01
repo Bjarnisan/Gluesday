@@ -9,6 +9,8 @@
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
+import { cardEdgeTool, snipped } from '../cut/cardOutline';
+import { makerSkill } from '../cut/cardTear';
 import { losesAtEdge, type PieceLines } from '../cut/overEdge';
 import { canStickOut, STAMP_HOLE_USUAL, sticksOut } from '../model/cardShapes';
 import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
@@ -53,6 +55,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.foiledAs': true,
   'Project.leggedAs': true,
   'Project.creasedAs': true,
+  'Project.snippedAs': true,
   'Project.woodAs': true,
   'Project.backedAs': true,
   'Project.sheenAs': true,
@@ -204,6 +207,7 @@ const SAY = {
   curl: () => 'Standing up, the two sides of the card bend a little.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
   foldCreases: () => 'In 3D paper the creases of a crumpled card run right up to its fold and over it.',
+  snips: () => 'The cuts of the decorative scissors round the card go on from each other.',
   backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
@@ -454,6 +458,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       // (2: only for a foot narrower than the card)
       if (d.opening && (!d.leggedAs || (d.opening.fold === 'top' && d.background.shape))) note('legs', 'card');
       d.leggedAs = NEW_CARD_MARKS.leggedAs;
+    }
+    if (d.snippedAs !== NEW_CARD_MARKS.snippedAs) {
+      d.snippedAs = NEW_CARD_MARKS.snippedAs;
+      if (d.background.shape && snipped(cardEdgeTool(d as Project)) && makerSkill(d as Project) < 1) note('snips', 'card');
     }
     if (d.creasedAs !== NEW_CARD_MARKS.creasedAs) {
       d.creasedAs = NEW_CARD_MARKS.creasedAs;
