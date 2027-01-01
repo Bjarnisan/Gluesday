@@ -148,12 +148,13 @@ function* plies(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeOf
     for (const [r, i] of rings.entries()) {
       if (r % 40 === 39) yield;
       const along = unit(add(mid[Math.min(n - 1, i + 1)], mid[Math.max(0, i - 1)], -1)), away = add(mid[i], ax.at[i], -1), e1 = unit(add(away, along, -dot(away, along))), e2 = cross(along, e1), s = ax.s[i], round = ROUND[soft ? 'wool' : 'cord'], half = Math.min(Math.PI, round + (Math.PI - round) * 12 * coming(s)), wide = thick(q, i), i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+      const open = o.strand.look.tuft && Y.plies > 2 ? Math.max(0, 1 - Math.min(s, t.long - s) / (OPEN.far * ax.r[i])) : 0;
       // (where it runs to a point its sides look along it too)
       const slope = soft ? Math.max(-2, Math.min(2, (thick(q, i1) - thick(q, i0)) / Math.max(1e-3, ax.s[i1] - ax.s[i0]))) : 0;
       // (its fibres turn against the plies: on the outside they run along the strand)
       if (r) turned += (dot(ax.long[i], e2) / Math.max(0.3, dot(ax.long[i], along)) / (Y.ply * ax.r[i])) * Math.hypot(...add(mid[i], mid[rings[r - 1]], -1));
       for (let k = 0; k < M; k++) {
-        const a = half * ((2 * k) / sides - 1), out = add(mul(e1, Math.cos(a)), e2, Math.sin(a)), v = pressedAt(ax, i, add(mid[i], out, wide)), low = o.ground(v[0], v[1]) + 0.005, z = Math.max(low, v[2]), light = lightAt(t, i, v, z - low);
+        const a = half * ((2 * k) / sides - 1), out = add(mul(e1, Math.cos(a)), e2, Math.sin(a)), v = pressedAt(ax, i, add(mid[i], out, wide)), low = o.ground(v[0], v[1]) + 0.005, z = Math.max(low, v[2]), deep = lightAt(t, i, v, z - low), light = open ? deep + open * Math.max(0, OPEN.light - deep) : deep;
         // (loose wool has no hard sides: its light goes half by the whole strand)
         const face = soft ? unit(add(out, unit(add(v, ax.at[i], -1)), 0.7 * Math.max(0, Math.cos(a)))) : out;
         const leans = unit(add(face, along, -slope));
@@ -183,6 +184,9 @@ function toneOf(long: number, soft: boolean, rnd: () => number): (s: number, a: 
   return (s, a) => own + 0.15 * far(s) + 0.11 * near(s) * Math.cos(a) + 0.05 * Math.sin(1.7 * a + 2 * far(s));
 }
 
+/** A cut end is no hollow: its plies come apart there, and light comes in between them and through their loose fibres. So light at the very end, no longer so from this far on (share of half the strand), and the heart where it starts. */
+const OPEN = { light: 0.95, far: 1.8, heart: 0.7 } as const;
+
 /** Between the plies of a cut end, where one looks in, is wool as well: a soft heart that comes to a point there. */
 const HEART = { sides: 7, from: 2, rings: [0.5, 0.62, 0.6, 0.42, 0.12], faces: 66 } as const;
 function heartOn(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeOf>): void {
@@ -195,7 +199,7 @@ function heartOn(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeO
       const out = (k * far) / (last - 0.5), i = Math.min(n - 1, Math.max(0, end + back * Math.round(Math.max(0, far - out) * per))), at = add(ax.at[i], ax.long[i], -back * Math.max(0, out - far));
       for (let q = 0; q < HEART.sides; q++) {
         const a = (q * 2 * Math.PI) / HEART.sides, d = add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a)), v = pressedAt(ax, i, add(at, d, HEART.rings[k] * ax.r[i])), face = unit(add(d, ax.long[i], (-back * k) / last));
-        b.p.push(v[0], -v[1], Math.max(o.ground(v[0], v[1]) + 0.005, v[2])); b.n.push(face[0], -face[1], face[2]); b.t.push((3 * q) / HEART.sides, ax.s[i] / FIBRES_MM + 0.05 * k); b.s.push(0.5 + 0.35 * (k / last), k === last ? 0.25 : 1);
+        b.p.push(v[0], -v[1], Math.max(o.ground(v[0], v[1]) + 0.005, v[2])); b.n.push(face[0], -face[1], face[2]); b.t.push((3 * q) / HEART.sides, ax.s[i] / FIBRES_MM + 0.05 * k); b.s.push(OPEN.heart + (OPEN.light - OPEN.heart) * (k / last), k === last ? 0.25 : 1);
         if (k) { const c = first + k * HEART.sides + q, e = first + k * HEART.sides + ((q + 1) % HEART.sides), u = c - HEART.sides, w = e - HEART.sides; if (back > 0) b.i.push(u, w, e, u, e, c); else b.i.push(u, e, w, u, c, e); }
       }
     }

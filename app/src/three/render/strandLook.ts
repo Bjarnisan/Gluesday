@@ -92,7 +92,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, stPlain, 0.12) * clamp(1.0 + 1.5 * (stH
 // (a colour lit by itself between its plies is darker and purer there)
 diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(mix(1.25, 1.0, min(vStrand.x, 1.0)))) * vStrand.x;${tuft && !hairs ? /* glsl */ `
 // (between the streaks of a cut end one looks at the wool behind them)
-if (!gl_FrontFacing) diffuseColor.rgb *= 0.75;` : ''}`)
+if (!gl_FrontFacing) diffuseColor.rgb *= 0.9;` : ''}`)
       .replace('#include <normal_fragment_begin>', /* glsl */ `vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;${!soft ? '' : /* glsl */ `
 // (a share of the points is left out, others in each pass: what is left is seen through)
 float stDice = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * stPass);
