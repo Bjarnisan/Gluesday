@@ -39,11 +39,16 @@ export function follow(input: RenderInput, opts: Omit<SceneOptions, 'later' | 'p
   const builder = new SceneBuilder(), ownersOf = (of: RenderInput): string[] => of.layers.filter(({ layer: l }) => l.kind === 'glue' && l.glue === 'hot-glue').map((rl) => hotOwner(rl.layer.id, opts.whose));
   let owners = ownersOf(input);
   const settle = (): string => owners.map(hotSettleKey).join('/');
-  let wait: Promise<unknown> | null = null, job: StepJob<Scene3D> | null = null, over = false, made = '', tell: (() => void)[] = [];
+  let wait: Promise<unknown> | null = null, job: StepJob<Scene3D> | null = null, over = false, made = '', begun = '', tell: (() => void)[] = [];
   const later = (until: Promise<unknown>): void => { wait = until; };
+  /** How far that is, whatever glue it says it of: a build may be the first to tell which glue there is. */
+  const far = (key: string): string => key.replace(/[,/]/g, '');
   /** After a build: what it still waits for. */
   const next = (): void => {
-    made = settle();
+    // (glue that went on settling while this was being built may be in it as it was at the beginning: then that is what was made, and it is
+    // built once more. Taken for what it is now, a card on a busy computer kept its glue half settled)
+    const now = settle();
+    made = far(now) === far(begun) ? now : begun;
     const of = wait, go = (): void => { if (wait === of) again(); };
     if (of) void of.then(go, go);
     else look();
@@ -51,6 +56,7 @@ export function follow(input: RenderInput, opts: Omit<SceneOptions, 'later' | 'p
   const again = (): void => {
     if (over || job) return;
     wait = null;
+    begun = settle();
     const mine = (job = runInSteps(builder.buildSteps(input, { ...opts, later }), { urgency: SOON }));
     void mine.done.then((built) => {
       if (job !== mine) return;
@@ -73,6 +79,7 @@ export function follow(input: RenderInput, opts: Omit<SceneOptions, 'later' | 'p
     if (over || job || wait || slowShapePending(owners)) return;
     if (settle() !== made) again(); else done();
   };
+  begun = settle();
   let scene = builder.build(input, { ...opts, later });
   const off = onHotGlueReady(look);
   next();
@@ -85,6 +92,7 @@ export function follow(input: RenderInput, opts: Omit<SceneOptions, 'later' | 'p
       job = wait = null;
       input = now;
       owners = ownersOf(now);
+      begun = settle();
       scene = builder.build(input, { ...opts, later });
       next();
       return scene;

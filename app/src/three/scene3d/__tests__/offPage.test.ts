@@ -8,10 +8,10 @@ import type { GlueLayer, Layer, Project, ShapeLayer } from '../../../model/types
 import type { RenderInput } from '../../../render/contracts';
 import type { ScenePose } from '../../../engine/renderModes';
 import type { Scene3D } from '..';
-import { differs, ended, soon, started, waiting, work, type Program } from './inPage';
+import { differs, ended, hold, soon, started, waiting, work, type Program } from './inPage';
 
 afterAll(ended);
-afterEach(() => { work.broken = false; });
+afterEach(() => { work.broken = work.held = false; waiting.length = 0; });
 
 /** A sheet, glue over its edge and a piece on that glue; `id`: their names, so that every page has its own. */
 function layers(w: Program, p: Project, id: string, lines = 1): Layer[] {
@@ -44,16 +44,47 @@ describe('a page that follows its glue', { timeout: 120000 }, () => {
   it('is there at once without it, then with it, and ends as the page makes it, bit for bit', async () => {
     const w = await started(), input = await inputOf(w, card(w));
     let came = 0;
+    // (the slow shapes wait until the quick glue has been seen: on a busy computer both could be there in the same picture)
+    hold(true);
     const part = w.follow(input, FLAT, () => came++), first = part.scene;
     expect(glueOf(first)).toEqual([]);
     expect(first.sheets.filter((s) => s.kind === 'paper').length, 'the paper is there').toBe(2);
+    while (!glueOf(part.scene).length || work.busy) await soon();
+    const quick = part.scene, seen = came;
+    expect(seen, 'the quick glue').toBeGreaterThan(0);
+    hold(false);
     await part.settled();
-    expect(came, 'the quick glue, and the settled').toBeGreaterThan(1);
+    expect(came, 'the settled').toBeGreaterThan(seen);
+    expect(differs(part.scene, quick)).not.toBe('');
     expect(glueOf(part.scene).length).toBeGreaterThan(0);
     expect(differs(part.scene, new w.SceneBuilder().build(anew(input), FLAT))).toBe('');
     // (asked for again as it is, every picture has an input of its own: nothing is built)
     const now = part.scene;
     expect(part.at({ ...input, layers: input.layers.map((l) => ({ ...l, layerMatrix: Float32Array.from(l.layerMatrix) })) })).toBe(now);
+    part.stop();
+  });
+
+  it('glue that settles while the part is being built is not taken for shown: it is built once more', async () => {
+    // (on a busy computer the 0.4 s of the settling went by within one build, which had begun with the quick glue)
+    const w = await started(), input = await inputOf(w, card(w)), { buildSteps } = w.SceneBuilder.prototype;
+    let slow = 0;
+    w.SceneBuilder.prototype.buildSteps = function* (...a) {
+      const [now, opts, ...rest] = a;
+      let asks = false; // (one that waits for more is followed by another whatever happens)
+      const scene = yield* buildSteps.apply(this, [now, { ...opts, later: (until) => { asks = true; opts!.later!(until); } }, ...rest]);
+      if (asks || slow++) return scene;
+      // (the quick glue is in it; now the slow one comes, and has settled before this build is through)
+      expect(w.cache.slowShapePending(['glue0'])).toBe(true);
+      hold(false);
+      while (w.cache.slowShapePending(['glue0'])) yield;
+      return scene;
+    };
+    hold(true);
+    const part = w.follow(input, FLAT, () => {});
+    await part.settled();
+    w.SceneBuilder.prototype.buildSteps = buildSteps;
+    expect(slow, 'the build that the glue settled in, and one more').toBeGreaterThan(1);
+    expect(differs(part.scene, new w.SceneBuilder().build(anew(input), FLAT))).toBe('');
     part.stop();
   });
 
@@ -148,8 +179,11 @@ describe('the cards that stand', { timeout: 120000 }, () => {
     // (the view's own clock stands still)
     Object.assign(globalThis, { requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} });
     try {
+      // (no glue comes before the first picture has been asked for, however long that takes here)
+      hold('all');
       await f.view.showCard('open');
       const first = await f.picture();
+      hold(false);
       expect(first.solids.filter((s) => s.kind === 'glue')).toEqual([]);
       const away = ['left-glue0', 'right-glue0'];
       expect(w.cache.slowShapePending(away), 'on its way').toBe(true);
@@ -194,12 +228,19 @@ describe('the cards that stand', { timeout: 120000 }, () => {
     const light = computeLight(p);
     let came = 0;
     const make = popupScenes(() => came++), picture = (of: typeof make, from: RenderInput) => of({ ...from }, light, plan, 1.2, 'v');
-    // (the flat card's own glue is asked for at the same time, with the piece on it: neither may take the other's away)
+    // (the flat card's own glue is asked for at the same time, with the piece on it: neither may take the other's away. The slow shapes
+    // wait until the quick glue has been seen: on a busy computer both could be there in the same picture)
+    hold(true);
     const flat = w.follow(input, FLAT, () => {});
     expect(glueOf(picture(make, input))).toEqual([]);
+    while (!glueOf(picture(make, input)).length || work.busy) await soon();
+    const quick = picture(make, input), seen = came;
+    expect(seen, 'the quick glue').toBeGreaterThan(0);
+    hold(false);
     await Promise.all([make.settled(), flat.settled()]);
-    expect(came).toBeGreaterThan(1);
+    expect(came, 'the settled').toBeGreaterThan(seen);
     const end = picture(make, input);
+    expect(differs(end, quick)).not.toBe('');
     expect(glueOf(end).length).toBeGreaterThan(0);
     expect(differs(flat.scene, new w.SceneBuilder().build(anew(input), FLAT)), 'the flat card').toBe('');
     w.cache.hotSimSync(true);
