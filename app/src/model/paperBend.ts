@@ -21,6 +21,7 @@ const B = (gsm: number, eGPa: number, creaseTiltDeg: number, crackMm: number): B
 export const PAPER_BEND: Readonly<Record<PaperTypeId, BendData>> = {
   cardstock: B(250, 4.7, 12, 0.3),
   construction: B(160, 1.5, 10, 0),
+  felt: B(20, 3, 2, 0),
   printer: B(80, 3.5, 7, 0.05),
   'glossy-photo': B(260, 3.5, 14, 0.5),
   'matte-photo': B(230, 3.5, 12, 0.35),

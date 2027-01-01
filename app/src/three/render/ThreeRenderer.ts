@@ -8,7 +8,9 @@
 import * as THREE from 'three';
 import { IDLE, SLICE_MS, SOON, runInSteps, yieldToMain, type StepJob } from '../../util/stepRunner';
 import { createGluePass } from '../../glue/gluePass';
+import { ProgramShelf } from './programShelf';
 import { tapePrograms } from '../../raytrace/photo/programs';
+import { BURN_CARD } from '../../render/burnCard';
 import { foreseeMarks } from '../../render/peelBake';
 import { warmPaperTextures } from '../material/textures';
 import type { EngineRenderer, ExportQuality, OrbitShot, OrbitView, PixelImage, RenderModeHost, RenderProgress, ScenePose } from '../../engine/renderModes';
@@ -33,15 +35,15 @@ import { followSteps } from '../scene3d/follow';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY, TILE, spotsOf, glowSpot } from './lighting';
-import { changedAhead, changedBoxes, rect, shadowOf, sumFor } from './sumMask';
+import { changedAhead, changedBoxes, rect, type Seen, seenOf, shadowOf, sumFor } from './sumMask';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet, type Held } from './sheets';
 import { canHold, liftNeeded, movedShape, movedSince, muchChanged, sameSheet, underOf, type Under } from './held';
 import { hashSeed } from '../../util/random';
 import { unpark } from './solidLook';
-import { DecalPainter } from './decals';
+import { DecalPainter, type DecalSource } from './decals';
 import { HoleShade } from './holeShade';
-import { FlatPainter } from './flat';
+import { FLAT_PROGRAMS, FlatPainter } from './flat';
 import { Table } from './table';
 import { fadeAt, ROUND_IT, WorkDesk } from './workDesk';
 import { deskLightFor, surfaceForView } from '../../render/deskPass';
@@ -118,7 +120,7 @@ interface Sum {
   /** It holds the one pass of a moving card (MOVING_SKY): a still picture starts afresh. */
   moving?: boolean;
   /** What it was summed from: where that card and the next one are the same, the sum is kept (sumMask.ts). */
-  from?: { scene: Scene3D; view: string; lit: Bounds2; looks: Map<string, string>; shade: unknown; light: string };
+  from?: { scene: Seen; view: string; lit: Bounds2; looks: Map<string, string>; shade: unknown; light: string };
   /** Pieces in the hand (their meshes moved where they are drawn): the card at rest keeps its own sum meanwhile. */
   held?: boolean;
   /** Kept in part from the sum of another card (a mask): never for a file. */
@@ -475,6 +477,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private dropAhead(): void {
     this.sheets.dropSpare();
     this.flats.dropSpare();
+    this.decals.dropSpare();
   }
   /**
    * What the first picture of a card on its way would otherwise do in one go: the pictures its glue is painted from go to the graphics card, its papers get
@@ -485,6 +488,17 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private async dress(...a: Parameters<ThreeRenderer['dressNow']>): Promise<void> {
     // (only what is made ready is lost by a fault here: the picture makes it itself, and says what went wrong)
     await this.dressNow(...a).catch((e: unknown) => console.warn('[three] making a card ready', e));
+  }
+  /**
+   * What the films of these cards need and only such cards do: what fire left on tape, and the programs that draw it. Each was compiled where it was first
+   * drawn with, the page waiting for it: seconds for one of the tapes, where the driver goes through Direct3D.
+   */
+  private async filmsReady(of: RenderInput[]): Promise<void> {
+    const programs = [...of.flatMap(({ project }) => [...tapePrograms(project), ...(project.burn ? [BURN_CARD] : [])]), ...FLAT_PROGRAMS];
+    await Promise.all([
+      ...programs.map((p) => this.kit.programAsync(p[0], p[1], p[2]).catch(() => undefined)),
+      ...of.flatMap(({ project, layers }) => layers.map(({ layer }) => (layer.kind === 'tape' ? this.glue.tapeReady?.(layer, project.canvas.dpi / 25.4) : null))),
+    ]);
   }
   private async dressNow(input: RenderInput, built: Scene3D, wanted: () => boolean, from?: Scene3D): Promise<void> {
     const t3 = this.three, { gl } = this.kit;
@@ -498,10 +512,19 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       return wanted() && !this.gone && !gl.isContextLost();
     };
     if (from) {
-      // (first, as in a picture: the standard renderer paints these)
+      // (the films first, each in the light of this card: pictures of the one before come in between)
+      const { paper } = input.project.background, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm, { lastFilms } = this;
+      await this.filmsReady([input]);
+      if (!wanted() || this.gone || gl.isContextLost()) return;
+      at = performance.now();
+      const source = (): DecalSource => { const { light, cam } = this.sceneLight(input, thick); return this.filmSource(input, input, light, cam, this.roomIn(light), lastFilms!.seen); };
+      if (lastFilms) for (const _ of this.decals.ahead(built, source, lastFilms.pxPerMm)) if (!(await turn())) return;
+      this.glue.trim?.();
+      // (then those that the standard renderer paints)
       for (const _ of this.flats.ahead(built, input)) if (!(await turn())) return;
       t3.resetState();
-      for (const _ of changedAhead(from, built)) if (!(await turn())) return;
+      // (each sum that is kept may be of another card: that of another size, of the glare)
+      for (const s of [...this.sums]) if (s.from) for (const _ of changedAhead(s.from.scene, built)) if (!(await turn())) return;
     }
     for (const s of built.sheets) {
       if (!s.piece || !s.material.decal) continue;
@@ -549,14 +572,14 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return !this.anew;
   }
   /** The open page of a card that is going to stand open, built ahead (poseSoon): for the picture that asks for it. */
-  private ahead: { key: unknown[]; built: Scene3D } | null = null;
+  private ahead: { key: unknown[]; /** the count of the slow shapes of hot glue in that key */ shapes: number; built: Scene3D } | null = null;
   private posing: StepJob<unknown> | null = null;
   /**
    * Before a card is shown standing open, or has changed there: its open page, and what `make` makes of it, in steps beside the picture. Undefined: given up,
    * as something else is made since. The next picture with a pose finds the page ready.
    */
   async poseSoon<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>): Promise<T | undefined> {
-    const { input: asked, key, swell } = this.sceneAsk(input, true, false), { background } = input.project, now = this.scene, { builder } = this;
+    const { input: asked, key, swell } = this.sceneAsk(input, true, false), shapes = hotSimGeneration(), { background } = input.project, now = this.scene, { builder } = this;
     const { light } = this.sceneLight(input, background.paper.thicknessMm ?? getPaperType(background.paper.type).thicknessMm);
     const had = now && now.key.length === key.length && key.every((v, i) => v === now.key[i]) ? now.built : null;
     this.posing?.cancel();
@@ -568,12 +591,15 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.posing = job;
     const done = await job.done;
     if (!done || this.gone) return undefined;
+    await this.filmsReady([input, ...Object.values(this.pose?.pages ?? {})]);
     // (the programs and pictures its pages need, page by page: the sheets themselves are made for the pose)
     for (const part of parts?.(done.made) ?? []) await this.dress(input, part, () => this.posing === job);
     this.sheets.dropSpare();
     // (something else is made since: whoever asked puts this away)
     if (this.posing !== job || this.gone) return done.made;
-    this.ahead = { key, built: done.built };
+    // (a job that is over still holds all it was made from)
+    this.posing = null;
+    this.ahead = { key, shapes, built: done.built };
     return done.made;
   }
   /**
@@ -686,6 +712,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const made = threeOn(host.canvas, host.gl);
     this.three = made.three;
     this.freeThree = made.free;
+    this.sheets.shelf = new ProgramShelf(made.three.properties as { get(m: THREE.Material): unknown });
     this.three.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.three.toneMapping = THREE.NoToneMapping;
     this.three.autoClear = false;
@@ -1068,6 +1095,22 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return super.pieceWait() ?? this.calm.wait;
   }
 
+  private roomIn(light: LightInfo) {
+    return light.rig!.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig!.envM } : undefined;
+  }
+  /** What the films of tape, glue and glitter are painted from. */
+  private filmSource(input: RenderInput, drawn: RenderInput, light: LightInfo, camera: [number, number, number], env: ReturnType<ThreeRenderer['roomIn']>, seen?: readonly number[]): DecalSource {
+    return {
+      input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env, seen, small: this.small,
+      gpu: (rl, piece) => {
+        const t = this.pieceTex(input, piece);
+        return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
+      },
+    };
+  }
+  /** How sharp the films of the last picture on screen were asked for, and which part of the card it showed. */
+  private lastFilms: { pxPerMm: number; seen?: readonly number[] } | null = null;
+
   /** The scene, its painted films as sharp as `pxPerMm` asks for, and the light on it. */
   private sceneFor(input: RenderInput, light: LightInfo, camera: [number, number, number], pxPerMm: number, seen?: readonly number[]): Scene3D {
     const t0 = performance.now();
@@ -1083,26 +1126,21 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     // (as old as it is while the new one is on its way: rebuilt)
     const off = this.want.spread && !this.filing ? this.putOff() : undefined;
     const same = !held && !!old && (!!this.again || (!!this.anew && given === old.raw) || (old.key.length === key.length && key.every((v, i) => v === old.key[i]))) && (!!off || !this.behind.has(old.built));
-    const ready = this.ahead && !held && !same && this.ahead.key.length === key.length && key.every((v, i) => v === this.ahead!.key[i]) ? this.ahead.built : null;
+    // (more of its hot glue has come since it was begun: it is shown as it is, and built again with that in steps, as a card that has been shown: rebuilt.
+    // Thrown away for it, a full card that stands open was built a second time in one go)
+    const made = this.ahead, glueCame = !!off && made?.shapes !== shapes;
+    const ready = made && !held && !same && made.key.length === key.length && key.every((v, i) => v === made.key[i] || (glueCame && v === shapes && made.key[i] === made.shapes)) ? made : null;
     if (pose && !same) this.ahead = null;
-    const fresh = held || same ? null : ready ?? this.builder.build(this.toBuild(input), { light, swell, later: off?.later }), built = held?.scene ?? (fresh ? (off?.note(fresh) ?? fresh) : old!.built);
+    if (ready && glueCame) this.pending ??= { n: 0, of: this.want.passes };
+    const fresh = held || same ? null : ready?.built ?? this.builder.build(this.toBuild(input), { light, swell, later: off?.later }), built = held?.scene ?? (fresh ? (off?.note(fresh) ?? fresh) : old!.built);
     const glue = this.behind.get(built);
     if (glue) this.lack('the shape of the hot glue', glue);
     const scene = held ? held.scene : same && old!.pose === pose?.key ? old!.scene : pose ? pose.apply(built, input, light) : built;
     const drawn = pose?.layers?.length ? { ...input, layers: [...input.layers, ...pose.layers] } : input;
-    const env = light.rig!.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig!.envM } : undefined;
+    const env = this.roomIn(light);
     const painted = this.decals.painted + this.flats.painted;
-    const films = this.decals.sync(
-      scene,
-      {
-        input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env, seen, small: this.small,
-        gpu: (rl, piece) => {
-          const t = this.pieceTex(input, piece);
-          return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
-        },
-      },
-      pxPerMm,
-    );
+    const films = this.decals.sync(scene, this.filmSource(input, drawn, light, camera, env, seen), pxPerMm);
+    if (this.want.spread && !this.filing && !pose && !this.small) this.lastFilms = { pxPerMm, seen };
     this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input }, this.small);
     // (the standard renderer painted those, in a room without the photographer: the map of the room is one for both, and the first passes of this picture
     // were lit by that one. A file is left as it always was)
@@ -1118,7 +1156,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     if (held) {
       // (the card that is kept stays noted as it was; only the pictures of it start anew)
       if (changed && this.scene) this.scene = { ...this.scene, epoch: this.scene.epoch + 1 };
-    } else this.scene = { key: this.again ? old!.key : key, built, pose: pose?.key, scene, epoch: (old?.epoch ?? 0) + (changed ? 1 : 0), shapes: this.again ? old!.shapes : shapes, from: this.again ? old!.from : input, raw: this.again ? old!.raw : given };
+    } else this.scene = { key: this.again ? old!.key : ready?.key ?? key, built, pose: pose?.key, scene, epoch: (old?.epoch ?? 0) + (changed ? 1 : 0), shapes: this.again ? old!.shapes : ready?.shapes ?? shapes, from: this.again ? old!.from : input, raw: this.again ? old!.raw : given };
     this.info3.sceneMs = performance.now() - t0;
     // room and bounce
     const u = this.lights.u;
@@ -1163,12 +1201,22 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       this.again = null;
     }
     if (!this.again && old!.shapes !== shapes) {
-      const off = this.putOff(), job = runInSteps(this.builder.buildSteps(this.toBuild(input), { light, swell, later: off.later }), { urgency: SOON });
+      const off = this.putOff(), { builder, pose } = this, asked = this.toBuild(input);
+      const job = runInSteps((function* () {
+        const built = yield* builder.buildSteps(asked, { light, swell, later: off.later });
+        // (what a pose makes of it, too)
+        if (pose?.ready) yield* pose.ready(built, asked, light);
+        return built;
+      })(), { urgency: SOON });
       const next: NonNullable<ThreeRenderer['again']> = { job, key, shapes, built: null };
       this.again = next;
-      void job.done.then((built) => {
+      void job.done.then(async (built) => {
         if (this.again !== next || this.gone) return;
         if (!built) return void (this.again = null);
+        // (not beside a card that is on its way: that one is next, and there is one set of things made ready)
+        const wanted = (): boolean => this.again === next && !this.anew;
+        if (!this.pose && wanted()) await this.dress(input, built, wanted, old!.built);
+        if (this.again !== next || this.gone) return;
         next.built = off.note(built);
         this.invalidate();
       }, (e: unknown) => {
@@ -1220,7 +1268,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       }
       s.key = key;
       // (a pose or a hand draws its meshes elsewhere than the scene has them)
-      s.from = held || this.pose ? undefined : { scene, view, lit, looks: this.sheets.looks(), shade: this.holeShade.of, light: this.lightKey() };
+      s.from = held || this.pose ? undefined : { scene: seenOf(scene), view, lit, looks: this.sheets.looks(), shade: this.holeShade.of, light: this.lightKey() };
     }
     s.used = ++this.clock;
     if (s.moving && !moving) (s.n = 0), this.dropMask(s);
@@ -1552,6 +1600,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.pending = null;
     // (another view: what was built for the straight one in the meantime is not shown)
     this.letGoOfHeld();
+    this.dropEarlier(input);
     // (a card that is opening is another scene in every frame: one pass each, or it stutters)
     if (opts.interacting && this.pose) this.want.first = 1;
     const tilt = this.drawTilted(input, view.orbit, w, h, w / h, 12, view.desk);

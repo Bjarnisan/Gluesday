@@ -114,36 +114,35 @@ function insideBox(u: number, v: number, hw: number, hh: number, seed: number, a
 const SPILL_MM = 0.3;
 const SDF_MM = 0.3;
 
-/** Signed distance to an outline (mm, > 0 inside), sampled from a grid: even-odd over all rings. */
+/** Signed distance to an outline (mm, > 0 inside), sampled from a grid: even-odd over all rings. Each point of the grid is worked out when it is first read. */
 function ringField(rings: readonly (readonly (readonly [number, number])[])[]): (u: number, v: number) => number {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const r of rings) for (const [x, y] of r) (x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x)), (y1 = Math.max(y1, y));
   x0 -= 2; y0 -= 2; x1 += 2; y1 += 2;
   const step = Math.max(SDF_MM, Math.max(x1 - x0, y1 - y0) / 320);
   const nx = Math.ceil((x1 - x0) / step) + 2, ny = Math.ceil((y1 - y0) / step) + 2;
-  const grid = new Float32Array(nx * ny);
+  const grid = new Float32Array(nx * ny).fill(NaN);
   const seg: number[] = [];
   for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) seg.push(r[j][0], r[j][1], r[i][0] - r[j][0], r[i][1] - r[j][1]);
-  for (let gy = 0; gy < ny; gy++) {
-    const y = y0 + gy * step;
-    for (let gx = 0; gx < nx; gx++) {
-      const x = x0 + gx * step;
-      let d2 = Infinity, inside = false;
-      for (let k = 0; k < seg.length; k += 4) {
-        const ax = seg[k], ay = seg[k + 1], dx = seg[k + 2], dy = seg[k + 3];
-        const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-        const ex = x - ax - t * dx, ey = y - ay - t * dy;
-        d2 = Math.min(d2, ex * ex + ey * ey);
-        if (ay > y !== ay + dy > y && x < ax + (dx * (y - ay)) / dy) inside = !inside;
-      }
-      grid[gy * nx + gx] = (inside ? 1 : -1) * Math.sqrt(d2);
+  const at = (i: number): number => {
+    const had = grid[i];
+    if (had === had) return had;
+    const x = x0 + (i % nx) * step, y = y0 + Math.floor(i / nx) * step;
+    let d2 = Infinity, inside = false;
+    for (let k = 0; k < seg.length; k += 4) {
+      const ax = seg[k], ay = seg[k + 1], dx = seg[k + 2], dy = seg[k + 3];
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      const ex = x - ax - t * dx, ey = y - ay - t * dy;
+      d2 = Math.min(d2, ex * ex + ey * ey);
+      if (ay > y !== ay + dy > y && x < ax + (dx * (y - ay)) / dy) inside = !inside;
     }
-  }
+    return (grid[i] = (inside ? 1 : -1) * Math.sqrt(d2)), grid[i];
+  };
   return (u, v) => {
     const fx = (u - x0) / step, fy = (v - y0) / step;
     if (fx < 0 || fy < 0 || fx >= nx - 1 || fy >= ny - 1) return -2;
     const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, i = iy * nx + ix;
-    return (grid[i] * (1 - tx) + grid[i + 1] * tx) * (1 - ty) + (grid[i + nx] * (1 - tx) + grid[i + nx + 1] * tx) * ty;
+    return (at(i) * (1 - tx) + at(i + 1) * tx) * (1 - ty) + (at(i + nx) * (1 - tx) + at(i + nx + 1) * tx) * ty;
   };
 }
 

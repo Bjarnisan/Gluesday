@@ -123,7 +123,7 @@ export interface PaperMaterials {
 const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 0.35, laid: 0.3 };
 
 /** How a sticker that is stuck down leans on the whole, and the grain of the paper that comes through its film: how wide, mm, and how steep. By eye, beside our photos. */
-const STUCK_LEAN = [85, 0.03] as const, STUCK_GRAIN = [0.75, 0.014] as const;
+const STUCK_LEAN = [85, 0.03] as const, STUCK_GRAIN = [0.32, 0.007] as const;
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
@@ -133,7 +133,8 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const dyed = pale === undefined ? 0 : 1 - whiteness(pale);
   const t = paperTextures();
   // washi, crepe and recycled paper: their own strands, ridges and flecks
-  const ownTex = side === 'wall' ? null : ownTextures(o.paper.id, p.formMm);
+  // (the cut side of felt is the same mat as its face)
+  const mat = o.paper.id === 'felt', ownTex = side === 'wall' && !mat ? null : ownTextures(o.paper.id, p.formMm);
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
   const other = side === 'front' ? o.backAlbedo : side === 'back' ? o.albedo : null;
@@ -162,6 +163,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   };
   if (ownTex) {
     defines.P_OWN = (STRAND_BLOCKS[o.paper.id] ?? 0).toFixed(2);
+    if (mat) defines.P_MAT = (1.4 * felt).toFixed(3);
     if (warmSpecks(o.paper.id)) defines.P_WARM = '';
     if (drawnOnce(o.paper.id)) defines.P_ONCE = '';
     const c = new Color(color);

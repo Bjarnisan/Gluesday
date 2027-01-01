@@ -83,6 +83,7 @@ export const MARKS: Record<string, true | string> = {
   'CraftLayer.furV': true,
   'CraftLayer.bodyV': true,
   'CraftLayer.stemV': true,
+  'PipeHandle.endsV': true,
   'CraftLayer.holeV': true,
   'CraftLayer.fitV': true,
   'TapeLayer.flakeV': true,
@@ -195,7 +196,9 @@ const SAY = {
   tape: (n: number) => s(n, '1 strip of tape lies the way real tape does.', '# strips of tape lie the way real tape does.'),
   glue: (n: number) => s(n, '1 smear of glue looks more like real glue.', '# smears of glue look more like real glue.'),
   sewn: (n: number) => s(n, '1 sewn or yarn thing is drawn as thread and yarn really lie.', '# sewn or yarn things are drawn as thread and yarn really lie.'),
+  eyeDomes: (n: number) => s(n, 'In photos the clear domes of 1 pair of googly eyes are clean.', 'In photos the clear domes of # pairs of googly eyes are clean.'),
   eyes: (n: number) => s(n, 'In 3D paper and photos each of the 2 googly eyes lies on what is under it.', 'In 3D paper and photos each of the googly eyes of # pairs lies on what is under it.'),
+  handleEnds: (n: number) => s(n, 'The twisted ends of 1 pipe cleaner handle stand outwards.', 'The twisted ends of # pipe cleaner handles stand outwards.'),
   burntStem: (n: number) => s(n, 'Of 1 burnt tinsel stem the bare wires are left, black and bent.', 'Of # burnt tinsel stems the bare wires are left, black and bent.'),
   burntBall: (n: number) => s(n, '1 burnt pom-pom is a charred ball, not a picture with a hole in it.', '# burnt pom-poms are charred balls, not pictures with a hole in them.'),
   cotton: (n: number) => s(n, '1 tuft of cotton wool is thick and soft, and nothing shows through it.', '# tufts of cotton wool are thick and soft, and nothing shows through them.'),
@@ -221,9 +224,11 @@ const SAY = {
   backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
+  foilTape: () => 'Foil in photos of the card mirrors the room under clear tape too.',
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
+  strays: () => 'Coloured paper that is not blue has no stray orange fibres in photos.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
   foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
@@ -329,11 +334,18 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     Object.assign(l, N.COTTON_MARK);
     note('cotton');
   }
-  if (l.kind === 'craft' && (l.craft === 'eyes' || l.craft === 'pompom' || (l.craft === 'yarn' && l.yarn === 'tinsel')) && l.bodyV !== N.BODY_MARK.bodyV) {
+  if (l.kind === 'craft' && l.craft === 'eyes' && l.bodyV !== N.EYES_MARK.bodyV) {
+    note(l.bodyV ? 'eyeDomes' : 'eyes');
+    Object.assign(l, N.EYES_MARK);
+  }
+  if (l.kind === 'craft' && (l.craft === 'pompom' || (l.craft === 'yarn' && l.yarn === 'tinsel')) && l.bodyV !== N.BODY_MARK.bodyV) {
     Object.assign(l, N.BODY_MARK);
     // (a ball or a stem that never burnt looks as it did)
-    if (l.craft === 'eyes') note('eyes');
-    else if (l.burn && !l.handle) note(l.craft === 'pompom' ? 'burntBall' : 'burntStem');
+    if (l.burn && !l.handle) note(l.craft === 'pompom' ? 'burntBall' : 'burntStem');
+  }
+  if (l.kind === 'craft' && l.handle && l.handle.endsV !== N.ENDS_MARK.endsV) {
+    l.handle = { ...l.handle, ...N.ENDS_MARK };
+    if (l.handle.ends === 'twisted') note('handleEnds');
   }
   // a strip or a smear that a hand laid is laid as that hand lays one today. One without a record of a hand (a strip or smear the
   // program put there itself) stays the plain one it is today too. A strip of a moving part is as the maker of those lays it.
@@ -457,18 +469,20 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       if (d.opening || lists(d as Project).some(({ layer }) => isPiece(layer))) note('rims', 'card');
     }
     if (d.mirroredAs !== NEW_CARD_MARKS.mirroredAs) {
+      const before = d.mirroredAs, tape = lists(d as Project).some(({ layer }) => layer.kind === 'tape');
       d.mirroredAs = NEW_CARD_MARKS.mirroredAs;
-      if (needsOfCard(d as Project).has('foil')) note('foil', 'card');
+      if ((!before || tape) && needsOfCard(d as Project).has('foil')) note(before ? 'foilTape' : 'foil', 'card');
     }
     if (d.fibredAs !== NEW_CARD_MARKS.fibredAs) {
       d.fibredAs = NEW_CARD_MARKS.fibredAs;
       note('fibres', 'card');
     }
     if (d.measuredAs !== NEW_CARD_MARKS.measuredAs) {
+      // (2: only what becomes of coloured paper)
+      const before = d.measuredAs, measured = (id: string): boolean => id === 'construction' || (!before && id === 'greyboard');
       d.measuredAs = NEW_CARD_MARKS.measuredAs;
-      const measured = (id: string): boolean => id === 'construction' || id === 'greyboard';
       const g = d.background;
-      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) note('sheets', 'card');
+      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) note(before ? 'strays' : 'sheets', 'card');
       // (a card of grey board keeps its colour in itself: the board's own goes along, a chosen one stays)
       if (g.paper.type === 'greyboard' && !g.paper.tint && g.color === getPaperType('greyboard').baseColor) g.color = MEASURED_GREY_BOARD;
     }

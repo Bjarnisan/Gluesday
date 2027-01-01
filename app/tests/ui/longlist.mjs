@@ -98,7 +98,8 @@ s = await stands(ids[0]);
 check('Home: the first row', s.focus && s.whole && s.seen > 0.95 && !(await allWhole()).length, s);
 const child = list.findLast((r) => r.parent), g = child.parent;
 await page.locator(`.lp-tree [data-node-id="${child.id}"]`).evaluate((e) => e.scrollIntoView({ block: 'center' }));
-await frame(3);
+// (the list flew there: its rows are whole two pictures after it has landed, and only a whole one takes the focus)
+await page.waitForSelector(`.lp-tree .lp-row[data-node-id="${child.id}"]`);
 await page.locator(`.lp-tree [data-node-id="${child.id}"]`).evaluate((e) => e.focus());
 await page.keyboard.press('ArrowLeft');
 s = await stands(g);

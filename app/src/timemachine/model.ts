@@ -122,6 +122,7 @@ export const MATERIALS: readonly MaterialRow[] = [
   row('nothing', 0, 0, 0, 0),
   // (glitter tape, at the end: the places of the rows above are what the shader knows them by)
   row('tape-glitter', 120, 30, 0.35, 0.8),
+  row('felt', 20, 60, 0.45, 1.4), // (dyed wool: fades slowly, pills when handled)
 ];
 
 export const materialIndex = (id: string): number => Math.max(0, MATERIALS.findIndex((m) => m.id === id));

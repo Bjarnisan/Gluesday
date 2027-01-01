@@ -197,6 +197,8 @@ export type FromWorker =
 export interface LastAsk {
   /** Chance of a worn corner (0: none), with the build px per mm its sizes are in. */
   worn: number;
+  /** ... and a knocked one is pressed blunt, not broken off (cornerPiece.ts). */
+  pressed?: boolean;
   pxPerMm: number;
   /** For the map of its shadow (render/shadowMap.ts shadowSize). */
   shade: { pxPerMm: number; buildScale: number };

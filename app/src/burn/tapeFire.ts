@@ -26,6 +26,18 @@ export class TapeFire {
   /** `came`: a picture is there that a draw did without. */
   constructor(private readonly kit: GLKit, private readonly came: () => void) {}
 
+  /** For a picture that cannot do without, made ahead: resolves when a worker has what `of` needs. Null: it is there. */
+  ready(id: string, map: BurnMap, rgb: readonly [number, number, number], pxPerMm: number): Promise<unknown> | null {
+    let wait: Promise<unknown> | null = null;
+    const quiet = this.quiet;
+    this.quiet = true;
+    this.of(id, map, rgb, pxPerMm, (_what, until) => void (wait = until));
+    this.quiet = quiet;
+    return wait;
+  }
+  /** What is asked for now is waited for by who asks: no picture has to be drawn again when it comes. */
+  private quiet = false;
+
   /** `rgb`: the tape's colour, 0..1. null: it is being made. */
   of(id: string, map: BurnMap, rgb: readonly [number, number, number], pxPerMm: number, lack?: Lack): TapeFireOn | null {
     const own = rgb.map((v) => Math.round(255 * v)), key = `${id}|${own.join()}`, had = this.made.get(key);
@@ -34,12 +46,12 @@ export class TapeFire {
     if (lack && !mine?.here) {
       if (mine) return lack('what fire left on a strip of tape', mine.wait, [id]), null;
       c?.stop.abort();
-      const stop = new AbortController(), one = { map, own: key, stop, here: null as StripBurn | 'failed' | null, wait: Promise.resolve() };
+      const { quiet } = this, stop = new AbortController(), one = { map, own: key, stop, here: null as StripBurn | 'failed' | null, wait: Promise.resolve() };
       one.wait = askFire<'strip'>({ what: 'strip', map, own, pxPerMm }, { signal: stop.signal, priority: 2 }).then((b) => void (one.here = b), (e: unknown) => {
         // (then the next draw does it, and says what is wrong)
         one.here = 'failed';
         if (!stop.signal.aborted) console.error('the burn of a strip of tape could not be painted beside the page', e);
-      }).then(() => void (stop.signal.aborted || this.came()));
+      }).then(() => void (stop.signal.aborted || quiet || this.came()));
       this.coming.set(id, one);
       return lack('what fire left on a strip of tape', one.wait, [id]), null;
     }
