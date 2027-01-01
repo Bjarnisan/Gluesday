@@ -6,7 +6,7 @@
  * what follows a drag, on <body>).
  * A change of level plays as a paper wave (wave.ts) at the moments makerSignal.ts allows.
  */
-import { useLayoutEffect } from 'react';
+import { useInsertionEffect } from 'react';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { useStore } from '../../state/store';
 import type { Project } from '../../model/types';
@@ -187,7 +187,10 @@ export function installCraftLook(): () => void {
   };
 }
 
-/** Called once, by ThemeProvider: before the first paint, so the app never shows a wrong level first. */
+/**
+ * Called once, by ThemeProvider: before the first paint, so the app never shows a wrong level first. And before anything on the page is measured (the
+ * sheets of paper do): put there after that, the browser worked out the style of every button a second time at each start.
+ */
 export function useCraftLook(): void {
-  useLayoutEffect(() => installCraftLook(), []);
+  useInsertionEffect(() => installCraftLook(), []);
 }

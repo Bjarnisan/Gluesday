@@ -3,7 +3,7 @@
  * sticky-note tooltips. Also handles the ?theme=<id> and ?dialog=<id> URL params (screenshots/tests).
  * OWNER: UI theme agent.
  */
-import React, { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
+import React, { lazy, Suspense, useEffect, useInsertionEffect } from 'react';
 import { useStore } from '../../state/store';
 import { isDialogName } from './dialogNames';
 import { getUiTheme, UI_THEMES } from './themes';
@@ -65,7 +65,7 @@ export function ThemeProvider(props: { children: React.ReactNode }) {
   const themeId = useStore((s) => s.ui.theme);
   const theme = getUiTheme(themeId);
 
-  useLayoutEffect(() => dress(theme), [theme]);
+  useInsertionEffect(() => dress(theme), [theme]); // (before anything is measured, as the craft look)
   useCraftLook(); // tilt, edges, tape and pointers follow the card's skill (ui/craft)
 
   useEffect(() => {
