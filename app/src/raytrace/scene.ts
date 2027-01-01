@@ -45,7 +45,7 @@ export interface RtMaterial {
   /** 0..1: the sheen takes the colour of the material (foil). */
   metal?: number;
   /** Photo: foil that mirrors the room (matter/mirror.ts). 2: under clear tape too. */
-  mirrors?: 1 | 2;
+  mirrors?: 1 | 2 | 3;
   /** Photo: 0..1, the surface sheen of dark paper (materials.ts darkSheen). */
   sheen?: number;
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */

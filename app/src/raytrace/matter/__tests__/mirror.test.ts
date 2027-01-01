@@ -19,8 +19,8 @@ const front = (id: PaperTypeId, o: { mirrors?: 1 | 2; quality?: 'live' | 'photo'
 describe('foil mirrors the room in a photo', () => {
   it('a new card has the mark, it is saved and opened, and an old card stays without it', () => {
     const p = createProject();
-    expect(p.mirroredAs).toBe(2);
-    expect(unpackProject(packProject(p, [])).project.mirroredAs).toBe(2);
+    expect(p.mirroredAs).toBe(3);
+    expect(unpackProject(packProject(p, [])).project.mirroredAs).toBe(3);
     delete p.mirroredAs;
     expect('mirroredAs' in unpackProject(packProject(p, [])).project).toBe(false);
   });
@@ -31,6 +31,13 @@ describe('foil mirrors the room in a photo', () => {
     expect(front('foil', {})).not.toHaveProperty('mirrors');
     const { mirrors: _, ...rest } = front('foil', { mirrors: 1 });
     expect(rest).toEqual(front('foil', {})); // (nothing else about it changes)
+  });
+  it('dims what foil throws on, and nothing else, on a card made since: white paper and fur beside it keep their light', () => {
+    const dims = (...n: Need[]) => /if \(([^{]*)s\.m > 0\.5 && max\(col\.r/.exec(traceWgsl('photo', new Set<Need>(n)))?.[1];
+    expect(dims('foil', 'mirror', 'lone')).toBe('!gleamFoil && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && ');
+    expect(dims('foil', 'mirror')).toBe('!gleamFoil && '); // (as older cards were photographed)
+    expect(dims('foil')).toBe('');
+    expect(dims()).toBeUndefined();
   });
   it('without the need not a word of it is in the shader', () => {
     const old = new Set<Need>(NEEDS.filter((n) => n !== 'mirror'));

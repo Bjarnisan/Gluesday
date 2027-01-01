@@ -63,7 +63,7 @@ export interface AdapterOptions {
   /** The number it goes by; absent: `seed`. */
   dustSeed?: number;
   /** Photo: foil mirrors the room (matter/mirror.ts); absent: as on cards made before that. 2: under clear tape too. */
-  mirrors?: 1 | 2;
+  mirrors?: 1 | 2 | 3;
   /** Photo: dark paper shows the sheen of its surface (cards with the mark sheenAs). */
   sheen?: boolean;
   /** How much the card was handled (shape/outline.ts wearOf). */
