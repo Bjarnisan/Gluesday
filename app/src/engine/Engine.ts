@@ -1116,19 +1116,20 @@ export class Engine {
     if (had.shown === built) return this.endSwap(had), built;
     if (had.next !== built) {
       this.endSwap(had);
-      const texels = built.pieces.reduce((n, p) => n + p.width * p.height, 0);
+      // (a letter that only moved is there already)
+      const there = new Set(had.shown?.pieces.map((p) => p.version)), texels = built.pieces.reduce((n, p) => n + (there.has(p.version) ? 0 : p.width * p.height), 0);
       if (texels > this.swapRoom) {
         const job = (had.job = runInSteps(this.renderer.piecesAhead(built, project.canvas.dpi / 25.4)));
         had.next = built;
         this.swaps++;
         for (const p of built.pieces) this.readied.add(p.version);
-        const there = (): void => {
+        const ready = (): void => {
           if (had.job !== job) return;
           had.there = true;
           this.requestRender();
         };
         // (a lost graphics card: it uploads when it is drawn)
-        void job.done.then(there, there);
+        void job.done.then(ready, ready);
         return had.shown ?? undefined;
       }
       this.swapRoom -= texels;

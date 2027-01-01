@@ -175,7 +175,7 @@ export function DeskLayer() {
 
   const scene = useMemo(() => deskScene(pile ? card : { ...card, desk: undefined }, engineOutlines(card)), [card, pile, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null; behind?: boolean; far?: Painted | null; farJob?: Job | null; farT?: ReturnType<typeof setTimeout> | 0; size?: { w: number; h: number } }>({
+  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null; behind?: boolean; /** The same desk with other outlines, come while scraps still land on it: shown when they lie. */ next?: DeskScene | null; far?: Painted | null; farJob?: Job | null; farT?: ReturnType<typeof setTimeout> | 0; size?: { w: number; h: number } }>({
     painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
   });
 
@@ -353,10 +353,10 @@ export function DeskLayer() {
     const m = r.motion, now = performance.now(), hands = tiltedNow.current ? null : deskHands();
     if (r.broom && (!hands || r.broom.over(now))) r.broom = null;
     if (r.taking && (!hands || r.taking.over(now))) r.taking = null;
-    let show = r.scene;
+    let show = r.scene, landed = false;
     if (m) {
       const t = (now - m.start) / m.ms;
-      if (t >= 1) r.motion = null;
+      if (t >= 1) (r.motion = null), (landed = !!r.next);
       else show = between(m.from, r.scene, m.kind, t, m.reduced, r.broom ? hands?.SWEEP : undefined);
     }
     r.shown = show;
@@ -370,13 +370,19 @@ export function DeskLayer() {
     // the scrap in the hand lies on a sheet of its own, above the card
     const h = held.current;
     if (h) show = { ...show, scraps: show.scraps.filter((s) => s.key !== h.key) };
-    const quick = !!(r.motion || r.broom || r.taking || draft);
+    const quick = !!(r.motion || r.broom || r.taking || draft || landed);
     const region = around(v);
-    r.painter.paint(show, seenBy(quick ? { ...v, draft: true } : v, region));
+    r.painter.paint(show, seenBy(quick ? { ...v, draft: true, ...(r.motion?.kind === 'land' ? { comingMs: STEP_MS } : {}) } : v, region));
     layAt(el, region, v.dpr);
     el.style.transform = '';
     showFar(false);
     r.painted = r.motion || r.broom || r.taking || h || tiltedNow.current ? null : { scene: r.scene, view: v, region, quick };
+    if (landed) {
+      r.scene = r.shown = r.next!;
+      r.next = null;
+      r.behind = true;
+      return remake(false, true);
+    }
     planAhead();
     planFar();
     const over = heldCanvas.current;
@@ -434,6 +440,9 @@ export function DeskLayer() {
     const r = st.current;
     const same = r.card === card.id;
     const kind = same && r.shown ? motionKind(r.desk, card.desk) : 'snap';
+    // (the piece was cut anew while its offcuts still land: every one of them would be drawn anew in the middle of that)
+    if (kind === 'fader' && r.desk === card.desk && r.motion?.kind === 'land' && !tiltedNow.current) return void (r.next = scene);
+    r.next = null;
     // Only the look of the scraps changed (the skill, the hand, a piece cut anew), or another card is opened: the card goes first.
     // The new desk is made behind it, while nothing else wants the page or the graphics process, and shown at once when whole; the old
     // one stays meanwhile (none for another card). Made at once instead it stood the page still for seconds.

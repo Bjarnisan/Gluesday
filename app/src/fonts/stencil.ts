@@ -181,6 +181,7 @@ export function makeStencilFont(): FontImpl {
   const TT: FaceKey = 'stardos-stencil-700';
   return {
     id: 'stencil-cut',
+    apart: true,
     spaceWidth: 0.4,
     opticalGap: 0.12,
     jitter: { rot: 0.5 },
