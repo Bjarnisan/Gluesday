@@ -1328,6 +1328,8 @@ export interface Project {
   woodAs?: 1;
   /** A card made since, folded out of paper with a skin (foil, glitter card, gift wrap): inside it shows the plain back of that sheet, and its back page the same side as its front (model/pages.ts). Absent = every page has the skin. */
   backedAs?: 1;
+  /** Dark paper has the grey sheen of its own surface in a photo (raytrace/materials.ts). Absent = as before 31 Dec 2026: nearly black. */
+  sheenAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

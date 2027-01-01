@@ -13314,7 +13314,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `craftbox/__tests__/handle.test.ts`, `craftbox/__tests__/pipeCleaner.test.ts`, `raytrace/shape/__tests__/pipeOnPipe.test.ts`.
 - Evidence: one real handle beside ours, same lamp and size: middle blue 32, 60, 139 (real) and 36, 63, 120 (ours); its line within 4.5 mm of the points measured on the real one. Built on team/next-handle, not in main. Partly met: the lit rim is less bright, the knots have more lumps than the real single crossing, the wound end lies beside the leg instead of hidden under it, and the edge of the shadow is toothed.
 
-**RND-233 · Our picture of a real card, in the measured light and from the real camera, is compared with the photo of it** - *Partly met* (owner, 31 Dec: photos of one card from three places and of the room round it) · deduced
+**RND-233 · Our picture of a real card, in the measured light and from the real camera, is compared with the photo of it** - *Partly met* (owner, 31 Dec: photos of one card from three places and of the room round it) · deduced Dark paper has the grey sheen of its own surface in a photo of a new card (`Project.sheenAs`): black comes out at about 0.05 of white off the lamp's mirror angle (measured on real black paper: 0.05; toward the mirror angle not checked).
 
 - A script can give a photo a measured camera, a measured room as its light, a lamp of its own size and height, and change what was laid (how a card bends, how a handle stands) before it is traced (`ShotSize.measured`, `raytrace/photo/measured.ts`). Nothing in the program sets it, no card keeps it, and every other photo is as before.
 - Source: the comparison asked for on 31 Dec.

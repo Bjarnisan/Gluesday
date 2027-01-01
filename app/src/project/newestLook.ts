@@ -54,6 +54,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.leggedAs': true,
   'Project.woodAs': true,
   'Project.backedAs': true,
+  'Project.sheenAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -205,6 +206,7 @@ const SAY = {
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
+  sheen: () => 'Dark paper in photos of the card shows the grey sheen of its surface.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -464,6 +466,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
       d.woodAs = NEW_CARD_MARKS.woodAs;
       if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note('wood', 'card');
+    }
+    if (d.sheenAs !== NEW_CARD_MARKS.sheenAs) {
+      d.sheenAs = NEW_CARD_MARKS.sheenAs;
+      note('sheen', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;
