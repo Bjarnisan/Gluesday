@@ -1315,8 +1315,8 @@ export interface Project {
   dustedAs?: 1 | 2;
   /** A card made since the leaves of a standing card bend a little, in photos and 3D paper (ui/pages/card3d/leafBend.ts). Absent = they stand straight. */
   curledAs?: 1;
-  /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. */
-  rimmedAs?: 1;
+  /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. 2: but the side of grey board stands upright. */
+  rimmedAs?: 1 | 2;
   /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. 2: under clear tape too. */
   mirroredAs?: 1 | 2;
   /** A card made since: the loose fibres one sees on its coloured paper are mostly of the sheet's own colour, half sunk in, of many lengths and unevenly strewn; some sheets have hardly any, smooth card none (model/pulp.ts looseOf, PAP-076). Absent = as before. */

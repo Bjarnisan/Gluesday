@@ -263,7 +263,7 @@ interface SheetSpec {
   /** Width (mm) of the slanted rim a blade leaves: the core shows there. */
   bevel: number;
   /** A final picture of a card with Project.rimmedAs: the cut rim of this piece is uneven (raytrace/shape/rims.ts). */
-  rims?: boolean;
+  rims?: true | 'stiff';
   /** Where the wall stands square to the sheet all the same (sheet mm): fire is no knife, and a rim that bends would cross a slanted one. */
   square?: (u: number, v: number) => boolean;
   /** The width of the slant there, as a share of `bevel` (model/rimWander.ts); absent = even. Never more than 1 here: the face's rim stays
@@ -610,7 +610,7 @@ export class SceneBuilder {
     const H = project.canvas.heightPx / ppm;
     const cardPaper = getPaperType(project.background.paper.type);
     const cardThick = project.background.paper.thicknessMm ?? cardPaper.thicknessMm;
-    this.rimmed = !!project.rimmedAs;
+    this.rimmed = project.rimmedAs ?? 0;
     this.foiled = project.foiledAs ? hashSeed(project.id, 'raytrace') : null;
     this.foilGoes = project.foiledAs === 2;
     this.handling = effectiveDefault(project, 'skill') > 0.97 ? 0 : (project.finish.handling ?? 0);
@@ -803,7 +803,7 @@ export class SceneBuilder {
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
           const hairs = piece && (piece.look.cut.tool === 'torn' || spec.ripped) && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
           const land = landOf(box);
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...land.special, ...(spec.out ? ['out'] : []), ...(spec.rims ? ['rims'] : []), ...(this.dented ? [this.dented.key] : []), ...(swell?.on(rl.layer.id) ? [swell.key] : [])].join('|');
+          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...land.special, ...(spec.out ? ['out'] : []), ...(spec.rims ? [spec.rims === 'stiff' ? 'stiff rims' : 'rims'] : []), ...(this.dented ? [this.dented.key] : []), ...(swell?.on(rl.layer.id) ? [swell.key] : [])].join('|');
           let hit = this.meshes.get(spec.id);
           if (!hit || hit.key !== key) {
             const made = yield* this.layDown(spec, raise, land, box, !!crease?.creased(rl.layer), hairs, spec.decal ? null : swell?.on(rl.layer.id));
@@ -1466,7 +1466,7 @@ export class SceneBuilder {
   /** finish.handling of the card being built. */
   private handling = 0;
   /** Project.rimmedAs of the card being built. */
-  private rimmed = false;
+  private rimmed: 0 | 1 | 2 = 0;
   /** Project.foiledAs of the card being built: the seed of its photo's fine patterns (RtScene.seed). */
   private foiled: number | null = null;
   /** ... and its 2: the creases go with the piece, and both views have the same at its edge. */
@@ -1488,7 +1488,7 @@ export class SceneBuilder {
     const tear = (torn || ripped) && this.photo ? this.photo.tear((ch, u, v) => fieldAt(piece, ch, u / F.sx, -v / F.sy), Math.sqrt(F.sx * F.sy), hashSeed(piece.seed, piece.key, 'tear')) : undefined;
     const thinned = (d: number) => thick * (0.22 + 0.78 * smooth(0, band, d));
     // (not a sticker's film, and not a tear: a blade's rim)
-    const rims = !!this.photo && this.rimmed && !foil && !torn && !ripped && look.paper.vinyl === undefined && !look.paper.clearFilm, squeezed = hashSeed(piece.seed, piece.key, 'rim');
+    const rims = !!this.photo && !!this.rimmed && !foil && !torn && !ripped && look.paper.vinyl === undefined && !look.paper.clearFilm, squeezed = hashSeed(piece.seed, piece.key, 'rim');
     const bladed = this.photo && !foil ? (d: number, u?: number, v?: number) => thick * this.photo!.rim(look.cut.skill, d, rims && u !== undefined ? [u, v!, squeezed] : undefined) : () => thick;
     const thickness = ripped
       ? rippedThickness(bladed, tear ? (_, u, v) => thick * tear.share(u, v) : (d) => thinned(d), (u, v) => fieldAt(piece, 1, u / F.sx, -v / F.sy))
@@ -1519,7 +1519,8 @@ export class SceneBuilder {
       bevel: torn || foil ? 0 : Math.min(0.1, 0.45 * thick),
       // (and from drawV 7 that slant is wide here and gone there: model/rimWander.ts, on the same places as in Standard)
       rim: wander ? (u: number, v: number) => rimShare(u + spot[0], spot[1] - v, wander) : undefined,
-      ...(rims ? { rims: true } : {}),
+      // (grey board is cut upright: it was taken for pale paper, whose side leans, since it has the colour that was measured)
+      ...(rims ? { rims: this.rimmed === 2 && look.paper.type === 'greyboard' ? 'stiff' as const : true as const } : {}),
     };
     const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing, ripped, rippedAt: ripped ? (u: number, v: number) => fieldAt(piece, 1, u / F.sx, -v / F.sy) < -0.5 : undefined, ...(over0 ? { out: true } : {}) };
     // the card's edge trims what hangs over it
@@ -1976,7 +1977,7 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     backUp: spec.kind === 'flap',
     cut: look.cut.tool,
 
-    ...(spec.rims ? { rims: Math.hypot(...meanColor(piece).map((c, i) => c - core[i])) < PALE_ALL_OVER ? 'pale' as const : 'printed' as const } : {}),
+    ...(spec.rims ? { rims: spec.rims === 'stiff' ? spec.rims : Math.hypot(...meanColor(piece).map((c, i) => c - core[i])) < PALE_ALL_OVER ? 'pale' as const : 'printed' as const } : {}),
     // (a half fetched from the desk was torn whatever cut it: the band shows only where its second line is, G below 0)
     tornBandMm: look.cut.tool === 'torn' || (lay.kind !== 'craft' && lay.fromDesk?.torn) ? tornBand(paper) : 0,
     lip: bladeLipOf(piece),

@@ -99,8 +99,8 @@ export interface SheetMaterial {
   /** Cut tool: 'torn' edges are thinned towards the outline in the geometry and show the core across `tornBandMm`. */
   cut: CutToolId | 'clean';
   /** Its cut rim is uneven in a final picture (SheetSpec.rims): 'pale', one pale colour from edge to edge, or 'printed', where the side shows the
-   *  white of the core beside the print. */
-  rims?: 'pale' | 'printed';
+   *  white of the core beside the print. 'stiff': a board, whose side stands upright (Project.rimmedAs 2). */
+  rims?: 'pale' | 'printed' | 'stiff';
   tornBandMm: number;
   /** Foil with a cut edge of its own (sheet/foilEdge.ts): no core shows beside it. 'back' = a bit of it folded over, bare metal. */
   foil?: 'cut' | 'back';
