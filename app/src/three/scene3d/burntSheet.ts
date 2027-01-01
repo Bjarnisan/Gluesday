@@ -344,6 +344,21 @@ export function edgeLift(fire: Fire, box: readonly [number, number, number, numb
   }
   return { key, at: smoothed((x, y) => out[Math.min(h - 1, Math.max(0, Math.round((y - y0) / S))) * w + Math.min(w - 1, Math.max(0, Math.round((x - x0) / S)))], x0, y0, x1, y1, S) };
 }
+/**
+ * Of what is glued on a sheet, that which comes near enough to its burnt edge to hold it down (edgeLift), by name. What lies further in is not
+ * named: it can be moved about, and the edge stays as it was made.
+ */
+export function holdingEdge(fire: Fire, sc: Pick<Scene3D, 'sheets' | 'solids'>): string[] {
+  const out: string[] = [], far = CURL_MM + HELD_MM[1] + 1;
+  for (const { mesh, meshVersion } of [...sc.sheets.filter((s) => s.kind !== 'card' && s.kind !== 'film'), ...sc.solids]) {
+    const [x0, y0, x1, y1] = boxOf(mesh), n = Math.max(1, Math.ceil(x1 - x0)), m = Math.max(1, Math.ceil(y1 - y0));
+    let near = false;
+    for (let i = 0; i <= n && !near; i++) near = Math.min(fire(x0 + ((x1 - x0) * i) / n, y0), fire(x0 + ((x1 - x0) * i) / n, y1)) < far;
+    for (let j = 0; j <= m && !near; j++) near = Math.min(fire(x0, y0 + ((y1 - y0) * j) / m), fire(x1, y0 + ((y1 - y0) * j) / m)) < far;
+    if (near) out.push(meshVersion);
+  }
+  return out;
+}
 /** The box of a mesh, mm (x0, y0, x1, y1). */
 export function boxOf(m: Pick<Mesh3D, 'position'>): [number, number, number, number] {
   const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
