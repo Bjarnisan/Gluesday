@@ -220,6 +220,8 @@ export interface Skin3D {
   wool: boolean;
   /** Gold: a metal body (its see-through part, the torn lips, is not). */
   metal?: true | 'powder' | 'tinsel';
+  /** A white card under a clear dome (googly eyes, CraftLayer.bodyV 2): light comes through its steep foot and falls on the card, in photos. */
+  clear?: true;
   opacity: number;
 }
 
@@ -239,8 +241,8 @@ export interface Solid3D {
   pom?: { part: 'inside' | 'fur' | 'film'; shade: Float32Array; tinsel: boolean; /** Not a pom-pom but a wad of cotton wool (cotton.ts). */ wool?: true; /** Fire was at it: its shade runs on down to black (craftbox/pompom.ts toneOf). */ burnt?: true };
   /** Cord or wool as a round body of its own (strand.ts); mesh.uv then lays the picture of its fibres on it. */
   strand?: StrandPart;
-  /** A pipe cleaner that stands up as a handle (handle.ts), or lies on the card (stem.ts, `flat`: other things lie on it); in a view that is drawn all the time it is shaded as a pom-pom is (`pom`). */
-  stem?: { part: 'body' | 'hairs' | 'wire'; tinsel: boolean; flat?: true };
+  /** A pipe cleaner that stands up as a handle (handle.ts), or lies on the card (stem.ts, `flat`: other things lie on it); in a view that is drawn all the time it is shaded as a pom-pom is (`pom`). `lit`: the tips of its hairs let more light through, and have a brighter rim towards the lamp (PipeHandle.endsV). */
+  stem?: { part: 'body' | 'hairs' | 'wire'; tinsel: boolean; flat?: true; lit?: true };
   /** Linear RGB, roughness 0..1, opacity 0..1 (1 = opaque), index of refraction. */
   color: RGB3;
   roughness: number;

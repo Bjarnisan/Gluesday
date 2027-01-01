@@ -4,7 +4,7 @@
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
 import type { BurnMap } from '../model/burn';
-import { BODY_MARK, CORD_MARK, COTTON_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS } from '../model/newMarks';
+import { BODY_MARK, CORD_MARK, COTTON_MARK, ENDS_MARK, EYES_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { marchingSquares } from '../geometry/contour';
@@ -12,7 +12,7 @@ import { area, pointInRings, rdp } from '../geometry/polygon';
 import { groupIndex } from '../model/groups';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
-import type { CraftKind, CraftLayer, GoldMend, PipeHandle, Project, StitchKind, Vec2 } from '../model/types';
+import type { CraftKind, CraftLayer, GoldMend, Layer, PipeHandle, Project, StitchKind, Vec2 } from '../model/types';
 import { wordLines, threadMm } from './stitches';
 import { NEEDLE_DEFAULT } from './pins';
 import { HANDLE_MM, handleForm, handleTopMm, ROUND_EDGE_MM, STEP, type HandleLook } from './handle';
@@ -91,7 +91,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : REST_MARK) } : {}),
     ...(craft === 'pompom' ? { pom: opts.pom ?? 'tinsel' } : {}),
     ...(craft === 'cotton' ? COTTON_MARK : {}),
-    ...(craft === 'pompom' || craft === 'eyes' || (craft === 'yarn' && opts.yarn === 'tinsel') ? BODY_MARK : {}),
+    ...(craft === 'eyes' ? EYES_MARK : craft === 'pompom' || (craft === 'yarn' && opts.yarn === 'tinsel') ? BODY_MARK : {}),
     ...(opts.path ? { path: opts.path } : {}),
     ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', ...STITCH_MARKS } : {}),
     ...(opts.word ? { word: opts.word } : {}),
@@ -222,12 +222,15 @@ function tapeOver(project: Project, layer: CraftLayer, buildScale: number): Vec2
   });
 }
 
+/** Of a pom-pom or a lying tinsel stem (CraftLayer.bodyV) something stays wherever it burnt: a charred lump, or its wires. */
+export const staysBurnt = (l: Layer): l is CraftLayer => l.kind === 'craft' && l.bodyV === 1 && (l.craft === 'pompom' || (l.craft === 'yarn' && l.yarn === 'tinsel' && !l.handle));
+
 export function craftSpec(project: Project, layer: CraftLayer, buildScale: number): CraftSpec {
   const t = layer.transform;
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
   if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
   if (layer.craft === 'pompom') spec.pom = layer.pom ?? 'tinsel';
-  if ((layer.craft === 'pompom' || (layer.craft === 'yarn' && layer.yarn === 'tinsel' && !layer.handle)) && layer.burn && layer.bodyV === 1) spec.fire = { map: layer.burn, pxPerMm: project.canvas.dpi / 25.4 };
+  if (layer.burn && staysBurnt(layer)) spec.fire = { map: layer.burn, pxPerMm: project.canvas.dpi / 25.4 };
   if (layer.craft === 'cotton' && layer.cottonV === 2) spec.cottonV = 2;
   if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
   if (spec.yarn === 'cord' && layer.craft === 'yarn' && layer.cordV === 2) spec.cord = 2;
@@ -325,7 +328,7 @@ export function handleLook(project: Project, layer: CraftLayer): HandleLook {
     const d = inside[i] ? toRim(p, [vx / long, vy / long], rings) / k / size : Infinity;
     return d <= ROUND_EDGE_MM ? Math.max(0.5, Math.round(2 * d) / 2) : null;
   });
-  return { ...(layer.yarn === 'pipe' && layer.furV === 1 && { dense: true as const }), a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
+  return { ...(layer.yarn === 'pipe' && layer.furV === 1 && { dense: true as const }), a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, ...(h.endsV === 1 && { endsOut: true as const }), edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
 }
 
 /** What a wad of cotton wool is made from. `ppm`: px of its path to a mm. */
@@ -339,7 +342,7 @@ export function newHandle(project: Project, layer: CraftLayer): PipeHandle {
   const rings = cardOutline(project)?.rings ?? [[[0, 0], [W, 0], [W, H], [0, H]]] as Vec2[][], p = onCardPx(layer, a), q = onCardPx(layer, b), mid: Vec2 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
   // (to the left of the way from a to b as the card shows it; a mirrored layer has them the other way round)
   const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, v: Vec2 = [(q[1] - p[1]) / l, (p[0] - q[0]) / l], left = toRim(mid, v, rings), right = toRim(mid, [-v[0], -v[1]], rings), side = (left <= right ? 1 : -1) * (layer.transform.flipX ? -1 : 1);
-  return { heightMm: Math.round(Math.min(90, Math.max(HANDLE_MM.min, 0.72 * span))), lean: 45 * side, ends: 'twisted' };
+  return { heightMm: Math.round(Math.min(90, Math.max(HANDLE_MM.min, 0.72 * span))), lean: 45 * side, ends: 'twisted', ...ENDS_MARK };
 }
 
 /**

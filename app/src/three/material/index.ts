@@ -123,7 +123,7 @@ export interface PaperMaterials {
 const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 0.35, laid: 0.3 };
 
 /** How a sticker that is stuck down leans on the whole, and the grain of the paper that comes through its film: how wide, mm, and how steep. By eye, beside our photos. */
-const STUCK_LEAN = [85, 0.03] as const, STUCK_GRAIN = [0.75, 0.014] as const;
+const STUCK_LEAN = [85, 0.03] as const, STUCK_GRAIN = [0.32, 0.007] as const;
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);

@@ -266,8 +266,8 @@ export interface LayerBase {
   /** Pin holes through this piece, per pins layer that made them: flat x, y, radius in its own coordinates (craftbox/pins.ts). */
   punctures?: Record<string, number[]>;
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
-  /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
-  handV?: 1 | 2;
+  /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). 3: a knocked one of them is pressed blunt, not broken off. */
+  handV?: 1 | 2 | 3;
   drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
@@ -609,6 +609,8 @@ export interface PipeHandle {
   ends: 'twisted' | 'flat';
   /** The holes that were made for it (Poke.n), in the card and in what lies there: they go where it goes, and with it. */
   holes?: number[];
+  /** Made since: what is left of its twisted ends stands outwards. Absent = it stuck out wherever the last turn ended, often into the handle. */
+  endsV?: 1;
 }
 
 /** Where a card broke that is mended with gold, layer-local canvas px (craftbox/goldBreak.ts). */
@@ -642,8 +644,8 @@ export interface CraftLayer extends LayerBase {
   sewV?: 2;
   /** Cotton wool: 2 = a dense wad with a rim of fine fibres, in all three views (craftbox/cotton.ts). Absent = the see-through tuft of before. */
   cottonV?: 2;
-  /** Googly eyes: 1 = in 3D paper and photos each of the two lies on what is under it. Pom-pom: 1 = burnt it is a smaller, charred ball, in all three views (craftbox/pompom.ts singed). Tinsel stem: 1 = burnt, its bare wires are left, black and bent (craftbox/tinsel.ts burntStem). Absent = one stiff pair; a picture with a hole in it. */
-  bodyV?: 1;
+  /** Googly eyes: 1 = in 3D paper and photos each of the two lies on what is under it, 2 = and in photos they are a white card under a clear dome. Pom-pom: 1 = burnt it is a smaller, charred ball, in all three views (craftbox/pompom.ts singed). Tinsel stem: 1 = burnt, its bare wires are left, black and bent (craftbox/tinsel.ts burntStem). Absent = one stiff pair; a picture with a hole in it. */
+  bodyV?: 1 | 2;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
   /** With sewV 2: 1 = the needle hole fits its thread and two stitches share the hole at a corner (craftbox/thread.ts). Absent = as before. */
@@ -1323,8 +1325,8 @@ export interface Project {
   curledAs?: 1;
   /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. */
   rimmedAs?: 1;
-  /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. */
-  mirroredAs?: 1;
+  /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. 2: under clear tape too. */
+  mirroredAs?: 1 | 2;
   /** A card made since: the loose fibres one sees on its coloured paper are mostly of the sheet's own colour, half sunk in, of many lengths and unevenly strewn; some sheets have hardly any, smooth card none (model/pulp.ts looseOf, PAP-076). Absent = as before. */
   fibredAs?: 1;
   /** Coloured paper and grey board as measured on real sheets (model/measuredPaper.ts, PAP-077): grain, flecks, the board's colour. */

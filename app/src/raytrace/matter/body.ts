@@ -10,6 +10,7 @@
  * scattered there, not lost.
  */
 import { CLEAR_OUT, CLEAR_WGSL } from './clear';
+import { PALE_FUR } from '../shape/pipe';
 import { WOOL_FIBRE, WOOL_WGSL } from './wool';
 import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
 import { GLEAM_WGSL } from './gleam';
@@ -408,6 +409,7 @@ export const BODY_STEP = /* wgsl */ `
       if (over.on == 1u && over.film && dot(over.p - p, over.ng) > over.deep + 0.1) { over.on = 2u; }
       // (the noise filter goes by the top of a clear body, whatever each ray does there: else it takes the two for noise)
       if (b == 0u && skinHit != 0u) { sN += vec4f(select(skinN, vec3f(0.0, 0.0, 1.0), skinHit == 4u) - ns, 0.0); } else if (b == 0u && over.on != 0u && over.ior > 1.0) { sN += vec4f(over.n - ns, 0.0); }
+      if (b == 0u && skinHit == 0u && abs(m.thickness - ${PALE_FUR}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (and so are the hairs of a white pipe cleaner: shape/pipe.ts)
 /*?wool*/      if (b == 0u && skinHit == 0u && abs(m.thickness - ${WOOL_FIBRE}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (fibres thinner than a pixel: one soft ground to the noise filter)
       if (skinHit == 4u) { p = woolP; ng = woolNg; up = p + ng * 1e-3; down = p; }/*!*/
       if (skinHit != 0u) {
@@ -423,6 +425,8 @@ export const BODY_STEP = /* wgsl */ `
       let straight = b == 0u || gleamFoil; gleamFoil = false;
 /*!*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
 /*?mirror*/        gleamFoil = straight && m.extra.z < 0.0;
+        // (under clear tape: what it mirrors leaves from the top of the tape. From below it the ray met that top from within and was thrown down again, so taped foil was dull)
+        if (m.extra.z < -1.5 && over.on != 0u && over.film) { thr *= (1.0 - over.milk) * exp(-over.eat * over.deep); up = over.p; }
 /*!*/        let px = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
         var by = foilSlope(m, p.xy, px); if (m.old.z > 0.0) { by += smoothedAt(m, p.xy, px).xy; }
         let bent = normalize(nOut - vec3f(by * sign(ng.z), 0.0));
