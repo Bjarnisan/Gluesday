@@ -1,5 +1,6 @@
 # A tag like v1.2.0 makes a release: both setup files are built here from that commit, each is tried from install to removal on a computer
 # of its own kind (x64 and ARM), and only then they go out. Any check that fails: no release. See scripts/installer/README.md.
+# A change of the setup on main is built and tried the same way, and nothing goes out.
 #
 # What comes from outside is pinned: GitHub's own steps to a commit, Python and its packages to the SHA-256 in parts.json and the lock file,
 # the page's packages to app/package-lock.json. Only the last job may write, and it runs nothing but GitHub's own program.
@@ -8,6 +9,8 @@ name: Release
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
+    paths: ['scripts/installer/**', '.github/workflows/release.yml', 'backend/requirements-light.lock.txt']
 
 permissions: {}
 
@@ -32,6 +35,7 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - name: The tag is the version of the program, and its notes are written
+        if: github.ref_type == 'tag'
         run: |
           $v = (Get-Content -Raw app\package.json | ConvertFrom-Json).version
           if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME, app\package.json says $v." }
@@ -53,7 +57,9 @@ jobs:
         working-directory: app
         run: npm ci --no-audit --no-fund
       - name: Both setup files
-        run: .\scripts\installer\build.ps1 -Parts out\parts -Out out\release
+        run: |
+          # (the log is only for who is signed in; what went wrong stands on the page of the run)
+          try { .\scripts\installer\build.ps1 -Parts out\parts -Out out\release } catch { Write-Host "::error::$($_.Exception.Message -replace '\s+', ' ')"; throw }
       - name: A newer and a broken one of each, for the trial
         run: |
           foreach ($a in "x64", "arm64") {
@@ -107,6 +113,7 @@ jobs:
 
   release:
     name: Make the release
+    if: github.ref_type == 'tag'
     needs: [build, try]
     runs-on: ubuntu-latest
     permissions:

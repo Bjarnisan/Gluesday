@@ -13433,8 +13433,8 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 **NFR-216 · A release is made from its tag and carries nothing of the builder's computer** - *Partly met* (the way on GitHub was not run before the first tag) - deduced
 
-- `scripts/installer/build.ps1`: parts checked against SHA-256s in the repository, no download, version from `app/package.json`, licences of all that is carried in `LICENSES.txt`, stops when the payload holds the Windows user name or the source folder.
-- `.github/workflows/release.yml`: a tag `v1.2.0` builds both setup files on GitHub from that commit, tries each from install to removal on a computer of its own kind (x64, ARM), and only then makes the release. What comes from outside is pinned to commits and SHA-256s; only the last job may write.
+- `scripts/installer/build.ps1`: parts checked against SHA-256s in the repository, no download, version from `app/package.json`, licences of all that is carried in `LICENSES.txt`, stops when the payload holds the Windows user name or the source folder. Files that come unchanged out of a pinned zip or wheel are not searched for it: the first run on GitHub (v1.1.0, 1 Jan) stopped at a wheel made at GitHub, which holds the name of GitHub's own user. So v1.1.0 has no setup.
+- `.github/workflows/release.yml`: a tag `v1.2.0` builds both setup files on GitHub from that commit, tries each from install to removal on a computer of its own kind (x64, ARM), and only then makes the release; a change of these files on `main` is built and tried the same way, without a release. What comes from outside is pinned to commits and SHA-256s; only the last job may write.
 - Check: `scripts/installer/README.md`; `e2e.ps1 -BuildOnly` and `-Built`.
 
 **NFR-217 · Gluesday has a licence: AGPL version 3, its name kept apart** - *Met* - stated (owner, 1 Jan: "Yes, add AGPL with the term about the name")
