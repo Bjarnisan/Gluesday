@@ -181,6 +181,8 @@ const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
 const STREAK = 0.034; const FINE_STREAK = 0.023; const PALE_FIBRE = 0.07;   // (dyed construction paper, nature.ts streaks. They stand for fibres too fine to see: where those show, less of it. At twice this it looked like felt: from 0.7 to 2.8 mm a scanned sheet and real collages vary 1 to 2 %, green pieces of ours did 3 to 4 %)
 const INK_UNEVEN = 0.2;
+/** Felt (M.felt.w 2), in ln of how much dye: of its single fibres, which lie every way and mostly buried, and of the soft clouds where it was pressed denser and thinner (1 to 4 mm). */
+const FELT_FIBRES = 1.2; const FELT_CLOUDS = 0.0;
 const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, whatever the others do (reference 09, patches beside a ruler)
 const TIPS = 0.0095;   // how much the pale tips add on average: taken off everywhere, so that a print keeps its colour
 ${PRINT_WGSL(DEPTHS)}${DROPS_WGSL(DEPTHS + NOISE_SIDE)}${FELT_WGSL}
@@ -191,6 +193,15 @@ ${CREASE_WGSL}
 fn brokenAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32) -> vec2f {
   let z = tornAt(M, uv, mm); if (m.old.w <= 0.0) { return z; }
   let t = smoothedAt(m, mm, px).w; return select(z, vec2f(t, 1.0), t > z.x);
+}
+/** The mat of felt at a point: short fibres (three lots that cross, the top one shows) and clouds. Mean 0. */
+fn feltMat(M: Matter, p: vec2f, px: f32) -> f32 {
+  let q = p + 53.0 * fract(M.seed * vec2f(5.31, 8.77)); var top = 0.0;
+  // (crooked by a warp of the place, not by a turn of the way: a turn that varies, far from 0, makes rings)
+  let w = q + 0.5 * vec2f(vnoise(q / 0.9 + 5.0), vnoise(q / 0.9 + 61.0));
+  for (var k = 0; k < 3; k++) { let a = 0.4 + 2.0944 * f32(k); let u = vec2f(cos(a), sin(a)); top = max(top, vnoise(vec2f(dot(w, u) / 0.42, dot(w, vec2f(-u.y, u.x)) / 0.22) + 31.0 * f32(k))); }
+  let cloud = vnoise(q / 1.2 + 3.0) + 0.9 * vnoise(MAT_TURN * q / 2.9 + 9.0) - 0.95;
+  return FELT_FIBRES * (top - 0.68) * (1.0 - smoothstep(0.3, 0.7, px)) + FELT_CLOUDS * cloud;
 }
 fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   // the clouds of a sheet (where fibres lie closer) and how high this fibre stands, in its own spread
@@ -221,25 +232,28 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     // (a quarter is plain light and dark)
     var cl = m.form.y * cloud + m.form.z * blotch; let own = clamp(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0);
     if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); if (M.felt.w > 0.5) { cl += M.pulp.x * slowCloud(M, mm); } }
+    // (felt has clouds of its own, feltMat: a paper's, on top of them, read as a wool rug)
+    if (M.felt.w > 1.5) { cl *= 0.25; }
     let uneven = select(1.0, dyedUneven(col, own), M.felt.w > 0.5);
     var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * dyeShare(col)) * uneven);
     // (on a dark sheet the paler colour of the pale fibres below is many times as bright as the sheet: its threads are drawn by darkFibres.ts instead)
     let dark = darkOf(M, m.color, col);
-    if (M.felt.w > 0.5) {
+    if (M.felt.w > 1.5) { c *= exp(feltMat(M, mm, px) * (0.6 + 0.35 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); }
+    else if (M.felt.w > 0.5) {
       // (no two sheets show them as much, one whose single fibres show, nature.w, more than a smooth one. What takes more dye loses most where the sheet already takes most, as dye does: so red and pink vary in lightness, hardly in colour)
       let k = streaks(M, mm, px); let much = (0.75 + 0.5 * fract(M.seed * 11.7)) * (0.8 + 0.5 * select(M.nature.w, 0.2, M.nature.w < -0.5));
       c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0) * select(1.0, 0.3 * min(-1.0 - M.nature.w, 1.0), M.nature.w < -0.5), 0.0, 0.5) * (1.0 - dark));
     }
-    if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * dyedHairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
+    if (M.nature.w > 0.0 && M.felt.w < 1.5) { let k = HAIRS * M.nature.w * dyedHairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
     if (M.flecks.x > 0.0) { c = flecked(M, c, mm, px); }
-    if (M.nature.w < -0.5 && M.flecks.x <= 0.0 && !strandFelt(weaveOf(m))) {
+    if (M.nature.w < -0.5 && M.felt.w < 1.5 && M.flecks.x <= 0.0 && !strandFelt(weaveOf(m))) {
       // (dark smooth card, which looseOf gives none, has a few all the same: about a third, a little paler than the sheet, none white)
       let card = looseIn(M) < 0.01 && own < 0.12; var f = looseFibres(M, mm, px, select(looseIn(M), 0.4, card));
       if (card) { f = vec2f(1.9 * abs(f.x), 0.0); }
       c = loosened(c, f, min(-log(own), 1.0) * uneven * (1.0 - dark));
     }
     if (dark > 0.0) { c = threaded(M, c, dark, mm, px); }
-    let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
+    let t = select(markTone(M, mm), vec2f(0.0), M.felt.w > 1.5); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
     let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { c = tornDye(M, c, z); }
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
     if (m.incl.z > 0.0) { let sp = max(0.0, 0.5 * vnoise(pm / 0.11) + 0.5 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * pm / 0.13 + 5.0) - 0.54); c = mix(c, pow(max(c, vec3f(1e-4)), vec3f(0.75)), clamp(1.5 * sp * sp * m.incl.z * (1.0 - smoothstep(0.1, 0.2, px)), 0.0, 1.0)); }

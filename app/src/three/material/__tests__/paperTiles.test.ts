@@ -103,7 +103,7 @@ describe('ruled papers', () => {
 describe('the paper list', () => {
   it('shows every paper once, and watercolour paper as one', () => {
     expect(SHELF_PAPERS.map((p) => p.id).sort()).toEqual([...new Set(PAPER_TYPES.map((p) => shelfPaperOf(p.id)))].sort());
-    expect(SHELF_PAPERS).toHaveLength(22);
+    expect(SHELF_PAPERS).toHaveLength(23);
     expect(SHELF_PAPERS[0].id).toBe('cardstock');
   });
   it('watercolour paper has three surfaces, each rougher than the one before', () => {

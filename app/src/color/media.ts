@@ -61,6 +61,7 @@ const SURFACE: Record<PaperTypeId, ConditionId> = {
   kraft: 'crpc1',
   cardboard: 'crpc1',
   construction: 'crpc1',
+  felt: 'crpc1',
   tissue: 'crpc1',
   recycled: 'crpc1',
   crepe: 'crpc1',
