@@ -4,7 +4,7 @@ import { createProject } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import { packProject, unpackProject } from '../../../project/zip';
 import { tablePrograms } from '../table';
-import { usedOf } from '../used';
+import { usedOf, WORN } from '../used';
 import { VARNISHED } from '../places/varnish';
 import { WOOD } from '../wood';
 
@@ -31,6 +31,9 @@ describe('the wooden table of a photo', () => {
     expect(new Set(all.map((u) => JSON.stringify(u))).size).toBe(ids.length);
     for (const { cup: [x, y, r] } of all) if (r) expect(Math.hypot(Math.max(Math.abs(x - w / 2) - w / 2, 0), Math.max(Math.abs(y - h / 2) - h / 2, 0))).toBeGreaterThan(40);
     expect(all.filter((u) => !u.cup[2]).length).toBeGreaterThan(110);
+  });
+  it('is as new until the owner has seen the worn surface', () => {
+    expect(WORN.on).toBe(0);
   });
   it('without the mark the program is the older table’s own text, with nothing of the new one in it', () => {
     for (const [surface, text] of [['wood', WOOD], ['dark-wood', VARNISHED]] as const) {

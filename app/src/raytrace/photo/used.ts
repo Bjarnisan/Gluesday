@@ -7,6 +7,12 @@
  */
 import { hashSeed, Rng } from '../../util/random';
 
+/**
+ * Off until the owner has said yes to the worn surface (RND-232): the tables of birch.ts and acacia.ts are as new. Cards with `woodAs: 1` are
+ * made meanwhile and keep their table, so the wear then needs a mark of its own (`woodAs: 2`).
+ */
+export const WORN = { on: 0 };
+
 /** Nothing one would notice lies nearer to the card than this (mm). */
 const CLEAR_MM = 14;
 
