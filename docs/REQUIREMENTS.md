@@ -13289,6 +13289,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Source: owner, 30 Dec, on the things of a real card of theirs: "All three, the ball first".
 - The line round it when one points at it or picks it runs outside its fur, on a light one, so that it is seen (`craftSelectionRings`; `craftbox/__tests__/selectionRings.test.ts`).
 - Check: `craftbox/__tests__/pompom.test.ts`, `craftbox/__tests__/craftbox.test.ts`, `three/scene3d/__tests__/everyKind.test.ts`, `raytrace/__tests__/everyKind.test.ts`.
+- Burnt, it is a ball still, in all three views: it has drawn together where the fire was and is black there, and is whole where it was not (things made since 1 Jan, `CraftLayer.bodyV`; `craftbox/pompom.ts` singed). Before it was its picture with a hole, a slab in 3D paper and photos. While it burns one still sees a hole. By the same mark each of two googly eyes lies on what is under it in 3D paper and photos, and leans on an edge; before the pair was one stiff thing, and the one beside a thick piece hung in the air. `craftbox/__tests__/bodies.test.ts`.
 - Evidence: one real ball beside ours, same lamp and size: middle red 169, 10, 13 (real) and 136, 12, 10 (ours); reach of the strips the same within 4 %. Built on team/next-pompom, not in main. Partly met: the side away from the lamp is darker than the real one's, there are fewer white sparks and no orange in the glow, and the rim is a little thinner.
 
 **RND-229 · Foil in a photo mirrors the room round it** - *Partly met* (two blind tests: "the foil mirrors nothing") · deduced

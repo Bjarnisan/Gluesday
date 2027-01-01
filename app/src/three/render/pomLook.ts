@@ -22,14 +22,15 @@ export function pomLook(s: Solid3D, pass: { value: number }): Look {
 varying vec2 vPom; uniform float pomTop;
 /** litMaterial.ts GD_OWN: fur shades itself only in part, light goes on through it. */
 vec2 gdOwn() { return vec2(pomTop + 0.05, ${film ? '0.25' : wool ? '0.7' : '0.6'}); }`)
+      // (film that fire was at is sooty: its tone is kept below that of any other, craftbox/pompom.ts toneOf)
       .replace('#include <color_fragment>', film ? /* glsl */ `
 // (the dye at its fullest, no two strips alike)
 float pomMost = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.05));
-diffuseColor.rgb = min(diffuseColor.rgb / pomMost * (0.35 + 0.65 * min(1.0, 1.6 * pomMost)) * 0.95 + 0.012, vec3(0.97)) * vPom.x * 0.45;` : wool ? /* glsl */ `
+diffuseColor.rgb = min(diffuseColor.rgb / pomMost * (0.35 + 0.65 * min(1.0, 1.6 * pomMost)) * 0.95 + 0.012, vec3(0.97)) * vPom.x * 0.45 * smoothstep(0.42, 0.8, vPom.x);` : wool ? /* glsl */ `
 diffuseColor.rgb = min(diffuseColor.rgb * (0.4 + 0.6 * vPom.x), vec3(0.97));` : /* glsl */ `
 // deep between the fibres little light comes: a colour lit by itself is darker and purer there
 float pomDeep = smoothstep(0.7, 1.0, vPom.y);
-diffuseColor.rgb = pow(diffuseColor.rgb, vec3(mix(1.15, 0.94, pomDeep))) * (0.96 + 1.7 * (min(vPom.x, 1.25) - 1.0)) * mix(${part === 'inside' ? '0.78, 0.78' : '0.7, 1.16'}, pomDeep);`);
+diffuseColor.rgb = pow(diffuseColor.rgb, vec3(mix(1.15, 0.94, pomDeep))) * max(0.05, 0.96 + 1.7 * (min(vPom.x, 1.25) - 1.0)) * mix(${part === 'inside' ? '0.78, 0.78' : '0.7, 1.16'}, pomDeep);`);
     // (seen along its flat side the clear skin of the film would mirror white: a real one is far too creased for that)
     if (film) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90 = 0.1;');
     // (fur is lit by the way the ball faces, whichever side of the fibre one sees)
