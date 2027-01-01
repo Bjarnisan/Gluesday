@@ -10055,12 +10055,12 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Evidence: `backend/references.py`; `backend/tests/references_test.py`; `app/src/ui/references/ReferenceLibrary.tsx`; `app/src/ui/references/RealOnlyToggle.tsx`.
 - Note: Also recorded as: "The backend reference API skips '_' folders and serves resized thumbnails via ?w=."
 
-**REF-22 · Refs tab label** — *Met* · deduced
+**REF-22 · No References tab in the panel on the right** — *Met* · stated (owner, 1 Jan: "Can you remove the references tab from the program?")
 
-- The in-app references tab is labelled 'Refs'.
-- Source: Deduced from work log 5 §7 (design decisions): Short tab label decision.
-- Check: Screenshot of the right panel tabs.
-- Evidence: `app/src/ui/panels/RightPanel.tsx:124` (label 'Refs').
+- The panel on the right has the tabs Layers, Style, Light, Assets and History. The reference library itself stays, from Help and from About.
+- Pictures that a card had pinned there stay saved with it and lie in the Assets tab, as do pictures kept from the library ("Keep with this card").
+- Before: the tab was there and labelled 'Refs'.
+- Check: `app/src/ui/panels/__tests__/noRefsTab.test.tsx`.
 
 **REF-23 · Ask the user for calibration photos** — *Met* · deduced
 
