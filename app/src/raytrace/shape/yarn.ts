@@ -34,6 +34,8 @@ export interface YarnLook {
   dense?: true;
   /** That pipe cleaner is of tinsel (shape/tinsel.ts). */
   tinsel?: true;
+  /** Its strips go round what stands beside it (CraftLayer.stemV 2). */
+  round?: true;
   /** 0..1: a poor, worn material in a small hand's box: it swells and thins, its twist drifts, it is furred and splits. */
   poor?: number;
 }

@@ -311,22 +311,21 @@ describe('the card can never be lost', () => {
     expect(s.scorch(0, 40 * 80 + 40)).toBe(0);
   });
 
-  it('burning the edges again and again leaves most of the card', () => {
-    for (const skill of [0, 0.5, 1]) {
-      const p = createProject();
-      for (let n = 0; n < 6; n++) {
-        const g = buildGrid(p, bare);
-        singeEdges(g, skill, 3);
-        writeBurn(p, burnResult(g, bare));
-      }
-      expect(cardGone(buildGrid(p, bare).sim)).toBeLessThan(MOST);
+  it.each([0, 0.5, 1])('burning the edges again and again leaves most of the card, at skill %f', (skill) => {
+    const p = createProject();
+    for (let n = 0; n < 6; n++) {
+      const g = buildGrid(p, bare);
+      singeEdges(g, skill, 3);
+      writeBurn(p, burnResult(g, bare));
     }
+    expect(cardGone(buildGrid(p, bare).sim)).toBeLessThan(MOST);
   });
 });
 
 describe('the measure and the picture', () => {
   it('counts what is drawn as a hole, and stops there', () => {
-    const p = createProject();
+    // (a small card: the whole of it is gone over by a flame, second by second)
+    const p = createProject({ sizeMm: { w: 74, h: 105 } });
     const g = buildGrid(p, bare);
     g.sim.permit(0, 0, Infinity);
     const W = g.sim.w * g.cellMm, H = g.sim.h * g.cellMm;

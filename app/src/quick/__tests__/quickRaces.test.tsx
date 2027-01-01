@@ -241,7 +241,10 @@ describe('a quick card with an older look', () => {
     return old ? { ...p, layers: p.layers.map((l) => ({ ...l, drawV: undefined, handV: undefined })) as Project['layers'] } : p;
   };
   const told = (): boolean => dom.find((p, n) => n.tag === 'p' && textOf(p.children) === T.older).length > 0;
-  const rested = (): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, 350)); });
+  // (the rest is as long as it says, whatever else the computer does: its clock goes on only here)
+  const rested = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(350)));
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] }));
+  afterEach(() => void vi.useRealTimers());
 
   it('is told in this view too, with the window that shows it before and after; a new one, and one that is to stay, say nothing', async () => {
     const box = new Map<string, string>();

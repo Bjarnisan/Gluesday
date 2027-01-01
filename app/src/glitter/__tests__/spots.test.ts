@@ -3,6 +3,7 @@
  * skill, the one step that puts them on the card, and that they go where the photo goes. Pictures are drawn here in numbers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { counted } from '../../util/__tests__/workOf';
 
 vi.mock('../../engine/Engine', () => ({ effectiveElevationMm: () => 0.15, layerMatrix: () => new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), engine: { builder: { latest: () => undefined, onBuilt: () => () => {} }, whenIdle: async () => {} } }));
 
@@ -125,9 +126,7 @@ describe('the dabs', () => {
         list: [null, 'no', { ...good, x: '10' }, { ...good, ink: 'mud' }, { ...good, r: -1 }, { ...good, r: 1e12 }, { ...good, evil: {}, p: { x: 0, y: 0, s: 1, w: 1e6, h: 1e6, d: '' } }, { ...good, p: { x: 0, y: 0, s: 1, w: 3, h: 3, d: 'y'.repeat(1e6) } }, ...Array.from({ length: 100000 }, () => good)],
       },
     } as never;
-    const t0 = performance.now();
     sanitizeLayerOptionals(layer);
-    expect(performance.now() - t0).toBeLessThan(100);
     const s = (layer as { spots: GlueSpots }).spots;
     expect(s.list.length).toBeLessThanOrEqual(60);
     expect(s.list.every((m) => typeof m.x === 'number' && m.ink === 'gold' && !m.p && !('evil' in m))).toBe(true);
@@ -516,4 +515,10 @@ describe('pointing at things', () => {
     expect(run(1).stray).toBe(0);
     expect(run(0).stray).toBeGreaterThan(run(1).stray);
   });
+});
+
+it('a huge list of spots in a file made elsewhere is cut without going through it (last: it loads modules of its own)', async () => {
+  const good = { x: 10, y: 10, r: 4, ink: 'gold' }, layer = { kind: 'glue', spots: { v: 1, of: 'gone', list: [{ ...good, p: { x: 0, y: 0, s: 1, w: 3, h: 3, d: 'y'.repeat(1e6) } }, ...Array.from({ length: 100000 }, () => good)] } } as never;
+  // (rounds of its loops, not milliseconds: util/__tests__/workOf.ts; 1,800 when written)
+  expect(await counted(() => import('../../project/zip'), (m, workOf) => workOf(() => m.sanitizeLayerOptionals(layer)))).toBeLessThan(10000);
 });

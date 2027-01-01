@@ -1,5 +1,5 @@
 /** A folded card with a shape (CUT-195): its four pages are one paper, on screen and in a photo, and it rests on the table. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CARD_SHAPE_VERSION, type CardShapeKind } from '../../../../model/cardShapes';
 import { createProject } from '../../../../model/factory';
 import { foldCard, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../../../model/pages';
@@ -10,6 +10,17 @@ import { rimOf } from '../../../../three/scene3d/rim';
 import { alongFold, behind, edgeIn, faceMid, fromFold, heldAt, LEAVES, middleOf, panelSpan, poseBook, type Book } from '../book';
 import { bookFrom } from '../folded';
 import { measure } from '../leafMesh';
+
+// The same outlines come again and again here, folded another way: each is cut once, and how far every spot lies from it is worked out once.
+vi.mock('../../../../cut/index', async (orig) => {
+  const real = await orig<typeof import('../../../../cut/index')>(), { keptAnswers } = await import('../../../../util/__tests__/keptAnswers');
+  return { ...real, cutPiece: keptAnswers(real.cutPiece) };
+});
+vi.mock('../../../../geometry/edt', async (orig) => {
+  const real = await orig<typeof import('../../../../geometry/edt')>(), { keptAnswers } = await import('../../../../util/__tests__/keptAnswers'), { finish } = await import('../../../../util/steps');
+  const known = keptAnswers((...a: Parameters<typeof real.sdfFromCoverageSteps>) => finish(real.sdfFromCoverageSteps(...a)), 30);
+  return { ...real, *sdfFromCoverageSteps(...a: Parameters<typeof real.sdfFromCoverageSteps>) { return known(...a); } };
+});
 
 const KINDS: CardShapeKind[] = ['heart', 'star', 'bauble', 'tag', 'stamp'], FOLDS: FoldKind[] = ['side', 'top'];
 function folded(kind: CardShapeKind, fold: FoldKind): { project: Project; book: Book } {

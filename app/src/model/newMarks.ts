@@ -17,6 +17,8 @@ export const REST_MARK = { cordSim: 1, underV: 1, roundV: 1 } as const;
 export const WOOL_MARK = { roundV: 2 } as const;
 /** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV); the fur of one that stands as dense as a real one (furV); one that lies is round in 3D paper (stemV). */
 export const PIPE_MARK = { pipeV: 2, furV: 1, stemV: 1 } as const;
+/** The same of tinsel, whose strips also go round what stands beside the stem (craftbox/aside.ts). */
+export const TINSEL_MARK = { ...PIPE_MARK, stemV: 2 } as const;
 /** Cotton wool that nothing shows through: a wad with a skin of fine fibres (CraftLayer.cottonV). */
 export const COTTON_MARK = { cottonV: 2 } as const;
 /** Googly eyes that each lie on what is under them, a pom-pom that fire leaves as a ball, and a tinsel stem of which it leaves the bent wires (CraftLayer.bodyV). */

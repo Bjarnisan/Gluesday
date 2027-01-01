@@ -196,6 +196,7 @@ const SAY = {
   ink: (n: number) => s(n, '1 printed picture gets the colours a home printer can really print.', '# printed pictures get the colours a home printer can really print.'),
   tape: (n: number) => s(n, '1 strip of tape lies the way real tape does.', '# strips of tape lie the way real tape does.'),
   glue: (n: number) => s(n, '1 smear of glue looks more like real glue.', '# smears of glue look more like real glue.'),
+  stemRound: (n: number) => s(n, 'The film of 1 tinsel stem goes round what stands beside it.', 'The film of # tinsel stems goes round what stands beside them.'),
   sewn: (n: number) => s(n, '1 sewn or yarn thing is drawn as thread and yarn really lie.', '# sewn or yarn things are drawn as thread and yarn really lie.'),
   eyeDomes: (n: number) => s(n, 'In photos the clear domes of 1 pair of googly eyes are clean.', 'In photos the clear domes of # pairs of googly eyes are clean.'),
   eyes: (n: number) => s(n, 'In 3D paper and photos each of the 2 googly eyes lies on what is under it.', 'In 3D paper and photos each of the googly eyes of # pairs lies on what is under it.'),
@@ -326,10 +327,12 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     note('sewn');
   }
   if (l.kind === 'craft' && (l.craft === 'thread' || l.craft === 'yarn')) {
-    const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'pipe' || l.yarn === 'tinsel' ? N.PIPE_MARK : N.REST_MARK), ...((l.yarn ?? 'wool') === 'wool' ? N.WOOL_MARK : {}) };
+    const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'tinsel' ? N.TINSEL_MARK : l.yarn === 'pipe' ? N.PIPE_MARK : N.REST_MARK), ...((l.yarn ?? 'wool') === 'wool' ? N.WOOL_MARK : {}) };
     if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV' | 'fitV' | 'cordV' | 'cordSim' | 'underV' | 'roundV' | 'pipeV' | 'furV' | 'stemV'] !== v)) {
+      // (a stem that only lacks the last step: said as what it is)
+      const only = l.yarn === 'tinsel' && Object.entries(want).every(([k, v]) => k === 'stemV' || l[k as 'pipeV' | 'furV' | 'sewV'] === v) && l.stemV === 1;
       Object.assign(l, want);
-      note('sewn');
+      note(only ? 'stemRound' : 'sewn');
     }
   }
   if (l.kind === 'craft' && l.craft === 'cotton' && l.cottonV !== N.COTTON_MARK.cottonV) {
