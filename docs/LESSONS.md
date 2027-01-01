@@ -551,6 +551,11 @@ the relatives in the same round.
 - **What is quicker in software can be slower on a graphics card, and the other way round** (1 Jan, measured). Making the drawing programs before the page is built gained 0.15 s without one; on the PC the page then stood still up to 4 s at a first start. Time both before it goes in, and with two scripts: one showed it, the other did not.
 - **A window that closes asks first when something in it would be lost** (1 Jan). The cutting mat had the question, but the window took it away with itself.
 - **Look at the time of a result file before reading it** (1 Jan). Yesterday’s looked like a pass of tonight’s.
+- **Two finished pieces of work can undo each other without a clash** (1 Jan). Foil got a new rule while another branch moved the laying of sheets to workers. Git joined them without a word there; the workers were never told of the rule. After a merge ask of every new setting: who else makes this thing, and does it know?
+- **Waiting for the next picture is only free when the next picture is near** (1 Jan). The layer list waited one before it rolled. On a small card nobody sees that; on a card of 150 pieces the row was not there when one looked. Wait only after something large, such as a paste.
+- **A test asks only what it names** (1 Jan). The tests of paper over cord asked of the strands, and single hairs came through in a photo. Look at a photo of every cure, and close up.
+- **Time the second start too** (1 Jan). A quicker first start made every later one slower, twice. The one that happens every day counts more.
+- **Keep every line of a check** (1 Jan). Only the last twelve were kept, and the one that had failed was above them: an hour lost.
 - **Right numbers, wrong picture** (1 Jan, our own eye). Crumpled paper matched the real sheet in crossings, face size and tone, and looked like a low-poly model. The photo judges, the numbers only say where to look. And "different" is not "better": then the old one stays.
 
 ### 5.3 From a note to a fix
