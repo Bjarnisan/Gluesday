@@ -33,7 +33,7 @@ import { followSteps } from '../scene3d/follow';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY, TILE, spotsOf, glowSpot } from './lighting';
-import { changedBoxes, rect, shadowOf, sumFor } from './sumMask';
+import { changedAhead, changedBoxes, rect, shadowOf, sumFor } from './sumMask';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet, type Held } from './sheets';
 import { canHold, liftNeeded, movedShape, movedSince, muchChanged, sameSheet, underOf, type Under } from './held';
@@ -316,7 +316,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
   private letGoOfHeld(): void {
     this.restAt(null);
-    this.held?.job?.job.cancel();
+    if (this.held?.job) this.held.job.job.cancel(), this.dropAhead();
     this.held = null;
   }
 
@@ -383,6 +383,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const glueOnly = (j: NonNullable<typeof job>) => j.key.length === key.length && key.every((v, i) => v === j.key[i] || (v === hotSimGeneration() && j.key[i] === j.shapes));
     if (job && (holding || (!same(job.key) && !glueOnly(job)))) {
       job.job.cancel();
+      this.dropAhead();
       job = held.job = null;
     }
     if (!holding) {
@@ -390,6 +391,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
         // the change-over: the card as it is now, in this very picture
         this.scene = { key: job.key, built: job.built, scene: job.built, epoch: (this.scene?.epoch ?? 0) + 1, shapes: job.shapes, from: input, raw: input };
         this.held = null;
+        this.justCame = true;
         return null;
       }
       // (the hot glue the pieces now lie under or on is worked out again off the page: asked at once, not when the build comes to it)
@@ -397,8 +399,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       if (!job) {
         const off = this.putOff(), run = runInSteps(this.builder.buildSteps(input, { light, swell, later: off.later }), { urgency: SOON });
         const next = (held.job = { job: run, key, shapes: hotSimGeneration(), built: null as Scene3D | null });
-        void run.done.then((built) => {
+        void run.done.then(async (built) => {
           if (this.held?.job !== next || this.gone || !built) return;
+          // (made ready beside the picture of the held pieces, or all of it came in the picture that changes over)
+          await this.dress(input, built, () => this.held?.job === next, held.base.built);
+          if (this.held?.job !== next || this.gone) return;
           next.built = off.note(built);
           this.invalidate();
         }, (e: unknown) => {
@@ -464,24 +469,40 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.anew.job?.cancel();
     this.anew.tell();
     this.anew = null;
-    if (!shown) this.sheets.dropSpare();
+    if (!shown) this.dropAhead();
+  }
+  /** What was made ready for a card that is not shown after all. */
+  private dropAhead(): void {
+    this.sheets.dropSpare();
+    this.flats.dropSpare();
   }
   /**
    * What the first picture of a card on its way would otherwise do in one go: the pictures its glue is painted from go to the graphics card, its papers get
    * their looks, new programs are compiled and waited for, and every new sheet is drawn once, into a single dot. A few milliseconds a turn, while the card
-   * from before is in the picture. `wanted`: false once the card has changed again.
+   * from before is in the picture. `wanted`: false once the card has changed again. `from`: the card in the picture, where this one takes its place: the traces
+   * on it are painted too, and what differs between the two is looked for (sumMask.ts).
    */
-  private async dress(input: RenderInput, built: Scene3D, wanted: () => boolean): Promise<void> {
+  private async dress(...a: Parameters<ThreeRenderer['dressNow']>): Promise<void> {
+    // (only what is made ready is lost by a fault here: the picture makes it itself, and says what went wrong)
+    await this.dressNow(...a).catch((e: unknown) => console.warn('[three] making a card ready', e));
+  }
+  private async dressNow(input: RenderInput, built: Scene3D, wanted: () => boolean, from?: Scene3D): Promise<void> {
     const t3 = this.three, { gl } = this.kit;
-    let from = performance.now();
+    let at = performance.now();
     /** Lets the browser have its turn; false: give up. */
     const turn = async (): Promise<boolean> => {
-      if (performance.now() - from < SLICE_MS) return true;
+      if (performance.now() - at < SLICE_MS) return true;
       t3.resetState();
       await yieldToMain();
-      from = performance.now();
+      at = performance.now();
       return wanted() && !this.gone && !gl.isContextLost();
     };
+    if (from) {
+      // (first, as in a picture: the standard renderer paints these)
+      for (const _ of this.flats.ahead(built, input)) if (!(await turn())) return;
+      t3.resetState();
+      for (const _ of changedAhead(from, built)) if (!(await turn())) return;
+    }
     for (const s of built.sheets) {
       if (!s.piece || !s.material.decal) continue;
       this.pieceTex(input, s.piece);
@@ -509,6 +530,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const dot = (this.dot ??= new THREE.WebGLRenderTarget(1, 1)), alone = new THREE.Scene();
     alone.matrixWorldAutoUpdate = false;
     for (const m of meshes) {
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
       m.frustumCulled = false;
       alone.add(m);
       t3.resetState();
@@ -631,7 +653,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     on.job = runInSteps(steps, { urgency: SOON });
     void on.job.done.then(async (built) => {
       if (this.anew !== on || this.gone) return;
-      if (built) await this.dress(input, built, () => this.anew === on);
+      if (built) await this.dress(input, built, () => this.anew === on, old.built);
       if (this.anew !== on || this.gone) return;
       if (built) on.built = off.note(built);
       else this.dropAnew();

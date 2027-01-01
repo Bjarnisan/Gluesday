@@ -1044,7 +1044,7 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
   A card that stands open is made ready the same way (`poseSoon`, `ScenePose.late`).
 - **One changed thing in 3D paper** goes the same way (`anew.one`), with two differences: what is on its way is finished and shown before the next is begun (typing, a slider), and a
   hand that takes hold of a piece has it finished at once. `SceneBuilder` lays only those sheets anew whose ground differs (`Cached.rest`, `on`: all else in the key, and the cells under
-  the sheet by name); a burnt edge is cut up by the plan kept from the last time (`burntSheet.ts` `CutPlan`).
+  the sheet by name, as `layDown` noted them); a burnt edge is cut up by the plan kept from the last time (`burntSheet.ts` `CutPlan`).
 - **A strip picture in 3D** has its scene built in steps when nothing else waits (`ThreeRenderer.readyFile`), its hot glue awaited from the workers (`follow.ts`), which is what a file
   presses itself. **The table in the look from the side** (`desk/ui/useTiltedDesk.ts`) is painted in steps, one painting at a time; `desk/ready.ts` has it made before the look begins.
 - **The torn edge of a card** is made beside the page for every view: `build/cardEdgeSoon.ts` asks a piece worker for the outline and its distances, and what calls `cardOutline` or `cardEdgeField`
