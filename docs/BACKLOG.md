@@ -35,6 +35,9 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
+| `cloud/lean-start` (since 1 Jan, 02:35) | Less program to read before the card is there: the first part is about 1.2 MB against a ceiling of 350 KB (owner: a start "Well under a second"). |
+| `cloud/mat-controls` (since 1 Jan, 02:35) | The cutting mat’s crosses, swatches and links become paper controls like the rest. |
+| `team/next-real-papers` (since 1 Jan, 02:30) | A corner of a thick crumpled card that went further than 12 mm pokes out square behind its fold (found in our own photo of the next version): to be cured before the release. |
 | `team/next-soft-hand` (since 1 Jan, 01:55; U126) | Owner, 1 Jan 01:46, to the faint shade of hand and phone: good, and "Make sure the max is higher than what you show here. And some of the photos I sent has a double shadow of the phone". The right end of the slider goes further, and where two lights matter there are two shades. |
 | `team/next-table-wood` (since 1 Jan, 01:55; U127) | Owner, 1 Jan 01:48, to the tables with scratches: "Those scratches look artificial. It’s more about where and tear. Having the surface be roughened a bit from years of use. The cutting board is an example of heavy use, though we don’t want it that scratched up." Wear in the surface and its shine, no drawn lines. The next version waits for it. |
 | `team/next-real-light` (since 1 Jan, 01:38) | Felt, second try: the first looked like loose threads strewn on paper. **Dark card with the sheen of real dark card (`sheenAs`): owner, 1 Jan 01:43: "Yes, use it".** In `team/round-65`. |
