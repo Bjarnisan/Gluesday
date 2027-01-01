@@ -37,8 +37,8 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
-| `team/next-clear-tape` (glue-paper, since 1 Jan, 05:45) | Clear tape where it leaves the card: toothed end, edge line, glint, dulled ground (TAP-005). On the card unchanged. |
-| `team/next-thin-crumple` (colourpaper, since 1 Jan, 05:45) | Thin paper built of many small flat faces from the start (CUT-241). Stops early if it reads as drawn lines once more. |
+| `team/next-clear-tape` (glue-paper, since 1 Jan, 05:31) | Clear tape where it leaves the card: toothed end, edge line, glint, dulled ground (TAP-005). On the card unchanged. |
+| `team/next-thin-crumple` (colourpaper, since 1 Jan, 05:31) | Thin paper built of many small flat faces from the start (CUT-241). Stops early if it reads as drawn lines once more. |
 | `cloud/crease-through` (since 1 Jan, 03:05; U128) | Owner, 1 Jan 02:37, to the crease over the fold: "When running over the fold it should go all the way to the edge of the back side. It should either just continue as of the card was open when getting the crease, or mirror the crease in the front showing that the card for the crease while folded. The second version is more realistic", and "It needs work. See comment on the photo". The second version is being built: one crease through both leaves, mirrored about the fold, to the edge. |
 | `cloud/lean-start` (536cbc66, 1 Jan) | **Done in the cloud, for the version after this one.** The question at a first start after 0.08 s instead of 0.22 (no graphics card); the card comes no sooner. The program behind it is still 1.16 MB against a ceiling of 350 KB: near that only by a large rebuild for little time. To check here: `tests/frame.mjs`, `firststart.mjs --kinds ABD --click`, `firstparts.mjs`, `csp.mjs`. |
 | `cloud/mat-controls` (1a03884f, 1 Jan) | **Done in the cloud; asked on the desk as `q-mat-paper`.** Crosses, swatches, messages and Cancel on the cutting mat are paper; two rows at the bottom below 1340 pixels. Cures a fault that is in main too: closing the mat with something selected threw the kept pieces away without asking. For the version after this one. |
