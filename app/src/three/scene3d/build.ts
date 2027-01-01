@@ -608,6 +608,15 @@ export class SceneBuilder {
    * on the one with it, last used first. A build keeps its own (Land), whatever another card's build in between keeps here. */
   private bares: { key: string; z: Float32Array }[] = [];
 
+  /** Begins with what another builder has made so far: that one goes on with its own. (Nothing in these is written to, only put in the place of another.) */
+  startFrom(other: SceneBuilder): this {
+    this.tris = new Map(other.tris);
+    this.meshes = new Map(other.meshes);
+    this.plans = new Map(other.plans);
+    this.bares = [...other.bares];
+    return this;
+  }
+
   /** What a build has in hand while it lays one sheet down. */
   private hand() {
     const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, handling, trims, hotNear, hotRest } = this;

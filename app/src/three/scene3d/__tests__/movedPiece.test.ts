@@ -62,3 +62,15 @@ it('is what a new builder makes, and only what lies on it is laid anew', async (
   // (the one that moved and what lies on it: never half the card)
   expect(Math.max(...laid.slice(0, 6)), laid.join()).toBeLessThan(0.5 * all);
 }, 120_000);
+
+it('a builder that begins with what another made lays only what changed, the same as from nothing, and leaves the other as it was', async () => {
+  engine.builder.setWorkers(false);
+  const p = card(), moved = { ...p, layers: p.layers.map((l) => (l.id === 'p5' ? { ...l, transform: { ...l.transform, x: l.transform.x + 20 } } : l)) };
+  const input = async (q: Project) => { for (const l of q.layers) await engine.builder.ensure(q, l); return engine.renderInput(q); };
+  const first = new SceneBuilder(), was = first.build(await input(p), { flat: true }), all = first.stats.meshed;
+  const next = new SceneBuilder().startFrom(first), now = next.build(await input(moved), { flat: true });
+  expect(next.stats.meshed).toBeLessThan(0.7 * all);
+  expect(differs(now, new SceneBuilder().build(await input(moved), { flat: true }))).toEqual([]);
+  expect(differs(first.build(await input(p), { flat: true }), was)).toEqual([]);
+  expect(first.stats.meshed).toBe(0);
+});
