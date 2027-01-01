@@ -18,6 +18,7 @@ import { CREASE_WGSL } from './crease';
 import { DARK_FIBRES_WGSL } from './darkFibres';
 import { DROPS_WGSL } from './drops';
 import { FELT_WGSL } from './felt';
+import { GRIP_WGSL } from './grip';
 import { MIRROR_WGSL } from './mirror';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
 import { NOISE_SIDE, PRINT_WGSL } from './print';
@@ -216,10 +217,16 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     let dark = darkOf(M, m.color, col);
     if (M.felt.w > 0.5) {
       // (no two sheets show them as much, one whose single fibres show, nature.w, more than a smooth one. What takes more dye loses most where the sheet already takes most, as dye does: so red and pink vary in lightness, hardly in colour)
-      let k = streaks(M, mm, px); let much = (0.75 + 0.5 * fract(M.seed * 11.7)) * (0.8 + 0.5 * M.nature.w);
-      c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0), 0.0, 0.5) * (1.0 - dark));
+      let k = streaks(M, mm, px); let much = (0.75 + 0.5 * fract(M.seed * 11.7)) * (0.8 + 0.5 * select(M.nature.w, 0.2, M.nature.w < -0.5));
+      c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0) * select(1.0, 0.3 * min(-1.0 - M.nature.w, 1.0), M.nature.w < -0.5), 0.0, 0.5) * (1.0 - dark));
     }
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * dyedHairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
+    if (M.nature.w < -0.5 && !strandFelt(weaveOf(m))) {
+      // (dark smooth card, which looseOf gives none, has a few all the same: about a third, a little paler than the sheet, none white)
+      let card = looseIn(M) < 0.01 && own < 0.12; var f = looseFibres(M, mm, px, select(looseIn(M), 0.4, card));
+      if (card) { f = vec2f(1.9 * abs(f.x), 0.0); }
+      c = loosened(c, f, min(-log(own), 1.0) * uneven * (1.0 - dark));
+    }
     if (dark > 0.0) { c = threaded(M, c, dark, mm, px); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
     let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { c = tornDye(M, c, z); }
@@ -247,13 +254,23 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { ink = mix(ink, vec3f(1.0), tornInk(z, m.coat.x > 0.0 || (m.sheet.w > 1.5 && m.sheet.w < 2.5))); }
   return Dye(min(bare, vec3f(0.97)) * old, mix(ink, vec3f(1.0), 0.3 * smoothstep(2.5, 3.4, -high - 0.2 * blotch)));
 }
+/** Kraft, whose pale strands come from a tile and are curled all alike. */
+fn strandFelt(W: Weave) -> bool { return W.own && W.felt && !W.bits; }
 /** The same with the strands, ridges and flecks of a paper that has some (surface.ts Weave). */
 fn dyeAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   var d = inkAt(m, M, uv, mm, px, f); let W = weaveOf(m);
   if (W.own) {
     let q = ownPlace(m, mm); let t = strandsAt(m, W, q, px); var high = 0.0; if (W.bits) {   // (kraft's felt is there already, in how its fibres take the light: measured beside real kraft)
       high = pH(pTap(q, W.mm, W.tooth, px).a) * W.a + pH(pTap(W.turn * q, W.mm * W.size, W.tooth, px).a) * W.b; }
-    d.base = min(withStrands(m, W, d.base, t.x * m.incl.x * select(1.0, strandLot(M, mm, darkOf(M, m.color, d.base), t.x), W.felt && !W.bits), min(1.0, t.y * m.incl.y), high, bigBitsAt(m, W, mm)), vec3f(0.97));
+    // (a card with the mark fibredAs: of kraft's pale strands little is left; fibres of every kind and brown specks come instead, PAP-076)
+    let mixed = M.nature.w < -0.5 && strandFelt(W);
+    d.base = min(withStrands(m, W, d.base, t.x * m.incl.x * select(1.0, 0.2, mixed) * select(1.0, strandLot(M, mm, darkOf(M, m.color, d.base), t.x), W.felt && !W.bits), min(1.0, t.y * m.incl.y), high, bigBitsAt(m, W, mm)), vec3f(0.97));
+    if (mixed) {
+      // (on brown as dark as a twig the white ones are few and faint; the rest show by being lighter)
+      let f = looseFibres(M, mm, px, looseIn(M)); let dk = darkOf(M, m.color, d.base); d.base = loosened(d.base, vec2f(f.x * (1.2 + 0.4 * dk), f.y * (1.2 - 0.8 * dk)), 1.0);
+      let at = mm + 29.0 * fract(M.seed * vec2f(5.3, 2.9)); let sp = smoothstep(0.84, 0.93, 0.6 * vnoise(at / 0.23) + 0.4 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * at / 0.31 + 3.0)) * (1.0 - smoothstep(0.15, 0.3, px));
+      d.base *= mix(vec3f(1.0), vec3f(0.68, 0.62, 0.55), sp * min(-1.0 - M.nature.w, 1.0));
+    }
   }
   return d;
 }
@@ -345,7 +362,7 @@ fn bodyWalk(m: Mat, ix: u32, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, px: f3
   if (abs(e.ng.z) > 0.5) { e.n = normalize(e.n - vec3f((f1.slope + bodyTooth(M) * feltSlope(M, e.p.xy) + ownSlope(m, e.p.xy, px)) * sign(e.ng.z), 0.0)); }
   return e;
 }
-${GLEAM_WGSL}${MIRROR_WGSL}${GLITTER_WGSL}${WOOL_WGSL}${CLEAR_WGSL}${CLEAR_OUT}`;
+${GLEAM_WGSL}${MIRROR_WGSL}${GLITTER_WGSL}${WOOL_WGSL}/*?grip*/${GRIP_WGSL}/*!*/${CLEAR_WGSL}${CLEAR_OUT}`;
 
 /** In the noise filter: two colours on one sheet are an edge too (light scatters from one into the other, and would be smeared on). */
 export const COLOUR_EDGE = /* wgsl */ `    if (k != i) { w *= exp(-5.0 * max(0.0, length(log(alb(i)) - log(alb(k))) - 0.3)); }

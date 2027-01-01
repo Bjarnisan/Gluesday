@@ -138,16 +138,19 @@ export function useExitList<T>(items: readonly T[], keyOf: (t: T) => Key, ms: nu
         timers.current.delete(key);
       }
     }
-    for (const key of live) {
-      if (timers.current.has(key)) continue;
-      timers.current.set(
-        key,
-        scheduleExit(ms, () => {
-          timers.current.delete(key);
-          setGhosts((cur) => cur.filter((g) => keyRef.current(g.item) !== key));
-        }),
-      );
-    }
+    // (what left together goes together: one timer, so the list is drawn once more at the end and not once for each of them)
+    const fresh = [...live].filter((key) => !timers.current.has(key));
+    if (!fresh.length) return;
+    const leaving = new Set<Key>(fresh);
+    const stop = scheduleExit(ms, () => {
+      leaving.forEach((key) => timers.current.delete(key));
+      setGhosts((cur) => cur.filter((g) => !leaving.has(keyRef.current(g.item))));
+    });
+    for (const key of fresh)
+      timers.current.set(key, () => {
+        leaving.delete(key); // (it came back)
+        if (!leaving.size) stop();
+      });
   }, [ghosts, ms]);
   useEffect(
     () => () => {

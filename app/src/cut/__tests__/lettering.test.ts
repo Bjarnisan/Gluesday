@@ -178,17 +178,22 @@ function holesOf(src: PieceSource, capMm: number): { drawn: number; cut: number;
   // (all but the outside; a speck of a few pixels is where two outlines cross)
   const count = (m: Uint8Array) => components(m, g).filter((c) => c.length > 6).length - 1;
   const cut = free(run.cut.rings);
-  const grown = cut.map((v, i) => (v && !near(cut, g, i, (SHUT_MM / 2) * res) ? 1 : 0));
+  const close = nearPaper(cut, g, (SHUT_MM / 2) * res), grown = cut.map((v, i) => (v && !close[i] ? 1 : 0));
   // (what is left of the rim of the raster is one piece with the outside)
   const parts = components(cut.map((v) => 1 - v), g).filter((c) => c.length > 6).length;
   return { drawn: count(free(run.subject!)), cut: count(cut), shut: count(grown), parts };
 }
 
-/** Whether paper lies within r pixels of a free one. */
-function near(free: Uint8Array, g: Grid, i: number, r: number): boolean {
-  const n = Math.ceil(r), x = i % g.w, y = (i / g.w) | 0;
-  for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) if (a * a + b * b <= r * r && x + a >= 0 && x + a < g.w && y + b >= 0 && y + b < g.h && !free[(y + b) * g.w + x + a]) return true;
-  return false;
+/** Every pixel within r of paper: a disc round each pixel of paper with a free one beside it (the nearest paper to a free pixel is always such a one). */
+function nearPaper(free: Uint8Array, g: Grid, r: number): Uint8Array {
+  const out = new Uint8Array(free.length), n = Math.ceil(r), disc: [number, number][] = [];
+  for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) if (a * a + b * b <= r * r) disc.push([a, b]);
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+    const i = y * g.w + x;
+    if (free[i] || !((x && free[i - 1]) || (x + 1 < g.w && free[i + 1]) || (y && free[i - g.w]) || (y + 1 < g.h && free[i + g.w]))) continue;
+    for (const [a, b] of disc) if (x + a >= 0 && x + a < g.w && y + b >= 0 && y + b < g.h) out[(y + b) * g.w + x + a] = 1;
+  }
+  return out;
 }
 
 describe('a letter keeps its holes and its open mouths, from 5 mm up', () => {

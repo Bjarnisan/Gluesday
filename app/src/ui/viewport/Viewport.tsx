@@ -20,7 +20,7 @@ import { taskLevel } from '../../model/pieceDefaults';
 import { useEngineCanvas } from '../useGpuAgain';
 import { isSnipped, openSnowflake } from '../../snowflake/ops';
 import { placeByHand } from '../../state/placeByHand';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useBurn } from '../../burn/session';
 import { useSpill } from '../../spill/session';
 import { commitRecuts, holdCut, scaleStartOf, type ScaleStart } from './recutEdit';
@@ -232,6 +232,44 @@ export async function importAndCut(files: File[]): Promise<void> {
   }
 }
 
+/**
+ * The layers over (and under) the picture that take nothing from the card view: each follows the card, the tool and the view by itself.
+ * React passes them by when the card view is drawn, and that is at every step of a drag, for the outline and the figures beside it.
+ */
+const LayersOnCard = memo(function LayersOnCard() {
+  return (
+    <>
+      <DeskLayer />
+      <DeleteFx />
+      <BlowFx />
+      <SiblingNote />
+    </>
+  );
+});
+const Surfaces = memo(function Surfaces() {
+  return (
+    <>
+      <WritingSketch />
+      <DrawSurface />
+      <PointSurface />
+      <PinchSurface />
+      <HandsAtWork />
+    </>
+  );
+});
+const Corners = memo(function Corners() {
+  return (
+    <>
+      <PageStrip />
+      <ViewControls />
+      <VersionLine />
+      <BehindNote />
+      <DeskBroom />
+      <DeskPaper />
+    </>
+  );
+});
+
 /** The outlines and handles, on the picture that is on the screen (state/shownView.ts). */
 function ShownOverlay(p: Omit<OverlayProps, keyof ShownView>) {
   return <Overlay {...p} {...useShownView()} />;
@@ -240,6 +278,7 @@ function ShownOverlay(p: Omit<OverlayProps, keyof ShownView>) {
 export function Viewport() {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const viewWidth = useCallback(() => wrap.current?.clientWidth ?? 0, []), viewHeight = useCallback(() => wrap.current?.clientHeight ?? 0, []);
   const project = useStore((s) => s.project);
   const matchOut = useBurn((s) => s.on);
   const mugOut = useSpill((s) => s.on);
@@ -1392,12 +1431,10 @@ export function Viewport() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       data-testid="viewport"
+      data-unfinished-ok={tool === 'select' || tool === 'pan' ? 'card' : undefined}
     >
       <EngineCanvas key={canvasNo} into={canvas} />
-      <DeskLayer />
-      <DeleteFx />
-      <BlowFx />
-      <SiblingNote />
+      <LayersOnCard />
       <ShownOverlay
         project={project}
         behindView={behindView}
@@ -1416,12 +1453,8 @@ export function Viewport() {
           <MechLayer />
         </Suspense>
       )}
-      <WritingSketch />
-      <DrawSurface />
-      <PointSurface />
-      <PinchSurface />
-      <HandsAtWork />
-      <MoveSign width={() => wrap.current?.clientWidth ?? 0} height={() => wrap.current?.clientHeight ?? 0} near={hud} />
+      <Surfaces />
+      <MoveSign width={viewWidth} height={viewHeight} near={hud} />
       {hud && (
         <div className="vp-sign-at" style={{ left: hud.x + 16, top: hud.y + 18 }}>
           <div className="vp-hud">{hud.text}</div>
@@ -1440,12 +1473,7 @@ export function Viewport() {
           <SpillLayer />
         </Suspense>
       )}
-      <PageStrip />
-      <ViewControls />
-      <VersionLine />
-      <BehindNote />
-      <DeskBroom />
-      <DeskPaper />
+      <Corners />
       <EngineStatusOverlay quiet={emptyNote} />
       {menu && <ContextMenu key={`${menu.x},${menu.y}`} state={menu} onClose={closeMenu} />}
       {dropHint && (

@@ -119,7 +119,7 @@ export function onRidges(ink: InkResult, paint: InkResult, pxPerMm: number, leas
 }
 
 /** Even-odd fill of rings (flat x, y lists in texels) into `owner`. */
-function fill(owner: Uint8Array, w: number, h: number, rings: number[][], value: number): void {
+export function fill(owner: Uint8Array, w: number, h: number, rings: number[][], value: number): void {
   const cuts: number[] = [];
   for (let y = 0; y < h; y++) {
     cuts.length = 0;

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PAGE_IDS, pageContent, pageProject, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { log } from '../../diag/log';
+import { useStore } from '../../state/store';
 import { createLivePreviewEngine } from '../panels/historyEngine';
 import { flat } from './savePages';
 
@@ -36,7 +37,8 @@ export function thumbKey(p: Project, page: PageId): string {
 
 export type Thumbs = Partial<Record<PageId, ImageBitmap>>;
 
-export function usePageThumbs(project: Project): Thumbs {
+/** (it listens to the card beside React: a change only puts the work off, and only a new picture is drawn) */
+export function usePageThumbs(): Thumbs {
   const [thumbs, setThumbs] = useState<Thumbs>({});
   const made = useRef<Partial<Record<PageId, string>>>({});
   const engine = useRef<ReturnType<typeof createLivePreviewEngine> | null>(null);
@@ -53,35 +55,46 @@ export function usePageThumbs(project: Project): Thumbs {
   }, []);
 
   useEffect(() => {
-    if (!project.opening || failed.current) return;
-    let stale = false;
-    const idle = () => new Promise<void>((done) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => done(), { timeout: 2000 }) : setTimeout(done, 50)));
-    const timer = setTimeout(() => {
-      queue.current = queue.current.then(async () => {
-        for (const page of PAGE_IDS) {
-          if (stale || failed.current) return;
-          const key = thumbKey(project, page);
-          if (made.current[page] === key) continue;
-          await idle();
-          if (stale) return;
-          try {
-            engine.current ??= createLivePreviewEngine();
-            const bmp = await engine.current.render(flat(pageProject(project, page)), RENDER_WIDTH);
-            made.current[page] = key;
-            setThumbs((t) => ({ ...t, [page]: bmp }));
-          } catch (e) {
-            // no WebGL2 or a compile error: the strip shows the plain face colour
-            failed.current = true;
-            log.warn('ui', `page pictures unavailable: ${e instanceof Error ? e.message : String(e)}`);
+    let stop = (): void => {};
+    const follow = (project: Project): void => {
+      stop();
+      stop = () => {};
+      if (!project.opening || failed.current) return;
+      let stale = false;
+      const idle = () => new Promise<void>((done) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => done(), { timeout: 2000 }) : setTimeout(done, 50)));
+      const timer = setTimeout(() => {
+        queue.current = queue.current.then(async () => {
+          for (const page of PAGE_IDS) {
+            if (stale || failed.current) return;
+            const key = thumbKey(project, page);
+            if (made.current[page] === key) continue;
+            await idle();
+            if (stale) return;
+            try {
+              engine.current ??= createLivePreviewEngine();
+              const bmp = await engine.current.render(flat(pageProject(project, page)), RENDER_WIDTH);
+              made.current[page] = key;
+              setThumbs((t) => ({ ...t, [page]: bmp }));
+            } catch (e) {
+              // no WebGL2 or a compile error: the strip shows the plain face colour
+              failed.current = true;
+              log.warn('ui', `page pictures unavailable: ${e instanceof Error ? e.message : String(e)}`);
+            }
           }
-        }
-      });
-    }, PAUSE_MS);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
+        });
+      }, PAUSE_MS);
+      stop = () => {
+        stale = true;
+        clearTimeout(timer);
+      };
     };
-  }, [project]);
+    follow(useStore.getState().project);
+    const off = useStore.subscribe((s, was) => s.project !== was.project && follow(s.project));
+    return () => {
+      off();
+      stop();
+    };
+  }, []);
 
   return thumbs;
 }

@@ -14,6 +14,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'reac
 import { createPortal } from 'react-dom';
 import { strHash } from './paperGeometry';
 import { paperVars } from './paperCraft';
+import { useAnew } from './anew';
 import { Icon } from './icons';
 import { setClosing, useExit } from './useExit';
 import { useUiTheme } from '../theme/useUiTheme';
@@ -87,7 +88,7 @@ export function menuPlacement(btn: { left: number; top: number; bottom: number; 
   return { left, top, width, maxHeight };
 }
 
-export function PaperSelect<T extends string>(props: {
+interface PaperSelectProps<T extends string> {
   value: T;
   options: PaperSelectOption<T>[];
   onChange: (v: T) => void;
@@ -97,7 +98,13 @@ export function PaperSelect<T extends string>(props: {
   disabled?: boolean;
   testId?: string;
   className?: string;
-}) {
+}
+
+export function PaperSelect<T extends string>(props: PaperSelectProps<T>) {
+  return <PaperSelectBox<T> key={useAnew()} {...props} />;
+}
+
+function PaperSelectBox<T extends string>(props: PaperSelectProps<T>) {
   const theme = useUiTheme();
   const uid = useId();
   const [open, setOpen] = useState(false);

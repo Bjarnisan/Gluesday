@@ -45,6 +45,12 @@ function dyeOf(c: V3): V3 {
   return c.map((v) => Math.min(0.95, full * (0.96 * (v / most) + 0.022))) as V3;
 }
 
+/** Cotton wool: white fibres that take next to nothing of the light. What falls on the wad goes from fibre to fibre and comes out beside it, so it has no hard shade. */
+function woolLooks(part: 'inside' | 'fur' | 'film', color: V3, tone: number): RtMaterial {
+  const c = color.map((v) => Math.min(0.9, 0.91 * v * tone)) as V3;
+  return part === 'inside' ? { color: c, transmit: 0, thicknessMm: 1, roughness: 1, f0: 0, tooth: 0 } : { color: c, transmit: 0.5, thicknessMm: 2 * HALF.fur, roughness: 1, f0: 0, tooth: 0 };
+}
+
 export function pomLooks(part: 'inside' | 'fur' | 'film', color: V3, tone: number): RtMaterial {
   // (a few fibres lie alone, light goes through them once: fine specks of a paler shade of the dye all over the ball)
   const pile = pileOf(color), c = (tone > 1.4 ? pile.map((v) => Math.min(0.95, 1.05 * v ** 0.6)) : pile.map((v) => Math.min(0.95, v * tone))) as V3;
@@ -55,12 +61,12 @@ export function pomLooks(part: 'inside' | 'fur' | 'film', color: V3, tone: numbe
 
 /** The part as meshes, one for each shade; `positions` and `normals` as the tracer has them. */
 export function pomMeshes(s: Solid3D, positions: Float32Array, normals: Float32Array, add: (m: RtMaterial) => number): RtMesh[] {
-  const { part, shade } = s.pom!, color = [...s.color] as V3, index = s.mesh.index;
-  if (part === 'inside') return [{ positions, normals, indices: index, material: add(pomLooks(part, color, 1)) }];
+  const { part, shade, wool } = s.pom!, color = [...s.color] as V3, index = s.mesh.index, looks = wool ? woolLooks : pomLooks, shades = wool ? 3 : SHADES;
+  if (part === 'inside') return [{ positions, normals, indices: index, material: add(looks(part, color, 1)) }];
   let least = Infinity, most = -Infinity;
   for (let i = 0; i < shade.length; i += 2) { least = Math.min(least, shade[i]); most = Math.max(most, shade[i]); }
-  const of = (v: number): number => Math.min(SHADES - 1, Math.floor((SHADES * (v - least)) / (most - least || 1)));
-  const lists: number[][] = Array.from({ length: SHADES }, () => []);
+  const of = (v: number): number => Math.min(shades - 1, Math.floor((shades * (v - least)) / (most - least || 1)));
+  const lists: number[][] = Array.from({ length: shades }, () => []);
   for (let t = 0; t < index.length; t += 3) lists[of(shade[2 * index[t]])].push(index[t], index[t + 1], index[t + 2]);
   return lists.flatMap((list, k) => {
     if (!list.length) return [];
@@ -71,6 +77,6 @@ export function pomMeshes(s: Solid3D, positions: Float32Array, normals: Float32A
       if (j === undefined) { at.set(v, (j = at.size)); p.push(positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]); }
       ix[i] = j;
     });
-    return [{ ...bothSides(Float32Array.from(p), ix, HALF[part]), material: add(pomLooks(part, color, least + ((k + 0.5) / SHADES) * (most - least))) }];
+    return [{ ...bothSides(Float32Array.from(p), ix, HALF[part]), material: add(looks(part, color, least + ((k + 0.5) / shades) * (most - least))) }];
   });
 }

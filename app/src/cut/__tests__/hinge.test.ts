@@ -19,6 +19,13 @@ const card = (kind: CardShapeKind, fold: FoldKind | null, skill = 1, edge: CutTo
   return fold ? foldCard(p, fold) : p;
 };
 const pageAlone = (p: Project): Project => { const q = { ...p }; delete q.opening; return q; };
+/** The outline of a page alone. It is the same for a card that opens at the side and one that opens at the top (the same key), so it is cut once. */
+const alone = new Map<string, Ring>();
+const outlineAlone = (p: Project): Ring => {
+  const q = pageAlone(p), key = cardOutlineKey(q)!, r = alone.get(key) ?? cardOutline(q)!.rings[0];
+  alone.set(key, r);
+  return r;
+};
 /** How much of the outline runs along the fold (front: x = 0, or y = 0), mm. */
 const held = (r: Ring, fold: FoldKind, mm: number): number => {
   const k = fold === 'side' ? 0 : 1;
@@ -33,7 +40,7 @@ describe('the front of a card that opens', () => {
         expect(held(o.rings[0], fold, mm), name).toBeGreaterThan(12);
         for (const r of o.rings) for (const [x, y] of r) expect(x >= -1e-6 && y >= -1e-6 && x <= W + 1e-6 && y <= H + 1e-6, `${name}: ${x}, ${y}`).toBe(true);
         // what goes over the fold is not missed much: across, it is nearly as large as on a card that does not open
-        const a = bounds([cardOutline(pageAlone(p))!.rings[0]]);
+        const a = bounds([outlineAlone(p)]);
         expect((fold === 'side' ? b.maxX / (a.maxX - a.minX) : b.maxY / (a.maxY - a.minY)), name).toBeGreaterThan(0.68);
       }
   }, 240000);

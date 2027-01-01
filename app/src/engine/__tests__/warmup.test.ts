@@ -94,6 +94,46 @@ describe('Engine warm-up', () => {
     expect(whole).toBe(true);
   });
 
+  it('drawing in software: a file has what waits for its turn begun, one who only wants to know does not; waiting is no fault', async () => {
+    const e = new Engine() as unknown as Priv & { whenWarm(hurry?: boolean): Promise<void>; renderer: unknown };
+    const all = deferred(), hurry = vi.fn(() => all.promise), r = { warmUp: () => all.promise, hurry, takesTurns: () => true, dispose() {} };
+    e.renderer = r;
+    e.startWarmUp(r);
+    let whole = false;
+    void e.whenWarm(false);
+    expect(hurry).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(WARM_TIMEOUT_MS + 10);
+    expect(console.warn).not.toHaveBeenCalled();
+    // (the page was out of sight all that time: a file still waits for them, now that they are begun)
+    void e.whenWarm().then(() => (whole = true));
+    expect(hurry).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(whole).toBe(false);
+    all.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(whole).toBe(true);
+  });
+
+  it('drawing in software no picture is begun while the page is being left; if it stays, the picture comes', async () => {
+    vi.resetModules();
+    const on = new Map<string, () => void>();
+    vi.stubGlobal('window', { addEventListener: (k: string, f: () => void) => on.set(k, f), removeEventListener() {} });
+    const { Engine: Fresh } = await import('../Engine');
+    const frames = async (software: string | null) => {
+      const e = new Fresh() as unknown as { kit: unknown; frame(): void; requestRender(): void };
+      e.kit = { software };
+      e.frame = vi.fn();
+      on.get('beforeunload')!();
+      e.requestRender();
+      await vi.advanceTimersByTimeAsync(1000);
+      const soon = vi.mocked(e.frame).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(1500);
+      return [soon, vi.mocked(e.frame).mock.calls.length];
+    };
+    expect(await frames('per draw')).toEqual([0, 1]);
+    expect(await frames(null)).toEqual([1, 1]);
+  });
+
   it('a late warm-up of a detached renderer does not render', async () => {
     const e = new Engine() as unknown as Priv;
     const d = deferred();

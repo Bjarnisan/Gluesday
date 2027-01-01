@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import { runInk, type InkJob, type InkResult } from './inkRun';
+import { givePaperData, type PaperData } from './marks/tooth';
 
 export interface Sketch {
   color: string;
@@ -53,8 +54,9 @@ function start(): Worker | null {
   if (worker || broken || typeof Worker === 'undefined') return worker;
   try {
     worker = new Worker(new URL('./inkWorker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data }: MessageEvent<{ id: number; ink?: InkResult; sketch?: Sketch[]; error?: string }>) => {
+    worker.onmessage = ({ data }: MessageEvent<{ id: number; ink?: InkResult; sketch?: Sketch[]; error?: string; paper?: PaperData }>) => {
       const { id, sketch } = data;
+      if (data.paper) return givePaperData(data.paper);
       if (sketch) {
         const w = waiting.get(id);
         if (w?.layer) {

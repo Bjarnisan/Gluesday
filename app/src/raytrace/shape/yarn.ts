@@ -19,6 +19,8 @@ export interface YarnLook {
   seed: number;
   /** Sewing thread, in single stitches that come up out of a hole and go down into the next; its colour, linear. */
   thread?: V3;
+  /** Sewn so that the thread fills its holes (CraftLayer.fitV): it stays nearly full where it goes down. */
+  fit?: true;
   /** Made since thread got its own kinds (CraftLayer.sewV 2): absent, a yarn as it was in 1.0.0. */
   v?: 2;
   /** A pipe cleaner (shape/pipe.ts): 1 - the skill of who bent it. */
@@ -54,6 +56,8 @@ const WOOL2 = { ...WOOL, plies: 4, strands: 9, ridge: 1.05, mid: 0.54, ply: 0.51
 export const isHalo = (look: YarnLook): boolean => (look.thread ? look.sizeMm > 1.3 : look.soft && !!look.v);
 /** Between two of its rings, mm; over so much of a stitch it gets narrow and goes down into the hole, and how deep, in half widths. */
 const THREAD_STEP = 0.18, DOWN_MM = 0.45, DOWN = 1.3;
+/** (fit) In a hole it fills it goes down later and less, so that the two stitches meet in it with hardly a gap. */
+const FIT_MM = 0.3, FIT_DOWN = 0.5;
 /** Between two rings of a ply, mm; corners per strand; so much of the yarn is pressed flat where it lies. */
 const STEP_MM = 0.3, PER_STRAND = 5, SUNK = 0.1;
 /** It is too stiff for a bend tighter than about its own width, and for following a step of what lies under it more steeply than this. */
@@ -172,7 +176,7 @@ export function laidLines(lines: readonly YarnLine[], sizeMm: number, to: (x: nu
 interface Axis { at: V3[]; long: V3[]; side: V3[]; up: V3[]; s: number[]; r: number[]; /** How broad and how low its round section is there (YarnLine.rest). */ wide?: number[]; low?: number[] }
 
 /** The middle of the yarn, every STEP_MM: `to` puts a point of the line on the card, `ground` says how high that is. */
-function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, rnd: () => number, sewn = false): Axis {
+function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, rnd: () => number, sewn = false, fit = false): Axis {
   const flat = l.pts.map(([x, y]) => to(x, y)), at: V3[] = [], s: number[] = [], r: number[] = [], wide: number[] = [], low: number[] = [], high: number[] = [], rest = l.rest;
   let total = 0;
   for (let i = 1; i < flat.length; i++) total += Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]);
@@ -184,10 +188,10 @@ function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: numbe
       const own = l.lift[i - 1] + (l.lift[i] - l.lift[i - 1]) * t, up = ground(x, y) + (rest ? 0 : own);
       if (rest) { wide.push(rest.wide[i - 1] + (rest.wide[i] - rest.wide[i - 1]) * t); low.push(rest.low[i - 1] + (rest.low[i] - rest.low[i - 1]) * t); high.push(own); }
       // (a stitch says where its middle is, and ends in the paper; a cut end lies on it)
-      const hole = sewn ? Math.max(0, 1 - Math.min(k * step, l.fray ? Infinity : total - k * step) / DOWN_MM) ** 2 : 0;
-      at.push([x, y, sewn ? up - DOWN * R * hole : up + rr * (rest ? low[low.length - 1] : 1) * (1 - SUNK)]);
+      const hole = sewn ? Math.max(0, 1 - Math.min(k * step, l.fray ? Infinity : total - k * step) / (fit ? FIT_MM : DOWN_MM)) ** 2 : 0;
+      at.push([x, y, sewn ? up - (fit ? FIT_DOWN : DOWN) * R * hole : up + rr * (rest ? low[low.length - 1] : 1) * (1 - SUNK)]);
       s.push(k * step);
-      r.push(rr * (1 - 0.35 * hole));
+      r.push(rr * (1 - (fit ? 0.1 : 0.35) * hole));
     }
     done += d;
   }
@@ -230,7 +234,7 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
   const M = Y.strands * (sewn ? 3 : PER_STRAND), turns = (2 * Math.PI) / (Y.plies * Y.ridge * look.sizeMm);
   for (const l of lines) {
     if (l.pts.length < 2) continue;
-    const ax = axisOf(l, R, Y.wavers, to, ground, rnd, sewn), n = ax.at.length, long = ax.s[n - 1], pull = waver(rnd, long, 9), start = rnd() * 2 * Math.PI, loose = (cord ? CORD_END : LOOSE_END) * look.sizeMm, gather = cord ? waver(rnd, long, 1.7) : null;
+    const ax = axisOf(l, R, Y.wavers, to, ground, rnd, sewn, look.fit), n = ax.at.length, long = ax.s[n - 1], pull = waver(rnd, long, 9), start = rnd() * 2 * Math.PI, loose = (cord ? CORD_END : LOOSE_END) * look.sizeMm, gather = cord ? waver(rnd, long, 1.7) : null;
     // (a cord's fur is thick here and thin there)
     const furred = (s: number): boolean => !gather || rnd() < 1.6 * (0.55 + 0.55 * gather(s)) ** 2;
     // (how far it has turned at each ring)
@@ -260,7 +264,7 @@ export function yarnMeshes(lines: readonly YarnLine[], look: YarnLook, to: (x: n
         // (sewn: drawn thin where the hole takes it in, so the hole shows round it)
         // (pulled thin and tight where the hole takes it, and slack and full between the holes)
         const into = sewn && !l.fray ? Math.max(0, 1 - Math.min(s, long - s) / (1.6 * DOWN_MM)) : 0, full = sewn && look.sizeMm > 1.3 && !l.fray ? 1 + 0.14 * Math.sin((Math.PI * s) / long) : 1;
-        const b = Y.ply * ax.r[i] * fat * big(q, s) * (1 - (cord ? 0.4 : 0.25) * end) * (1 - 0.2 * into) * full * (i === 0 || i === n - 1 ? (cord ? 0.6 : 0.8) : 1);
+        const b = Y.ply * ax.r[i] * fat * big(q, s) * (1 - (cord ? 0.4 : 0.25) * end) * (1 - (look.fit ? 0.05 : 0.2) * into) * full * (i === 0 || i === n - 1 ? (cord ? 0.6 : look.fit ? 0.95 : 0.8) : 1);
         // (the strands turn against the plies: on the outside they run along the yarn)
         if (i) turned += ((dot(ax.long[i], e2) / Math.max(0.3, dot(ax.long[i], t)) / (Y.ply * ax.r[i])) * Math.hypot(...add(mid[i], mid[i - 1], -1)));
         turns.push(turned);

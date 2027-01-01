@@ -5,6 +5,7 @@
 import { AGE_FLOATS } from './age';
 import { CREASE_FLOATS } from './crease';
 import { feltOf } from './felt';
+import { GRIP_TOOLS } from './grip';
 import { NATURE_FLOATS, natureRow } from './nature';
 import type { RtMaterial } from '../scene';
 import { MATS } from './fibres';
@@ -170,6 +171,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     if (isClear(m.matter)) {
       const c = CLEAR[m.matter];
       out.set([{ clear: 2, film: 3, dye: 4, wax: 5, chips: 6, gel: 7, wool: 8 }[c.kind], c.ior, c.milk, c.rough, ...c.eat, c.touch, c.relief, c.spread, c.thick, c.crepe], k * MATTER_FLOATS);
+      if (m.grip) out.set([m.grip.on + 1, m.grip.rough, GRIP_TOOLS.indexOf(m.grip.tool)], k * MATTER_FLOATS + 12);
       return;
     }
     const q = MATTER[m.matter];

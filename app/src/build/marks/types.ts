@@ -1,5 +1,5 @@
 /** EXPERIMENT (exp/crayon): hand-drawn marks on a piece of paper. */
-export type MarkTool = 'crayon' | 'felt' | 'pencil' | 'poster';
+export type MarkTool = 'crayon' | 'felt' | 'pencil' | 'poster' | 'ballpoint';
 
 export interface MarkStroke {
   tool: MarkTool;

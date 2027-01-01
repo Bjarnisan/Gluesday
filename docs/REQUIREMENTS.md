@@ -2034,6 +2034,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence in 3D paper, Ray traced and the photo: `app/src/three/scene3d/build.ts` (layDown), `app/src/raytrace/photo/camera.ts`; `rim.test.ts`. There a piece goes straight on over the table and sags with its free length (by eye, from the bending of printer paper); one that lies quite beside the card lies on the table.
 - Evidence for new cards and the hand: `app/src/model/factory.ts` (startStickingOut), `app/src/model/cardShapes.ts` (wholeInHand, reachesEdge), `app/src/engine/Engine.ts` (setInteracting), `app/src/three/render/held.ts`.
 - Missing: A card saved before 29 Dec on which the person chose to trim cannot be told from one never asked, so "Update card" lets its pieces stick out. A folded card, and the films of one, trim what sticks out.
+- With nothing around the card, glue ends with the last dot whose middle is on the card: one more row was let in and came out black beside a glued piece that sticks out, in pictures smaller than full size (`dotsOnCard` in `app/src/render/cornerKeep.ts`; `cornerKeep.test.ts`, `node app/tests/shapes/besideGlue.mjs`).
 - Note: "Burn the edges" browns what sticks out but does not eat into it. "Only the card" photographs the box around the card and what sticks out, with the table in its corners.
 
 **CUT-193 · Over the edge, piece by piece** — *Partly met* (owner: team/card-shapes) · user
@@ -2063,7 +2064,8 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/ui/cardShape/words.ts`, `asRectangle` in `app/src/model/cardShapes.ts`; `ops.test.ts`.
 - A flat print has the shape: at home with a thin line to cut along and colours that run on 3 mm past it; for a print shop with that line as a path of its own named CutContour, not printed; in the cut-out kit the card's own sheet has its outline, and pieces quite beside the card are left out. Holes and what sticks out are cut out too.
 - Check: Heart, File > Print; `node app/tests/shapes/print.mjs` writes the files for every shape. A plain or torn rectangle gives the same PDFs, byte for byte, as before.
-- Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts`.
+- Evidence: `app/src/export/outline.ts`, `outlineDraw.ts`, `choices.ts` (cutSizeMm), `pdf.ts` (cuts), `kitDraw.ts`; `outline.test.ts` (also a piece across the side of a straight card, at its corner, on a round card and on a heart: one line round both).
+- What one sees through and that sticks out (tape, a clear sticker, a faded piece) is cut out with the card and printed as it looks on white paper: clear tape was left outside the line, and the card's colour, which runs on past its edge, showed through masking and washi tape (`app/src/export/film.ts`; `outline.test.ts`). Tape that is trimmed at the edge, and all that is solid, prints as before.
 - A folded print has the shape too: at home the line is on the front only and one cuts through both halves, but not along the fold; a print shop gets the outline of the unfolded card. A typed message stays inside the shape.
 - The films, the song box, the candle film, singing, the time view and the envelope have the shape too, with the pieces cut off at its edge. The Simple view keeps the shape in every choice and lays its layouts where the shape has room.
 - Check: `node app/tests/shapes/sends.mjs` makes a sheet of moments of each. In Simple view, "Another one" on a heart stays a heart.
@@ -2178,6 +2180,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Cards saved before keep their look.
 - Check: `sheet/__tests__/folds.test.ts`, `crumple/__tests__/card.test.ts` (the marks); by eye.
 - Evidence: `foldedAs: 2` and `CardCrease.lit`; Wrinkles: the same sum in Standard, 3D paper and Ray traced (`sheet/folds.ts`, `raytrace/smoothed.ts`). Crumpled card: Standard (`render/shaders/crease.ts`) and photos (real shape). The Standard marks take five readings of the fold picture: a redraw of a full wrinkled card is 3 to 8 % slower (measured, scale 1). Seen 27 Dec under lamps of 75 and 50 degrees: under the high one no line or shadow to be seen, by day next to nothing; under 16 degrees no hatching at 300 %. Missing: a crumpled card in 3D paper (needs the crumple map in that material); pieces crumpled on the desk. In Ray traced and photos the difference on a Wrinkles sheet is slight, and so it is on a crumpled card in Standard.
+- Trial, off, for the owner to choose (31 Dec): with `?foldshadows=1` in the test build a crumpled card shows its folds in 3D paper too (`app/src/three/foldShadows.ts`). Two things were missing there: the shadow maps ended at the flat card and cut its ridges off, and the fine ridges are in the baked slopes only, which that view did not read. With it: short shadows, the ridge's line, and facets that lean as in Standard, on the card and on what was crumpled with it; a little softer than Standard, clear under a low lamp, fainter under the usual one. Not on a folded card, nor on pieces crumpled on the desk. Off, a picture is the same dot for dot. Test: `three/scene3d/__tests__/foldShadows.test.ts`.
 
 **CUT-233 · A ridge has a thin broken line, with a dark one beside it** — *Partly met* (owner: team/next-fold-shadow) · user
 
@@ -2270,6 +2273,14 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Source: the judges of a blind test: the decorative-scissor edge is too regular.
 - Evidence: `app/src/cut/snipJoins.ts`, `CutParams.snipJoins`. Test: `cut/__tests__/snipJoins.test.ts`. Looked at in Standard (rectangle, circle, heart at three levels) and once in 3D paper; not in photos.
 - Open: the shares, steps and angles follow the ranges in `references/01-scissors-cuts/NOTES.md` (per-stroke phase reset) and are set by eye: no real cut was measured. At Master the change is hardly seen. A missed join can leave a narrow pointed tooth or a thin notch. Single flattened teeth of a chewing blunt blade are as before.
+
+**CUT-239 · Pencil remains touch the cut** — *Partly met* (owner has not seen it) · deduced
+
+- On a card made from now on (mark `tracedAs`), what is left of the pencil line round a template is short (3 to 11 mm), comes onto the piece out of the cut at a small angle and goes off it again or dies away, swelling and fading in pressure. It is never a second outline beside the edge. More unsure hands leave more, God-like none, small pieces hardly ever. It is in the piece's picture, so all views show the same. Shapes cut with scissors from paper that is not printed on (construction, tissue, crepe, foil, glitter, handmade).
+- Source: 31 Dec, blind test: a thin grey line inside a rabbit's ear and a dash floating in an envelope were read as edge faults.
+- Cause: photos drew a line 0.4 to 1 mm inside the cut, parallel to it, on one piece in four at every skill (`raytrace/matter/nature.ts` pencilAt); unsure hands also had the whole template line in the piece's picture (`cut/templateLine.ts`).
+- Evidence: `cut/templateLine.ts` paintRemains, `model/look.ts`; test `cut/__tests__/pencilRemains.test.ts`.
+- Open: shares and lengths set by eye: no real piece with pencil left on it was measured.
 
 **CUT-218 · A torn, burnt or fancy card edge shows without a table too** — *Met* (owner: team/next-tear-seen) · user
 
@@ -3283,6 +3294,14 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Source: compared with real sheets, 27 Dec, team/next-watercolour.
 - Check: photo of a plain card, whole and close, beside the frozen state before; tooth by band of mm beside real sheets.
 - Evidence: `raytrace/matter/felt.ts` pebbleAt, `raytrace/matter/body.ts` PAINT_PITS; compared with real photos and scans (numbers only). Missing: the owner has not looked; no blind test.
+
+**PAP-076 · Loose fibres on coloured paper are of many kinds** — *Partly met* (owner has not seen it) · deduced
+
+- On a card made from now on (mark `fibredAs`), the fibres one sees on coloured paper are a visible part of it, about two thirds as many as before, in bunches with bare places: half deeper than the sheet, a third paler in its own hue, one in eight nearly white; most faint and a few plain; lengths from about 1 to 6, thin to as wide as before, nearly straight to curled, ends fading. Dark smooth card has about a third of what it had, a little paler, none white; light smooth card none. Kraft's even pale curls are nearly gone and it has the same mix with brown specks. One sheet in eight has hardly any. In Standard and 3D paper the pale fibres of the paper's tile are only weakened: their kind and place are as before.
+- Source: 31 Dec, blind test: two judges took the pale curls, all alike and spread evenly, for a sign of a computer. The owner had said yes to visible fibres in clumps (30 Dec): change the kind, not take them away.
+- Check: photo of a blue card, a dark blue one and a kraft one, whole and close; an older card draws as before.
+- Evidence: `model/pulp.ts` looseOf, `raytrace/matter/nature.ts` looseFibres, `raytrace/matter/body.ts`, `raytrace/matter/darkFibres.ts`, `sheet/nature.ts`; test `model/__tests__/looseFibres.test.ts`.
+- Open: not blind tested. The grain under the fibres varies far more than on the real sheets measured (about 30 % of dots more than 5 % lighter or darker than around them, against 2 to 3 % on flat blue reference photos of low resolution).
 
 ### Superseded in PAP
 
@@ -6448,6 +6467,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Source: Deduced from work log 1 §3 (`fonts/registry.ts`); work log 2 §3: Concrete set for U001's 6-12 cut-out fonts.
 - Check: Font picker lists twelve; fontdebug renders each.
 - Evidence: `app/src/fonts/registry.ts:39-166`; `app/src/fonts/fonts.test.ts:431` 'builds valid pieces for every font'.
+- A line that fits the card and would be wider than it in another font is made as large as fits when that font is chosen, in the same undo step; the height it had is kept (`TextLayer.fontFit`) and comes back with a font it fits in. A line the person made wider than the card is left alone. Nothing changes on opening a card. `app/src/fonts/fitFont.ts`, `app/src/ui/panels/fontPick.ts`; `fontPick.test.ts`.
 
 **TXT-03 · Fonts legible at small sizes** — *Partly met* (owner: build order: tests-gates) · deduced
 
@@ -6573,6 +6593,17 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - 25 Dec (status In progress to Met, checked in code and git, tests not run): merged; `app/src/fonts/handwriting/`, `__tests__/write.test.ts`.
 - 29 Dec, approved by the owner on 30 Dec ("Yes, write like this"): two judges picked our cards out by the handwriting (line of one width, kinks at joins, even baseline, repeats alike). Text written from now on (`written.flow`, old cards keep their writing until Update card) is laid out by `fonts/handwriting/flow.ts`: one stroke where the pen stays down, width and ink by movement, each letter bent its own way, a line that drifts, joins from Weekend crafter up. This replaces the broad nib of Master and God-like for new text. Check: `__tests__/flow.test.ts`.
 - 30 Dec, approved by the owner ("Yes, use the thin layer"): in photos crayon and coloured pencil are a film with the grain of the paper showing through, not a raised ridge (`raytrace/films.ts`, `INK.dryHeight`); poster paint as it was. Photos of saved cards change too; the everyday view and 3D paper do not.
+
+**TXT-21 · Handwriting takes hold of the paper under it** — *Partly met* · owner: realism first
+
+- What a pen leaves and what the paper keeps of it are two things. Wax and graphite stay on the bumps one sees and leave the hollows bare, with streaks along the stroke, less at the side of the tip; a pencil line is thin, grey and shines a little. On smooth paper a line is nearly whole, on rough paper it is broken.
+- A felt pen skips a little in deep hollows, creeps into soft paper, is darker where it stopped and where lines cross. A ballpoint is a thin line with a small blob at a start now and then.
+- Where a line runs over the edge of a piece it breaks beside the edge, comes down a little aside and leaves more on the edge itself.
+- Five hands besides the plain one (round, narrow, joined up, capitals, in a hurry), drawn as strokes for this program. A card picks one by its own number; who wrote on a card first goes on; another can be chosen (Handwriting, from the level More up). A small child prints, whatever hand is chosen.
+- Only writing made from now on (`written.bite`, `written.hand`); older writing draws the same dots until Update card, and keeps its hand then too. Free drawings are as they were.
+- Source: two blind judges named the writing first and second among what gave our cards away (31 Dec): a clean outline, no answer to rough paper or to a step between sheets, blotches that do not follow the bumps, one hand on every card.
+- Check: `build/marks/__tests__/bite.test.ts` (older writing by fingerprint, gaps where the bumps are low), `build/__tests__/settle.test.ts` (the edge of a piece), `fonts/handwriting/__tests__/hands.test.ts` (every character in every hand).
+- Evidence: `app/src/build/marks/bite.ts`, `relief.ts`, `app/src/build/settle.ts`, `app/src/raytrace/matter/grip.ts`, `app/src/fonts/handwriting/hands.ts`. Missing: in 3D paper the gaps have the right share and size but not the very bumps drawn there (it has its own); writing on the envelope and behind the doors of the calendar is as before; no new blind comparison yet.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
@@ -10807,6 +10838,9 @@ Process and non-functional rules: the name, the repo and pushing, privacy and li
 - Source: Deduced from work log 3 §2: Dragging a slider must not queue dozens of expensive cut rebuilds.
 - Check: Fire 20 edits in 100 ms; the builder performs one build of the final state.
 - Evidence: test 'coalesces rapid changes…' (`build/__tests__/builder.test.ts:82`).
+- The skill of the whole card moves every piece along (31 Dec). It was slow on a card of 40 pieces: the photos went again and again before the other pieces, which got one look at the second step of the drag after it had ended, and the first step began 40 whole builds for nothing. Now the pieces take turns (`LayerBuilder.takeTurns`). Measured with `tests/perf/wholeskill.mjs` in a cloud container (4 processors, 3 piece workers, the graphics card's part left out), a drag of 2.4 s, middle of 3, before / now: first picture with a newly cut piece 925 / 275 ms; pieces that changed during the drag 7 / 27 of 40; all there after letting go 2690 / 1863 ms; builds begun 142 / 73; pieces that still showed a value passed by after letting go 40 / 2; longest stop of the page 108 / 131 ms (89 to 166 from run to run, both ways). Zoomed in three times: 1239 / 411, 2958 / 2027 ms. The finished card is the same to the byte, and the drag is one undo step.
+- The same helps every setting that touches all pieces, with nothing added for it (same card, before / now). The wrinkles of all picked pieces, dragged: first picture 628 / 268 ms, pieces that changed 7 / 40, all there 2763 / 1686 ms. One click on a level of skill: first 566 / 361, all 2847 / 2855 ms (all of it is work that has to be done). One click on a glue for every piece: first 209 / 167, all 2046 / 1848 ms.
+- Test: `src/build/__tests__/takeTurns.test.ts`, `src/engine/__tests__/onScreenPx.test.ts`; times: `tests/perf/wholeskill.mjs`. Not measured with a graphics card.
 
 **NFR-084 · Half resolution during gestures** — *Met* · deduced
 
@@ -12726,6 +12760,25 @@ Said on the review page about our 16 cards of the two blind tests.
 - Check: ARM computer, time between pictures, new against before: whole card in view 8 to 16 ms on the packed card (was 114 to 164), 8 on the demo card (was 12 to 13), 8 to 16 on a card with much glue (was 88 to 395); at 100 % 9 to 14 packed (was 237 to 322), 23 to 38 with much glue (was 108 to 133). Known: on a card with few pieces the slowest picture at the start is 34 to 99 ms (was 22 to 78).
 - Evidence: `app/src/render/heldAbove.ts`, `app/src/render/__tests__/heldAbove.test.ts`, `app/src/render/__tests__/heldStrip.test.ts`, `app/tests/perf/heldabove.mjs`. Off for one visit with `?heldabove=0`.
 
+**NFR-204 · On a crowded card the page does only what changed** — *Partly met* (a piece of another kind takes two to three times as long; not timed on the ARM computer) · deduced
+
+- A pick, a drag, an undo or a setting draws anew only what looks different: in the list of pieces the rows whose look changes (none in a drag, none for a slider), in the panel the sections that show the changed value. The list asks the card one question at each change, however many pieces there are, and a closed menu asks none.
+- The panel stays when another piece is picked, and only what looks different is drawn. A control that holds something of the piece before (a number being typed, a knob being held, an open list) is made anew all the same, so nothing done for one piece ever gets to another.
+- Source: Owner, 27 Dec: "It needs to be smooth and quick to work on the card".
+- Check: `node tests/perf/pagework.mjs`, a card of 150 pieces, before to after, the middle of five rounds, development build, no graphics card. Subscriptions run per change 790, then 211, now 103. Components drawn: one slider moved ten steps 2730, now 892 (348 ms, now 177); the skill of the whole card with the list in sight 2000, now 138 (152 ms, now 25; rows 150, now 0); undo 133, now 83 (28 ms, now 12); a group folded 76, now 36. A drag of 60 steps: 1199 components, now 365 (only what shows the move: the outline, which goes with the piece as before, the figures beside it and the place in the panel; not the desk, the version line, the strip of pages or the sibling's note); no row before or after; subscriptions 84 ms, now 37.
+- Evidence: `app/src/ui/panels/listView.ts`, `app/src/state/tapedMap.ts`, `app/src/state/peel.ts`, `app/src/ui/theme/useUiTheme.ts`; tests `app/src/ui/panels/__tests__/pageWork.test.tsx`, `app/src/ui/panels/__tests__/panelStays.test.tsx`, `app/src/ui/menus/__tests__/menuWork.test.tsx`, `app/src/ui/viewport/__tests__/dragDraws.test.tsx`, `app/src/ui/viewport/__tests__/dragStill.test.tsx`.
+- Check: a pick of another piece, script, style and layout together, in the same container: a shape after a shape 72 ms, now 33; a photo after a photo 62, now 30.
+- Weak: a piece of another kind takes two to three times as long (a photo after a shape 52 to 64 ms). Tried and not built: the kind's own part of the panel kept hidden for the next piece of its kind. For pieces near each other in the list a photo after a shape was 16 to 21 ms shorter and a shape after a photo 9 to 10; far apart both were 3 to 7 longer. With lettering 19 shorter once, else 0 to 8, once 4 longer. The bar was 15 for a pick. What a far pick loses is more in the list itself: rolling it to the row takes about 20 ms (62 ms, 38 with the rolling switched off), 12 of them in the one line that sets how far it is rolled. Not mended: a list that rolls a frame later would be seen. Software drawing in a container: to be measured on a real graphics card first.
+- A number field that is only visited, or typed in and typed back, writes nothing: no value, no undo step, no mark (it wrote its rounded number: 19.05 mm became 19.1, and a stuck piece left a mark). `app/src/ui/panels/__tests__/numberFields.test.tsx`: every number field of the panels, left in four ways.
+
+**NFR-203 · The page goes on while something burns** — *Partly met* (3D paper still stops while it builds its scene anew; not timed on a computer with a graphics card) · stated
+
+- What fire did to the card and its pieces is worked out by the piece workers; without workers the page does it a few milliseconds at a time. The result is the same to the last bit, for new and old burns. Whatever is done meanwhile (a second burn, undo, another edit, another card, another piece picked) comes out as if the page had waited.
+- Source: Owner, 31 Dec: burning an edge or a hole holds up the page on large or many pieces.
+- Check: `node tests/burn/stops.mjs --draw no --size 760x560`, development build, 4 processors, no graphics card. Longest stop at skill 0 / 0.5 / 1, before and after: edges of a card 873 / 595 / 624 to 60 / 26 / 25 ms; with ten large pieces 1369 / 942 / 837 to 75 / 50 / 47 ms. The edges of a heart on a table 1374 to 1716 ms, now 36 to 70 (it varies from run to run; once in a while one task of 55 to 65). A hole through two layers 912 / 693 / 727 to 102 / 111 / 79 ms: there these are pictures of the fire in a row, no single task is over 50 ms (before: up to 907).
+- Evidence: `app/src/burn/work.ts`, `ask.ts`, `result.ts`, `app/src/state/unfinished.ts`, `app/src/burn/__tests__/worker.test.ts`, `meanwhile.test.ts`.
+- Weak: who undoes, edits or presses a button within the few tenths of a second that a burn takes waits for the rest of it, as before. In 3D paper the pieces now come all at once: ten pieces 17 stops, together 10.7 s, to 3, together 4.0 s; the longest is still about 2 s.
+
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
 - The card is shown as soon as what it is drawn with is there. The table, the kinds of tape and two kinds of glue are waited for only by a card that has them. What is laid before its program is there is kept, shows up by itself, and the corner of the card view says so ("The tape is not ready yet. What you stick on now shows up in a moment.").
@@ -12757,7 +12810,37 @@ Said on the review page about our 16 cards of the two blind tests.
 - One more round with that correction: 3.5 s in a new browser, 1.33 again, 1.46 after an update, 0.17 after the question.
 - By hand in a new browser: Restore of unsaved work, the crash note after the browser was ended hard (both ways to restore), a file dropped in the first seconds, a piece whose cut is changed to pinking shears (its shadow is seen, the piece comes with the long program, the note says so), a card in the quick view.
 - Not tried: Chrome (not installed on this PC).
-- Test: `src/render/__tests__/firstStart.test.ts`, `src/render/__tests__/pieceBridge.test.ts`, `src/engine/__tests__/early.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/viewport/__tests__/engineStatus.test.tsx`, `src/quick/__tests__/quickRaces.test.tsx`, `src/ai/drawn.test.ts`, `tests/perf/standin.mjs`; times with `tests/perf/firststart.mjs`.
+- Stand-ins for more cutting tools: looked at, none built (31 Dec, `tests/perf/standincost.mjs`). Measured in software only (SwiftShader, a new profile each, middle of 3, the first two rows of 5); Direct3D drops unused code better, so the numbers that decide are still to be taken on a PC. The whole program: 1.9 to 2.0 s there, 219 KB on disk.
+
+  | | plain piece: made, saved | any piece: made, saved | the whole one later by |
+  |---|---|---|---|
+  | the card's sheet, flat (made today) | | 906 ms, 53 % | 254 ms |
+  | the card's sheet, slightly wrinkled | | 935 ms, 52 % | 325 ms |
+  | scissors (made today) | 1368, 31 % | 1656, 17 % | 374 |
+  | torn | 1198, 40 % | 1459, 26 % | 345 |
+  | deckle scissors | 1381, 30 % | 1676, 16 % | 350 |
+  | folded | 1403, 29 % | 1674, 16 % | 359 |
+  | burnt | 1458, 27 % | 1867, 6 % | 432 |
+  | laser | 1566, 21 % | 1842, 7 % | 209 |
+  | craft knife | 1577, 21 % | 1858, 6 % | 334 |
+  | pinking shears | 1583, 20 % | 1871, 6 % | 430 |
+
+  On disk 186 to 193 KB for a sheet, 199 plain, 216 any piece. The program to download gets no larger: all are made from the same text.
+- Which cards could gain: of the 11 styles six have a slightly wrinkled card (Kindergarten, Zine, Scrapbook, Victorian, Rustic, Matisse), and their sheet alone waits for the long program. For them, and so for the styles that cut with deckle scissors, a laser or fire, a stand-in for the tool gains nothing. The craft knife is the tool of two styles with a flat sheet (Diorama, Silhouette). No style tears by itself.
+- So, if any: first the wrinkled sheet (as cheap as the flat one; with it Kindergarten, Zine and Matisse, all cut with scissors, would need nothing more), then the craft knife, asked for only by a card that has such pieces. Whether the wrinkled one draws the same picture is not looked at yet.
+- Without a graphics card (31 Dec, SwiftShader, Chromium 1243, 4 processors, a new profile, middle of 3). The browser makes a program there at its first real draw, on the processor, one behind the other. All 42 were handed over and drawn once in one go, so the card's picture stood behind programs it does not use, and the page with it. Now only what every card needs comes at once, without the tiny first draw; the rest one at a time when it is quiet (`render/programSteps.ts`). In seconds, before / now:
+
+  | | empty card | sample card | crowded card |
+  |---|---|---|---|
+  | card seen | 11.9 / 5.0 | 21.5 / 13.0 | 43.7 / 33.1 |
+  | first drag, from the press | 1.46 / 1.37 | 4.56 / 4.02 | 7.6 to 8.8 / 7.0 to 8.7 |
+  | another address opened 5 s after the start | 2.6 / 0.4 (once 2.3) | 2.1 / 2.7 | |
+  | after 8 s | 3.9 / 0.1 (once 1.6) | 1.3 / 1.7 | |
+  | after 12 s | 0.9 / 0.2 | 5.4 / 0.5 | |
+  | after 16 s | 0.6 / 0.1 | 2.4 / 0.1 | |
+
+  The finished picture is the same, 0 of 3.25 million values differ (sample card). The sample card takes 0.4 to 0.5 s longer to go after 5 and 8 s, as its picture is drawn then and no longer at 11 to 16 s; what is left is that one drawing. Times: `tests/perf/close.mjs`, `tests/perf/start.mjs --soft`. Not measured: Microsoft's own software drawing on Windows, where programs are made when they are handed over.
+- Test: `src/render/__tests__/firstStart.test.ts`, `src/render/__tests__/pieceBridge.test.ts`, `src/engine/__tests__/early.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/viewport/__tests__/engineStatus.test.tsx`, `src/quick/__tests__/quickRaces.test.tsx`, `src/ai/drawn.test.ts`, `src/render/__tests__/programSteps.test.ts`, `tests/perf/standin.mjs`; times with `tests/perf/firststart.mjs`.
 
 **NFR-196 - The graphics card is awake when the hand begins** - *Partial* (not yet timed on the ARM computer) - user ("Keeping the arm graphics card awake during zooming is good, but it's even better if we can keep it fed so it doesn't have a reason to go to sleep in the first place.")
 
@@ -12948,9 +13031,12 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Which programs are really made anew, counted with `app/tests/perf/programs.mjs` (28 Dec, same PC, one new profile per card, 3 starts, browser ended in between): burnt, crumpled and folded card 108 pieces of program at the first start, none at the second and third; a card with window light, a lamp with shadows and pieces of every kind 99, 2 and none. None of it was made on the thread that shows the frames.
 - Weak: a program that is not finished when the page is closed is not kept, and the next start makes it again. Those 2 pieces were of that kind (21.7 s, the page was open for 30 s after the start). By its length it was the fuller piece program, which takes 17 to 22 s in a new browser on this PC; on a busy computer it takes longer.
 - Weak: opening the second canvas still waits now and then for the graphics process (270 ms once in 8 openings while photos were dropped; before 143 and 271 ms in 16).
-- Weak: when the browser is killed in the first seconds of a start, the next start does not notice that as a crash, because the session record is not on disk yet (so in every version until now). The mark above covers the work ahead, nothing covers the rest.
+- A browser that is killed in the first seconds of a start (31 Dec): the session record is not on disk yet then, so the next start knew nothing of it, in every version until now. Now a mark is on the disk before a card is loaded and goes once the card is drawn (`diag/startMark.ts`). One such start is noted in the log; two in a row are told with the crash note, with the card's name and as a crash that comes again. A page closed or loaded anew by hand, however soon, never counts.
+- Tried with a real browser in software drawing (Chromium 1243): unsaved work restored and the browser killed at once, twice. Before, the third start offered "Restore" as if nothing had been; now it shows "Gluesday closed again soon after restoring". (In 3 of 16 runs the ordinary record had reached the disk within the first second; then the first kill is told already.) Closed or loaded anew twice instead: no crash note, before and now.
+- Weak: a page that stands still for more than 0.5 s when its tab is closed is ended by the browser without a goodbye, and that is told as a crash as before. Drawing in software this can happen while a picture is drawn.
+- Weak: a start that follows less than 3 s after the last one began takes that one for a window that is still open, so its unsaved card is not offered at once (seen in 1 of 6 quick restarts by a script, before and now; the card is kept).
 - The first start of a new version or a new browser profile: NFR-199. A page that is left while its shaders are being made holds the next one until they are done (9 to 11 s when loaded again after 3 s, PC, a new profile); giving up the graphics first did not help.
-- Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `src/render/__tests__/glkit.test.ts`, `src/render/__tests__/keptPrograms.test.ts`, `src/render/__tests__/programsAhead.test.ts`, `src/build/__tests__/pieceJobs.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/panels/__tests__/paneActive.test.tsx`, `src/project/__tests__/openAhead.test.ts`, `src/project/__tests__/autosave.test.ts`, `src/project/__tests__/lastCard.test.ts`, `src/build/__tests__/cornerPiece.test.ts`, `app/tests/frame.mjs`; times: `app/tests/perf/start.mjs`.
+- Test: `backend/tests/start_test.py`, `src/ai/drawn.test.ts`, `src/ui/__tests__/startFrame.test.ts`, `src/render/__tests__/glkit.test.ts`, `src/render/__tests__/keptPrograms.test.ts`, `src/render/__tests__/programsAhead.test.ts`, `src/build/__tests__/pieceJobs.test.ts`, `src/engine/__tests__/warmup.test.ts`, `src/ui/panels/__tests__/paneActive.test.tsx`, `src/project/__tests__/openAhead.test.ts`, `src/project/__tests__/autosave.test.ts`, `src/project/__tests__/lastCard.test.ts`, `src/build/__tests__/cornerPiece.test.ts`, `src/diag/__tests__/startMark.test.ts`, `app/tests/frame.mjs`, `app/tests/diag/start-killed.mjs`; times: `app/tests/perf/start.mjs`.
 
 **NFR-177 - The helper never runs on without answering** - *Met* - deduced
 
@@ -13017,6 +13103,12 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Kept in the glue's record (`spots.things`, record version 2) beside the bright spots; survives save and reopen; follows the photo; comes with a duplicate.
 - Backend: `backend/ai/alike.py`, `POST /api/segment/alike`. Test: `glitter/__tests__/spots.test.ts`, `backend/tests/alike_test.py`.
 
+**GLU-192 - A needle hole fits its thread** - *Partial* - user
+
+- New sewing (mark `fitV`, on sewn lines, words and seams): from Weekend crafter up the hole is narrower than the thread (0.72 of it), the thread stays full where it goes down, the two back stitches at a corner of a drawn line share one hole, and the paper round it is shaded as pressed in (Standard and 3D paper only). Careless hands tear their holes as before. No black dot beside the thread at a bend. Stitch length and the look of thread and cord are as they were; a laid cord is unchanged. Sewing saved without the mark is made as before.
+- Short still: in a photo the paper is not really dented; at the very end of a line a little of the hole shows past the thread; a laid cord drawn with a few sharp points bends softly in a photo but in corners in Standard and 3D paper.
+- Test: `craftbox/__tests__/threadFit.test.ts`.
+
 **DOC-301 - The card view says which Gluesday this is** - *Met* (not yet judged) - user
 
 - "I should be able to see cuttent version in the viewer". A small slip in the top corner of the card view: the program's version and the day and time it was built (updates come several times a day); the full id when pointed at; a click copies it. Not in saved or printed pictures.
@@ -13025,12 +13117,18 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 **DOC-302 - A card with an older look can be brought up to date, seen before and after, in one undo step** - *Met* (not yet judged) - user
 
 - "I want to be able to update save files to new version and accept that there will be differences". The slip says "This card has an older look" with "Update…" (also in the File menu): what will change in plain words with counts, the card before and after in the same place, "Update the card" or "Keep the old look". Places, sizes, words, colours, skill, glue, order, seeds, photos and history stay. A gold mend and the scraps on the desk stay as they were. Opening a card changes nothing by itself. A new mark of how things are drawn must be listed in the table of `project/newestLook.ts`.
+- That pieces will stick out over the edge is said only when the edge really cuts something off one: the card's own line is compared with the lines the pieces are cut along (`cut/overEdge.ts`, `ui/version/older.ts`), and with their boxes until they are cut. A plain card with a torn or burnt edge goes by its own line too; one cut with another tool by how far that tool can stray from the straight line (at most 1.5 mm).
 - Test: `project/__tests__/newestLook.test.ts`, `project/__tests__/updateCard.test.ts`.
 
 **DOC-303 - Saving an updated card does not lose the old one** - *Met* (not yet judged) - deduced
 
 - The first time an updated card is saved over its own file, that file is first copied beside it as "<name> (older look)"; if it cannot be copied, nothing is written over. Autosave writes only the browser's own store, never a saved card.
 - Test: `project/__tests__/updateCard.test.ts`.
+
+**DOC-304 - A piece of an old card keeps the cut, glue and clip it was saved with** - *Met* - deduced
+
+- A mark that is missing on a saved piece says that the piece was made before it: opening adds none (`handV`, `drawV`, `clipV`, all of `NEW_PIECE_MARKS`), nor a mark of the card. From 25 to 31 Dec it did: a card opened and saved in between keeps the newer cut.
+- Test: `project/__tests__/samples.test.ts` ("keeps the look of every piece"), over every sample card and every mark.
 
 ## Rows of 30 Dec
 
@@ -13054,6 +13152,13 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `raytrace/matter/__tests__/dust.test.ts`, `project/__tests__/newestLook.test.ts`.
 - Evidence: 16 photos of real handmade cards, counted by eye: 8 show no mark, the middle one 0 to 1, the dirtiest three 2, 3 and 10; specks 0.2 to 0.6 mm, fibres 2 to 4 mm, no finger marks. Built on team/next-dust, not in main.
 
+**RND-230 · Cotton wool is a dense soft tuft that nothing shows through** - *Partly met* (blind tests: "a see-through mist; rainbow ends show through it"; the owner has not seen the new one yet) · deduced
+
+- A torn-off tuft: a dense white wad of a few broad blunt lumps with soft grey folds between them, 3 to 7 mm high, round it a haze of fine curled fibres that gets thin over a millimetre or two, and one to three wisps drawn out of it the way its fibres run. Every seed gives another one; laid along a line it is a drift with the same skin. It lies soft on what is under it, and what is glued on it is pushed into it. In 3D paper and in photos it is a body (the wad and its fibres, more and finer ones for a photo); the Standard view paints the same wad from above with its height. A careless hand pulls longer wisps, leaves glue beside it, and a small child's leaves loose bits; God-like skill leaves none of that. For new cotton (`cottonV: 2`, and old ones after "Update"); cotton of older cards, and burnt cotton, is as it was.
+- Source: two blind tests of our photos against real ones.
+- Check: `craftbox/__tests__/cotton.test.ts`, `craftbox/__tests__/craftbox.test.ts`, `three/scene3d/__tests__/everyKind.test.ts`, `raytrace/photo/__tests__/needs.test.ts`, `project/__tests__/newestLook.test.ts`.
+- Evidence: looked at beside open photos of real cotton balls, torn wool and a child's sheep, on white, on dark blue, over crayon and as a sheep of 9 tufts; 12 and 24 mm. Old tufts: picture and 3D body the same to the bit (fingerprints in the test). Time, old and new by turns: a photo of the rainbow card 87.9 and 148.4 s old, 83.2 and 82.4 s new (other work ran beside it); of the sheep 77, 68, 80 s old, 70, 65, 56 s new; a frame of 3D paper with the sheep 7.2 to 8.2 ms old, 6.6 to 8.1 ms new, with 2.97 million triangles in all passes for 1.46. A 24 mm tuft has about 14,000 triangles in 3D paper and 90,000 in a photo. Built on team/next-cotton, not in main. Not met yet: close up on dark paper single fibres are still a little too straight and thick, so a small tuft can look like felt wool; by a bright window the lit side has few greys on it; on white paper the haze is a little brighter than the paper round it; where two tufts meet there is a thin grey seam in places; and 3D paper zoomed in to 300 % shows the fibres at the rim as straight strips, like straw.
+
 **RND-226 · A pom-pom in the craft box, with tinsel or plain fluffy, that looks like a real one** - *Partly met* (not yet judged) · user
 
 - A ball of 6 to 50 mm (20 mm and red to begin with), beside the yarn in the craft box: put down with a click; size, colour and kind ("With tinsel", "Fluffy") are there in the Simple level too. A soft heart that light goes through, and round it thin flat strips of film of about 0.35 mm, most trimmed to one length, a few much longer and bent. Nearly all flashes have the dye's colour. It is a little flat where it is glued. The Standard view paints it with its height; in 3D paper and in photos it is a real ball that turns with the card. What is glued on it later presses its strips down. A careless hand puts it down a little askew and lets glue come out beside it; nothing else changes with skill. It is never cut in two at the card's edge, also on a card that trims other pieces, unless "Trim at the edge" is chosen for it. A burnt one is drawn from its picture only.
@@ -13068,6 +13173,16 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `raytrace/matter/__tests__/mirror.test.ts`, `raytrace/photo/__tests__/needs.test.ts`, `project/__tests__/newestLook.test.ts`.
 - Evidence (3 cards of our own, from the table and from above; lightness 0 to 255 over the foil, silver and gold apart, given as the lowest and the highest of 4 pictures). Share below 80: silver by window before 1 to 7 %, now 7 to 42; silver by lamp 3 to 41, now 42 to 64; gold by window 2 to 7, now 5 to 23; gold by lamp 6 to 13, now 27 to 60. Share 248 and above: silver by window 17 to 34 %, now 7 to 24; silver by lamp 7 to 17, now 4 to 13; gold about 1 to 4 in all. Real foil (11 photos, few of them of foil glued on a card, and it is not known which were taken by lamp; so moderately sure): below 80 12 to 77 %, 248 and above 0 to 14 %. By lamp the walls far from the lamp are dark, since its light had come out almost the same on every wall and made foil an even grey. Coloured foil mirrors more than its saved colour says, in the same hue, because a mirror of that colour in a room with dark places came out brown. Cards without the mark: the same shader text in all 2048 forms, and the same six photos to the bit. On marked cards white paper changes by at most 2.6 of 255 on average, and glitter card, glossy paper and clear tape beside foil by at most 7 at any point. Time per photo about the same.
 - Not met yet: by lamp the flat silver tree has fewer glints than before the change and is duller from above, and gold letters are darker than before; the narrower shine takes a part of the glints. By window gold is bright again, but gold letters and a gold border are still less bright than before. Really black places are rarer than on real foil; flat foil is as creased as before; the room is one simple room for all photos. The owner on 31 Dec, shown that gold gets darker: "Yes, use it for silver and gold".
+
+**RND-231 · The cut edge of foil goes with its creases** - *Partly met* (a blind test: "the face is crinkled but the outline is perfectly smooth") · deduced
+
+- Foil is so thin that its creases run out over the cut: the outline bends out and in where a crease meets it, the outer 4 mm stand up and dip with the creases, the very rim is pressed down and catches the light as a thin line, some sharp creases have a nick, and here and there a small bit or the end of a point is folded over and shows bare metal (silver-coloured under gold too). No white core and no thickness to be seen (0.03 mm). The outline follows the same creases that light the face, not a noise of its own (`sheet/foilRelief.ts`, `sheet/foilEdge.ts`). The face is as it was. Skill sets the outline: much from Daycare, almost none and no nick or fold from God-like; the lift is the same for all. Pieces under about 24 mm round get no nicks or folds.
+- **Photos, 3D paper and Standard**, cards with the mark `foiledAs` (new ones, and old ones after "Update"). Standard has the bending outline and the thin edge only: no nicks, folded bits or lift. Torn and burnt foil, clear film and snowflakes keep their own edges; the card's own outline is not touched.
+- Source: two judges of our photos against real ones, on the foil fish and the gold hearts.
+- Check: `sheet/__tests__/foilEdge.test.ts`, `project/__tests__/newestLook.test.ts`.
+- Evidence: one real sheet (openly licensed photo, its scale taken from the usual 30 cm roll, so moderately sure): the edge wanders 0.25 mm RMS over 6 mm, 0.4 over 15 mm, a bend of about 9 degrees every 3 mm. Ours at Weekend crafter 0.12 and 0.17 mm, a bend every 3 mm, one folded bit in 9 cm, the edge 0.17 mm up in the middle and 0.4 at a tenth of it; Daycare 0.16 and 0.23; God-like 0.01. The outline leaves its line by at most 0.4 mm, at a nick or folded bit by about 1 mm. Two cards without the mark are the same to the bit as before: every sheet in 3D paper and in the photo, a small photo, and the Standard picture. A photo of 2000 dots takes as long as before (18.2 and 18.3 s). Built on team/next-foil-edge, not in main; not yet seen by the owner.
+- The older rule that foil is a skin on a pale sheet (`model/paperSides.ts`) now holds for the edge only on cards without the mark; the back of a whole piece is pale on all cards, as on doors.
+- Not met yet: the pale back does not fit a folded-over bit that shows metal, which is to be seen only where a piece of foil is lifted or hinged; how high real edges stand is judged by eye only; Weekend crafter is held to about half of the real sheet's wander, since a small piece is handled less, which is a guess. The creases of a photo belong to the place on the table, those of 3D paper and Standard to the piece, so the same piece has its bends at other places in a photo (this was so for the face already), and they change when the piece is moved.
 
 **RND-228 · A pipe cleaner that stands up from the card as a handle** - *Partly met* (owner, 30 Dec: good) · user
 

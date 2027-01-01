@@ -15,6 +15,7 @@ import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
 import { runInSteps, type StepJob } from '../util/stepRunner';
 import { ownBuilt, ownLine, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
+import { settledInk } from '../build/settle';
 import { tapeHoles } from '../build/tapeHoles';
 import { keptPieces } from '../build/keptPiece';
 import { getPiecePool } from '../build/worker/pool';
@@ -24,7 +25,7 @@ import { craftLocalBox, craftRings, hitCraft } from '../craftbox/model';
 import { seamLayer } from '../craftbox/seamLayer';
 import { backLayers } from '../craftbox/backSide';
 import { isPins, punctureLayers } from '../craftbox/pins';
-import { underChar } from '../burn/layered';
+import { burntOver, underChar } from '../burn/layered';
 import { fireOf, hasHoles } from '../model/burn';
 import { GLKit, type Hand, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
@@ -50,6 +51,7 @@ import type { LetterPose } from '../crumple/record';
 import { creaseMap, onCreasesReady, startBake, whenCreasesReady } from '../crumple/maps';
 import { hotLetGo, hotSimSync, keepSettleLayers, onHotGlueReady } from '../glue/hotSim/cache';
 import { drawWhole } from '../render/onItsWay';
+import { pageLeaving } from '../render/pageSight';
 import { programsLine } from '../render/keptPrograms';
 import { log } from '../diag/log';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
@@ -90,7 +92,7 @@ export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined):
 /** The card as it is drawn under paper that burnt through with it (burn/layered.ts). Holes from before (no `met`) keep their look. */
 function charredUnder(p: Project): Project {
   if (!p.burn) return p;
-  const gi = groupIndex(p), over = p.layers.filter((l) => l.burn?.met && gi.visible(l) && !isBehind(l) && hasHoles(l.burn));
+  const over = burntOver(p);
   // (holes poked through the card are not fire's: only the fire's own map is charred, else every punched hole would get a burnt ring)
   const fire = fireOf(p.burn);
   if (!fire) return p;
@@ -328,7 +330,15 @@ export class Engine {
           ),
         );
       });
-    this.builder.onBuilt(() => this.requestRender());
+    this.builder.onBuilt((id, built) => {
+      if (!this.burntAhead(id, built)) this.requestRender();
+    });
+    // (nothing more is being built: what 3D paper was kept from is shown)
+    this.builder.onStatus((s) => {
+      if (s.building) return;
+      for (const [id, it] of [...this.burntSoon]) if (it.withAll) this.burntSoon.delete(id), this.requestRender();
+    });
+    if (opts.viewport !== false) this.builder.inSight = (l) => this.onScreenPx(l.id);
     onGlitterDecoded(() => this.requestRender()); // a glitter deposit finished decoding: draw it
     onCreasesReady(() => this.requestRender());
     onHotGlueReady(() => this.requestRender()); // a hot-glue stroke's shape has come from its worker: draw it
@@ -804,6 +814,11 @@ export class Engine {
     return !this.warming && !this.renderer?.standsIn?.();
   }
 
+  /** Resolves when the graphics card has done all it was asked for so far. */
+  chipRests(): Promise<void> {
+    return this.kit?.gpuIdle() ?? Promise.resolve();
+  }
+
   /** Resolves when the card can be shown: at a first start that is before every drawing program is there (whenWarm). */
   whenShowable(): Promise<void> {
     if (!this.warming) return Promise.resolve();
@@ -816,9 +831,18 @@ export class Engine {
     });
   }
 
-  /** Resolves once the renderer finished warming up, all of it: what a file is made with (immediately if it doesn't need to). */
-  whenWarm(): Promise<void> {
-    return this.warmPromise ?? Promise.resolve();
+  /**
+   * Resolves once the renderer finished warming up, all of it: what a file is made with (immediately if it doesn't need to). Drawing in
+   * software, what still waited for its turn is begun at once for that; `hurry` false: nobody waits, it only wants to know.
+   */
+  whenWarm(hurry = true): Promise<void> {
+    const warm = this.warmPromise ?? Promise.resolve(), rest = hurry ? this.renderer?.hurry?.() : null;
+    return rest ? Promise.all([warm, rest]).then(() => {}) : warm;
+  }
+
+  /** The tape or the glue is in hand and not ready yet (EngineStatus.coming): it does not wait for its turn any longer. */
+  wantTool(tool: 'tape' | 'glue'): void {
+    this.renderer?.wantTool?.(tool);
   }
 
   private emitStatus(): void {
@@ -842,7 +866,7 @@ export class Engine {
     const timeout = new Promise<void>((res) => {
       timer = setTimeout(() => {
         timedOut = true;
-        console.warn(`renderer warm-up still running after ${WARM_TIMEOUT_MS / 1000} s; rendering anyway`);
+        if (!r.takesTurns?.()) console.warn(`renderer warm-up still running after ${WARM_TIMEOUT_MS / 1000} s; rendering anyway`);
         res();
       }, WARM_TIMEOUT_MS);
     });
@@ -999,6 +1023,7 @@ export class Engine {
     const behind = extraLayers(p);
     const ids = new Set([...p.layers, ...behind].map((l) => l.id));
     this.builder.prune(ids);
+    for (const id of this.lastShown.keys()) if (!ids.has(id)) this.lastShown.delete(id), this.burntSoon.get(id)?.stop.abort(), this.burntSoon.delete(id);
     // (a deleted hot-glue layer's slow shape is not worked out any more, nor one whose last stroke was undone; only the card on
     // screen says what is on it)
     if (this.opts.viewport !== false && !this.opts.aside) keepSettleLayers(new Set([...p.layers, ...behind].filter((l) => l.kind !== 'glue' || l.strokes.length).map((l) => l.id)));
@@ -1023,6 +1048,7 @@ export class Engine {
    * soon as the card is set, or the first frame that needs one holds the page until it is there (0.1 to 3 s).
    */
   private compileAhead(p: Project): void {
+    this.renderer?.wantFor?.(this.renderOn ? p : workingView(p), extraLayers(p));
     if (p.crease) void this.renderer?.creasesSoon?.()?.catch(() => {});
     // (a piece that reaches over the edge is whole in the hand, and the frame is then cut round the card: CutSheet)
     if (p.layers.some((l) => canStickOut(l) && reachesEdge(p, l))) void this.renderer?.cutSoon?.()?.catch(() => {});
@@ -1057,6 +1083,48 @@ export class Engine {
 
   getProject(): Project | null {
     return this.project;
+  }
+
+  /** Is something that the picture on screen did without still on its way (Renderer.lack)? */
+  awaits(): boolean {
+    return this.burntSoon.size > 0 || !!this.renderer?.awaits?.();
+  }
+
+  /** What each layer looked like in the last picture on screen. */
+  private readonly lastShown = new Map<string, BuiltLayer>();
+  /** Layers that burnt, and whose new pieces go to the graphics card just now: the screen shows them as they were until all of it is there. */
+  private readonly burntSoon = new Map<string, { built: BuiltLayer; before: BuiltLayer; stop: AbortController; /** (3D paper) until no piece is being built any more */ withAll?: true }>();
+  /**
+   * Fire changes many large pieces at once. Their pictures and shadow maps are made ahead a texture at a time, or the picture that shows them first would
+   * hold the page (some 20 ms for each). 3D paper builds its whole scene anew for whatever comes: there they all come at once, with the last of them.
+   * False: shown at once, as every other change.
+   */
+  private burntAhead(id: string, built: BuiltLayer): boolean {
+    const before = this.lastShown.get(id), p = this.project;
+    this.burntSoon.get(id)?.stop.abort();
+    this.burntSoon.delete(id);
+    if (!p || !before || before === built || built.preview || !built.pieces.length || (this.mode !== 'standard' && this.mode !== 'three') || this.opts.viewport === false || !p.layers.some((l) => l.id === id && l.burn)) return false;
+    if (this.mode === 'three') {
+      if (this.builder.isBusy()) this.burntSoon.set(id, { built, before, stop: new AbortController(), withAll: true });
+      return this.burntSoon.has(id);
+    }
+    if (!this.renderer?.piecesAhead) return false;
+    const it = { built, before, stop: new AbortController() }, pxPerMm = p.canvas.dpi / 25.4, versions = built.pieces.map((q) => q.version);
+    this.burntSoon.set(id, it);
+    for (const v of versions) this.readied.add(v);
+    const over = (): void => {
+      for (const v of versions) this.readied.delete(v);
+      if (this.burntSoon.get(id) === it) this.burntSoon.delete(id);
+      this.requestRender();
+    };
+    void (async () => {
+      const { shadowsSoon } = await import('../burn/ask');
+      await shadowsSoon(built.pieces, pxPerMm, built.buildScale, { signal: it.stop.signal });
+      const steps = this.burntSoon.get(id) === it && this.renderer?.piecesAhead?.(built, pxPerMm);
+      if (steps) await runInSteps(steps).done;
+      // (given up, or a lost graphics card: it uploads when it is drawn)
+    })().then(over, over);
+    return true;
   }
 
   /**
@@ -1148,6 +1216,8 @@ export class Engine {
     if (this.raf || this.opts.viewport === false) return;
     const turn = (): void => {
       if (this.chipBehind()) return void setTimeout(turn, 4); // (what the card and the view are by then is drawn)
+      // (without a graphics card the browser waits for each picture, and a page that is left with it: none is begun then)
+      if (this.kit?.software && pageLeaving()) return void setTimeout(turn, 50);
       this.raf = 0;
       this.frame();
     };
@@ -1232,8 +1302,13 @@ export class Engine {
     const posted: RenderLayer[] = [];
     for (const layer of ordered) {
       if (!gi.visible(layer)) continue;
-      const built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
+      let built = isBuiltLayer(layer) ? this.builder.latest(layer.id) ?? null : null;
       if (isBuiltLayer(layer) && !built) continue;
+      if (onScreen && built) {
+        const soon = this.burntSoon.get(layer.id);
+        if (soon?.built === built) built = soon.before;
+        this.lastShown.set(layer.id, built);
+      }
       const m = layerMatrix(layer, built);
       if (isWindow(layer)) {
         windows.push({ rl: { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: m }, at: layers.length, tissue: layer.window.tissue });
@@ -1264,6 +1339,8 @@ export class Engine {
       }
       if (built && torn) rl = this.ownEdge(project, rl, onScreen);
       else if (layer.kind === 'tape' && (torn || layer.pokes)) rl = this.ownTape(project, rl, onScreen, torn);
+      // (writing takes hold of the very sheets under it: their bumps, their edges)
+      if (layer.kind === 'text' && layer.written?.bite && built) rl = settledInk(project, rl, layers, onScreen && this.interacting);
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
       if (built?.seam) layers.push(seamLayer(rl));
@@ -1809,6 +1886,17 @@ export class Engine {
     const built = this.builder.latest(l.id);
     if (!built) return null;
     return worldBox(built, layerMatrix(l, built));
+  }
+
+  /** How many screen px of the box round a layer are in the view; 0: none, it is out of sight. */
+  private onScreenPx(layerId: string): number {
+    const b = this.layerBounds(layerId), { zoom, panX, panY, viewportW, viewportH, orbit } = this.view;
+    if (!b) return 1;
+    const w = (b.x1 - b.x0) * zoom, h = (b.y1 - b.y0) * zoom;
+    // (seen from the side, or not shown yet: all of it counts)
+    if (orbit || !(viewportW > 0 && viewportH > 0)) return Math.max(1, w * h);
+    const across = Math.min(viewportW, b.x1 * zoom + panX) - Math.max(0, b.x0 * zoom + panX), down = Math.min(viewportH, b.y1 * zoom + panY) - Math.max(0, b.y0 * zoom + panY);
+    return across > 0 && down > 0 ? across * down : 0;
   }
 
   /** Waits until all visible layers have a full (non-preview) build of the current project state. */
