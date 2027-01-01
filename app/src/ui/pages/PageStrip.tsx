@@ -9,10 +9,13 @@ import { useStore } from '../../state/store';
 import { isTypingTarget } from '../viewport/shortcuts';
 import { showPage, turnPage } from './pageOps';
 import { usePageThumbs } from './pageThumbs';
-import { CardViewControl } from './card3d/CardViewControl';
-import { goToPage, useCardView } from './card3d/cardView';
+import { later } from '../../util/later';
+import { useCardView } from './card3d/cardSeen';
 import { savePages } from './savePages';
 import './pages.css';
+
+// (only in 3D paper)
+const CardViewControl = later(() => import('./card3d/CardViewControl').then((m) => m.CardViewControl));
 
 const THUMB = 48;
 
@@ -105,7 +108,7 @@ export function PageStrip() {
   return (
     <nav ref={strip} className="page-strip" aria-label="Pages of the card" onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
       {PAGE_IDS.map((page) => (
-        <button key={page} type="button" className="page-strip-page" aria-current={page === open ? 'page' : undefined} onClick={() => (useCardView.getState().pose ? goToPage(page) : showPage(page))}>
+        <button key={page} type="button" className="page-strip-page" aria-current={page === open ? 'page' : undefined} onClick={() => (useCardView.getState().pose ? void import('./card3d/cardView').then((m) => m.goToPage(page)) : showPage(page))}>
           <Thumb project={project} page={page} picture={pictures[page]} />
           <span>{pageLabel(page, fold)}</span>
         </button>

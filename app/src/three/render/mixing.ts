@@ -1,6 +1,6 @@
 import type { RGB3 } from '../../model/types';
 import type { RenderInput } from '../../render/contracts';
-import { hexLinear, srgbToLinear } from '../scene3d';
+import { hexLinear, srgbToLinear } from '../scene3d/linear';
 
 /** The app lays colours over each other in sRGB; three.js mixes linear light, where the same coverage looks paler or stronger. */
 export const toSrgb = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);

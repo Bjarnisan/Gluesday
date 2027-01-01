@@ -58,6 +58,7 @@ The type check names every table that lacks a row. These are the places it does 
   `raytrace/__tests__/everyKind.test.ts` ask.
 
 ## Rules that tests hold
+- What the start need not read comes `later` (`util/later.tsx`), not by React's `lazy` where it is the first thing to show: `util/__tests__/later.test.tsx`.
 - Skill has two scales: the ladder (what is stored and shown) and `Research` (what the cutting tables take, a type of its own); turn it with
   the functions of `model/skill.ts`, never read `cut.skill` raw: `model/__tests__/cutSkillReads.test.ts`.
 - A new field of a card: say in `WHOSE` (`model/pages.ts`) whether each page has its own; turning, saving and clearing go by that list.
@@ -74,7 +75,7 @@ The type check names every table that lacks a row. These are the places it does 
   (`--since main`, or file names; prints only what failed). All: `npx vitest run` (12 to 40 minutes).
 - `npm run dev`, then in the browser, all taking `--base <address>`: zoom and pan `app/tests/zoom` (see its README), speed `app/tests/perf`
   (`zoomdraws.mjs` drawings in a zoom, `behind.mjs` lag behind the pointer, `zoomstops.mjs` what stops the page in a zoom or a drag, `frames.mjs` a drag, `firstmoves.mjs` after loading,
-  `start.mjs` start-up, `close.mjs` closing soon after it, `wholeskill.mjs` a slider that
+  `firstparts.mjs` what a first start is made of, `start.mjs` start-up, `close.mjs` closing soon after it, `wholeskill.mjs` a slider that
   cuts every piece anew and what its stops are made of, `programs.mjs` shaders), windows and tools `app/tests/ui`, memory and size `app/tests/budget`.
 - Helper: `backend/dev.ps1`; its tests are plain scripts in `backend/tests`.
 

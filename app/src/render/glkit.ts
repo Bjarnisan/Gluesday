@@ -7,6 +7,7 @@ import { TEST_SWITCHES } from '../testSwitches';
 import { pageGone, whileThere } from './pageSight';
 import { ProgramsAhead } from './programsAhead';
 import { screenShown } from './screenShown';
+import { pageBuilt } from './pageBuilt';
 
 /** Off with ?keepprograms=0 in a test build: then the browser forgets the large programs, as before 28 Dec 2026. */
 const KEEP_PROGRAMS = !(TEST_SWITCHES && typeof location !== 'undefined' && /[?&]keepprograms=0(&|$)/.test(location.search));
@@ -263,7 +264,8 @@ export class GLKit {
     // (the page is being left: each question would hold it until the graphics process has got to it)
     if (pageGone()) return this.schedulePoll();
     // (not before the page's first pictures are on the screen: the answer waited behind their painting, the page with it)
-    if (!screenShown()) return this.schedulePoll();
+    // (nor before the page has its card view: pageBuilt.ts)
+    if (!pageBuilt() || !screenShown()) return this.schedulePoll();
     const now = performance.now();
     const due = [...this.pending.values()].filter((p) => {
       if (!p.made || now < p.askAt) return false;

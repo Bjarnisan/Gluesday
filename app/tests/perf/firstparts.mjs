@@ -2,13 +2,17 @@
 /**
  * What the first start of a new browser is made of, up to the card on screen and the first click that works.
  *
- *   node tests/perf/firstparts.mjs --base http://127.0.0.1:8766 --why <dist dir> [--card empty,demo] [--reps 5] [--draw] [--cpu 1] [--functions 20]
+ *   node tests/perf/firstparts.mjs --base http://127.0.0.1:8766 --why <dist dir> [--card empty,demo,question] [--reps 5] [--draw] [--again] [--cpu 1] [--functions 20]
  *                                  [--soft: without a graphics card] [--exe <a Chromium in place of Edge>] [--helper: the address is the helper's own] [--json out.json]
  *
  * --base: a build with source maps (`vite build --mode testbuild`), --why its folder. A browser profile of its own for every start. demo: the sample card, as
- * unsaved work whose Restore is pressed at once. Without --draw nothing is drawn on the card, for in software that is most of the time (and a graphics
+ * unsaved work whose Restore is pressed at once. question: nothing chosen before, as in a browser that has never been here; "All the tools" is pressed as
+ * soon as the question stands there (`app` is the question then, and `pressed` the press). Without --draw nothing is drawn on the card, for in software that is most of the time (and a graphics
  * card's own work is another matter: tests/perf/firststart.mjs); making the drawing programs is asked for, but where the browser makes them at their
  * first drawing (software) they are not made either. The helper is not there unless --helper is given: its calls are answered 503 at once.
+ *
+ * --again: the second start of a profile instead, the browser ended in between: then nothing waits for the page's first painting, and what begins too
+ * early gets in the way of the frame.
  *
  * Moments, ms from the opening of the address (middle of --reps):
  *   files     the last of the program's own files is there         run     the first line of the program runs
@@ -42,8 +46,8 @@ function sample() {
   const pictures = Object.entries(z).filter(([k]) => /^assets\/a_/.test(k)).map(([k, b]) => ({ id: path.basename(k).replace(/\.\w+$/, ''), type: k.endsWith('.jpg') ? 'image/jpeg' : 'image/png', b64: Buffer.from(b).toString('base64') }));
   return { project, pictures };
 }
-const SEED = async ({ project, pictures }) => {
-  localStorage.setItem('gluesday.startView', 'full');
+const SEED = async ({ project, pictures, ask }) => {
+  if (!ask) localStorage.setItem('gluesday.startView', 'full');
   if (!project) return;
   const db = await new Promise((yes, no) => { const r = indexedDB.open('cut-paste-christmas', 1); r.onupgradeneeded = () => { r.result.createObjectStore('records'); r.result.createObjectStore('blobs'); }; r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
   const tx = db.transaction(['records', 'blobs'], 'readwrite');
@@ -52,7 +56,7 @@ const SEED = async ({ project, pictures }) => {
   await new Promise((yes, no) => { tx.oncomplete = yes; tx.onerror = () => no(tx.error); });
   db.close();
 };
-const PROBE = ({ draw, restore }) => {
+const PROBE = ({ draw, restore, ask }) => {
   const P = (window.__parts = { m: {} }), mark = (k, t = performance.now()) => { P.m[k] ??= t; }, g = WebGL2RenderingContext.prototype;
   new PerformanceObserver((l) => l.getEntries().forEach((e) => e.name === 'first-contentful-paint' && mark('paint', e.startTime))).observe({ type: 'paint', buffered: true });
   const bind = g.bindFramebuffer, on = new WeakMap();
@@ -65,14 +69,15 @@ const PROBE = ({ draw, restore }) => {
       if (draw || !c || k === 'blitFramebuffer') return was.apply(this, a);
     };
   }
-  P.wants = () => !restore || (window.__store?.getState().project.layers.length > 0 && !window.__engine?.getStatus().warming);
+  P.wants = () => (ask ? P.pressed && !window.__engine?.getStatus().warming : !restore) || (window.__store?.getState().project.layers.length > 0 && !window.__engine?.getStatus().warming);
   const look = () => {
-    const app = document.querySelector('.app:not([data-shell]) .toolbar');
+    const app = document.querySelector(ask ? '.q-ask .q-start' : '.app:not([data-shell]) .toolbar');
+    if (ask && app && !P.pressed) (P.pressed = true), mark('pressed'), [...document.querySelectorAll('.q-ask .q-start:not(.q-last)')].at(-1).click();
     if (app) mark('app');
     const b = restore && [...document.querySelectorAll('.pp-restore:not(.pp-alive) button')].find((x) => /restore/i.test(x.textContent));
     if (b && !P.pressed) (P.pressed = true), mark('pressed'), b.click();
-    const menu = document.querySelector('.pk-topmenu-btn');
-    if (menu && app && !P.menu && !restore) { P.menu = true; const t = performance.now(); mark('press', t); for (const e of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) menu.dispatchEvent(new (e.startsWith('p') ? PointerEvent : MouseEvent)(e, { bubbles: true, cancelable: true, button: 0 })); requestAnimationFrame(function f() { if (document.querySelector('.pk-dropdown')) mark('click'); else requestAnimationFrame(f); }); }
+    const menu = document.querySelector('.app:not([data-shell]) .pk-topmenu-btn'); // (not the frame kept from the last start)
+    if (menu && !P.menu && !restore) { P.menu = true; const t = performance.now(); mark('press', t); for (const e of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) menu.dispatchEvent(new (e.startsWith('p') ? PointerEvent : MouseEvent)(e, { bubbles: true, cancelable: true, button: 0 })); requestAnimationFrame(function f() { if (document.querySelector('.pk-dropdown')) mark('click'); else requestAnimationFrame(f); }); }
     if (!P.m.card || !P.m.app) requestAnimationFrame(look);
   };
   document.addEventListener('DOMContentLoaded', look);
@@ -90,17 +95,21 @@ function place(c) {
 }
 
 async function start(kind) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'gluesday-parts-')), card = kind === 'empty' ? {} : sample();
+  const dir = mkdtempSync(path.join(tmpdir(), 'gluesday-parts-')), card = kind === 'empty' ? {} : kind === 'question' ? { ask: true } : sample();
   const args = has('soft') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-proxy-server'] : ['--ignore-gpu-blocklist', '--no-proxy-server'];
   const launch = () => chromium.launchPersistentContext(dir, { ...(EXE ? { executablePath: EXE } : { channel: 'msedge' }), headless: true, viewport: { width: 1440, height: 900 }, args });
   try {
     // (the card to restore, and the choice of the full view, are laid down by a page that loads nothing of the program)
     let c = await launch(), p = c.pages()[0] ?? (await c.newPage());
     await p.goto(`${BASE}/api/projects`); await p.evaluate(SEED, card); await c.close();
+    if (has('again')) {
+      c = await launch(); p = c.pages()[0] ?? (await c.newPage());
+      await p.goto(`${BASE}/`); await p.waitForFunction(() => document.querySelector('.app .toolbar, .q-ask'), null, { timeout: 60000 }); await sleep(6000); await p.goto('about:blank').catch(() => {}); await sleep(1000); await c.close();
+    }
     c = await launch(); p = c.pages()[0] ?? (await c.newPage()); p.setDefaultTimeout(120000);
     if (!has('helper')) await p.route('**/api/**', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
     p.on('pageerror', (e) => console.log('PAGE ERROR', e.message.slice(0, 200)));
-    await p.addInitScript(PROBE, { draw: has('draw'), restore: kind !== 'empty' });
+    await p.addInitScript(PROBE, { draw: has('draw'), restore: kind === 'demo', ask: kind === 'question' });
     const cdp = await c.newCDPSession(p), events = [];
     if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
     cdp.on('Tracing.dataCollected', (d) => events.push(...d.value));
@@ -108,7 +117,7 @@ async function start(kind) {
     await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'v8', 'v8.gc', 'disabled-by-default-v8.compile', 'toplevel', 'blink.user_timing'], recordMode: 'recordContinuously', traceBufferSizeInKb: 200000 } });
     await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start');
     await p.goto(BASE, { waitUntil: 'commit' });
-    await p.waitForFunction((r) => { const P = window.__parts; return P?.m.card && P.m.app && (r || P.m.click); }, kind !== 'empty', { polling: 50 });
+    await p.waitForFunction((r) => { const P = window.__parts; return P?.m.card && P.m.app && (r || P.m.click); }, kind === 'demo', { polling: 50 });
     const r = await p.evaluate(() => { performance.mark('parts-zero'); return { m: window.__parts.m, now: performance.getEntriesByName('parts-zero')[0].startTime, files: performance.getEntriesByType('resource').filter((e) => /\/assets\/[^?]*\.(js|css)$/.test(e.name) && !/orker/.test(e.name)).map((e) => ({ end: e.responseEnd, size: e.decodedBodySize, at: e.startTime })), html: performance.getEntriesByType('navigation')[0].responseEnd }; });
     const { profile } = await cdp.send('Profiler.stop'), done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
     await cdp.send('Tracing.end'); await done; await c.close();
@@ -144,11 +153,11 @@ function digest(r, profile, events) {
     part[kind] = (part[kind] ?? 0) + ms;
     const name = `${n.fn} ${n.file}${n.line ? `:${n.line}` : ''}`; self.set(name, (self.get(name) ?? 0) + (kind === 'idle' ? 0 : ms));
   });
-  return { m: { html: r.html, files: Math.max(...files.map((f) => f.end)), run, app, paint: r.m.paint, card, click: r.m.click }, size: files.reduce((n, f) => n + f.size, 0), count: files.length, parts, self };
+  return { m: { html: r.html, files: Math.max(...files.map((f) => f.end)), run, app, paint: r.m.paint, pressed: r.m.pressed, card, click: r.m.click }, size: files.reduce((n, f) => n + f.size, 0), count: files.length, parts, self };
 }
 
 const all = {};
-console.log(`${BASE}${has('soft') ? ', without a graphics card' : ''}${has('draw') ? '' : ', nothing drawn'}${CPU > 1 ? `, processor ${CPU} x slower` : ''}, a new browser profile each, middle of ${REPS}`);
+console.log(`${BASE}${has('soft') ? ', without a graphics card' : ''}${has('draw') ? '' : ', nothing drawn'}${CPU > 1 ? `, processor ${CPU} x slower` : ''}, ${has('again') ? 'the second start of a' : 'a new'} browser profile each, middle of ${REPS}`);
 for (const kind of CARDS) {
   const rows = []; for (let i = 0; i < REPS; i++) rows.push(await start(kind));
   const m = Object.fromEntries(Object.keys(rows[0].m).map((k) => [k, median(rows.map((r) => r.m[k]))]));

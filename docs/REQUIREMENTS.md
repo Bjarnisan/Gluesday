@@ -12809,7 +12809,7 @@ Said on the review page about our 16 cards of the two blind tests.
 
 - The AI part gets ready only after all drawing programs, about when it did before (then it began after the first picture, which came at that time).
 - Tried and left out: asking for the long programs only when the first group is there. The card came after 3.0 to 3.3 s in a new browser, but pieces took 15 to 16 s instead of 7 to 9, and at a second start tape and glue came 0.6 to 0.9 s later.
-- Weak: after an update the long program is there about 1.1 s later than before, because the stand-ins are made too. A style whose card lies on a table or under a scanner lid (Scrapbook, Rustic, Zine) still waits for the long program. A star cut in the first seconds is seen only when its stand-in is there. Asking for that stand-in before the smaller programs might bring it sooner; not tried. Pressing "All the tools" stops the page once for about 1.1 s, as before.
+- Weak: after an update the long program is there about 1.1 s later than before, because the stand-ins are made too. A style whose card lies on a table or under a scanner lid (Scrapbook, Rustic, Zine) still waits for the long program. A star cut in the first seconds is seen only when its stand-in is there. (Asked for: see 31 Dec below.) Asking for that stand-in before the smaller programs might bring it sooner; not tried. Pressing "All the tools" stops the page once for about 1.1 s, as before.
 - One more round with that correction: 3.5 s in a new browser, 1.33 again, 1.46 after an update, 0.17 after the question.
 - By hand in a new browser: Restore of unsaved work, the crash note after the browser was ended hard (both ways to restore), a file dropped in the first seconds, a piece whose cut is changed to pinking shears (its shadow is seen, the piece comes with the long program, the note says so), a card in the quick view.
 - Not tried: Chrome (not installed on this PC).
@@ -12836,6 +12836,42 @@ Said on the review page about our 16 cards of the two blind tests.
 - Built 31 Dec, after that: the stand-in for pieces cut with a craft knife (`render-piece-extras-1`), asked for only by a card that has such pieces. With it cards in Diorama and Silhouette, both with a flat sheet, need nothing of the long program, nor does a card that mixes knife and scissors.
   - Against the long program in software drawing, 3.25 million values each: the sample card cut with a craft knife, the same by small hands, foil, cardboard and tissue, and knife and scissors on a wrinkled sheet: 0 values differ, the exported pictures 0 (`tests/perf/standin.mjs --soft --cards knife`).
   - Gain. In a start without a graphics card none (card seen after 7.3 and 7.6 s, 7.2 and 7.6 before). With the long program held back 8 s by hand: 6.7 and 6.5 s, not 12.2 and 12.3. In software the stand-in is hardly quicker to make than the long one (6 %, table above), so whether it is worth its place is for a PC to say: `tests/perf/start.mjs --card flat-knife,flat --starts cold`, and `tests/perf/standincost.mjs --tools knife,scissors` for the program alone.
+- What a first start is made of (31 Dec, `tests/perf/firstparts.mjs`: a new browser profile each, middle of 5, cloud container with 4 processors, nothing drawn on the card, as that is the graphics card's; the making of programs is there only as far as software does it before drawing). Of the page's thread, ms until the card is seen and its share:
+
+  | | empty card, before | now | sample card, before | now |
+  |---|---|---|---|---|
+  | nothing to do: waiting for programs, files, workers, the first painting | 884 (56 %) | 688 (50 %) | 804 (31 %) | 478 (20 %) |
+  | the browser itself | 141 | 142 | 293 | 273 |
+  | setting up the drawing | 124 | 78 | 410 | 389 |
+  | style and layout | 118 | 121 | 239 | 229 |
+  | reading the program | 111 | 120 | 250 | 248 |
+  | React and the panels | 71 | 72 | 131 | 145 |
+  | painting | 60 | 73 | 97 | 119 |
+  | running the files once (the early canvas with it, now) | 32 | 48 | 31 | 48 |
+  | letters, making pieces, collecting memory, the rest | 24 | 22 | 356 | 317 |
+
+  | ms from the address, each number a run of 3 or 5 starts | before | now |
+  |---|---|---|
+  | "How do you want to start?" stands there (what a new browser shows) | 518, 530, 529 | 231, 225, 239 |
+  | ... something is painted | 452, 468, 468 | 292, 288, 300 |
+  | ... "All the tools" pressed at once: the card | 1757, 1772, 1746 | 1257, 1268, 1298 |
+  | empty card in a browser that has chosen before | 1574, 1780, 1632 | 1372, 1394, 1380 |
+  | ... the frame of the program | 378, 377, 399 | 389, 397, 383 |
+  | ... a press on the first menu, made as soon as that stands there, has opened it | 434, 429, 449 | 467, 470, 462 |
+  | sample card, Restore pressed at once | 2493, 2623, 2627 | 2337, 2484 |
+  | the second start of a browser (`--again`): the empty card | 977, 968 | 716, 680 |
+  | first start with the card drawn in software (`--draw`): empty / after the question | 3691 / 3849 | 3206 / 3146 |
+  | files before the frame | 4498 KB | 3704 KB |
+  | the program's main file, packed (as built for use) | 1543 KB | 1232 KB |
+
+  - The empty card waited for all 25 programs of the first group and is drawn with 13. Those are handed over first, before React begins, and it waits for no other. With all others held back 9 s by hand it was there after 4.4 s, not 13.5, and the pictures before and after they came are equal. This is the part that should gain most on a graphics card.
+  - The largest of the 13, for the card's sheet, has a smaller one for a card with which nothing has been done (`render-piece-blank`): 622 ms to make in software, not 932. 17 cards against the whole program: 0 values differ.
+  - The start question was there and kept back: React waits 0.3 s before it shows a part that came late.
+  - The windows, five panes, what leaves and arrives and the folded card's 3D view are fetched after the first picture. That made the start only 10 to 20 ms quicker here; a window opened in that first moment comes after 20 to 130 ms. The comments in the shaders' texts (168 KB) go when the program is built.
+  - The page looks the same: 16 views (every pane, seven windows, the question, the quick card), 5.2 million values each, 0 differ. Nothing waits for the helper: with every answer of it held 5 s the times are the same.
+  - The programs are handed over before React begins, but nothing is asked about them, and so nothing drawn, until the card view stands in the page (`render/pageBuilt.ts`). Without that a second start without a graphics card drew the card first and showed the page after 8 s: seen by `tests/frame.mjs`, not by the timings of first starts. Where the frame of the last start is on the page they are not begun early: it is to be seen first (150 to 180 ms, 200 before).
+  - Weak: the first press on a menu in a new browser is answered 15 to 40 ms later, because the programs are already being made then. Without a graphics card the frame for the next start is sometimes kept only after the card is drawn, some seconds later than before.
+  - Left, and why: the first painting of the page (0.3 s here after the frame is ready; on the PC 1.8 s in a new browser, NFR-176) and the 0.1 to 0.2 s of calm after it are the browser's own and a guard measured on the PC (`render/screenShown.ts`). Still 3.6 MB read of which 1.0 MB runs before the card: cutting (0.2 MB, wanted without workers), letters, the craft box and the glue's calculations are called in the same moment they are needed, so to fetch them later means rebuilding those calls; large, left. The light of the room (about 10 ms, `bakeSH`) could be kept from the build, but it is worked out by the graphics card, and another one rounds otherwise: left, or finished pictures would change.
 - Without a graphics card (31 Dec, SwiftShader, Chromium 1243, 4 processors, a new profile, middle of 3). The browser makes a program there at its first real draw, on the processor, one behind the other. All 42 were handed over and drawn once in one go, so the card's picture stood behind programs it does not use, and the page with it. Now only what every card needs comes at once, without the tiny first draw; the rest one at a time when it is quiet (`render/programSteps.ts`). In seconds, before / now:
 
   | | empty card | sample card | crowded card |
