@@ -12,7 +12,7 @@ import { area, pointInRings, rdp } from '../geometry/polygon';
 import { groupIndex } from '../model/groups';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
-import type { CraftKind, CraftLayer, GoldMend, PipeHandle, Project, StitchKind, Vec2 } from '../model/types';
+import type { CraftKind, CraftLayer, GoldMend, Layer, PipeHandle, Project, StitchKind, Vec2 } from '../model/types';
 import { wordLines, threadMm } from './stitches';
 import { NEEDLE_DEFAULT } from './pins';
 import { HANDLE_MM, handleForm, handleTopMm, ROUND_EDGE_MM, STEP, type HandleLook } from './handle';
@@ -222,12 +222,15 @@ function tapeOver(project: Project, layer: CraftLayer, buildScale: number): Vec2
   });
 }
 
+/** Of a pom-pom or a lying tinsel stem (CraftLayer.bodyV) something stays wherever it burnt: a charred lump, or its wires. */
+export const staysBurnt = (l: Layer): l is CraftLayer => l.kind === 'craft' && l.bodyV === 1 && (l.craft === 'pompom' || (l.craft === 'yarn' && l.yarn === 'tinsel' && !l.handle));
+
 export function craftSpec(project: Project, layer: CraftLayer, buildScale: number): CraftSpec {
   const t = layer.transform;
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
   if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
   if (layer.craft === 'pompom') spec.pom = layer.pom ?? 'tinsel';
-  if ((layer.craft === 'pompom' || (layer.craft === 'yarn' && layer.yarn === 'tinsel' && !layer.handle)) && layer.burn && layer.bodyV === 1) spec.fire = { map: layer.burn, pxPerMm: project.canvas.dpi / 25.4 };
+  if (layer.burn && staysBurnt(layer)) spec.fire = { map: layer.burn, pxPerMm: project.canvas.dpi / 25.4 };
   if (layer.craft === 'cotton' && layer.cottonV === 2) spec.cottonV = 2;
   if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
   if (spec.yarn === 'cord' && layer.craft === 'yarn' && layer.cordV === 2) spec.cord = 2;

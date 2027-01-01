@@ -146,6 +146,8 @@ export interface MarksLayer {
   strokes?: { points: [number, number][]; widthMm: number }[];
   /** Holes pricked in the card go where the card goes. */
   pins?: boolean;
+  /** Burnt right through something of it is still there (craftbox/model.ts staysBurnt): it stays as long as it lies on something. */
+  stays?: boolean;
   /** It lies behind the card. */
   behind?: boolean;
   /** The marks it had. */
@@ -291,7 +293,9 @@ export function* marksSteps(ask: MarksAsk, own = false): Generator<void, MarksMa
       // (where it is glued on the card it is gone only where the card is)
       const lost = (i: number): boolean => (g.joined[l][i] ? g.before[l][i] <= 0 || far(((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx) <= lipAt(((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx) : sim.f[l][i] <= 0);
       const gone = cells.filter(lost).length / cells.length;
-      if (gone > 0.92) {
+      // (a charred lump or bare wires lie where they lay, as long as there is something under them)
+      const lies = layer.stays && cells.some((i) => sim.mat.some((m, q) => q < l && m[i] && (q || !g.joined[l][i]) && sim.f[q][i] >= HOLE_F));
+      if (gone > 0.92 && !lies) {
         out.layers.push({ id: layer.id, remove: true });
         continue;
       }

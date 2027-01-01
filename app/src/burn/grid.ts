@@ -19,6 +19,7 @@ import { sticksOut } from '../model/cardShapes';
 import type { BuiltLayer } from '../build/types';
 import type { Layer, PaperType, Project, TapeLayer } from '../model/types';
 export { goneAt, scorchAt, type BurnResult } from './result';
+import { staysBurnt } from '../craftbox/model';
 import { marksSteps, type BurnResult, type MarksAsk, type MarksLayer } from './result';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { hashSeed } from '../util/random';
@@ -230,6 +231,7 @@ export function marksAsk(g: CardGrid, shapes: Shapes, sim: SimParts = g.sim): Ma
     else if (layer.kind === 'glue') Object.assign(one, { hot: layer.glue === 'hot-glue', strokes: layer.strokes.map((s) => ({ points: s.points, widthMm: s.widthMm })) });
     else {
       if (layer.kind === 'craft' && layer.craft === 'pins') one.pins = true;
+      if (staysBurnt(layer)) one.stays = true;
       if (layer.burn) one.burn = layer.burn;
       if (isBehind(layer)) one.behind = true;
       one.box = boxOf(layer, shapes);
