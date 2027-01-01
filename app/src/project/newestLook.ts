@@ -52,6 +52,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Project.leggedAs': true,
+  'Project.creasedAs': true,
   'Project.woodAs': true,
   'Project.backedAs': true,
   'Project.sheenAs': true,
@@ -199,6 +200,7 @@ const SAY = {
   pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
+  foldCreases: () => 'In 3D paper the creases of a crumpled card run right up to its fold and over it.',
   backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
@@ -441,6 +443,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.leggedAs !== NEW_CARD_MARKS.leggedAs) {
       d.leggedAs = NEW_CARD_MARKS.leggedAs;
       if (d.opening) note('legs', 'card');
+    }
+    if (d.creasedAs !== NEW_CARD_MARKS.creasedAs) {
+      d.creasedAs = NEW_CARD_MARKS.creasedAs;
+      if (d.opening && d.crease) note('foldCreases', 'card');
     }
     if (d.backedAs !== NEW_CARD_MARKS.backedAs) {
       d.backedAs = NEW_CARD_MARKS.backedAs;
