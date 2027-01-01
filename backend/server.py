@@ -207,7 +207,7 @@ guard.install(app, APP_ORIGINS, {
 applog.configure(LOG_DIR, APP_ORIGINS)
 app.include_router(applog.router)
 
-# a newer version? GET /api/update, POST /api/update/start (updates.py, NFR-305; nothing goes online until the page asks)
+# a newer version? GET /api/update, POST /api/update/start (updates.py, NFR-207; nothing goes online until the page asks)
 app.include_router(updates.router(updates.Updates(BACKEND_DIR.parent, LOG_DIR / "update-check.json")))
 
 

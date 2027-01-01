@@ -1,0 +1,6 @@
+{
+  "python": {
+    "x64": { "file": "python-3.14.*-embed-amd64.zip", "sha256": "" },
+    "arm64": { "file": "python-3.14.*-embed-arm64.zip", "sha256": "" }
+  }
+}

@@ -1,6 +1,6 @@
 /**
- * A newer Gluesday (NFR-305): what the helper knows of it (GET /api/update, backend/updates.py; the page itself never goes
- * online), the two settings, and "Update" (NFR-307): the open card is saved first, the helper fetches and starts the new
+ * A newer Gluesday (NFR-207): what the helper knows of it (GET /api/update, backend/updates.py; the page itself never goes
+ * online), the two settings, and "Update" (NFR-209): the open card is saved first, the helper fetches and starts the new
  * setup, and the page comes back by itself when the new helper answers. Small on purpose: the menu bar reads it at the
  * start, and the words with their buttons (UpdateSlip.tsx) are fetched only once there is something to say.
  */

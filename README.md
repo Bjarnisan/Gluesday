@@ -8,9 +8,21 @@ featured theme (styles, ideas, the demo card), but any occasion works.
 It runs entirely on this computer, the AI helpers too (cut out a photo by clicking it, remove backgrounds, generate
 pictures to print and cut).
 
-## Install it on a computer
+## Install it
 
 For Windows 10 or 11 with Microsoft Edge.
+
+**With the setup file** (from the [releases page](https://github.com/Bjarnisan/Gluesday/releases)): run
+`Gluesday-Setup-x64.exe` (`-arm64.exe` on a Windows ARM computer) and press Install. No administrator, nothing else to
+install. Start Gluesday from the Start menu. Your cards are saved in `Documents\Gluesday`; remove the program under
+Settings > Apps > Installed apps, your cards stay. The setup does not carry the AI part: for that, take the Git way below.
+It is not signed yet, so Windows may ask whether you want to run it.
+
+**Updates.** Once a day Gluesday asks GitHub whether there is a newer version, sending nothing about you or the computer.
+"Version 1.1 is ready" then stands in the corner: Update saves your card, fetches the new version and starts it. Help >
+Look for new versions switches it off.
+
+**With Git** (the AI part, or to follow the newest code):
 
 1. Install Git from https://git-scm.com if the computer does not have it.
 2. In PowerShell, in the folder where Gluesday should live:
@@ -23,7 +35,7 @@ For Windows 10 or 11 with Microsoft Edge.
 
 The AI part (cut a photo out by clicking it, make pictures) needs an NVIDIA graphics card; a Windows ARM computer can have the cut-out alone, on the processor. Without either, everything else works. It is asked once; `.\start.ps1 -Ai` asks again.
 
-**To update**, double-click **`update.bat`**. Cards saved with version 1.0.0 or later open in every later version.
+**To update** a copy from Git, double-click **`update.bat`** (Gluesday says when there is a new version). Cards saved with version 1.0.0 or later open in every later version.
 
 **Saving.** Gluesday keeps the card you are working on by itself, a few seconds after each change, and offers it again after a
 crash or if you closed it without saving. That copy is in the browser on this computer. **Save (Ctrl+S)** puts the card in the

@@ -13384,3 +13384,31 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Owner, 1 Jan, 10:23, to the worn surface (second round): good. On since then for new cards (`woodAs: 2`, `used.ts wornOn`); cards with `woodAs: 1` were made in between and keep their table as new until they are updated.
 - Not met yet: no new blind test; the birch is smoother than the real top (less fine texture, weaker figure), and a lamp close by washes its far corner out.
 - Evidence: cards 02 (standing), 09 and 14 of the blind test before and after, by day and lamp, 3000 px. White card paper in the finished photo within 1 of 255 levels on the pale table and within 2 on the dark one; painting the tables takes the same time (about 1 s of a 90 s photo).
+
+## Rows from team/installer, 1 Jan: setup program and updates
+
+**NFR-207 · Gluesday says when there is a newer version** - *Met* (not tried against GitHub itself: there is no release yet) - stated (owner: "Can you make an installer and auto checking for updates?")
+
+- The helper asks the latest release of the one repository at most once in 24 hours, in a thread of its own, 6 s at most, some seconds after the card stands there; nothing waits for it. It sends a plain User-Agent "Gluesday" and nothing about the user or the computer. No release, no network or an odd answer: nothing is said, one line in `server.log`.
+- The page: a notice by the version line, "Version 1.1 is ready" with Update and Later; after Later a quiet line, for that version. Help > Look for new versions (on by default) and Look now; menus do not follow the level, so both are there at Simple too. Versions are compared as numbers; an older or equal one is never offered. A copy from Git is told to double-click update.bat.
+- Check: `backend/tests/updates_test.py`, `app/src/ui/update/__tests__/updates.test.tsx`.
+
+**NFR-208 · An update takes only the release's own setup file** - *Met* (the files are not signed: whoever can publish in the GitHub account can offer a setup) - deduced
+
+- https only, files of this repository's releases only, redirects only to GitHub's file hosts, never more than the size `latest.json` names, into a temporary folder; started only when the SHA-256 fits, else deleted and said. Both routes are behind the guard (NFR-042).
+- Check: `backend/tests/updates_test.py`.
+
+**NFR-209 · An update loses no card and comes back by itself** - *Met* - deduced
+
+- Update saves the open card first (a card never saved is asked a name) and writes the autosave; if that fails, nothing is updated. The page says what happens and loads again when the new helper answers.
+- Check: `app/src/ui/update/__tests__/updates.test.tsx`, `scripts/installer/e2e.ps1`.
+
+**NFR-210 · One setup file installs Gluesday, without administrator and without anything else** - *Partly met* (tried with a stand-in Python 3.12 only; not with the real parts, not on an ARM computer, not signed, and nothing was installed for real) - stated (same words)
+
+- `Gluesday-Setup-x64.exe` / `-arm64.exe`: window and `/quiet /dir= /nostart`; start menu, optional desktop shortcut, row under Installed apps with Remove; cards in Documents\Gluesday; cards of a Git copy are offered and copied, never moved or written over. Removing never removes cards and says where they are. Over an older version: only the helper of that folder is stopped, the new files take the old ones' place at the end, and any failure leaves the old version whole. The AI part is not in it.
+- Check: `scripts/installer/e2e.ps1` (install, save, update, broken and damaged setup, file in use, remove).
+
+**NFR-211 · A release is one command and carries nothing of the builder's computer** - *Met* - deduced
+
+- `scripts/installer/build.ps1`: parts checked against SHA-256s in the repository, no download, version from `app/package.json`, licences of all that is carried in `LICENSES.txt`, stops when the payload holds the Windows user name or the source folder.
+- Check: `scripts/installer/README.md`.
