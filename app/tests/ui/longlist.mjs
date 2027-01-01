@@ -212,6 +212,49 @@ const narrow = await page.evaluate(async () => {
 });
 check('the names keep their room: 82 px, 72 in a group', narrow[0] >= 82 && narrow[1] >= 72, narrow);
 
+// ---- many pieces at once: the list comes one picture after the card (ui/panels/listLater.ts) ----
+await pick(ids.slice(0, 1));
+await roll(0);
+{
+  const was = (await rows()).length;
+  await pick((await rows()).map((r) => r.id).filter((id) => /^s\d+$/.test(id)).slice(0, 20));
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.keyboard.press('Control+c');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    const n = (window.__n = []), look = () => { const p = window.__store.getState().project.layers.length, l = document.querySelectorAll('.lp-tree [role=treeitem]').length, m = document.querySelectorAll('.lp-tree [aria-selected=true]').length; n.push([p, l, m]); if (n.length < 90) requestAnimationFrame(look); };
+    requestAnimationFrame(look);
+  });
+  await page.keyboard.press('Control+v');
+  await page.waitForFunction(() => window.__n.length >= 90);
+  const seen = await page.evaluate(() => window.__n), now = seen.at(-1), from = seen.findIndex((x) => x[0] === now[0]), till = seen.findIndex((x) => x[1] === now[1]);
+  check('twenty pasted pieces: each picture has the whole old list or the whole new one', now[1] === was + 20 && now[2] === 20 && seen.every((x) => x[1] === was ? x[2] === 20 : x[1] === was + 20 && x[2] === 20), JSON.stringify([...new Set(seen.map(String))]));
+  // (one picture after it in the program as it is shipped; a development server is slower, and more pictures pass while React draws)
+  check('... the new one a few pictures after the card at most', till > from && till - from <= 5, till - from);
+  const top = (await rows())[0].id;
+  // (to the row of the piece that is first in the pick, as ever)
+  const lead = await stands((await picked())[0]);
+  check('... and the list has rolled to them, every row in sight whole', lead?.whole && lead.seen > 0.9 && (await allWhole()).length === 0, JSON.stringify(lead));
+  // (a key that goes to a row that came in this very moment)
+  await page.evaluate(() => window.__store.getState().undo());
+  await page.waitForTimeout(500);
+  const first = (await rows())[0].id;
+  await page.evaluate((id) => document.querySelector(`.lp-tree [data-node-id="${id}"]`).focus(), first);
+  const went = await page.evaluate(async () => {
+    const k = (type, key) => document.activeElement.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+    window.__store.getState().redo();
+    await null; // (React has drawn the card's new state by then, the list waits)
+    const waits = document.querySelectorAll('.lp-tree [role=treeitem]').length;
+    k('keydown', 'Home');
+    if (document.querySelectorAll('.lp-tree [role=treeitem]').length !== waits + 20) return 'the list did not wait, or did not catch up';
+    return document.activeElement?.dataset?.nodeId;
+  });
+  check('... a key in the same moment gets to a row that has just come', went === top, `${went}, not ${top}`);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__store.getState().undo());
+  await page.waitForTimeout(600);
+}
+
 // ---- at rest ----
 let moved = 0;
 for (const y of [0, 1000, 3333, 5210, 99999]) {

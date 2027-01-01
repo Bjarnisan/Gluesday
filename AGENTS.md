@@ -58,7 +58,8 @@ The type check names every table that lacks a row. These are the places it does 
   (`ui/panels/who.ts`); a control with a state of its own begins anew by `ui/kit/anew.ts`. `ui/panels/__tests__/panelStays.test.tsx` asks.
 - **Something a row of the Layers list shows:** `ui/panels/listView.ts` (the rows ask the store nothing themselves; what it leaves out of
   `sameForRow` and the facts is not drawn when it changes). `ui/panels/__tests__/pageWork.test.tsx` holds how much is drawn. Rows far
-  from sight are only their names (`ui/panels/listWindow.ts`, which counts on 53 px a row); `app/tests/ui/longlist.mjs` asks.
+  from sight are only their names (`ui/panels/listWindow.ts`, which counts on 53 px a row), and many new pieces come into the list one picture later than on the card
+  (`ui/panels/listLater.ts`); `app/tests/ui/longlist.mjs` asks.
 - **Something that shows on the card:** all three views, or say which are left out. `three/scene3d/__tests__/everyKind.test.ts` and
   `raytrace/__tests__/everyKind.test.ts` ask.
 

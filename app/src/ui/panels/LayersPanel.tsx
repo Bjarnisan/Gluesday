@@ -12,6 +12,7 @@ import { piecesOf, ungroupTargets } from '../../model/groups';
 import { isBehind, isWindow } from '../../model/candle';
 import type { ID, Layer } from '../../model/types';
 import { useListPick } from './panelPick';
+import { useListLater } from './listLater';
 import { deletePicked, groupSelection, moveRelative, putInGroupAbove, takeOutOfGroup, ungroupSelection } from '../../state/groupOps';
 import { getClosedGroups, setGroupClosed, visibleRows, type VisibleRow } from '../../state/groupUi';
 import { useStore } from '../../state/store';
@@ -253,8 +254,9 @@ function dropOf(plan: DropPlan | null): RowDrop | null {
 }
 
 export function LayersPanel() {
-  const { layers, rows, facts, groups, dpi } = useListView();
-  const selection = useListPick(); // (waits while a hand holds something on the card)
+  // (the picks wait while a hand holds something on the card; many new pieces come one picture later: listLater.ts)
+  const { view, selection, catchUp } = useListLater(useListView(), useListPick());
+  const { layers, rows, facts, groups, dpi } = view;
   const renamingId = useToolPrefs((s) => s.renamingId);
   const [drag, setDrag] = useState<DragState | null>(null);
   /** The right-click menu of a piece's row (the card's piece menu, with Rename on top). */
@@ -267,6 +269,8 @@ export function LayersPanel() {
     setDrag(d);
   }, []);
   const listRef = useRef<HTMLDivElement>(null);
+  const latest = useRef(catchUp);
+  latest.current = catchUp;
   /** The row that should get the focus once the list has re-drawn (after a group, an ungroup, a delete, a fold). */
   const pendingFocus = useRef<ID | null>(null);
   /** A pick that was made by clicking a row of this list (the effect below does not scroll for it). */
@@ -304,6 +308,7 @@ export function LayersPanel() {
   const isFar = (el: HTMLElement): boolean => el.classList.contains('lp-far');
   const focusRow = (id: ID | null): void => {
     let el = id ? rowEl(id) : null;
+    if (id && !el) latest.current(), (el = rowEl(id));
     if (!el) return;
     if (isFar(el)) {
       // (Home and End, or a parent far above: that row is made whole first, and the ones about it in the same picture)
