@@ -538,7 +538,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (photo && o.felt?.has(s.layerId ?? '')) {
       // (the few loose ones on top of the mat and out past its outline, of the dye the mat has: the mat itself is the material, matter/table.ts 'felted')
       const hairs = feltHairs(skin, hashSeed(s.id));
-      if (hairs.indices.length) out.push({ ...hairs, material: add({ color: v3(m.faceColor), transmit: 0.65, thicknessMm: FIBRE_MM, roughness: 0.8, f0: 0.003, tooth: 0 }) });
+      // (by its core: a sheet with nothing printed on it is named by its paper's usual colour, red, whatever colour the piece was given)
+      if (hairs.indices.length) out.push({ ...hairs, material: add({ color: v3(m.coreColor), transmit: 0.65, thicknessMm: FIBRE_MM, roughness: 0.8, f0: 0.003, tooth: 0 }) });
     }
     if (edge?.felt) out.push({ ...left(edge.felt), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });
     if (edge?.broken) out.push({ ...left(edge.broken), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });
