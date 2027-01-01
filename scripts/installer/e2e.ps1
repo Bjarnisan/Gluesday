@@ -28,8 +28,11 @@ $broken = "$($n.Major).$($n.Minor + 2).0"
 $utf8 = New-Object Text.UTF8Encoding $false
 $failed = @()
 function Check([string]$name, [bool]$ok, [string]$info = "") {
-    if ($ok) { Write-Host "  ok   $name" } else { Write-Host "  FAIL $name  $info" -ForegroundColor Red; $script:failed += $name }
+    if ($ok) { Write-Host "  ok   $name" } else { Write-Host "  FAIL $name  $info" -ForegroundColor Red; $script:failed += $name; if ($env:GITHUB_ACTIONS) { Write-Host "::error::$name $($info -replace '\s+', ' ')" } }
 }
+# (at GitHub the log is only for who is signed in; what went wrong stands on the page of the run)
+trap { if ($env:GITHUB_ACTIONS) { Write-Host "::error::$($_.Exception.Message -replace '\s+', ' ')" }; break }
+
 function Step([string]$m) { Write-Host "== $m" -ForegroundColor Cyan }
 
 $app = Join-Path $Work "Programs\Gluesday"

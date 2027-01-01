@@ -180,10 +180,13 @@ function Find-Personal([byte[]]$bytes, [string]$what) {
         }
     }
 }
-function Test-Personal([string]$dir) {
+# `$outside`: files that came as they are out of a zip or a wheel whose SHA-256 is pinned. They are the same for everybody and hold nothing of this
+# computer, but they can hold the name of the one they were made on: a wheel made at GitHub is full of its "runneradmin", and so is this one there.
+function Test-Personal([string]$dir, [Collections.Generic.HashSet[string]]$outside) {
     foreach ($f in Get-ChildItem -LiteralPath $dir -Recurse -File -Force) {
         $rel = $f.FullName.Substring($dir.Length + 1)
         Find-Personal ($utf8.GetBytes($rel)) "the name of $rel"
+        if ($outside.Contains($f.FullName)) { continue }
         Find-Personal ([IO.File]::ReadAllBytes($f.FullName)) $rel
         if ($f.Extension -eq ".zip") {
             $zip = [IO.Compression.ZipFile]::OpenRead($f.FullName)
@@ -213,10 +216,13 @@ foreach ($a in $Arch) {
     $py = Join-Path $stage "python"
     New-Item -ItemType Directory -Force $py | Out-Null
     [IO.Compression.ZipFile]::ExtractToDirectory($found[$a].Python, $py)
+    $outside = New-Object Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+    Get-ChildItem -LiteralPath $py -Recurse -File -Force | ForEach-Object { [void]$outside.Add($_.FullName) }
     $pth = @(Get-ChildItem $py -Filter python*._pth)
     if ($pth.Count -ne 1) { throw "The Python zip has no ._pth file." }
     $keep = @(Get-Content $pth[0].FullName | Where-Object { $_.Trim() -and $_ -notmatch '^\s*#' -and $_ -notmatch '^import ' })
     [IO.File]::WriteAllLines($pth[0].FullName, [string[]]($keep + "Lib\site-packages" + "import site"), $utf8)
+    [void]$outside.Remove($pth[0].FullName)
 
     # a wheel is a zip of what goes into site-packages
     $site = Join-Path $py "Lib\site-packages"
@@ -232,6 +238,7 @@ foreach ($a in $Arch) {
                 if (-not $target.StartsWith($site + "\", [StringComparison]::OrdinalIgnoreCase)) { throw "A wheel reaches outside: $rel" }
                 New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
                 [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $target, $true)
+                [void]$outside.Add($target)
             }
         } finally { $zip.Dispose() }
     }
@@ -246,7 +253,7 @@ foreach ($a in $Arch) {
     if ($LASTEXITCODE) { throw "Gluesday.exe did not compile." }
 
     Write-Step "Looking through it for personal paths ..."
-    Test-Personal $stage
+    Test-Personal $stage $outside
 
     # the payload, with its own list: the setup checks every file it writes against it
     $payload = Join-Path $work "payload-$a.zip"
