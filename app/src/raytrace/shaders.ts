@@ -272,7 +272,7 @@ ${photo(`  // (where two parts of a picture overlap both of them see the very sa
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;/*?leaf*/ leafNo = 0.0; leafR = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0); leafT = vec3f(0.0);/*!*/
     var away = vec3f(0.0);       // how far a mirror seen from the camera above the card looks past straight up
-${photo('    let eyeO = o; let eyeD = d; var firstT = -1.0;\n')}    var soft = false;            // a photo print: its broad reflection takes in less of a bright window than a mirror would
+${photo('    var met = vec4f(0.0);   // what the camera sees here, in the world (w: there is something)\n')}    var soft = false;            // a photo print: its broad reflection takes in less of a bright window than a mirror would
     var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
       var h = Hit(0.0, NONE, 0.0, 0.0);
@@ -325,7 +325,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
           thr *= clear * (1.0 - shine) / (1.0 - q);
         }
       }
-${photo('      if (b == 0u && h.tri != NONE) { firstT = h.t; }\n')}      if (b > 0u) {
+${photo('      // (the point and not how far it is: a ray that goes through clear glue starts anew from there, and its way is counted from there)\n      if (b == 0u && h.tri != NONE) { met = vec4f(o/*?leaf*/W/*!*/ + d/*?leaf*/W/*!*/ * h.t, 1.0); }\n')}      if (b > 0u) {
         let l = lampHit(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/, h.t${photo(', pdfPrev')});
         if (l.w > 0.0) { let w = pdfPrev * pdfPrev / (pdfPrev * pdfPrev + l.w * l.w); L += min(thr * l.rgb * w, vec3f(P.clampL)); }
         if (l.w > 0.0) { break; }
@@ -395,7 +395,7 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
       o = select(down, up, dot(wi, ng) > 0.0); d = wi;
     }
     L *= P.exposure;
-${photo('    if (firstT >= 0.0) { L *= handShade(eyeO + eyeD * firstT); }\n')}    if (!(L.x + L.y + L.z < 1e6)) { L = vec3f(0.0); }
+${photo('    if (met.w > 0.0) { L *= handShade(met.xyz); }\n')}    if (!(L.x + L.y + L.z < 1e6)) { L = vec3f(0.0); }
     let y = dot(L, vec3f(0.2126, 0.7152, 0.0722));
     ${photo('sN.w += 1.0; ')}sum += vec4f(L, y * y);
   }
