@@ -783,7 +783,8 @@ void main() {
 const TAPE_FIRE_IN = /* glsl */ `
 uniform sampler2D u_fireMul, u_fireAdd;
 uniform mat3 u_fireUv;       // canvas px -> the picture of the marks
-uniform vec3 u_fireOwn;      // the colour it was reckoned with, sRGB`;
+uniform vec3 u_fireOwn;      // the colour it was reckoned with, sRGB
+`;
 const TAPE_FIRE = /* glsl */ `
   {
     vec2 q = (u_fireUv * vec3(v_canvas, 1.0)).xy;
