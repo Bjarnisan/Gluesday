@@ -13434,3 +13434,9 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - `scripts/installer/build.ps1`: parts checked against SHA-256s in the repository, no download, version from `app/package.json`, licences of all that is carried in `LICENSES.txt`, stops when the payload holds the Windows user name or the source folder.
 - Check: `scripts/installer/README.md`.
+
+**NFR-217 · Gluesday has a licence: AGPL version 3, its name kept apart** - *Met* - stated (owner, 1 Jan: "Yes, add AGPL with the term about the name")
+
+- `LICENSE` is the official text word for word. `NOTICE.md` has the additional terms under its section 7: no right to the name or logo "Gluesday" (e), changed versions marked as different (c). The owner can still give it under other terms; code of somebody else needs their written yes for that first.
+- The About window says whose it is, the licence, no warranty and where the source is. The setup carries `LICENSES.txt` with the licence and those of all it holds; the sample photos (four under Unsplash's own licence, read by tests only) stay out of it.
+- Check: `app/src/ui/dialogs/__tests__/dialogsText.test.tsx`; `scripts/installer/build.ps1`.

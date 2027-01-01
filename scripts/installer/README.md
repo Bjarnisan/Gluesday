@@ -40,6 +40,8 @@ A folder outside the repository, with `x64` and `arm64` in it, each with:
 3. On GitHub, make a release with the tag `v1.1.0` and attach the three files of `<folder>` under their own names:
    `Gluesday-Setup-x64.exe`, `Gluesday-Setup-arm64.exe`, `latest.json`. Not a draft and not a pre-release.
 
+The tag must be the commit the files were built from: the licence (AGPL) asks that whoever gets the program can get its source.
+
 Installed copies and copies from Git then say "Version 1.1 is ready" within a day.
 
 ## What is trusted

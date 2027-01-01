@@ -130,7 +130,9 @@ function New-Icon([string]$file) {
 function Get-Licences([string]$stage) {
     $text = New-Object Text.StringBuilder
     function Add-Part([string]$title, [string]$body) { [void]$text.Append("`r`n" + ("=" * 78) + "`r`n$title`r`n" + ("=" * 78) + "`r`n`r`n$body`r`n") }
-    [void]$text.Append("Gluesday carries the work of others. Their licences follow.`r`n")
+    [void]$text.Append([IO.File]::ReadAllText((Join-Path $root "NOTICE.md")) + "`r`nThe source code of this version: https://github.com/Bjarnisan/Gluesday, tag v$version.`r`n")
+    Add-Part "Gluesday: GNU Affero General Public License, version 3" ([IO.File]::ReadAllText((Join-Path $root "LICENSE")))
+    [void]$text.Append("`r`nGluesday carries the work of others. Their licences follow.`r`n")
     $py = Join-Path $stage "python\LICENSE.txt"
     if (-not (Test-Path $py)) { throw "Python's LICENSE.txt is missing from the zip." }
     Add-Part "Python" ([IO.File]::ReadAllText($py))
@@ -237,7 +239,7 @@ foreach ($a in $Arch) {
     Copy-Tree (Join-Path $root "backend") (Join-Path $stage "backend") {
         param($rel) $rel -match '^[^\\]+\.py$|^ai\\[^\\]+\.py$'
     }
-    Copy-Tree $Dist (Join-Path $stage "app\dist") { param($rel) $rel -notlike "*.map" }
+    Copy-Tree $Dist (Join-Path $stage "app\dist") { param($rel) $rel -notlike "*.map" -and $rel -notlike "samples\*" }  # (sample photos: only the tests read them)
     [IO.File]::WriteAllText((Join-Path $stage "app\package.json"), "{ `"name`": `"gluesday`", `"version`": `"$version`" }`n", $utf8)
     Get-Licences $stage
     & $csc @common "/out:$(Join-Path $stage 'Gluesday.exe')" @shared (Join-Path $here "Launcher.cs") | Out-Host
