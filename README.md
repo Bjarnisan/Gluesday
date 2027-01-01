@@ -87,3 +87,5 @@ Gluesday is free software under the [GNU Affero General Public License, version 
 whoever passes on a changed version, or lets others use one over a network, must share its source code under the same licence. The
 name "Gluesday" and its logo are not part of that. The additional terms, and the work of others in it, are in
 [`NOTICE.md`](NOTICE.md).
+
+Want to help? Who sends a pull request accepts a short agreement first: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
