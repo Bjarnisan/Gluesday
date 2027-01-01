@@ -230,7 +230,8 @@ await roll(0);
   const seen = await page.evaluate(() => window.__n), now = seen.at(-1), from = seen.findIndex((x) => x[0] === now[0]), till = seen.findIndex((x) => x[1] === now[1]);
   check('twenty pasted pieces: each picture has the whole old list or the whole new one', now[1] === was + 20 && now[2] === 20 && seen.every((x) => x[1] === was ? x[2] === 20 : x[1] === was + 20 && x[2] === 20), JSON.stringify([...new Set(seen.map(String))]));
   // (one picture after it in the program as it is shipped; a development server is slower, and more pictures pass while React draws)
-  check('... the new one a few pictures after the card at most', till > from && till - from <= 5, till - from);
+  // (0: both came between two pictures that this script saw; the one before says that no picture had half of each)
+check('... the new one a few pictures after the card at most', till >= from && from >= 0 && till - from <= 5, till - from);
   const top = (await rows())[0].id;
   // (to the row of the piece that is first in the pick, as ever)
   const lead = await stands((await picked())[0]);

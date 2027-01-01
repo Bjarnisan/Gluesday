@@ -490,9 +490,10 @@ export function LayersPanel() {
   }, [selection, groups]);
   // the row that stands for the pick comes into view (the group row for a picked group, else the first picked piece's row). A pick
   // made by clicking a row in this list never scrolls it: the row is under the pointer, and a double-click must hit the same row
-  const scrolledFor = useRef('');
+  const scrolledFor = useRef(''), rolledRows = useRef(rows);
   useEffect(() => {
-    const list = listRef.current;
+    const list = listRef.current, onlyPicked = rolledRows.current === rows;
+    rolledRows.current = rows;
     if (!list || !tabId || selection.length === 0) {
       scrolledFor.current = '';
       return;
@@ -502,9 +503,9 @@ export function LayersPanel() {
     if (key === scrolledFor.current) return;
     scrolledFor.current = key;
     if (pickedHere.current) return;
-    // (with the next picture, where the page is laid out anyway: measured here, all that a paste or an undo has changed was laid out in the
-    // middle of it)
-    requestAnimationFrame(() => {
+    // (after a paste or an undo with the next picture, where the page is laid out anyway: measured here, all that has changed was laid out in
+    // the middle of it. A pick alone changes little, and its row is there in the same picture: on a full card the next one can be long in coming)
+    (onlyPicked ? queueMicrotask : requestAnimationFrame)(() => {
       const row = id ? rowEl(id) : null;
       if (!row) return;
       const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
