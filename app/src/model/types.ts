@@ -684,6 +684,8 @@ export interface Background {
   shape?: import('./cardShapes').CardShape;
   /** Never saved, only on a page taken out of a torn rectangle that opens (pageProject): which page it is, for its fold stays whole. (A shape has its own.) */
   leaf?: import('./cardShapes').Leaf;
+  /** Never saved, only on a page taken out of a card that opens (pageProject): the inside of a sheet with a skin, drawn as its plain back (model/pages.ts asBackSide). */
+  behind?: true;
   /**
    * What reaches over the card's edge: cut off there, or left to stick out. Absent = cut off, and nobody has been asked (a card
    * saved before there was the choice: "Update card" lets its pieces stick out; 'cut' it leaves alone). A piece can say otherwise
@@ -1320,6 +1322,8 @@ export interface Project {
   leggedAs?: 1;
   /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). Absent = as before. */
   woodAs?: 1;
+  /** A card made since, folded out of paper with a skin (foil, glitter card, gift wrap): inside it shows the plain back of that sheet, and its back page the same side as its front (model/pages.ts). Absent = every page has the skin. */
+  backedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

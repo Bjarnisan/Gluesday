@@ -44,6 +44,7 @@ import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getAssetBlob } from '../assets/assetStore';
+import { asBackSide } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
@@ -1476,7 +1477,8 @@ export class Engine {
    */
   asDrawn(p: Project): Project {
     // (holes poked through the card: every way of drawing it looks through them, holes/drawn.ts)
-    return withHoles(!this.shapes ? asRectangle(p) : p.opening ? asCut(p) : p);
+    // (last, the inside of a gold card: its holes go by the sheet's own paper, model/pages.ts)
+    return asBackSide(withHoles(!this.shapes ? asRectangle(p) : p.opening ? asCut(p) : p));
   }
   /** Draws cards with a shape, and pieces that stick out. An engine off screen only when its owner is ready for such pictures. */
   shapes = true;

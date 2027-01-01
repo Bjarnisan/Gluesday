@@ -9,7 +9,7 @@ import { produce } from 'immer';
 import { groupIndex } from './groups';
 import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerCloner } from './groupsOps';
 import { getPaperType } from './papers';
-import { colouredThrough } from './paperSides';
+import { colouredThrough, hasSkin } from './paperSides';
 import { creaseView } from '../crumple/record';
 import { asCut, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
@@ -46,7 +46,7 @@ const WHOSE = {
   sewnBack: 'card', format: 'card', version: 'card', id: 'card', name: 'card', createdAt: 'card', updatedAt: 'card', styleId: 'card', canvas: 'card',
   lighting: 'card', finish: 'card', candle: 'card', opening: 'card', sheets: 'card', popup: 'card', show: 'card', puppet: 'card', advent: 'card',
   pieceDefaults: 'card', crease: 'card', dryFitMoves: 'card', editMode: 'card', desk: 'card', quick: 'card', burnedAs: 'card', edgeSeen: 'card',
-  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', leggedAs: 'card', measuredAs: 'card', woodAs: 'card', assets: 'card', referenceAssetIds: 'card',
+  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', leggedAs: 'card', measuredAs: 'card', woodAs: 'card', backedAs: 'card', assets: 'card', referenceAssetIds: 'card',
 } as const satisfies Record<keyof Project, 'page' | 'mark' | 'card' | 'named'>;
 type Whose<W> = { [K in keyof typeof WHOSE]: (typeof WHOSE)[K] extends W ? K : never }[keyof typeof WHOSE];
 export type PagePart = Whose<'page' | 'mark'>;
@@ -154,13 +154,42 @@ export function withFace(bg: Background, face: PageFace): Background {
   return { ...next, ...face };
 }
 
+const isInside = (page: PageId): boolean => page === 'inside-left' || page === 'inside-right';
+
+const plain = new WeakMap<Background, Background>(), drawn = new WeakMap<object, object>();
+/**
+ * A page that shows the back of a sheet with a skin (gold card, glitter card, gift wrap) as it is drawn: plain pale card, no mirror and no
+ * glitter. For drawing only: the card keeps its one paper. The same card gives the same object.
+ */
+export function asBackSide<P extends Pick<Project, 'background' | 'opening' | 'backedAs'>>(p: P): P {
+  const bg = p.background, type = getPaperType(bg.paper.type);
+  if (!p.backedAs || !hasSkin(type) || !(bg.behind || (p.opening && isInside(p.opening.open)))) return p;
+  const had = drawn.get(p);
+  if (had) return had as P;
+  let back = plain.get(bg);
+  if (!back) {
+    back = { ...bg, paper: { ...bg.paper, type: 'cardstock', tint: null, thicknessMm: bg.paper.thicknessMm ?? type.thicknessMm } };
+    delete back.behind;
+    delete back.paper.gloss;
+    plain.set(bg, back);
+  }
+  const made = { ...p, background: back };
+  drawn.set(p, made);
+  return made;
+}
+
 /** A face nothing has been done to: the other side of the sheet the front is on (model/paperSides.ts), or the paper's own colour. */
-function freshFace(p: Project): PageFace {
+function freshFace(p: Project, page: PageId): PageFace {
   const paper = p.background.paper;
   const type = getPaperType(paper.type);
   const front = openPage(p) === 'front' ? p.background : (p.opening?.parked.front?.face ?? p.background);
+  // (one sheet: its skin is on the outside, front and back; inside is its plain back)
+  if (p.backedAs && hasSkin(type)) return { color: isInside(page) ? type.backColor : front.imageAssetId ? type.baseColor : front.color, imageAssetId: null };
   return { color: type.dyedThrough || colouredThrough(type, !!front.imageAssetId) ? front.color : (paper.tint ?? type.baseColor), imageAssetId: null };
 }
+
+/** The colour of a page nobody has done anything to. */
+export const blankColour = (p: Project, page: PageId): RGB => freshFace(p, page).color;
 
 function openContent(p: Project): PageContent {
   return { face: faceOf(p.background), layers: p.layers, ...partsOf(p) };
@@ -169,11 +198,11 @@ function openContent(p: Project): PageContent {
 /** The content of any page; a page not yet used is blank. */
 export function pageContent(p: Project, page: PageId): PageContent {
   if (page === openPage(p)) return openContent(p);
-  return p.opening?.parked[page] ?? { face: freshFace(p), layers: [] };
+  return p.opening?.parked[page] ?? { face: freshFace(p, page), layers: [] };
 }
 
 function isUnused(p: Project, c: PageContent): boolean {
-  const fresh = freshFace(p);
+  const fresh = freshFace(p, openPage(p));
   return !c.layers.length && !PAGE_MARKS.some((k) => c[k]) && !c.face.imageAssetId && c.face.color === fresh.color;
 }
 
@@ -198,6 +227,7 @@ export function switchPage(p: Project, page: PageId): Project {
 export function pageProject(p: Project, page: PageId): Project {
   if (!p.opening) return p;
   const next = { ...switchPage(p, page) };
+  if (p.backedAs && isInside(page) && hasSkin(getPaperType(next.background.paper.type))) next.background = { ...next.background, behind: true };
   if (p.crease) next.crease = { ...p.crease, view: creaseView(p.crease, page, p.opening.fold) };
   delete next.opening;
   // (a page on its own still shows the back of what is sewn through it)
