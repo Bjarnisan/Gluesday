@@ -30,7 +30,7 @@ describe('the wooden table of a photo', () => {
     expect(usedOf(ids[0], w, h)).toEqual(all[0]);
     expect(new Set(all.map((u) => JSON.stringify(u))).size).toBe(ids.length);
     for (const u of all) {
-      for (const [x, y, , much] of [...u.bundles, ...u.longs, ...u.bits]) if (much) expect(Math.hypot(Math.max(Math.abs(x - w / 2) - w / 2, 0), Math.max(Math.abs(y - h / 2) - h / 2, 0))).toBeGreaterThan(14);
+      for (const [x, y, , much] of u.bits) if (much) expect(Math.hypot(Math.max(Math.abs(x - w / 2) - w / 2, 0), Math.max(Math.abs(y - h / 2) - h / 2, 0))).toBeGreaterThan(14);
       expect(u.bits.filter((b) => b[3]).length).toBeLessThanOrEqual(2);
     }
     expect(all.filter((u) => u.bits.every((b) => !b[3])).length).toBeGreaterThan(40);

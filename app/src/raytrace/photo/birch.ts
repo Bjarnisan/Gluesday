@@ -113,17 +113,15 @@ void photoBoards(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad, ou
   float seam = max(side, ends);
   c *= 1.0 - seam * vec3(0.22, 0.29, 0.36);
   // ---- the varnish: satin, worn matt where things were moved about, its reflection drawn out into short streaks along the grain
-  float matt = smoothstep(0.40, 0.68, fbm3(pmm * 0.016 + 31.0)), hair = hairs(pmm, pixMm);
-  // (and finer ones by the hundred, that show only where the lamp is mirrored)
-  float fine = min(1.0, scratch(pmm + 41.0, 7.0, 61.0, pixMm) + scratch(pmm + 13.0, 11.0, 67.0, pixMm) + scratch(pmm + 29.0, 9.0, 73.0, pixMm));
+  float matt = smoothstep(0.40, 0.68, fbm3(pmm * 0.016 + 31.0));
   float streak = (grain(vec2(pmm.x * 0.09, pmm.y * 1.3) + 40.0) - 0.5) * (1.0 - smoothstep(0.3, 0.9, pixMm));
-  grad = vec2(0.028 * wave, fib * 0.012 + streak * 0.022 + fine * 0.035);
+  grad = vec2(0.028 * wave, fib * 0.012 + streak * 0.022);
   grad += (vnoised(pmm / 47.0).yz * vec2(0.6, 1.0) + vnoised(pmm / 13.0 + 7.0).yz * 0.35) * 0.012;
   grad += (vnoised(pmm / 2.1 + 3.0).yz * 0.5 + vnoised(pmm / 0.7 + 9.0).yz * 0.3) * 0.012 * (1.0 - smoothstep(0.1, 0.35, pixMm));
-  // (the lamp lies on it as a broad soft patch, in which the fibres, the years and every hair scratch show)
-  gloss = 0.80 * (1.0 - 0.18 * matt) * (1.0 + 0.2 * hair - 0.3 * fine + 0.35 * streak + 0.3 * fib + 0.08 * wave - 0.15 * line) * (1.0 - 0.3 * seam) * (1.0 - 0.3 * dash);
-  rough = 0.350 + 0.10 * matt - 0.03 * line + 0.09 * streak - 0.06 * fib + 0.10 * hair + 0.13 * fine + 0.12 * dash;
-  if (u_lived > 0.5) usedBirch(pmm, pc, pixMm, c, grad, gloss, rough);
+  // (the lamp lies on it as a broad soft patch, in which the fibres and the years show)
+  gloss = 0.80 * (1.0 - 0.18 * matt) * (1.0 + 0.35 * streak + 0.3 * fib + 0.08 * wave - 0.15 * line) * (1.0 - 0.3 * seam) * (1.0 - 0.3 * dash);
+  rough = 0.350 + 0.10 * matt - 0.03 * line + 0.09 * streak - 0.06 * fib + 0.12 * dash;
+  if (u_lived > 0.5) usedBirch(pmm, pc, py, sw, jx, jl, pixMm, c, grad, gloss, rough);
   alb = toLin(c);
 }
 `;

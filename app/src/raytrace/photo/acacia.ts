@@ -82,10 +82,7 @@ void photoOldBoards(vec2 pmm, vec2 pc, float pixMm, out vec3 alb, out vec2 grad,
   // (less contrast than the real board has, round the middle tone of this table)
   c = mix(vec3(0.252, 0.155, 0.105), c, ${STRENGTH.toFixed(2)});
   c *= vec3(1.001, 0.949, 0.996); // (on the whole as dark as the older table)
-  // ---- oiled, nearly matt; fine pale scratches every way, hardly seen
-  float hair = hairs(pmm, pixMm);
-  float fine = min(1.0, scratch(pmm + 41.0, 9.0, 61.0, pixMm) + scratch(pmm + 13.0, 14.0, 67.0, pixMm) + scratch(pmm + 29.0, 11.0, 73.0, pixMm));
-  c += vec3(0.022, 0.018, 0.013) * min(1.0, hair + 0.6 * fine);
+  // ---- oiled, nearly matt
   grad = vec2(0.0, (e1 * 0.05 + e2 * 0.03) + fib * 0.02);
   grad += (vnoised(pmm / 61.0).yz * vec2(0.7, 1.0) + vnoised(pmm / 17.0 + 7.0).yz * 0.4 + vnoised(pmm / 4.3 + 3.0).yz * 0.22) * 0.012;
   float wiped = fbm3(pmm * vec2(0.012, 0.02) + 12.0 + u_wearSeed) - 0.5;
