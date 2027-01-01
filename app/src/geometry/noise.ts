@@ -103,6 +103,48 @@ export function fbm2D(x: number, y: number, seed: number, wavelength: number, oc
   return v / norm;
 }
 
+/**
+ * fbm2D() for whoever asks at one place after the other: the very same numbers, in half the time. Each layer keeps the four corners of the cell it was
+ * last asked in, and the next place is mostly in the same one.
+ */
+export function fbmAt(seed: number, wavelength: number, octaves = 3, gain = 0.5): (x: number, y: number) => number {
+  // (eight numbers a layer: how often, how strong, its shift, and of the cell the four corners as they are mixed below. All in one list of plain numbers: made
+  // one by one they were most of what the garbage collector had to do)
+  const L = new Float64Array(8 * octaves), cells = new Int32Array(3 * octaves);
+  let a = 1, f = 1 / wavelength, norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    L[8 * o] = f; L[8 * o + 1] = a; L[8 * o + 2] = o * 17.3; L[8 * o + 3] = o * 9.1;
+    // (no cell yet: NaN is like no number)
+    L[8 * o + 4] = NaN;
+    cells[3 * o + 2] = Math.imul((seed + o * 1013) >>> 0, 0x9e3779b1);
+    norm += a;
+    a *= gain;
+    f *= 2.07;
+  }
+  return (x, y) => {
+    let v = 0;
+    for (let k = 0, c = 0; k < L.length; k += 8, c += 3) {
+      const px = x * L[k] + L[k + 2], py = y * L[k] - L[k + 3], ix = Math.floor(px), iy = Math.floor(py);
+      if (ix !== cells[c] || iy !== cells[c + 1] || L[k + 4] !== L[k + 4]) {
+        // (hash2 of the four corners)
+        const X = Math.imul(ix, 0x27d4eb2d), X1 = Math.imul(ix + 1, 0x27d4eb2d), Y = Math.imul(iy, 0x165667b1) ^ cells[c + 2], Y1 = Math.imul(iy + 1, 0x165667b1) ^ cells[c + 2];
+        const p = strewn(X ^ Y) / 4294967296, q = strewn(X1 ^ Y) / 4294967296, r = strewn(X ^ Y1) / 4294967296, s = strewn(X1 ^ Y1) / 4294967296;
+        cells[c] = ix; cells[c + 1] = iy;
+        L[k + 4] = p; L[k + 5] = q - p; L[k + 6] = r - p; L[k + 7] = p - q - r + s;
+      }
+      const fx = px - ix, fy = py - iy, ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10), uy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+      v += L[k + 1] * ((L[k + 4] + L[k + 5] * ux + L[k + 6] * uy + L[k + 7] * ux * uy) * 2 - 1);
+    }
+    return v / norm;
+  };
+}
+/** The last steps of hash2: the bits of a whole number well mixed. */
+function strewn(h: number): number {
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 /** Non-periodic 1D value noise (for open polylines). */
 export function noise1D(x: number, seed: number): number {
   const i = Math.floor(x);

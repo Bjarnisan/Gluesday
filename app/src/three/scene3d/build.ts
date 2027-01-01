@@ -7,6 +7,8 @@
  *
  * or `buildScene3D(input)` for one scene.
  */
+import { edgeFire, FIRE_MM } from './edgeFire';
+import { PEELS_ID } from './ids';
 import { hexLinear, srgbToLinear } from './linear';
 import { handSkill } from '../../model/tasks';
 import { rimShare, rimWander } from '../../model/rimWander';
@@ -63,7 +65,7 @@ import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
 
 import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
-import { pressPoms } from './pom';
+import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
 import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
@@ -92,7 +94,8 @@ const RUNS_OUT = 0.12;
 /** Glue smears and glitter: a film on the paper. */
 const FILM_MM = 0.02;
 /** The film with the marks of lifted pieces. */
-export const PEELS_ID = 'card#peels';
+export { edgeFire };
+export { PEELS_ID };
 /** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
 /** (the builder runs on every change of the card; these take some ms a piece) */
@@ -784,7 +787,7 @@ export class SceneBuilder {
         }
         // (glue over a burnt hole looks at all the paper that was laid there)
         if (!piece && this.air) yield* allLaid();
-        const specs = piece ? this.specs(rl, piece, F, W, H, out).map((s) => this.holed(s)) : (shaped ? this.filmSpecs(rl, F, W, H, ppm, out) : this.flatSpec(rl, F, W, H)).map((s) => this.holed(s));
+        const specs = piece ? (yield* this.specs(rl, piece, F, W, H, out)).map((s) => this.holed(s)) : (shaped ? this.filmSpecs(rl, F, W, H, ppm, out) : this.flatSpec(rl, F, W, H)).map((s) => this.holed(s));
         // (a piece laid on hot glue is held by that: none of its own glue is there, no smears beside it and nothing under it)
         // (the photo knows it from the press; every view from the strokes that run under the piece, glue/onHot.ts)
         if (piece && this.hotRest.length) yield* allLaid();
@@ -863,7 +866,7 @@ export class SceneBuilder {
         if (own.length) inks.push(...inkOn(rl, piece, m, ppm, own, sheets.lastIndexOf(own[own.length - 1]) + 1));
       }
     }
-    if (solids.some((s) => s.pom && !s.stem)) pressPoms(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i])));
+    if (solids.some((s) => s.pom && !s.stem)) yield* this.inParts(pressPomsSteps(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i]))));
     for (const s of solids) topMm = Math.max(topMm, highest(s.mesh.position));
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 
@@ -1024,7 +1027,7 @@ export class SceneBuilder {
       if (piece.ink || (rl.layer.opacity ?? 1) <= 0.001) continue;
       const F = frameOf(mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), ppm);
       if (!(F.sx > 0) || !(F.sy > 0)) continue;
-      for (const spec of this.specs(rl, piece, F, W, H)) {
+      for (const spec of yield* this.specs(rl, piece, F, W, H)) {
         const box = spec.kind === 'paper' ? worldBox(spec) : null;
         if (box && holes.some((b) => b.minX < box.x1 && box.x0 < b.maxX && b.minY < box.y1 && box.y0 < b.maxY)) found.push({ rl, piece, spec, box });
       }
@@ -1468,7 +1471,7 @@ export class SceneBuilder {
   private foiled: number | null = null;
 
   /** The sheets of a piece: itself, then its folded-over flaps. */
-  private specs(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number, over0 = false): SheetSpec[] {
+  private *specs(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number, over0 = false): Generator<void, SheetSpec[]> {
     const paper = piece.paper;
     const look = piece.look;
     const snow = rl.layer.kind === 'shape' && rl.layer.snow && look.paper.thicknessMm === undefined ? this.photo?.snow : undefined, full = look.paper.thicknessMm ?? paper.thicknessMm;
@@ -1575,7 +1578,8 @@ export class SceneBuilder {
     const corner = piece.worn && !this.crease && rl.elevationMm < RAISED_MM ? { ...piece, fields: piece.worn } : null;
     const loosely = (u: number, v: number) => (corner ? fieldAt(corner, 0, u / F.sx, -v / F.sy) : field(3, u, v));
     const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, loosely(u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
-    const loose = vinyl ? undefined : this.photo?.piece(piece, { mm, skill: look.cut.skill, grain, spacing });
+    const loose = vinyl || !this.photo ? undefined : yield* this.inParts(this.photo.pieceSteps(piece, { mm, skill: look.cut.skill, grain, spacing }));
+    if (this.photo) yield* this.pause();
     // (paper lace has no broad parts that could swell)
     const life: Lies | undefined = loose && snow ? Object.assign((u: number, v: number, e: number) => snow.lift * loose(u, v, e), { held: loose.held }) : loose;
     // (3D paper: the bends a photo gives, for pieces made from now on)
@@ -2118,8 +2122,6 @@ export function pokedEdge(project: Project): ((x: number, y: number) => number) 
 
 /** Where a burnt rim curls in the live view its triangles are no longer than this, mm. */
 const BENT_MM = 0.9;
-/** Beyond this no spot is asked how near the fire was, mm. */
-const FIRE_MM = 8;
 /** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */
 export function charredBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred'> {
   if (!hasHoles(fireOf(project.burn))) return {};
@@ -2144,22 +2146,6 @@ interface Land {
 }
 
 const FOLD_MM = 0.3, PAST_MM = 20;
-/**
- * How far a spot is from the edge of a sheet that was cut with fire (sheet mm, y up): the same question as for a hole, only that the fire was outside.
- * `past`: takes a point on the card's fold beyond it (null: it is not on the fold). There is no edge there.
- */
-export function edgeFire(rings: readonly Ring[], past: (x: number, y: number) => [number, number] | null = () => null): (x: number, y: number) => number {
-  let away: ((x: number, y: number) => number) | null = null, near: ((x: number, y: number) => number) | null = null;
-  const open = (): Ring[] => rings.map((r) => r.flatMap(([x, y], i): Ring => {
-    const [p, q] = r[(i + 1) % r.length], a = past(x, y), b = past(p, q);
-    return a && b ? [[x, y], a, b] : [[x, y]];
-  }));
-  // (the map rounds a square corner off by a quarter of a mm: close to the edge the outline itself is asked)
-  return (x, y) => {
-    const d = -(away ??= distanceTo(open(), FIRE_MM))(x, y);
-    return Math.abs(d) > 0.6 ? d : Math.sign(d) * (near ??= fireDistance(open(), () => 1))(x, y);
-  };
-}
 /** How far a spot (sheet mm, y up) is from a hole that was burnt in a piece, mm: read off its texels (BuiltPiece.byFire). */
 function byHole(piece: BuiltPiece, F: Frame): (x: number, y: number) => number {
   const { width: w, height: h } = piece, d = piece.byFire!, det = F.a * F.d - F.b * F.c;

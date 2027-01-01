@@ -1,9 +1,11 @@
+import { toSrgb } from './srgb';
 import type { RGB3 } from '../../model/types';
 import type { RenderInput } from '../../render/contracts';
 import { hexLinear, srgbToLinear } from '../scene3d/linear';
 
+export { toSrgb };
+
 /** The app lays colours over each other in sRGB; three.js mixes linear light, where the same coverage looks paler or stronger. */
-export const toSrgb = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 
 /** What films are assumed to lie on: the colour of the card (a middle grey for a picture), linear. */
 export const cardLinear = (input: RenderInput): RGB3 => (input.backgroundImage && input.project.background.imageAssetId ? [0.21, 0.21, 0.21] : hexLinear(input.project.background.color));

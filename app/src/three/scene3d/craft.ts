@@ -132,7 +132,9 @@ function* finish(s: Sprite, part: Part, px: number[], index: Uint32Array, rim: U
 function* bodyPlan(s: Sprite, body: Float32Array, iso: number, pxMm: number, spacing: number, flush: boolean): Generator<void, Plan | null> {
   const { w, h } = s;
   const cov = Float32Array.from(body, (v) => Math.min(1, Math.max(0, (v - iso) * 4 + 0.5)));
+  yield;
   const rings = marchingSquares(body, w, h, iso).map((r) => r.map(([x, y]) => [x / pxMm, -y / pxMm] as [number, number]) as Ring);
+  yield;
   const clean = cleanRings(rings, 0.02, 0.15);
   if (!clean.length) return null;
   yield;

@@ -3,10 +3,11 @@
  * ends; seen from the side there was nothing. Here its outline is traced and gets a real side as thick as the tape, with fibres where
  * it was torn off.
  */
+import { finish } from '../../util/steps';
 import { marchingSquares } from '../../geometry/contour';
 import type { RtFilm } from '../films';
 import type { RtMesh, V3 } from '../scene';
-import { edgeBody, type EdgeLook } from './edges';
+import { edgeSteps, type EdgeLook } from './edges';
 
 const CELL_MM = 0.08;
 /** The long sides were slit by a machine: straight, with a trace of fuzz (share of the fibres of a torn end, and of their length). */
@@ -138,7 +139,10 @@ export function rimOf(alpha: ArrayLike<number>, from = 0, step = 1, plain = fals
 const eased = (r: readonly (readonly [number, number])[]): [number, number][] => r.map((p, i) => { const a = r[(i + r.length - 1) % r.length], b = r[(i + 1) % r.length]; return [p[0] / 2 + (a[0] + b[0]) / 4, p[1] / 2 + (a[1] + b[1]) / 4]; });
 
 /** `rect`: what the picture's uv 0..1 covers, canvas mm (Decal.rect). */
-export function filmSide(front: RtMesh, film: RtFilm, rect: readonly [number, number, number, number], thicknessMm: number, look: EdgeLook): { side: RtMesh; hairs: RtMesh | null; color: V3 } | null {
+export const filmSide = (...a: Parameters<typeof filmSideSteps>): FilmSide | null => finish(filmSideSteps(...a));
+type FilmSide = { side: RtMesh; hairs: RtMesh | null; color: V3 };
+/** filmSide() in small parts. */
+export function* filmSideSteps(front: RtMesh, film: RtFilm, rect: readonly [number, number, number, number], thicknessMm: number, look: EdgeLook): Generator<void, FilmSide | null> {
   const { width: W, height: H, data } = film.tex, [cx, cy, cw, ch] = film.crop, rw = rect[2] - rect[0], rh = rect[3] - rect[1];
   const mm = (cw * rw) / W, f = Math.max(1, Math.round(CELL_MM / mm)), w = Math.floor(W / f), h = Math.floor(H / f);
   if (w < 3 || h < 3) return null;
@@ -156,6 +160,7 @@ export function filmSide(front: RtMesh, film: RtFilm, rect: readonly [number, nu
   }
   const full = 2 * rimOf(a);
   if (!(weight > 0)) return null;
+  yield;
   const ox = rect[0] + cx * rw, oy = rect[1] + cy * rh, size = mm * f;
   const z = heightsOf(front, [ox - 1, oy - 1, ox + cw * rw + 1, oy + ch * rh + 1], 0.2);
   const pos: number[] = [], nor: number[] = [], ix: number[] = [];
@@ -198,5 +203,6 @@ export function filmSide(front: RtMesh, film: RtFilm, rect: readonly [number, nu
   }
   if (!ix.length) return null;
   const wall: RtMesh = { positions: new Float32Array(pos), normals: new Float32Array(nor), indices: new Uint32Array(ix), material: 0 };
-  return { ...edgeBody(wall, look, (x, y) => (Math.abs(x * lx + y * ly) > 0.8 ? 1 : ROLL_FUZZ)), color: sum.map((v) => v / weight) as V3 };
+  yield;
+  return { ...(yield* edgeSteps(wall, look, (x, y) => (Math.abs(x * lx + y * ly) > 0.8 ? 1 : ROLL_FUZZ))), color: sum.map((v) => v / weight) as V3 };
 }

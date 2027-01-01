@@ -37,7 +37,7 @@ export function* sharpen(m: CreaseMap, mmPerPx: number, fine = 1): Generator<voi
   yield;
   // (half steps between texels, so that what flows into one flows out of the next)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (!x && y % 128 === 127) yield;
+    if (!x && y % 32 === 31) yield;
     const k = y * w + x;
     let s = hold * z[k];
     if (x + 1 < w) s -= 0.5 * mmPerPx * (d[4 * k] + d[4 * k + 4]);
@@ -47,7 +47,7 @@ export function* sharpen(m: CreaseMap, mmPerPx: number, fine = 1): Generator<voi
     want[k] = s;
   }
   for (let r = 0; r < 2 * ROUNDS; r++) {
-    if (r % 3 === 0) yield;
+    if (r % 2 === 0) yield;
     for (let y = 0; y < h; y++) {
       const up = y > 0, low = y + 1 < h;
       for (let x = (y + r) & 1; x < w; x += 2) {
@@ -63,6 +63,7 @@ export function* sharpen(m: CreaseMap, mmPerPx: number, fine = 1): Generator<voi
   }
   yield;
   const data = d.slice(), folds = new Uint8Array(n);
+  yield;
   let f: FoldLines | undefined;
   const paper = yield* refolded(z, w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7), fine, (folds) => (f = folds));
   // (a sheet of version 1.0.0: one number says how near a crack is, or a pale line: they go along each for itself)

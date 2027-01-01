@@ -91,13 +91,16 @@ const WET_HEIGHT = 1.7;
 
 /** `mm`: millimetres per layer unit. null when there is no glue with a height in the map. */
 /** `film`: white glue's dried film (GlueLayer.laid.film), whose narrow rim the slumping of a thick body would round away. */
-export function heightField(m: RawMap, type: GlueTypeId, mm: number, wet = false, film = false): HeightField | null {
+export const heightField = (...a: Parameters<typeof heightFieldSteps>): HeightField | null => finish(heightFieldSteps(...a));
+/** heightField() in small parts. */
+export function* heightFieldSteps(m: RawMap, type: GlueTypeId, mm: number, wet = false, film = false): Generator<void, HeightField | null> {
   const f = Math.max(1, Math.round(NODE_MM / (m.cell * mm)));
   const w = Math.ceil(m.w / f), h = Math.ceil(m.h / f);
   const step = m.cell * f, stepMm = step * mm;
   // (a dried film's thickness is a tenth of a millimetre and its rim is what is seen of it: given its true slope, which the mesh would halve)
   const top = glueHeightMm(type) * (wet ? WET_HEIGHT : film ? 1.5 : 1);
   const g = shrink(m, 1, f, w, h), z = shrink(m, 2, f, w, h);
+  yield;
   const extra = type === 'hot-glue' ? new Float32Array(w * h) : shrink(m, 3, f, w, h);
   const d = new Float32Array(w * h);
   let any = false;
@@ -116,6 +119,7 @@ export function heightField(m: RawMap, type: GlueTypeId, mm: number, wet = false
     const k0 = stepMm * Math.sqrt(n / 2) * 2.5;
     for (let k = 0; k < d.length; k++) d[k] = (d[k] - 0.5) * k0;
   }
+  yield;
   // how high the glue is near a point: the edge of a smear is not steep
   const high = new Float32Array(w * h), here = new Float32Array(w * h);
   for (let k = 0; k < z.length; k++) {
@@ -125,8 +129,8 @@ export function heightField(m: RawMap, type: GlueTypeId, mm: number, wet = false
     high[k] = z[k];
     here[k] = 1;
   }
-  smooth(high, w, h, 6);
-  smooth(here, w, h, 6);
+  for (let k = 0; k < 6; k++) { if (k % 2) yield; smooth(high, w, h, 1); smooth(here, w, h, 1); }
+  yield;
   for (let k = 0; k < z.length; k++) if (d[k] <= 0) z[k] += EDGE_SLOPE * d[k] * Math.min(1, high[k] / (here[k] + 1e-3) / 0.25);
   if (!any) return null;
   smooth(z, w, h, film && !wet ? 1 : 2);
@@ -147,10 +151,10 @@ export const pieceField = (...a: Parameters<typeof pieceFieldSteps>): HeightFiel
 export function* pieceFieldSteps(piece: BuiltPiece, what: 'under' | 'over', pxPerMm: number): Generator<void, HeightField | null> {
   yield;
   const { type, wet } = piece.look.glue;
-  if (what === 'under') return piece.glue ? heightField({ data: piece.glue, w: piece.width, h: piece.height, cell: 1, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
+  if (what === 'under') return piece.glue ? yield* heightFieldSteps({ data: piece.glue, w: piece.width, h: piece.height, cell: 1, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
   const o = yield* overlayMapSteps(piece, pxPerMm);
   yield;
-  return o ? heightField({ ...o, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
+  return o ? yield* heightFieldSteps({ ...o, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
 }
 
 /** The drop a drawn thread of a piece leaves (glue/strings/roots.ts), in texels of the piece. */
