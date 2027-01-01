@@ -21,15 +21,21 @@ export interface RiserScene {
   scene: Scene3D;
 }
 
+/** What each riser is made from. */
+export const riserInputs = (risers: readonly Riser[], inputs: readonly RenderInput[]): RenderInput[] => risers.map((riser, i) => {
+  const ids = new Set(riser.ids), all = only(inputs[i], (id) => ids.has(id), false);
+  // (nothing is under a strip: it is one of many in its card, all in one place)
+  return riser.kind === 'piece' ? all : { ...all, layers: all.layers.map((l) => ({ ...l, baseHeightMm: 0 })) };
+});
+
 /** The risers as flat scenes. `inputs[i]`: what riser i is cut from. */
 export function* riserScenes(risers: readonly Riser[], inputs: readonly RenderInput[], light: LightInfo): Generator<void, RiserScene[]> {
   const out: RiserScene[] = [];
+  const made = riserInputs(risers, inputs);
   for (const [i, riser] of risers.entries()) {
-    const ids = new Set(riser.ids), all = only(inputs[i], (id) => ids.has(id), false);
-    // (nothing is under a strip: it is one of many in its card, all in one place)
-    const input = riser.kind === 'piece' ? all : { ...all, layers: all.layers.map((l) => ({ ...l, baseHeightMm: 0 })) };
-    const made = yield* new SceneBuilder().buildSteps(input, { light, photo: LIFE, flat: true });
-    out.push({ riser, input, scene: { ...made, sheets: made.sheets.map((s) => (s.layerId && ids.has(s.layerId) ? s : { ...s, kind: 'film', material: { ...s.material, decal: null } })) } });
+    const ids = new Set(riser.ids), input = made[i];
+    const flat = yield* new SceneBuilder().buildSteps(input, { light, photo: LIFE, flat: true });
+    out.push({ riser, input, scene: { ...flat, sheets: flat.sheets.map((s) => (s.layerId && ids.has(s.layerId) ? s : { ...s, kind: 'film', material: { ...s.material, decal: null } })) } });
     yield;
   }
   return out;

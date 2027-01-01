@@ -5,19 +5,24 @@
 import { fbm } from './noise';
 import { HOLE_F, LEVELS, MOST } from './sim';
 import type { CardGrid } from './grid';
+import { finish } from '../util/steps';
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
-export function singeEdges(g: CardGrid, skill: number, seed: number): void {
+export const singeEdges = (g: Singed, skill: number, seed: number): void => finish(singeSteps(g, skill, seed));
+
+type Singed = Pick<CardGrid, 'sim' | 'cellMm' | 'inMm' | 'out'>;
+export function* singeSteps(g: Singed, skill: number, seed: number): Generator<void, void> {
   const { sim, cellMm } = g;
   const { w, h } = sim;
   const wobble = 1 - skill; // 0 = God-like: the same all the way round
   // (click after click must not eat the card either: the same limit as the match)
   let spare = Math.floor((MOST - sim.cardGone()) * sim.cardCells());
-  for (let j = 0; j < h; j++)
+  for (let j = 0; j < h; j++) {
+    if (j % 8 === 0) yield;
     for (let i = 0; i < w; i++) {
       const x = (i + 0.5) * cellMm, y = (j + 0.5) * cellMm;
       const dx = Math.min(x, w * cellMm - x), dy = Math.min(y, h * cellMm - y);
@@ -41,4 +46,5 @@ export function singeEdges(g: CardGrid, skill: number, seed: number): void {
         sim.f[l][k] = 0;
       }
     }
+  }
 }

@@ -1,13 +1,14 @@
 /** "Update the card": what will change, the card before and after in the same place, and the choice. */
 import { useEffect, useRef, useState } from 'react';
 import { onEngine } from '../../export/engineFor';
-import { olderLook, toNewestLook } from '../../project/newestLook';
+import { toNewestLook } from '../../project/newestLook';
 import { keepOldLook, updateCard } from '../../project/updateCard';
 import { cardHoleSteps } from '../../render/holeCard';
 import { runInSteps, SOON } from '../../util/stepRunner';
 import type { Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { Button, Dialog, DialogCloseButton } from '../kit';
+import { olderNow } from './older';
 import './version.css';
 
 /** The longer side of the two pictures, px. */
@@ -66,7 +67,7 @@ export default function UpdateCardDialog() {
   const savedName = useStore((s) => s.savedName);
   // (the card as it was when the window opened: the window stays as it is while it closes)
   const [card] = useState(() => useStore.getState().project);
-  const look = olderLook(card);
+  const [look] = useState(() => olderNow(card));
   const pictures = useCardPictures(card);
   const [side, setSide] = useState<'before' | 'after'>('after');
   // (the picture at its own size, to look at an edge or a strip of tape; flipping keeps the spot)

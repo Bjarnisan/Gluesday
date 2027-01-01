@@ -11,6 +11,7 @@ import { layoutOf } from '../render/capture/caps';
 import { handSkill } from '../model/tasks';
 import type { GluePassApi, PassContext, PieceGpu, RenderLayer } from '../render/contracts';
 import { type GLKit, type Mat3, type Program, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate } from '../render/glkit';
+import type { ProgramSteps } from '../render/programSteps';
 import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, Layer, Project, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
@@ -25,7 +26,7 @@ import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { boxesOverlap, layerFootprints } from '../engine/stacking';
-import { liesOnHotGlue } from './onHot';
+import { liesOnHotGlue, placeKey } from './onHot';
 import { effectivePressing } from './contact';
 import type { PressInput } from './hotPress';
 import { hashSeed } from '../util/random';
@@ -136,6 +137,8 @@ export function glueProgramList(): [string, string, string, 1 | 2][] {
 
 /** The large ones (about 2 s each in a new browser): the first picture waits for those of its own card only (Renderer.warmFor). */
 const LATER = /^glue-(tape-\d|surface-[56])$/;
+/** Drawing in software (render/programSteps.ts): any glue that the card does not have is made later. */
+const LATER_IN_STEPS = /^glue-(tape|surface)-\d$/;
 
 /**
  * The glitter flake program (docs/GLITTER.md 1.2). Owner answer glitter-startup-cost (19 Dec 2026): it is NOT in
@@ -195,7 +198,7 @@ interface StrokeEntry extends TexEntry {
  * optional one in render/contracts.ts GluePassApi once that hunk lands, docs/GLITTER.md 1.10).
  */
 export type GluePass = GluePassApi & {
-  warmUp(part?: 'first' | 'later'): Promise<void>;
+  warmUp(part?: 'first' | 'later', steps?: ProgramSteps): Promise<void>;
   /** Compiles and primes the glitter program once (glitter-startup-cost); the same promise on every later call. */
   primeGlitter(): Promise<void>;
   /** Compiles beside the page what hot glue over other things needs; compiling() is true until it is there. */
@@ -567,10 +570,13 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
 
   /** The programs of warmUp('later') that are not there yet. */
   const later = new Map<string, Promise<void>>();
+  /** Those are made one after another (drawing in software), unless somebody waits for one. */
+  let inSteps: ProgramSteps | null = null;
   /** Is this program there? If it is still being made, the picture goes without what it draws, and says so. */
   function there(ctx: PassContext, name: string, layer?: string): boolean {
     const made = later.get(name);
     if (!made || !ctx.lack) return true;
+    inSteps?.want((n) => n === name);
     ctx.lack(`the shader '${name}'`, made, layer ? [layer] : undefined);
     return false;
   }
@@ -940,7 +946,8 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
   const overProgram = (tid: number): [string, string, string, 2] => [`glue-surface-${tid}-over`, GLUE_VS, glueFS(tid).replace('\n', '\n#define HG_OVER\n'), 2];
 
   async function prime(list: [string, string, string, 1 | 2][]): Promise<void> {
-    if (gl.isContextLost()) return;
+    // (drawing in software: the first real draw makes it anew, gpu/software.ts)
+    if (gl.isContextLost() || kit.software === 'per draw') return;
     const cf = kit.colorBufferFloat
       ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }
       : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
@@ -1053,13 +1060,16 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
      * driver's threads with KHR_parallel_shader_compile, else one per tick), then primes them with
      * a tiny draw each. Errors are logged; the draw-time kit.program() calls report them again.
      */
-    async warmUp(part?: 'first' | 'later'): Promise<void> {
+    async warmUp(part?: 'first' | 'later', steps?: ProgramSteps): Promise<void> {
       const t0 = performance.now();
-      const list = glueProgramList().filter(([n]) => !part || LATER.test(n) === (part === 'later'));
+      if (steps) inSteps = steps;
+      const isLater = steps ? LATER_IN_STEPS : LATER;
+      const list = glueProgramList().filter(([n]) => !part || isLater.test(n) === (part === 'later'));
       if (part !== 'later') await warm(list);
       // (each by itself: tape can be laid as soon as its own program is there)
       else await Promise.all(list.map((entry) => {
-        const made = warm([entry]).catch(() => {}).then(() => void later.delete(entry[0]));
+        const make = (): Promise<void> => warm([entry]).catch(() => {});
+        const made = (steps ? steps.later(entry[0], make) : make()).then(() => void later.delete(entry[0]));
         later.set(entry[0], made);
         return made;
       }));
@@ -1069,6 +1079,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       if (!project || !later.size) return [...later.values()];
       const { tapes, glues } = glueNeeds(project, beside);
       const names = [...[...tapes].map((k) => `glue-tape-${TAPE_KIND_ID[k] ?? 0}`), ...[...glues].map((g) => `glue-surface-${GLUE_TYPE_ID[g] ?? 0}`)];
+      inSteps?.want((n) => names.includes(n));
       return [...later].filter(([n]) => names.includes(n)).map(([, made]) => made);
     },
     coming: (): ('tape' | 'glue')[] => (['tape', 'glue'] as const).filter((w) => [...later.keys()].some((n) => n.includes(w === 'tape' ? '-tape-' : '-surface-'))),
@@ -1474,7 +1485,7 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'> & { projec
       const thick = piece.look.paper.thicknessMm ?? piece.paper.thicknessMm;
       (i > at ? input.above : input.below).push({ rings, pressing, mm, thick, raise: other.elevationMm + piece.elevationMm, ...(meet?.foot && i > at ? { meet: meetOf(getPaperType(piece.look.paper.type)) } : {}) });
       if (meet && i < at) meet.pieces.push({ rings, meet: meetOf(getPaperType(piece.look.paper.type)) });
-      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
+      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${placeKey(toLocal)};`;
     });
   });
   // (glue laid before it went over edges keeps the look it was saved with)

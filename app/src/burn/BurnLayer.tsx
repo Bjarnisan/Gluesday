@@ -5,7 +5,8 @@
  *
  * Nothing waits after a press: the card's pictures and the fire's grid are made once, when the match is taken, and the
  * fire goes on in the same grid press after press. The live view stays on screen until the builder's real picture of
- * the burnt card is ready behind it, and can be burnt on meanwhile. Undo and redo put the grid back from memory.
+ * the burnt card is ready behind it, and can be burnt on meanwhile. Undo and redo put the grid back from memory. The marks themselves are worked
+ * out beside the page after the fire is out (burn/actions.ts commit): that too is behind the live view.
  */
 import { useGpuAgain } from '../ui/useGpuAgain';
 import { watchGpu } from '../gpu/loss';
@@ -18,6 +19,7 @@ import { asRectangle, asStraight } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import type { Project } from '../model/types';
 import { allGone } from '../model/burn';
+import { whenFinished } from '../state/unfinished';
 import { cardGrid, commit, skillNow } from './actions';
 import { cardGone, type CardGrid } from './grid';
 import { follow, handOf, shake } from './hand';
@@ -105,6 +107,8 @@ export default function BurnLayer() {
     let raf = 0;
     let prev = performance.now();
     let seenProject = useStore.getState().project;
+    // the fire's marks after the last press, while the card has not got them yet
+    let unwritten: SimState | null = null;
     // the fire's marks as they were in each project this match has seen: undo and redo need no new pictures
     let states = new WeakMap<Project, SimState>();
     // the grid has changed by other means than burning (undo, a new picture)
@@ -165,9 +169,11 @@ export default function BurnLayer() {
     /** Takes the live view away once the builder's picture of the card is on screen. */
     const settle = async () => {
       const mine = ++settling;
+      await whenFinished();
       await engine.whenIdle();
-      // (the real picture is on screen now, or two frames from now)
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      // (the real picture is on screen now, or two frames from now; the card's own burn may still be painted for it, render/burnCard.ts)
+      do await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      while (!gone && mine === settling && engine.awaits());
       if (!gone && mine === settling && !fire) hide();
     };
 
@@ -176,13 +182,17 @@ export default function BurnLayer() {
       if (!ready || !fire) return;
       const full = fire.full;
       fire = null;
-      const done = commit(ready, 'Burn with a match');
       setBurning(false);
-      seenProject = useStore.getState().project;
-      states.set(seenProject, ready.sim.snapshot());
+      say(full ? 'It went out by itself while there was still some card left.' : 'Out.');
+      unwritten = commit(ready, 'Burn with a match', (done, was) => {
+        if (unwritten === was) unwritten = null;
+        if (gone) return;
+        seenProject = useStore.getState().project;
+        states.set(seenProject, was);
+        if (done?.stopped && !fire) say(done.stopped);
+      });
       // (what crumbled or fell just now)
       repaint = true;
-      say(done?.stopped || (full ? 'It went out by itself while there was still some card left.' : 'Out.'));
       void settle();
     };
 
@@ -219,7 +229,7 @@ export default function BurnLayer() {
       held = false;
       overlay.reset();
       hide();
-      const before = states.get(useStore.getState().project);
+      const before = unwritten ?? states.get(useStore.getState().project);
       if (ready && before) ready.sim.restore(before);
       repaint = true;
       say('Taken back.');
@@ -384,7 +394,7 @@ export default function BurnLayer() {
   }, [turn]);
 
   return (
-    <div className="vp-ui burn-layer" ref={root} data-testid="burn-layer">
+    <div className="vp-ui burn-layer" ref={root} data-testid="burn-layer" data-unfinished-ok="all">
       <canvas ref={top} className="burn-top" />
       <div className="burn-bar" role="status">
         <span>{text}</span>

@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cutPiece } from '..';
 import { roughFactor } from '../scale';
 import { circleRing, lookFor, maskFromRings, MM, source } from './fixtures';
 import { hasSelfIntersections, area } from '../../geometry/polygon';
 import type { CutToolId } from '../../model/types';
+
+// One drawn outline is cut many times here, by other hands: how far each spot lies from it is the same for all of them.
+vi.mock('../../geometry/edt', async (orig) => {
+  const real = await orig<typeof import('../../geometry/edt')>(), { keptAnswers } = await import('../../util/__tests__/keptAnswers');
+  return { ...real, sdfFromCoverage: keptAnswers(real.sdfFromCoverage, 6) };
+});
 
 /** Spread of the outer outline's radius around the subject's centre (mm): how ragged the hand left the edge. */
 function ragged(tool: CutToolId, skill: number, rough: number, seed = 1): number {

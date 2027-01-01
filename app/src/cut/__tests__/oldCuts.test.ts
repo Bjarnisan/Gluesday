@@ -2,7 +2,7 @@
  * The cuts of pieces and cards saved before 26 Dec 2026, to a hundredth of a px: their looks carry no new mark, so their lines
  * stay. The numbers were written down with the program as it was before the hand-cut changes. They are never written anew to fit.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cutPiece } from '..';
 import { cardOutline } from '../cardOutline';
 import type { Ring } from '../../geometry/polygon';
@@ -11,6 +11,12 @@ import { CARD_SHAPE_VERSION, type CardShapeKind } from '../../model/cardShapes';
 import type { CutToolId, PieceLook, Vec2 } from '../../model/types';
 import { hashSeed } from '../../util/random';
 import { circleRing, lookFor, maskFromRings, MM, source, starRing, TOOLS } from './fixtures';
+
+// One drawn outline is cut many times here, by other hands: how far each spot lies from it is the same for all of them.
+vi.mock('../../geometry/edt', async (orig) => {
+  const real = await orig<typeof import('../../geometry/edt')>(), { keptAnswers } = await import('../../util/__tests__/keptAnswers');
+  return { ...real, sdfFromCoverage: keptAnswers(real.sdfFromCoverage, 6) };
+});
 
 const num = (rings: readonly Ring[]) => rings.map((r) => r.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')).join('|');
 

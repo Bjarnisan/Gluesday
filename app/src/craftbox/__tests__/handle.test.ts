@@ -77,7 +77,10 @@ describe('the wire', () => {
 
 describe('in the views', () => {
   const p = card(), l = handle(p), PPM = 6;
-  const site = (over: Partial<CraftSite> = {}): CraftSite => ({ layer: l, sprite: buildSprite(craftSpec(p, l, PPM / K), PPM), spriteVersion: 's', at: [1 / PPM, 0, 0, -1 / PPM, 15, -12], ground: () => 0.3, version: 'v', skill: 0.7, handle: handleLook(p, l), ...over });
+  let painted: ReturnType<typeof buildSprite> | undefined;
+  /** The wire as Standard paints it, painted once. */
+  const sprite = (): ReturnType<typeof buildSprite> => (painted ??= buildSprite(craftSpec(p, l, PPM / K), PPM));
+  const site = (over: Partial<CraftSite> = {}): CraftSite => ({ layer: l, sprite: sprite(), spriteVersion: 's', at: [1 / PPM, 0, 0, -1 / PPM, 15, -12], ground: () => 0.3, version: 'v', skill: 0.7, handle: handleLook(p, l), ...over });
   it('leans out over the nearer edge, and is not cut off there', () => {
     expect(handleLook(p, l)).toMatchObject({ lean: 45, edge: [12, 12], through: [true, true] });
     expect(newHandle(p, handle(p, [15, 136], [90, 136]))).toMatchObject({ lean: -45 });
@@ -89,7 +92,7 @@ describe('in the views', () => {
     expect([hitCraft(p, l, K, x * K, y * K), hitCraft(p, l, K, 37 * K, 0)]).toEqual([true, false]);
   });
   it('is painted with its height, and nothing of it lies under the card', () => {
-    const s = buildSprite(craftSpec(p, l, PPM / K), PPM);
+    const s = sprite();
     let top = 0, seen = 0;
     for (let i = 0; i < s.w * s.h; i++) { top = Math.max(top, s.geo[4 * i]); if (s.alb[4 * i + 3] > 128) seen++; }
     expect(top).toBeGreaterThan(20);

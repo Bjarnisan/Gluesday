@@ -14,6 +14,7 @@
 import { browserName, buildId, buildInfo } from './buildInfo';
 import { cleanText, formatTs, getLogger, httpTransport, log, Logger, pruneMirrors, setActiveLogger, stackOf, webStorage } from './log';
 import { aliveSessionIds, currentSessionId, previousCrash, startSession, updateSession } from './session';
+import { beginStartMark } from './startMark';
 
 let installed = false;
 
@@ -269,6 +270,7 @@ export function installDiagnostics(): void {
   try {
     const b = buildInfo();
     const sess = startSession({ build: buildId(b) });
+    if (sess.persistent) beginStartMark();
     let storage: ReturnType<typeof webStorage> = null;
     try {
       storage = sess.persistent ? webStorage(window.localStorage) : null;

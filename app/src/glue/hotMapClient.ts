@@ -16,8 +16,11 @@ const wanted = new Map<string, Job>(), come = new Map<string, { job: Job; map: H
 const failed = new Set<string>(), KEPT = 8;
 let waiters: (() => void)[] = [];
 
+/** So much has come that nobody has taken yet: no more is painted until some of it is (a card with sixty lines of glue asks for all at once). */
+const full = (): boolean => come.size >= KEPT;
+
 function settleWaiters(): void {
-  if (running || queue.size) return;
+  if (running || (queue.size && !full())) return;
   const w = waiters;
   waiters = [];
   for (const f of w) f();
@@ -53,7 +56,6 @@ function start(): Worker | null {
         if (asked) wanted.delete(job.slot);
       } else if (asked && e.data.map) {
         come.delete(job.slot); come.set(job.slot, { job, map: e.data.map });
-        if (come.size > KEPT) come.delete(come.keys().next().value!);
       }
       job.done?.();
       pump();
@@ -66,7 +68,7 @@ function start(): Worker | null {
 
 function pump(): void {
   if (running || !worker) return;
-  const next = queue.values().next().value ?? ready.shift();
+  const next = (full() ? undefined : queue.values().next().value) ?? ready.shift();
   if (!next) return;
   if (!next.done) queue.delete(next.slot);
   running = { id: nextId++, job: next };
@@ -86,6 +88,8 @@ export function askHotMap(slot: string, key: string, family: string, work: MapWo
   const job = { slot, key, family, work };
   wanted.set(slot, job);
   queue.set(slot, job);
+  // (something is asked for and nothing taken: what came first is of a layer that is gone, or of one that asks for it again)
+  if (full()) { const old = come.keys().next().value!; come.delete(old); wanted.delete(old); }
   pump();
 }
 /** The map that has come for this change, once, and what it was made from. */
@@ -93,6 +97,7 @@ export function takeHotMap(slot: string, family: string): { key: string; map: Ha
   const got = come.get(slot);
   if (got?.job.family !== family) return undefined;
   come.delete(slot); wanted.delete(slot);
+  pump();
   return { key: got.job.key, map: got.map as HandedMap, work: got.job.work };
 }
 /** The same for work that asked for heights (MapWork.field). */
@@ -102,7 +107,8 @@ export function takeHotField(slot: string, family: string): { key: string; laid:
 }
 /** This slot shows something else now: what it waited for is not wanted any more. */
 export function dropHotMap(slot: string): void {
-  wanted.delete(slot); queue.delete(slot); come.delete(slot);
+  wanted.delete(slot); queue.delete(slot);
+  if (come.delete(slot)) pump();
 }
 /** Paints a map only so that it is there when asked for (a settling about to begin). Resolves when it is painted. */
 export function warmHotMap(work: MapWork): Promise<void> {

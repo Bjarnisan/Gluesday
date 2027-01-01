@@ -4,8 +4,12 @@
  * canvas first, whose context has the extension off while it links; ours then gets it from the browser's memory in some ms.
  * Two such canvases at most, one for what somebody waits for: a browser allows about 16 contexts and takes the oldest away, which
  * would be the card's.
+ * What nobody waits for is made a few at a time, with a rest between, and only while the page is in sight; after `pagehide` nothing is
+ * begun at all (pageSight.ts): a page that is left is gone when what it has handed over is made.
  */
 import { PUT_OFF_MS, type GLKit, type Hand } from './glkit';
+import { inSight, pageGone } from './pageSight';
+import { REST_MS } from './programSteps';
 
 type Source = readonly [name: string, vs: string, fs: string];
 
@@ -22,6 +26,8 @@ export class ProgramsAhead {
     private readonly hand: (shortPause?: boolean) => Hand = () => 0,
     /** Has the graphics process got through the card's drawing? Opening a canvas waits for that, and the page with it. */
     private readonly free: (surely: boolean) => boolean = () => true,
+    /** So many of what nobody waits for at a time: one where every program is made on the processor. */
+    private readonly atATime = 2,
   ) {}
 
   /** Resolves when the browser has the program (or could not make it: then our own context says why). `ahead`: nobody waits for it yet. */
@@ -57,11 +63,14 @@ export class ProgramsAhead {
     while (this.waiting.length && !this.ended) {
       const wanted = () => this.waiting.some((w) => !w.ahead);
       // (opening the canvas and closing it stop the page too)
-      await this.until(wanted);
-      while (!this.ended && !this.free(!wanted())) await new Promise((r) => setTimeout(r, 16));
+      do {
+        await this.until(wanted, true);
+        while (!this.ended && !this.free(!wanted())) await new Promise((r) => setTimeout(r, 16));
+        // (left, or out of sight, while the graphics process was busy)
+      } while (!this.ended && !this.may(wanted));
       if (this.ended) return;
-      const batch = (this.making = this.waiting);
-      this.waiting = [];
+      const now = this.waiting.filter((w) => !w.ahead), batch = (this.making = now.length ? now : this.waiting.slice(0, this.atATime));
+      this.waiting = this.waiting.filter((w) => !batch.includes(w));
       let gl: WebGL2RenderingContext | null = null;
       try {
         gl = this.context();
@@ -77,15 +86,20 @@ export class ProgramsAhead {
       await this.until(wanted);
       if (this.ended) return;
       this.close(gl);
+      for (const t0 = performance.now(); this.waiting.length && !wanted() && !this.ended && performance.now() - t0 < REST_MS; ) await new Promise((r) => setTimeout(r, 50));
     }
     this.running = false;
   }
 
-  /** Until the hand is still, or somebody waits. */
-  private until(wanted: () => boolean): Promise<void> {
+  private may(wanted: () => boolean): boolean {
+    return wanted() ? !pageGone() : inSight();
+  }
+
+  /** Until the hand is still, or somebody waits. `begin`: for something new, so only as long as somebody sees the page. */
+  private until(wanted: () => boolean, begin = false): Promise<void> {
     const from = performance.now();
     return new Promise((done) => {
-      const look = () => (this.ended || wanted() || this.hand(performance.now() - from > PUT_OFF_MS) === 0 ? done() : void setTimeout(look, 50));
+      const look = () => (this.ended || ((!begin || this.may(wanted)) && (wanted() || this.hand(performance.now() - from > PUT_OFF_MS) === 0)) ? done() : void setTimeout(look, 50));
       look();
     });
   }

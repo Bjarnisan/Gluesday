@@ -13,6 +13,9 @@
  * moment each write the whole map, and the last one can put back a map in which the other was still running. The next
  * start then reported a crash that never was. It reads these keys, and clears them.
  *
+ * The browser writes localStorage to the disk some seconds later: when all of it is killed before that, this marker is lost with the
+ * page. For that there is a mark of its own (startMark.ts).
+ *
  * Liveness of another tab: each session holds a Web Lock named `gluesday.session.<id>` for its whole
  * life. The browser drops the lock when the page dies (crash, out of memory, killed), so a 'running'
  * session WITHOUT its lock is a crash even if its heartbeat is only a second old, and a session WITH
@@ -57,6 +60,8 @@ export interface SessionRecord {
   project?: SessionProjectInfo;
   lastAutosaveAt?: number;
   restoredAt?: number;
+  /** The session that wrote the autosave restored then (until this one has written it anew, it still stands under that name). */
+  restoredFrom?: string;
   lastError?: { msg: string; at: number };
   /** Set once a later session has reported this crash (it is reported only once). */
   reviewed?: boolean;
