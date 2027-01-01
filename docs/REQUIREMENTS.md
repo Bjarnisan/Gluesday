@@ -12343,6 +12343,13 @@ Said on the review page about our 16 cards of the two blind tests.
 - Check: keep three things that overlap, drag the lowest to the top, cut out: the card has them as listed; one Ctrl+Z takes all of them off.
 - Evidence: 26 Dec, `tests/ui/matorder.mjs` (mouse, touch events, keys) at 1400 x 850, 1024 x 700 and 390 x 844, and `tests/ui/matitems.mjs` at 1024 x 700, 1280 x 720 and 1400 x 850, all passed in headless Edge; `MatDoc.test.ts`. Not tried: a real touch screen or screen reader. The rest of the cutting mat is not laid out for a window as narrow as 390.
 
+**UI-135 · With the keyboard alone one can point at a thing in the photo on the cutting mat** — *Met* · deduced
+
+- An arrow key, pressed on any button of the mat or on nothing, goes to the photo, and a mark stands in its middle (no new stop for Tab; who presses Tab is told by the line under the photo; a slider, a row of choices and a field keep their arrow keys): a ring with four hands, white on dark, seen on any photo. The arrow keys move it, with Shift in leaps, and zoomed in so much finer; the mat moves along before it would go under a panel. Enter does what a click there would do with the tool in hand: selects the thing, takes away the part of it that is selected there, picks a colour with the wand, dabs with the brush and the eraser. Where the mark is and whether that is selected is said to screen readers, and the line under the photo tells the keys. A click or Tab puts it away; the mouse works as it did.
+- Source: found while trying the mat without a mouse (1 Jan).
+- Check: from the photo on without a mouse: select a thing, take a part away, keep it, select another, cut both out.
+- Evidence: 1 Jan, `tests/ui/matkeys.mjs` at 1280 x 720 and 1024 x 700 (pretend AI, headless Chromium), `ui/ai/mat/keyMark.test.ts`. Left out: drawing with the lasso and dragging a box. Not tried: a real screen reader.
+
 **NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
 
 - Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.
