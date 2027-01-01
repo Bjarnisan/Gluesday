@@ -28,7 +28,6 @@ import { tapeReal } from '../glue/tapeSkill';
 import type { OpenDoor } from '../mech/left';
 import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
-import { resolveLook } from '../model/look';
 import { paperPbr } from '../three/material/params';
 import { openPage, PAGE_IDS, type PageId } from '../model/pages';
 import { getStyle } from '../model/styles';
@@ -511,10 +510,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** `where`: which sheet of the card it is, a page (else the one that is open) or one that stands on it. */
-  private adapt(scene: Scene3D, input: RenderInput, where: string = openPage(input.project)): Pick<AdapterOptions, 'seed' | 'dustSeed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeBurnt' | 'tapeTurn' | 'tapeFlakes' | 'felt' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors' | 'sheen'> {
+  private adapt(scene: Scene3D, input: RenderInput, where: string = openPage(input.project)): Pick<AdapterOptions, 'seed' | 'dustSeed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeBurnt' | 'tapeTurn' | 'tapeFlakes' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors' | 'sheen'> {
     const seed = hashSeed(input.project.id, 'raytrace');
     return { seed, dustSeed: dustSeed(input.project, seed, where), dust: dustStrength(input.project), mirrors: input.project.mirroredAs === 1, sheen: input.project.sheenAs === 1, ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
-      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), tapeBurnt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.burn && l.tape === 'masking' && burnsAsPaper(l) ? [l.id] : []))), tapeFlakes: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.flakeV === 2 ? [l.id] : []))), felt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind !== 'tape' && l.kind !== 'glue' && resolveLook(input.project, l).paper.type === 'felt' ? [l.id] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
+      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), tapeBurnt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.burn && l.tape === 'masking' && burnsAsPaper(l) ? [l.id] : []))), tapeFlakes: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.flakeV === 2 ? [l.id] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
       yarn: new Map(input.layers.flatMap((rl): [string, StrandOf & { holes?: () => ReturnType<typeof holesOf> }][] => {
         const { layer: l, layerMatrix: m, built } = rl;
         const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, big = Math.abs(l.transform.scale);

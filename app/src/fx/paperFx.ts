@@ -23,7 +23,6 @@ export const GRAVITY_LENGTH_MM: Readonly<Record<PaperTypeId, number>> = {
   foil: 78,
   parchment: 82,
   construction: 86,
-  felt: 40,
   recycled: 85,
   laid: 72,
   kraft: 88,

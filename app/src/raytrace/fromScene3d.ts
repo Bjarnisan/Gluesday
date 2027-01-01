@@ -39,7 +39,6 @@ import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edge
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSideSteps, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
-import { feltHairs } from './matter/feltHairs';
 import { lifted, pressedSteps, type Rise, topOfSteps } from './shape/onGlue';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
@@ -86,8 +85,6 @@ export interface AdapterOptions {
   tapeTurn?: ReadonlyMap<string, number>;
   /** Which strips of tape have the flakes of today (TapeLayer.flakeV). */
   tapeFlakes?: ReadonlySet<string>;
-  /** Pieces of felt: a photo gives them hairs (matter/feltHairs.ts). */
-  felt?: ReadonlySet<string>;
   /** Which layers are loose (poured) glitter. */
   glitter?: ReadonlySet<string>;
   /** Yarn by its layer: how it is made, and where on the card (canvas axes) a point of it lies, mm. For a photo. */
@@ -535,12 +532,6 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const under = own && fire && !o.otherSide && overSide(byFire(ms[1], fire, THROUGH_MM)[1], own.film, own.at);
     if (under) out.push({ ...under, material: add({ color: [1, 1, 1], texture: tex(own.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: own.film.crop, shadow: false } }) });
     if (burnt?.indices.length) out.push({ ...burnt, material: char });
-    if (photo && o.felt?.has(s.layerId ?? '')) {
-      // (the few loose ones on top of the mat and out past its outline, of the dye the mat has: the mat itself is the material, matter/table.ts 'felted')
-      const hairs = feltHairs(skin, hashSeed(s.id));
-      // (by its core: a sheet with nothing printed on it is named by its paper's usual colour, red, whatever colour the piece was given)
-      if (hairs.indices.length) out.push({ ...hairs, material: add({ color: v3(m.coreColor), transmit: 0.65, thicknessMm: FIBRE_MM, roughness: 0.8, f0: 0.003, tooth: 0 }) });
-    }
     if (edge?.felt) out.push({ ...left(edge.felt), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });
     if (edge?.broken) out.push({ ...left(edge.broken), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });
     if (edge?.ripped) out.push({ ...left(edge.ripped), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color)) }) });

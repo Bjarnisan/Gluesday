@@ -59,7 +59,6 @@ export type PaperTypeId =
   | 'parchment'
   | 'recycled'
   | 'crepe'
-  | 'felt'
   | 'washi'
   | 'laid'
   | 'linen'
