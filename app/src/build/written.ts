@@ -4,6 +4,7 @@
  */
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
+import { asBackSide } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { getStyle } from '../model/styles';
 import type { PaperTypeId, Project, TextLayer } from '../model/types';
@@ -17,7 +18,7 @@ export const WRITTEN_WONKINESS = 0.4;
 
 /** The sheet the writing lands on: a paper shape under the middle of the text, else the card. */
 export function paperUnder(project: Project, layer: TextLayer): PaperTypeId {
-  let paper = project.background.paper.type;
+  let paper = asBackSide(project).background.paper.type;
   const { x, y } = layer.transform;
   const groups = groupIndex(project);
   for (const l of project.layers) {

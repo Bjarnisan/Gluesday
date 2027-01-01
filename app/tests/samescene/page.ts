@@ -4,6 +4,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import * as assets from '../../src/assets/assetStore';
+import { underReady } from '../../src/burn/underPage';
 import { createCraftLayer } from '../../src/craftbox/model';
 import { creaseMap, startBake } from '../../src/crumple/maps';
 import { engine } from '../../src/engine/Engine';
@@ -41,6 +42,9 @@ async function made(): Promise<void> {
     if (!creaseMap(id)) throw new Error(`the creases of ${id} are not there`);
   }
   await Promise.all(p.layers.map((l) => engine.builder.ensure(p, l)));
+  // The page that shows through a hole in a folded card is drawn beside all this. Asked for twice: the first time only loads what draws it.
+  // (Without it a scene had that page or not, by chance, and the same code differed from itself.)
+  if (p.opening && p.burn) for (let i = 0; i < 2; i++) { engine.renderInput(p); await new Promise((r) => setTimeout(r, 300)); await underReady(); }
 }
 
 /** Puts things of the craft box, hot glue and a pipe cleaner that stands up on the card there is. */
@@ -77,7 +81,7 @@ function run<T>(g: Generator<void, T>, told: Told): T {
 }
 
 const K = {
-  engine, made, craft,
+  engine, made, craft, SB: SceneBuilder, wrapSteps: null as ((g: Generator<void, any>) => any) | null,
   /** What the dresses of cards.mjs draw by lot (ids, seeds) is the same each time; null: as ever. */
   seeded: (n: number | null) => setSeededRandom(n),
   layers: () => st().project.layers.map((l) => l.id),
@@ -96,11 +100,34 @@ const K = {
     const i = wholeInput(engine.renderInput(st().project));
     return { input: i, scene: run(photo.buildSteps(i, { light: lightOf(i), photo: LIFE }), told) };
   },
+  /** The same with the sheets settled in workers (raytrace/shape/beside.ts), as a photo does it; code without them does it on the spot. `forget`: nothing is known from before. */
+  async photoBeside(told: Told = { ms: 0, longest: 0 }, { count, forget = true }: { count?: number; forget?: boolean } = {}) {
+    const files = import.meta.glob('../../src/raytrace/shape/beside.ts'), load = Object.values(files)[0] as (() => Promise<any>) | undefined, B = await load?.();
+    if (!B) return K.photo(told);
+    if (forget) B.forgetSettled();
+    const i = wholeInput(engine.renderInput(st().project)), beside = B.settleBeside(count), work = photo.buildSteps(i, { light: lightOf(i), photo: LIFE, beside } as any), t0 = performance.now();
+    told.longest = 0;
+    for (let since = t0; ; ) {
+      const t = performance.now(), r = work.next(), now = performance.now();
+      told.longest = Math.max(told.longest, now - t);
+      if (r.done) {
+        told.ms = now - t0;
+        beside.close();
+        // (as a photo: the structure of its papers comes from a worker)
+        const heavy = Object.values(import.meta.glob('../../src/raytrace/photo/heavy.ts'))[0], H: any = await heavy?.();
+        await H?.tilesSoon?.(r.value.sheets.map((q: any) => q.material.paper.id));
+        return { input: i, scene: r.value };
+      }
+      await beside.there();
+      // (as the photo does: the page has its turn every 40 ms, heavy.ts breathe)
+      if (performance.now() - since > 40) { await new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = ok; c.port2.postMessage(0); }); since = performance.now(); }
+    }
+  },
   /** The sheets for the tracer, every painted film the same small picture. */
   rays({ input, scene }: { input: any; scene: any }, told: Told = { ms: 0, longest: 0 }, quality = 'photo') {
     const like: any = { cardPic: null, cardPicture: (RayRenderer.prototype as any).cardPicture };
     const adapted = (RayRenderer.prototype as any).adapt.call(like, scene, input), films = new Map(scene.sheets.filter((s: any) => s.material.decal).map((s: any) => [s.id, film]));
-    const rt = run(fromScene3DSteps(scene, { quality, ...adapted, view: { x: 0, y: 0, width: scene.widthMm, height: scene.heightMm }, films, ground: { color: [0.5, 0.5, 0.5] } } as any), told);
+    const rt: ReturnType<typeof fromScene3DSteps> extends Generator<void, infer R> ? R : never = run((K.wrapSteps ?? ((g) => g))(fromScene3DSteps(scene, { quality, ...adapted, view: { x: 0, y: 0, width: scene.widthMm, height: scene.heightMm }, films, ground: { color: [0.5, 0.5, 0.5] } } as any)), told);
     withLaced(rt, holesIn(input), adapted.yarn, input.project);
     return rt;
   },

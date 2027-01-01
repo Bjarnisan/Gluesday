@@ -278,7 +278,7 @@ export function reachesEdge(p: Pick<Project, 'canvas' | 'background'>, l: Layer)
 }
 
 /** Half the size of a piece's box before it is turned, card px: near enough to know how much room the picture needs around the card. */
-function halfSize(l: Layer, pxPerMm: number): Vec2 {
+export function halfSize(l: Layer, pxPerMm: number): Vec2 {
   const sy = Math.abs(l.transform.scale), sx = sy * (l.transform.aspect ?? 1);
   switch (l.kind) {
     case 'image':
@@ -299,6 +299,12 @@ function halfSize(l: Layer, pxPerMm: number): Vec2 {
     default:
       return [0, 0];
   }
+}
+
+/** The four corners of a piece's box as it lies on the card, `more` px larger on every side. */
+export function pieceBox(l: Layer, pxPerMm: number, more = 0): Vec2[] {
+  const [w, h] = halfSize(l, pxPerMm), c = Math.cos(l.transform.rotation), s = Math.sin(l.transform.rotation), x = w + more, y = h + more;
+  return ([[-x, -y], [x, -y], [x, y], [-x, y]] as const).map(([u, v]) => [l.transform.x + u * c - v * s, l.transform.y + u * s + v * c]);
 }
 
 /** (its arch lies past its feet, on one side of them only; the box is taken even on both) */

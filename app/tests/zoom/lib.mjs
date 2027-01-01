@@ -261,6 +261,7 @@ function installKit() {
 // ------------------------------------------------------------------------------------------------ browser
 export const LEVEL_KEY = 'gluesday.ui.level';
 /** GLUESDAY_ANGLE=<backend> (d3d11 is the default; swiftshader, d3d11on12, gl, vulkan...) is for tests/diag only: the gates are recorded on d3d11. */
+// (GLUESDAY_BROWSER = the path of another Chromium, where there is no Edge)
 const BROWSER_ARGS = ['--ignore-gpu-blocklist', `--use-angle=${process.env.GLUESDAY_ANGLE || 'd3d11'}`, '--enable-unsafe-swiftshader'];
 
 /**
@@ -270,7 +271,7 @@ const BROWSER_ARGS = ['--ignore-gpu-blocklist', `--use-angle=${process.env.GLUES
  */
 export async function launch(o = {}) {
   const width = o.width ?? 1600, height = o.height ?? 1000;
-  const browser = await chromium.launch({ channel: 'msedge', headless: true, args: BROWSER_ARGS });
+  const browser = await chromium.launch({ ...(process.env.GLUESDAY_BROWSER ? { executablePath: process.env.GLUESDAY_BROWSER } : { channel: 'msedge' }), headless: true, args: BROWSER_ARGS });
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: o.dpr ?? 1, acceptDownloads: false });
   if (!o.hmr && !has('hmr')) await context.routeWebSocket(new RegExp(`:${new URL(BASE).port || 80}`), () => {});
   await context.addInitScript(({ key, text }) => { try { if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, text); } catch { /* blocked storage */ } }, { key: LEVEL_KEY, text: JSON.stringify({ v: 1, level: 'all' }) });

@@ -38,7 +38,7 @@ function ends(form: HandleForm, s: Strand, i: number, wire: Buf): void {
 function forPhoto(form: HandleForm, tinsel: boolean, crisp: boolean): Parts {
   const { slop, sizeMm } = form.look, b = furParts();
   form.strands.forEach((s, i) => {
-    const seed = seedOf(form.look, i), look = { sizeMm, seed, ...(crisp ? { crisp: true as const } : {}) };
+    const seed = seedOf(form.look, i), look = { sizeMm, seed, ...(crisp ? { crisp: true as const } : {}), ...(form.look.dense ? { dense: true as const } : {}) };
     if (tinsel) filmOn(wireOf(form, s), look, slop, [b.body, b.fur], b.wire);
     else furOn(wireOf(form, s), look, slop, mulberry32(seed), b, PHOTO_SHARE);
     ends(form, s, i, b.wire);

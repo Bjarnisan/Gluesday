@@ -23,7 +23,7 @@ import { bakeInWorker, findInWorker, marksInWorker, useSpotsWork, type FindSpots
 import { chosenOf, usePointing, type Candidate, type Kind } from './pointing';
 import { decodeLevels } from './patch';
 import { onThing } from './thing';
-import { dabInks, dabShapes, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOTS_NAMES, spotsGlueOf, THING_NAMES, THINGS_MOST, type GlueSpots, type SpotMark, type SpotPlace } from './record';
+import { dabInks, dabShapes, dabStrokes, placeOf, readSpots, SPOTS_DEFAULT, SPOTS_NAMES, spotsGlueOf, THING_NAMES, THINGS_MOST, type GlueSpots, type KeptSpots, type MadePair, type SpotMark, type SpotPlace } from './record';
 
 export interface SpotsEnv {
   find: FindSpots;
@@ -516,31 +516,50 @@ function shapeOf(layer: Project['layers'][number] | undefined): string {
   return JSON.stringify(rest);
 }
 
-/** Duplicated photos (`copies`: original -> copy) bring glue and glitter of their own, in the same step as the copying. */
-export async function copySpots(copies: ReadonlyMap<ID, ID>): Promise<void> {
+/**
+ * Copied photos (`copies`: every copied piece -> its copy) bring glue and glitter of their own, in the same step as the copying. `pairs`:
+ * what was made on each photo that was copied, as it was then (the photo itself may be gone: cut, or thrown on the desk).
+ */
+export async function bringSpots(copies: ReadonlyMap<ID, ID>, pairs: ReadonlyMap<ID, MadePair>): Promise<void> {
   const fresh: ID[] = [];
   st().updateProject(
     (d) => {
-      for (const [from, to] of copies) {
-        const old = pairsOf(d as Project, from);
-        const glue = d.layers.find((l): l is GlueLayer => l.kind === 'glue' && l.id === old.glue[0]);
-        const glitter = d.layers.find((l) => l.id === old.glitter[0]?.id) as GlitterLayer | undefined;
-        const at = d.layers.findIndex((l) => l.id === to);
-        if (!glue?.spots || !glitter || at < 0 || copies.has(glue.id)) continue;
-        const g: GlueLayer = { ...(glue as GlueLayer), id: newId('l_'), spots: { ...(glue.spots as GlueSpots), of: to } };
-        const x: GlitterLayer = { ...glitter, id: newId('l_'), follow: { glue: [g.id], m: [1, 0, 0, 1, 0, 0] } };
-        d.layers.splice(at + 1, 0, g as never, x as never);
-        // the copy was put right above its photo: the original's own pair goes back under it, on its photo
-        const pair = d.layers.filter((l) => l.id === glue.id || l.id === glitter.id);
-        d.layers = d.layers.filter((l) => !pair.includes(l));
-        d.layers.splice(d.layers.findIndex((l) => l.id === from) + 1, 0, ...pair);
+      for (const [from, pair] of pairs) {
+        const to = copies.get(from);
+        if (!to || !d.layers.some((l) => l.id === to && l.kind === 'image')) continue;
+        const spots = { ...pair.glue.spots!, of: to };
+        // (glue and glitter may have been picked with the photo and copied too: those are its own from now on. One of them alone is no pair)
+        const both = [pair.glue.id, pair.glitter.id].map((id) => d.layers.find((l) => l.id === copies.get(id))), [g0, x0] = both;
+        const g: GlueLayer = { ...pair.glue, id: g0 && x0 ? g0.id : newId('l_'), spots };
+        const x: GlitterLayer = { ...pair.glitter, id: g0 && x0 ? x0.id : newId('l_'), depositId: null, follow: { glue: [g.id], m: [1, 0, 0, 1, 0, 0] } };
+        if (g0 && x0) d.layers = d.layers.map((l) => (l.id === g.id ? (g as never) : l.id === x.id ? (x as never) : l));
+        else {
+          d.layers = d.layers.filter((l) => l !== g0 && l !== x0);
+          d.layers.splice(d.layers.findIndex((l) => l.id === to) + 1, 0, g as never, x as never);
+          // a duplicate was put right above its photo: the original's own pair goes back under it, on its photo
+          const own = d.layers.filter((l) => l.id === pair.glue.id || l.id === pair.glitter.id), at = d.layers.findIndex((l) => l.id === from);
+          if (own.length && at >= 0) {
+            d.layers = d.layers.filter((l) => !own.includes(l));
+            d.layers.splice(d.layers.findIndex((l) => l.id === from) + 1, 0, ...own);
+          }
+        }
         fresh.push(x.id);
       }
     },
     { noHistory: true },
   );
-  // (until it is laid the copy's glitter lies where the original's does)
+  // (until it is laid the copy has none)
   await Promise.all(fresh.map((id) => setSpotSliders(id, { cut: true })));
+}
+
+/** A photo that was fetched back from the desk gets the glitter it was thrown away with, laid where it lies now, on what came back of it. */
+export function fetchSpots(photo: ID, kept: KeptSpots): Promise<void> {
+  const p = st().project, names = kept.rec.list.length ? SPOTS_NAMES : THING_NAMES, { metal: _, ...glitter } = createGlitterLayer(p) as GlitterLayer;
+  const pair: MadePair = {
+    glue: { ...createGlueLayer(p), name: names.glue, glue: 'pva', seed: kept.seeds[0], spots: kept.rec, strokes: [] },
+    glitter: { ...glitter, name: names.glitter, seed: kept.seeds[1], ...(kept.metal ? { metal: kept.metal } : {}) },
+  };
+  return bringSpots(new Map([['', photo]]), new Map([['', pair]]));
 }
 
 // the skill moved, or the photo was cut anew: the made glitter is laid again, as the other things on the card follow

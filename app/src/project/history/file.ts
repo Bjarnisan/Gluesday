@@ -13,6 +13,7 @@
 import { log } from '../../diag/log';
 import type { Project } from '../../model/types';
 import { newId } from '../../util/random';
+import { finish } from '../../util/steps';
 import { mimeForExt, normalizeProject, referencedAssetIds, type LayerMemo } from '../zip';
 import { encodeHistorySides } from './diff';
 import {
@@ -42,7 +43,7 @@ import {
   type TrimStep,
   type UnpackedRaw,
 } from './format';
-import { CARD_LAYER_KINDS, makeOpenRenameFixup, makePictureCheck, neededAssetIds, pinRawSnapshot, restoreHistory } from './restore';
+import { CARD_LAYER_KINDS, makeOpenRenameFixup, makePictureCheck, neededAssetIds, pinRawSnapshot, restoreHistorySteps } from './restore';
 import { planTrim } from './trim';
 
 const nowMs = (): number => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
@@ -201,6 +202,11 @@ export interface FileHistoryRead {
  * history is shortened or empty.
  */
 export function readFileHistory(raw: UnpackedRaw, main: Project, opts: { renamedFrom: string | null; isRegistered(id: string): boolean }): FileHistoryRead {
+  return finish(readFileHistorySteps(raw, main, opts));
+}
+
+/** The same with pauses (util/stepRunner.ts): a hundred steps take a fifth of a second. */
+export function* readFileHistorySteps(raw: UnpackedRaw, main: Project, opts: { renamedFrom: string | null; isRegistered(id: string): boolean }): Generator<void, FileHistoryRead> {
   const problems: string[] = [];
   const empty = (writtenAt = 0): FileHistoryRead => ({ past: [], future: [], extraAssets: [], problems, left: { ...NO_LEFT }, writtenAt });
   try {
@@ -221,7 +227,9 @@ export function readFileHistory(raw: UnpackedRaw, main: Project, opts: { renamed
       return done(empty());
     }
     const file = parsed.file;
+    yield;
     const rawBase: unknown = JSON.parse(raw.projectJsonText);
+    yield;
     const inFile = (id: string): boolean => Object.prototype.hasOwnProperty.call(file.assets, id) && raw.assetFile(id) !== null;
     const available = (id: string): boolean => opts.isRegistered(id) || inFile(id);
     const brokenAtOpen = new Set(projectNeeds(main).filter((id) => !available(id)));
@@ -233,7 +241,7 @@ export function readFileHistory(raw: UnpackedRaw, main: Project, opts: { renamed
       check: makePictureCheck(projectNeeds, available, brokenAtOpen),
       newStepId: () => newId('h_'),
     };
-    const restored = restoreHistory(rawBase, main, file.undo, file.redo, deps);
+    const restored = yield* restoreHistorySteps(rawBase, main, file.undo, file.redo, deps);
     problems.push(...restored.problems);
     logWarnings(restored.warnings);
     // history-only pictures the kept snapshots need, from this file, never over a registered id

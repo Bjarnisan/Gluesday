@@ -229,7 +229,7 @@ void main() {
 }`;
 
 /** Glue surface fragment shader for one glue type (1 stick 2 pva 3 rubber 4 spray 5 glitter 6 hot 7 foam). */
-export function glueFS(type: number): string {
+function glueText(type: number): string {
   return /* glsl */ `${G_HEADER}
 #define GT ${type | 0}
 in vec2 v_tex;
@@ -783,7 +783,8 @@ void main() {
 const TAPE_FIRE_IN = /* glsl */ `
 uniform sampler2D u_fireMul, u_fireAdd;
 uniform mat3 u_fireUv;       // canvas px -> the picture of the marks
-uniform vec3 u_fireOwn;      // the colour it was reckoned with, sRGB`;
+uniform vec3 u_fireOwn;      // the colour it was reckoned with, sRGB
+`;
 const TAPE_FIRE = /* glsl */ `
   {
     vec2 q = (u_fireUv * vec3(v_canvas, 1.0)).xy;
@@ -803,7 +804,7 @@ const TAPE_FIRE = /* glsl */ `
   }`;
 
 /** Tape fragment shader for one kind (0 clear 1 masking 2 washi 3 duct 4 electrical). `fire`: for a strip that burnt. */
-export function tapeFS(kind: number, debug = 0, fire = false): string {
+function tapeText(kind: number, debug: number, fire: boolean): string {
   return /* glsl */ `${G_HEADER}
 #define TK ${kind | 0}
 #define TAPE_DEBUG ${debug | 0}
@@ -1753,3 +1754,13 @@ void main() {
 #endif
 }`;
 }
+
+/** The texts as they were put together once: each draw asks for its own, and comparing two strings that are one costs nothing. */
+const texts = new Map<string, string>();
+function once(key: string, make: () => string): string {
+  let t = texts.get(key);
+  if (t === undefined) texts.set(key, (t = make()));
+  return t;
+}
+export const glueFS = (type: number): string => once(`glue ${type | 0}`, () => glueText(type));
+export const tapeFS = (kind: number, debug = 0, fire = false): string => once(`tape ${kind | 0} ${debug | 0} ${fire}`, () => tapeText(kind, debug, fire));

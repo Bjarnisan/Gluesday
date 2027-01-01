@@ -27,7 +27,7 @@ import { FOIL_PATCH_MM } from '../../three/material/noise';
 import { COLOURS, DEPTHS, DEPTH_ROW } from './walk';
 
 export const BODY_BINDINGS = /* wgsl */ `
-struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, felt: vec4f, marks: array<vec4f, ${MOST_MARKS}>, age: vec4f, print: vec4f, crease: vec4f, core: vec4f };   // ${MATTER_FLOATS} floats
+struct Matter { kind: f32, depth: f32, free: f32, mat: f32, relief: f32, dye: f32, gloss: f32, f0: f32, seed: f32, wall: f32, sd: f32, pad1: f32, nature: vec4f, pulp: vec4f, white: vec4f, felt: vec4f, marks: array<vec4f, ${MOST_MARKS}>, age: vec4f, flecks: vec4f, print: vec4f, crease: vec4f, core: vec4f };   // ${MATTER_FLOATS} floats
 @group(0) @binding(13) var<storage, read> matter: array<Matter>;
 @group(0) @binding(14) var matTex: texture_2d_array<f32>;
 @group(0) @binding(15) var walkTex: texture_2d<f32>;
@@ -221,7 +221,8 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
       c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0) * select(1.0, 0.3 * min(-1.0 - M.nature.w, 1.0), M.nature.w < -0.5), 0.0, 0.5) * (1.0 - dark));
     }
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * dyedHairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
-    if (M.nature.w < -0.5 && !strandFelt(weaveOf(m))) {
+    if (M.flecks.x > 0.0) { c = flecked(M, c, mm, px); }
+    if (M.nature.w < -0.5 && M.flecks.x <= 0.0 && !strandFelt(weaveOf(m))) {
       // (dark smooth card, which looseOf gives none, has a few all the same: about a third, a little paler than the sheet, none white)
       let card = looseIn(M) < 0.01 && own < 0.12; var f = looseFibres(M, mm, px, select(looseIn(M), 0.4, card));
       if (card) { f = vec2f(1.9 * abs(f.x), 0.0); }

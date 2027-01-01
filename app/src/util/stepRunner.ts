@@ -16,6 +16,8 @@
  * the end. Dropping runs its `finally` blocks.
  */
 
+import { stir } from '../diag/awake';
+
 /** Smaller runs first. */
 export const URGENT = 0;
 export const SOON = 1;
@@ -165,10 +167,12 @@ export class StepRunner {
   private async turn(): Promise<void> {
     if (this.turning) return;
     this.turning = true;
+    stir();
     // (never at once inside the caller's own task: what it does next, e.g. a second job that replaces this one, comes first)
     await this.pause();
     let shown = this.clock();
     while (this.queue.length) {
+      stir();
       const from = this.clock();
       do this.step(this.queue[0]);
       while (this.queue.length && this.clock() - from < this.sliceMs);

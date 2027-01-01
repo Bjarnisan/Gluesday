@@ -256,6 +256,8 @@ function OverlayImpl(props: OverlayProps) {
   for (const id of hoverIdsFor(project, hoverId, selection)) {
     const l = byId.get(id);
     const o = l && gi.visible(l) ? outlineOf(l) : null;
+    // (thread, fur and wool have a colour of their own right under the line: a light one beneath it sets it off)
+    if (o && l!.kind === 'craft') hover.push(outlinePath(o, 'vp-hover-halo', `${id}-halo`));
     if (o) hover.push(outlinePath(o, `vp-hover ${o.open ? 'is-open' : ''}`, id));
   }
 
@@ -321,12 +323,12 @@ function OverlayImpl(props: OverlayProps) {
 
   let handles: ReactNode = null;
   const frame = props.showHandles ? selectionFrame(project, selection) : null;
-  // a group in the pick: the handles are locked only when nothing in it can move (locked pieces stay behind); else as ever
-  const locked = handlesLocked(project, selection);
-  const sideOk = sideHandlesAllowed(project, selection);
-  const tag = props.showTag === false ? null : groupTag(project, selection);
-  const oneGroup = singlePickedGroup(project, selection) !== null;
   if (frame) {
+    // a group in the pick: the handles are locked only when nothing in it can move (locked pieces stay behind); else as ever
+    const locked = handlesLocked(project, selection);
+    const sideOk = sideHandlesAllowed(project, selection);
+    const tag = props.showTag === false ? null : groupTag(project, selection);
+    const oneGroup = singlePickedGroup(project, selection) !== null;
     const h = handlePositions(frame, S);
     const box = h.corners.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join(' L');
     // the paper tag sits on the box's top-left corner (in the view: never above the top or left of it)

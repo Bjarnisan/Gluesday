@@ -16,8 +16,14 @@
  *    idleMs or the pointer is released. Programmatic bursts (style switch + lettering restyle) build
  *    the final state at full scale directly. A single edit of a heavy layer runs a preview next to
  *    the full build (first look sooner). The last build stays on screen until the next is ready.
+ *  - When more layers are to be made anew than can be worked on at once (the skill of the whole card, "Every piece"), they take
+ *    turns (takeTurns): one layer more than there are workers at a time, each begun with the value of that moment, so nothing waits
+ *    in the workers' queue for a value passed by. While the hand is at work each gets quick looks only, those in sight, the one that
+ *    had the fewest first and then the one that changes most on the screen for its work; the whole builds come when it rests or lets
+ *    go, in the same order.
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
+import { AssetMissing } from '../assets/assetStore';
 import { handSkill } from '../model/tasks';
 import type { BuiltLayer, BuiltPiece, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
@@ -41,6 +47,7 @@ import { SOON } from '../util/stepRunner';
 import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { sourceSign } from './sourceSign';
+import { keptBeside } from './beside';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import type { WornParts } from './cornerPiece';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -164,9 +171,15 @@ interface LayerState {
   /** Key whose build last failed (not retried for RETRY_FAILED_MS, e.g. while the pointer moves). */
   failedKey: string | null;
   failedAt: number;
+  /** Quick looks it got since the hand began, where many layers take turns. */
+  looks: number;
+  /** What the workers spent on its last whole build (ms, 0 = unknown): without the time it stood in their queue. */
+  work: number;
 }
 
 const RETRY_FAILED_MS = 2000;
+/** So long the pieces of a card may outlive its pictures while the next one is opened. */
+const LEAVING_MS = 3000;
 /** Cut pieces kept per layer: the one in use and the one before. */
 const CUTS_PER_LAYER = 2;
 
@@ -206,6 +219,8 @@ export interface BuilderOptions {
   quickLooks?: boolean;
   /** Worn corners in short slices, so that the page can answer meanwhile (default false: at once). */
   inSlices?: boolean;
+  /** Layers made anew at once (default: one more than there are piece workers; without workers no limit, they go one by one anyway). */
+  atOnce?: number;
   /** Bytes of earlier builds to keep for undo and redo (default 0: none; see keepPast). */
   pastBytes?: number;
 }
@@ -269,6 +284,13 @@ export class LayerBuilder {
    * states. null = unknown (tests, no DOM): bursts alone decide.
    */
   private gesture: boolean | null = null;
+  /** Layers on screen that wait for their turn to be made anew. */
+  private readonly line = new Set<string>();
+  private turning = false;
+  private restTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private readonly atOnce: number | undefined;
+  /** How much of the screen a layer takes, for whose turn it is; 0: it is out of sight. The Engine sets this. */
+  inSight: ((layer: Layer) => number) | null = null;
 
   constructor(opts: BuilderOptions = {}) {
     this.useWorkers = opts.workers ?? true;
@@ -277,6 +299,7 @@ export class LayerBuilder {
     this.previewMinMs = opts.previewMinMs ?? PREVIEW_MIN_MS;
     this.quickLooks = opts.quickLooks ?? true;
     this.inSlices = opts.inSlices ?? false;
+    this.atOnce = opts.atOnce;
     this.past = new PastBuilds(opts.pastBytes ?? 0);
     this.cuts = new PastBuilds((opts.pastBytes ?? 0) / 2, CUTS_PER_LAYER);
   }
@@ -358,13 +381,68 @@ export class LayerBuilder {
   setGesture(on: boolean | null): void {
     if (on === this.gesture) return;
     this.gesture = on;
+    if (on) for (const st of this.states.values()) st.looks = 0;
     if (on !== false) return;
+    const many = this.many();
     for (const [id, st] of this.states) {
-      if (!st.timer) continue;
-      clearTimeout(st.timer);
+      // (a quick look at a value passed by would only hold up the whole builds)
+      if (many && st.running?.preview && st.want && st.running.key !== st.want.key) this.abort(st);
+      else if (!st.timer) continue;
+      if (st.timer) clearTimeout(st.timer);
       st.timer = 0;
       this.pump(id);
     }
+    this.takeTurns();
+  }
+
+  /** How many layers may be made anew at once. */
+  private room(): number {
+    return this.atOnce ?? (this.useWorkers ? (getPiecePool()?.size ?? Infinity) + 1 : Infinity);
+  }
+
+  /** Are more layers to be made than can be worked on at once? */
+  private many(): boolean {
+    return this.pendingCount() > this.room();
+  }
+
+  /** Begins what may be begun of the layers that wait for their turn. Once for all that is asked for in one go (Engine.ensureBuilt). */
+  private takeTurns(): void {
+    if (this.turning || !this.line.size) return;
+    this.turning = true;
+    queueMicrotask(() => {
+      this.turning = false;
+      const room = this.room(), many = this.many(), now = nowMs();
+      let running = 0;
+      for (const st of this.states.values()) if (st.running) running++;
+      const size = new Map<string, number>();
+      for (const id of [...this.line]) {
+        const st = this.states.get(id);
+        if (!st?.want || st.running) this.line.delete(id);
+        else size.set(id, many ? (this.inSight?.(st.want.layer) ?? 1) : 1);
+      }
+      const at = (id: string): LayerState => this.states.get(id)!;
+      // (what changes most on the screen for the work it takes: the largest alone kept every worker busy for half a second at first)
+      const worth = (id: string): number => size.get(id)! / Math.max(20, at(id).work);
+      const order = [...this.line].sort((a, b) => (many && this.gesture ? at(a).looks - at(b).looks : 0) || worth(b) - worth(a));
+      let later = false;
+      for (const id of order) {
+        if (running >= room) return;
+        const st = at(id);
+        // (out of sight: when the hand rests)
+        if (many && this.gesture && !size.get(id) && now - st.lastReq < this.idleMs) {
+          later = true;
+          continue;
+        }
+        this.line.delete(id);
+        this.pump(id, many);
+        if (st.running) running++;
+      }
+      if (later && !this.restTimer)
+        this.restTimer = setTimeout(() => {
+          this.restTimer = 0;
+          this.takeTurns();
+        }, this.idleMs + 1);
+    });
   }
 
   onBuilt(fn: Listener): () => void {
@@ -400,6 +478,11 @@ export class LayerBuilder {
   isUpToDate(project: Project, layer: Layer): boolean {
     const d = this.done.get(layer.id);
     return !!d && !d.preview && d.key === buildKey(project, layer);
+  }
+
+  /** Did the last try to make this layer go wrong (a picture that is not there)? Then nothing of it is on its way. */
+  failed(layerId: string): boolean {
+    return (this.states.get(layerId)?.failedKey ?? null) !== null;
   }
 
   /** Number of layers waiting for a build (queued, building, or showing only a preview). */
@@ -480,6 +563,7 @@ export class LayerBuilder {
       this.done.delete(id);
     }
     for (const id of [...this.letters.keys()]) if (!layerIds.has(id)) this.letters.delete(id);
+    for (const id of [...this.line]) if (!layerIds.has(id)) this.line.delete(id);
     for (const [id, st] of [...this.states]) {
       if (layerIds.has(id)) continue;
       this.abort(st);
@@ -489,10 +573,14 @@ export class LayerBuilder {
       if (st.timer) clearTimeout(st.timer);
       this.states.delete(id);
     }
+    this.takeTurns();
     this.emitStatus();
   }
 
   clear(): void {
+    this.line.clear();
+    if (this.restTimer) clearTimeout(this.restTimer);
+    this.restTimer = 0;
     for (const st of this.states.values()) {
       this.abort(st);
       st.side?.ctl.abort();
@@ -513,7 +601,7 @@ export class LayerBuilder {
   private stateOf(id: string): LayerState {
     let st = this.states.get(id);
     if (!st) {
-      st = { target: null, want: null, running: null, side: null, lastReq: 0, burst: 0, fullMs: 0, timer: 0, failedKey: null, failedAt: 0 };
+      st = { target: null, want: null, running: null, side: null, lastReq: 0, burst: 0, fullMs: 0, timer: 0, failedKey: null, failedAt: 0, looks: 0, work: 0 };
       this.states.set(id, st);
     }
     return st;
@@ -525,8 +613,8 @@ export class LayerBuilder {
     if (!r) return;
     // previews are cheap: let them finish (latest wins afterwards)
     if (r.preview) return;
-    // light layers edited in a burst: coalesce instead of cancelling (no starvation)
-    if (st.burst >= 2 && st.fullMs < this.previewMinMs) return;
+    // light layers edited in a burst: coalesce instead of cancelling (no starvation; where many take turns the others wait for its place)
+    if (!this.many() && st.burst >= 2 && st.fullMs < this.previewMinMs) return;
     this.abort(st);
   }
 
@@ -536,6 +624,7 @@ export class LayerBuilder {
     if (!r) return;
     r.ctl.abort();
     st.running = null;
+    this.takeTurns(); // (its place is free)
     if (r.want) {
       if (st.want) chain(r.want, st.want);
       else {
@@ -550,8 +639,8 @@ export class LayerBuilder {
     return '';
   }
 
-  /** Starts the next build of a layer if nothing runs. */
-  private pump(id: string): void {
+  /** Starts the next build of a layer if nothing runs. `turn`: it is this layer's turn (takeTurns), and whether many wait for theirs. */
+  private pump(id: string, turn?: boolean): void {
     const st = this.states.get(id);
     if (!st || st.running || !st.want) return;
     if (st.timer) {
@@ -566,12 +655,20 @@ export class LayerBuilder {
       this.emitStatus();
       return;
     }
+    // (a new layer has nothing on the screen yet: it is made at once)
+    if (d && turn === undefined) {
+      this.line.add(id);
+      return this.takeTurns();
+    }
     const t = nowMs();
-    const heavy = st.fullMs > 0 && st.fullMs >= this.previewMinMs;
+    // (with many to be made each waits for the others, however light it is)
+    const many = !!turn && w.layer.kind !== 'craft';
+    const heavy = many || (st.fullMs > 0 && st.fullMs >= this.previewMinMs);
     const sinceReq = t - st.lastReq;
     // a burst of edits by the user (slider / handle drag, typing); see `gesture`
-    const dragging = st.burst >= 2 && sinceReq < this.rapidMs && this.gesture !== false;
+    const dragging = (st.burst >= 2 || (many && this.gesture === true)) && sinceReq < this.rapidMs && this.gesture !== false;
     if (d && heavy && dragging && !(d.preview && d.key === w.key)) {
+      st.looks++;
       this.start(id, st, w, true);
       return;
     }
@@ -639,7 +736,11 @@ export class LayerBuilder {
         st.failedKey = null;
       }
     } else if (err && !cancelled) {
-      console.error('build failed', id, err);
+      const tell = (): void => console.error('build failed', id, err);
+      // (another card is being opened and has taken the pictures of this one away under its pieces: they go in a moment. A piece that is
+      // still wanted after that really lacks its picture)
+      if (err instanceof AssetMissing) setTimeout(() => { if (this.states.get(id) === st && st.failedKey === run.key) tell(); }, LEAVING_MS);
+      else tell();
       if (!run.preview) {
         st.failedKey = run.key;
         st.failedAt = nowMs();
@@ -657,6 +758,7 @@ export class LayerBuilder {
       w.resolve(null);
     }
     if (current) this.pump(id);
+    this.takeTurns();
     this.emitStatus();
   }
 
@@ -797,9 +899,8 @@ export class LayerBuilder {
     // fetched back from the desk (build/keptPiece.ts, loaded only for such a layer): before stains and burns, which lie on it
     const kept = layer.fromDesk;
     if (kept && (kept.text === undefined || (layer.kind === 'text' && layer.text === kept.text))) {
-      const { keptPieces } = await import('./keptPiece');
       const kpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-      pieces.splice(0, pieces.length, ...keptPieces(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }));
+      pieces.splice(0, pieces.length, ...(await keptBeside(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }, byWorkers)));
     }
     // what spilt cocoa left on it (build/spillPiece.ts, loaded only for a stained layer)
     if (layer.spill) {
@@ -840,6 +941,8 @@ export class LayerBuilder {
     }
     const t3 = nowMs();
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
+    const of = this.states.get(id);
+    if (of && !preview && stats.workerMs) of.work = stats.workerMs;
     // (seen from behind there is no piece, only its thread)
     return { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
   }

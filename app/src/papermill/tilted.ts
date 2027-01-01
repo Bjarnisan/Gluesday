@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { sheetUnder, type Lying } from '../desk/top';
 import { useStore } from '../state/store';
-import { eyeNow, seenNow } from '../ui/pages/card3d/cardView';
+import { eyeNow, seenNow } from '../ui/pages/card3d/cardSeen';
 import { hides, tableUnder } from '../ui/pages/card3d/project';
 
 export const useTiltPick = create<{ menu: { id: string; x: number; y: number } | null }>(() => ({ menu: null }));

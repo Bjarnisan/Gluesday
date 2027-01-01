@@ -98,6 +98,20 @@ describe('optional layer fields in files (cutScale, photoAdjust, grainAngle)', (
     expect('printBorderMm' in pack(p).project.layers.find((l) => l.id === img.id)!).toBe(false);
   });
 
+  it('keeps the letter height a line had before a wider font made it smaller, and only a possible one', () => {
+    const p = sampleProject(), txt = p.layers.find((l) => l.kind === 'text')!, shp = p.layers.find((l) => l.kind === 'shape')!;
+    const back = (id: string) => pack(p).project.layers.find((l) => l.id === id)!;
+    expect('fontFit' in back(txt.id)).toBe(false);
+    Object.assign(txt, { sizeMm: 10, fontFit: { chosenMm: 13, mm: 10, more: 1 } });
+    expect((back(txt.id) as typeof txt & { fontFit?: object }).fontFit).toEqual({ chosenMm: 13, mm: 10 });
+    for (const bad of [{ chosenMm: 9, mm: 10 }, { chosenMm: 13, mm: 11 }, { chosenMm: 900, mm: 10 }, { chosenMm: 'x', mm: 10 }, { mm: 10 }, 5, null]) {
+      Object.assign(txt, { fontFit: bad });
+      expect('fontFit' in back(txt.id), JSON.stringify(bad)).toBe(false);
+    }
+    Object.assign(shp, { sizeMm: 10, fontFit: { chosenMm: 13, mm: 10 } });
+    expect('fontFit' in back(shp.id)).toBe(false);
+  });
+
   it('drops or clamps bad values and leaves absent fields absent', () => {
     const p = sampleProject();
     const img = p.layers.find((l) => l.kind === 'image')!;

@@ -2,6 +2,7 @@
  * Glue brush strokes (GlueLayer): each stroke is rasterised on the CPU into a small low-res
  * glue texture (G = visible glue, B = bead height, A = glitter) covering the stroke's bbox.
  */
+import { finish } from '../util/steps';
 import { atFoot, meetAt, meetKey, wanderer, type MeetOn } from './hotSim/meet';
 import { applyHotSim, hangThreads, OUT_PHOTO, shapesAt, type PlacedShape } from './hotSim/apply';
 import { HOT_HEIGHT_MM } from './hotGlueCodec';
@@ -11,6 +12,7 @@ import { HOT_SIM_CELL, jobKey, strokeJob, type StrokeJob, type StrokeShape } fro
 import type { GlueStroke, GlueTypeId } from '../model/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
+import type { HotStringStamp } from './field';
 import { addCrossingPools, hotStrings, paintHotStroke } from './hotGlue';
 import { pressGroup, type PressedGroup } from './hotSim/pressed';
 import { pressField, stepProfile, type PressInput, type PressPiece, type StepProfile } from './hotPress';
@@ -704,12 +706,14 @@ export type HotMap = StrokeMap & {
   /** Strokes whose shape has not come yet (the map shows today's glue; make it again when hotSimGeneration() has changed). */
   pending?: number;
   /** The hairs drawn into the map, as lines in source px (3D makes real threads of them). */
-  hairs: { pts: [number, number][]; widthMm: number }[];
+  hairs: { pts: [number, number][]; widthMm: number; thread?: HotStringStamp['thread'] }[];
 };
 
 /** The last few maps with the study's shapes (by today's glue and the shapes), and each shape's number for that key. */
 const made = new Map<string, HotMap>(), shapeIds = new WeakMap<StrokeShape, number>();
 let shapeCount = 0;
+/** The same for the glue of a whole group. */
+const groupId = (g: Pick<PressedGroup, 'mark' | 'part'>): string => (g.mark !== undefined ? `m${g.mark}` : `${shapeId(g.part.shape)}`);
 const shapeId = (s: StrokeShape): number => shapeIds.get(s) ?? (shapeIds.set(s, ++shapeCount), shapeCount);
 /** The last map each view made of each layer, to make again with a slow shape that has come before it settles. */
 const calls = new Map<string, { keys: string[]; again: () => void | Promise<void> }>(), CALLS_KEPT = 16;
@@ -840,7 +844,7 @@ function fewer(p: [number, number][], tol: number): [number, number][] {
 }
 
 /** A bead in a hot map that may hold the beads of several layers (hotMerge.ts): its own layer's seed, index and hand. */
-export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean; /** And: it takes up its paper (hotSim/meet.ts). */ meet?: boolean; /** And its foot goes by it everywhere (MeetOn.foot). */ foot?: boolean; /** And it throws a soft shadow (MeetOn.shade). */ shade?: boolean; /** And a piece laid on it is pressed onto it over edges. */ bridge?: boolean };
+export type HotStroke = GlueStroke & { layerSeed?: number; index?: number; skill?: number; /** Its layer's mark: this glue goes over the edges of pieces (hotSim/over.ts). */ over?: boolean; /** And: it takes up its paper (hotSim/meet.ts). */ meet?: boolean; /** And its foot goes by it everywhere (MeetOn.foot). */ foot?: boolean; /** And it throws a soft shadow (MeetOn.shade). */ shade?: boolean; /** And a piece laid on it is pressed onto it over edges. */ bridge?: boolean; /** And its threads are drawn out of the melt (strings/). */ thread?: boolean };
 
 /**
  * All the hot-glue strokes of one layer (or of several melted layers) in ONE map. Hot glue is a single liquid: where a bead crosses or touches an
@@ -892,10 +896,11 @@ export interface MapWork { plans: HotPlan[]; blend?: number; /** For 3D paper: t
 export type HandedMap = Pick<HotMap, 'data' | 'w' | 'h' | 'cell' | 'x0' | 'y0' | 'dome' | 'steps' | 'pending'> & { /** Where the dome is (riseBox). */ rise?: Rise | null };
 
 /** The map of a plan, kept by its key. */
-function planned(p: HotPlan): HotMap {
+const planned = (p: HotPlan): HotMap => finish(plannedSteps(p));
+function* plannedSteps(p: HotPlan): Generator<void, HotMap> {
   const hit = p.made ? made.get(p.made) : undefined;
   if (hit) return hit;
-  const out = paintHotLayerMap(p.paint);
+  const out = yield* hotMapSteps(p.paint);
   if (p.made) {
     made.set(p.made, out);
     if (made.size > TODAY_KEPT) made.delete(made.keys().next().value!);
@@ -956,11 +961,34 @@ function nozzle(g: Ground, skill: number, layerSeed: number, si: number) {
 
 /** Today's glue of these beads, apart from what is pressed into it: the same while only the shapes change. */
 const todayKeyOf = (g: Ground, pxPerMm: number, layerSeed: number, skill: number): string =>
-  `${pxPerMm}|${layerSeed}|${skill}|${g.maxX - g.minX}x${g.maxY - g.minY}|${g.items.map((s) => `${s.layerSeed}.${s.index}.${s.skill}.${s.widthMm}.${s.points.length}:${s.points.flat().join(',')}`).join('|')}`;
+  `${pxPerMm}|${layerSeed}|${skill}|${g.maxX - g.minX}x${g.maxY - g.minY}|${g.items.map((s) => `${s.thread ? 't' : ''}${s.layerSeed}.${s.index}.${s.skill}.${s.widthMm}.${s.points.length}:${s.points.flat().join(',')}`).join('|')}`;
+
+/** The jobs of the solver for these beads, as a plan asks for them. */
+export function hotJobs(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill: number): StrokeJob[] {
+  const at = ground(list, pxPerMm);
+  return at ? at.items.map((stroke, si) => strokeJob(nozzle(at, skill, layerSeed, si).path, stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim')).job) : [];
+}
 
 export function buildHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5, press?: PressInput, look?: HotLook): HotMap | null {
   const p = planHotLayerMap(list, pxPerMm, layerSeed, skill, press, look);
   return p && planned(p);
+}
+/** buildHotLayerMap() in small parts. */
+export function* hotLayerMapSteps(...a: Parameters<typeof planHotLayerMap>): Generator<void, HotMap | null> {
+  const p = planHotLayerMap(...a);
+  return p && (yield* plannedSteps(p));
+}
+
+/** What a settling map is made with again (before it is shown): off the page when the views paint there. (A function of its own: kept, it holds
+ *  what it is given and none of the grids of the plan it was asked in.) */
+function madeAgain(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill: number, given: PressInput | undefined, look: HotLook): () => void | Promise<void> {
+  const to: HotLook = { ...look, end: 'to', wait: undefined, pressed: undefined };
+  return () => {
+    if (!look.warm) return void buildHotLayerMap(list, pxPerMm, layerSeed, skill, given, to);
+    // (both ends of the blend: the picture it starts from may not have been painted off the page yet)
+    const plans = (['from', 'to'] as const).flatMap((end) => planHotLayerMap(list, pxPerMm, layerSeed, skill, given, { ...to, end }) ?? []);
+    return look.warm({ plans });
+  };
 }
 
 export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, layerSeed: number, skill = 0.5, press?: PressInput, look?: HotLook): HotPlan | null {
@@ -994,14 +1022,7 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
   // the glue gun study's shapes (hotSim/) replace the beads where nothing is pressed into them or lies under them
   const sim = !!look && !hotSimOff() && ((!press?.above.length && !press?.below.length) || pressNew);
   const paths = (): [number, number][][] => items.map((_, si) => nozzle(at, skill, layerSeed, si).path);
-  /** What a settling map is made with again (before it is shown): off the page when the views paint there. */
-  const again = (): void | Promise<void> => {
-    const to: HotLook = { ...look!, end: 'to', wait: undefined };
-    if (!look!.warm) return void buildHotLayerMap(list, pxPerMm, layerSeed, skill, given, to);
-    // (both ends of the blend: the picture it starts from may not have been painted off the page yet)
-    const plans = (['from', 'to'] as const).flatMap((end) => planHotLayerMap(list, pxPerMm, layerSeed, skill, given, { ...to, end }) ?? []);
-    return look!.warm({ plans });
-  };
+  const again = look && madeAgain(list, pxPerMm, layerSeed, skill, given, look);
   // (a piece pressed into it or lying under it: today's glue, so nothing of the layer settles; a job running for it stops)
   if (!sim && look?.owner && look.sim !== 'photo') {
     if (pressable) {
@@ -1024,15 +1045,15 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
         return { parts: placed, pieces: above, ox: gx, oy: gy, wMm, hMm, skill, seed: layerSeed, join: JOIN_FRONTS, ...(foot ? { paper: foot } : {}) };
       };
       settleLayer(look.owner, laidJobs.map((j) => j.job), { key, make });
-      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: [key], again });
+      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: [key], again: again! });
       if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
       const g = pressedLive(key, look.end, look.owner);
       if (g) return planHotLayerMap(list, pxPerMm, layerSeed, skill, press, { ...look, pressed: g });
     } else settleLayer(look.owner, []);
   }
-  let parts: PlacedShape[] | undefined, pending = 0, late = false, madeKey = '', under: NonNullable<HotMap['sim']>['under'], lie: NonNullable<HotMap['sim']>['over'];
+  let parts: PlacedShape[] | undefined, pending = 0, late = false, over: Pick<PressedGroup, 'mark' | 'part'> | undefined, madeKey = '', under: NonNullable<HotMap['sim']>['under'], lie: NonNullable<HotMap['sim']>['over'];
   /** The strokes laid over the pieces under them: a photo's now, the views' quick ones at once and the slow ones from the background. */
-  const overSteps = (went: [number, number][][], pieces: PressPiece[]): { part: PlacedShape; over: OverHeights; x: number; y: number; under?: PressedGroup['under'] } | null => {
+  const overSteps = (went: [number, number][][], pieces: PressPiece[]): { part: PlacedShape; mark?: number; over: OverHeights; x: number; y: number; under?: PressedGroup['under'] } | null => {
     // (the grid hangs on the card's own millimetres, as the press's: the same glue at every size of picture)
     const gx = Math.floor(minX / HOT_SIM_CELL) * HOT_SIM_CELL, gy = Math.floor(minY / HOT_SIM_CELL) * HOT_SIM_CELL, sx = minX - gx, sy = minY - gy;
     const laidJobs = items.map((stroke, si) => strokeJob(went[si], stroke.widthMm, stroke.skill ?? skill, hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si, 'sim')));
@@ -1063,7 +1084,7 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
       const seen = look!.owner && `${look!.owner}|${look!.sim}`, which = `${own}|${minX}|${minY}`;
       if (look!.owner) {
         settleLayer(look!.owner, ask.jobs, { key, make: () => film(fine()) });
-        calls.set(`${look!.owner}|${look!.sim}|${pxPerMm}`, { keys: [key], again });
+        calls.set(`${look!.owner}|${look!.sim}|${pxPerMm}`, { keys: [key], again: again! });
         if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
         g = pressedLive(key, look!.end, look!.owner);
         if (g && !g.over) g = undefined;
@@ -1074,14 +1095,14 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
         g = q?.group; late = !!q?.late;
       }
     }
-    return g?.over ? { part: g.part, over: g.over, x: -sx, y: -sy, ...(g.under.mask.length ? { under: g.under } : {}) } : null;
+    return g?.over ? { part: g.part, mark: g.mark, over: g.over, x: -sx, y: -sy, ...(g.under.mask.length ? { under: g.under } : {}) } : null;
   };
   if (sim && look) {
     parts = [];
     const jobs: StrokeJob[] = [], went = paths();
     if (steps) {
       const g = overSteps(went, steps);
-      if (g) { parts = [{ ...g.part, x: g.x, y: g.y }]; lie = { ...g.over, x: g.x, y: g.y }; if (g.under) under = { ...g.under, x: g.x, y: g.y }; } else {
+      if (g) { over = g; parts = [{ ...g.part, x: g.x, y: g.y }]; lie = { ...g.over, x: g.x, y: g.y }; if (g.under) under = { ...g.under, x: g.x, y: g.y }; } else {
         // (a piece has just come under glue that lay level: that glue as it was, until it has been laid over the piece)
         for (let si = 0; si < items.length && parts; si++) {
           const { job, ox, oy } = strokeJob(went[si], items[si].widthMm, items[si].skill ?? skill, hashSeed(items[si].layerSeed ?? layerSeed, items[si].index ?? si, 'sim')), shape = knownShape(job);
@@ -1095,15 +1116,16 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
       if (shape) parts!.push({ shape, x: ox + shape.x0, y: oy + shape.y0 }); else pending++;
       jobs.push(job);
     });
-    if (look.owner && look.sim !== 'photo' && !steps) {
+    // (with the pressed glue that has come, what the layer shows was told above: told that it shows no stroke, that glue could be let go)
+    if (look.owner && look.sim !== 'photo' && !steps && !look.pressed) {
       settleLayer(look.owner, jobs);
-      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: jobs.map((j) => jobKey(j, 'slow')), again });
+      calls.set(`${look.owner}|${look.sim}|${pxPerMm}`, { keys: jobs.map((j) => jobKey(j, 'slow')), again: again! });
       if (calls.size > CALLS_KEPT) calls.delete(calls.keys().next().value!);
     }
     // (the same shapes on the same glue: the same map, made before)
     // (a photo's pressed map is not kept: the pieces on it are not in this key; one from the background is told apart
     // by the pressed shape it was made with)
-    madeKey = pending || (pressNew && !look.pressed) ? '' : `${todayKeyOf(at, pxPerMm, layerSeed, skill)}|${meets ? meetKey(meets) : ''}|${foot ? meetKey(foot) : ''}|${look.sim}|${late ? 'late' : ''}|${look.pressed ? `on${shapeId(look.pressed.part.shape)}` : parts.map((p) => shapeId(p.shape)).join(',')}`;
+    madeKey = pending || (pressNew && !look.pressed) ? '' : `${todayKeyOf(at, pxPerMm, layerSeed, skill)}|${meets ? meetKey(meets) : ''}|${foot ? meetKey(foot) : ''}|${look.sim}|${late ? 'late' : ''}|${look.pressed ? `on${groupId(look.pressed)}` : over ? groupId(over) : parts.map((p) => shapeId(p.shape)).join(',')}`;
     if (look.wait && (pending || late)) { look.wait(); return null; }
   }
   return {
@@ -1112,7 +1134,9 @@ export function planHotLayerMap(list: readonly HotStroke[], pxPerMm: number, lay
   };
 }
 
-export function paintHotLayerMap(p: HotPaint): HotMap {
+export const paintHotLayerMap = (p: HotPaint): HotMap => finish(hotMapSteps(p));
+/** paintHotLayerMap() in small parts: what it keeps is stored when it is whole. */
+function* hotMapSteps(p: HotPaint): Generator<void, HotMap> {
   const { pxPerMm, layerSeed, skill, press, meets, foot, sim, pressNew, pending, late, lie } = p;
   const at = ground(p.list, pxPerMm)!;
   const { items, minX, minY, maxX, maxY } = at;
@@ -1136,7 +1160,8 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
     f.stamps.push(...kept.stamps.map((s) => ({ ...s })));
     away!.set(kept.away);
     went.push(...kept.went);
-  } else items.forEach((stroke, si) => {
+  } else for (const [si, stroke] of items.entries()) {
+    yield;
     const hand = beadHand(stroke.skill ?? skill);
     const rng = new Rng(hashSeed(hashSeed(stroke.layerSeed ?? layerSeed, stroke.index ?? si), 'glue-stroke', 'hot-glue'));
     const halfW = Math.max(0.3, stroke.widthMm / 2);
@@ -1167,23 +1192,27 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
     if (away) for (let k = 0; k < n; k++) away[k] = Math.min(away[k], best[k] - halfW);
     const total = Math.max(cum, 0.01);
     const sd = rng.int(0, 1 << 30);
+    yield;
     const step = withHand(stepProfile(pts, press?.below ?? [], minX, minY, hs), walk, total);
-    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat, step, extra: walk?.extra });
+    paintHotStroke(f, { best, S, total, halfW, seed: sd, hand, pts, T, press: flat, step, extra: walk?.extra, ...(stroke.thread ? { threads: true } : {}) });
     for (const o of laid)
       for (const c of crossingsOf(o.pts, pts)) {
         const w = Math.min(o.halfW, halfW);
         if (!crossings.some((q) => Math.hypot(q.x - c[0], q.y - c[1]) < w * 2)) crossings.push({ x: c[0], y: c[1], halfW: w });
       }
     laid.push({ pts, halfW });
-  });
+  }
+  yield;
   if (!kept) {
     addCrossingPools(f, crossings, layerSeed);
+    yield;
     relaxHot(f, 0.55 + 0.35 * (1 - skill));
     if (sim) {
       today.set(todayKey, { under: f.under.slice(), surf: f.surf.slice(), height: f.height.slice(), glit: f.glit.slice(), stamps: f.stamps.map((s) => ({ ...s })), away: away!.slice(), went });
       if (today.size > TODAY_KEPT) today.delete(today.keys().next().value!);
     }
   }
+  yield;
   if (parts) {
     // (a shape that has not come yet: today's simple glue is shown for the whole map until it has)
     if (!pending && pressNew) {
@@ -1195,14 +1224,16 @@ export function paintHotLayerMap(p: HotPaint): HotMap {
       (globalThis as { __hotPressTold?: unknown }).__hotPressTold = { volumeIn: g.volumeIn, volumeOut: g.volumeOut, onTop: g.onTop, spared: g.spared, joined: g.joined, rests: g.rests, by: g.part.shape.by };
     }
     const d = pending ? null : applyHotSim(f, parts, pressNew ? null : away, p.photo, pressNew ? OUT_PRESSED : undefined, moved);
+    yield;
     // (today's threads hang on the new glue: each starts at its outline)
     if (d) hangThreads(f, d); else parts = undefined;
   }
   const out: HotMap = { data: f.toRGBALow(), w: f.w, h: f.h, cell: f.cell, x0: minX * pxPerMm, y0: minY * pxPerMm,
-    hairs: f.stamps.flatMap((s) => (s.kind === 'hotstring' ? [{ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + minX) * pxPerMm, (y + minY) * pxPerMm] as [number, number]) }] : [])),
+    hairs: f.stamps.flatMap((s) => (s.kind === 'hotstring' ? [{ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + minX) * pxPerMm, (y + minY) * pxPerMm] as [number, number]), ...(s.thread ? { thread: s.thread } : {}) }] : [])),
   };
   // (how much the paper drinks where the glue meets it, for the rim: channel 0, which hot glue's shader has no other use for)
   if (foot) soakAlong(out, foot, minX, minY, f.mm);
+  yield;
   // the soft dome a covering piece makes over the glue under it: the thickness there, blurred out over a couple of mm
   if (flat && press?.above.length) {
     const h = new Float32Array(n);

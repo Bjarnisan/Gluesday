@@ -65,6 +65,34 @@ describe('the glare made ahead in 3D paper', () => {
     expect(drawn.n).toBe(1);
   });
 
+  it('a zoom that goes in before that has it made between two of its pictures, once, before the close view; no other zoom has', () => {
+    vi.useFakeTimers();
+    try {
+      const { r, drawn, straight } = renderer(), glide = (from: number, to: number) => (r as unknown as ThreeRenderer).renderGlide({} as never, { zoom: from, dpr: 1 } as never, { zoom: to } as never);
+      straight();
+      glide(0.4, 0.44); // (far from it)
+      glide(0.95, 0.9); // (out)
+      vi.runAllTimers();
+      expect(drawn.n).toBe(0);
+      glide(0.8, 0.84);
+      glide(0.82, 0.84);
+      expect(drawn.n).toBe(0); // (not in the picture itself)
+      vi.runAllTimers();
+      expect([drawn.n, r.glowSoon, (r as unknown as Renderer).glowAheadMade]).toEqual([1, null, 0]);
+      glide(0.9, 0.94);
+      vi.runAllTimers();
+      expect(drawn.n).toBe(1);
+      // (the close view came first: it has made its own)
+      straight();
+      glide(0.96, 1.01);
+      Object.assign(r, { lastResult: { mode: 'view' } });
+      vi.runAllTimers();
+      expect(drawn.n).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('its picture asks for no frames: it is kept by its key and never refined', () => {
     const { r } = renderer();
     vi.spyOn(Renderer.prototype as unknown as Inside, 'glowPrepass').mockImplementation(function (this: Inside) {

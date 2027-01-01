@@ -588,7 +588,7 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
   View > App look (`gluesday.ui.look`). `craft.ts` turns the skill into named amounts and publishes them as CSS custom
   properties on `<html>`; `CRAFT_VARS` is the one list of them. Weekend crafter is the plain look: multipliers 1, flaws 0. They
   are for looks only, never for a box, a font or a hit area; `data-craft-geometry="fixed"` keeps a part out of it. Changes play as a
-  paper wave (`makerSignal.ts` decides when, `wave.ts` how); a new kit piece whose paper is its `::before` joins with
+  paper wave (`makerSignal.ts` decides when, `wave.ts` how: a few pieces a picture, the root once, half way); a new kit piece whose paper is its `::before` joins with
   `data-craft-piece`.
 - **Pointers.** `app/src/ui/craft/cursors.ts` owns every mouse pointer. Write plain CSS (`cursor: pointer`): a Vite plugin in
   `cursorWords.ts` routes the word through a custom property. Inline styles use `cursorVar('pointer')`. A test scans for others.
@@ -609,6 +609,17 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 - A heavy layer (last full build of 140 ms or more, `PREVIEW_MIN_MS`) that the user edits in a gesture is rebuilt at
   half build scale ("preview"), then at full scale once edits pause for 220 ms (`IDLE_MS`) or the pointer is released.
   `ensure()` and `Engine.whenIdle()` resolve on full builds only, so exports and the harness never see a preview.
+- Where more layers are to be made anew than can be worked on at once (the skill of the whole card), they take turns
+  (`takeTurns`): one layer more than there are workers at a time, each begun with the value of that moment. While the hand is
+  at work each gets previews only, those in sight, the one with the fewest first and then the one that changes most on the
+  screen for its work (`Engine.onScreenPx`, the workers' time for its last build). New layers do not stand in line.
+- A piece cut anew takes the place of the one on screen when it is on the graphics card: up to 100 000 texels in the frame
+  itself, more in slices between the frames (`Engine.forScreen`). Until then the layer counts as being built. Files always take
+  the newest.
+- What the first picture of an opened card needs beside its pieces (peel marks, glue, the bend of the sheet) is begun when the
+  card is set (`Renderer.foresee`).
+- The workers also make reliefs that are no pieces (`build/relief.ts`): a glue stroke and the bend of the card's sheet in another
+  hand. The one that is there stays until then, and the picture says so (`PassContext.lack`, `olderWillDo`).
 
 ### Workers
 
@@ -851,11 +862,24 @@ names or typed text (the name on the envelope is part of its picture).
 | `glue-surface-<type>`, `glue-tape-<kind>`, `glue-copy`, `glue-tent-*` | Glue and tape passes (`glue/gluePass.ts`) | Warm-up (the glue pass's own `warmUp`) |
 
 **Warm-up.** `Renderer.warmUp()` hands every program to the driver at once; they compile in parallel on the driver's
-threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: one per
-tick). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
+threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: as many
+per tick as there is time for). It begins before React puts the page together (`main.tsx`, `engine/early.ts`). What a card with nothing
+on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first, and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
-warm-up settles. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
+warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
+programs are handed over at once; table, tape and glue follow one at a time with a rest between, once the picture is out and
+nothing has gone on for 3 s (`render/programSteps.ts`), or at once if somebody waits (a card that has them, the tool in hand, a
+file). There the tiny first draw (`prime`) is left out where the browser makes a program anew for its real draw. What is asked
+for after the start comes at most two at a time, only while the page is in sight, and after `pagehide` nothing is handed
+over or asked (`render/pageSight.ts`). In software no picture is begun from `beforeunload` on either: the browser reads each
+one back, and the page stands still that long. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
 Render tab's gallery tiles show "Preparing..." until their idle program is ready (`CAPTURE_CAPS.ready`).
+
+**What the start reads.** The windows, the closed panes on the right, what leaves and arrives and the folded card's 3D view are parts that come
+`later` (`util/later.tsx`): fetched one after the other once the card stands there, or when they are opened. Not React's `lazy`, which keeps back for
+0.3 s what has come once its empty place was shown. The first thing on the screen (the start question, the quick card) is there before React begins.
+`util/__tests__/later.test.tsx` follows every import from `main.tsx` and names the road by which one of them comes in again. The build takes
+the comments out of the shaders' texts (`glslPlugin.ts`).
 
 **Rules** (`render/contracts.ts`, requirements NFR-093 to NFR-099):
 
@@ -1058,7 +1082,9 @@ Pictures are stored, everything else is deflated (`app/src/project/zip.ts`). Rea
 everything in one folder and a bare `project.json`; a missing asset is a warning, not a failure.
 `app/src/project/io.ts` saves to the backend (`Ctrl+S`, save as, open, list, delete) and falls back to a browser
 download when the backend is not running; dropping a project file opens it, dropping photos imports them
-(`project/lifecycle.ts`). On disk the backend keeps projects in `projects\` (or `CCC_PROJECTS_DIR`): a save streams to
+(`project/lifecycle.ts`). The page writes the card's description and its undo steps; the photos are read, cleaned of
+camera notes and zipped in a worker (`project/pack.ts`; on the page itself when there is no worker, with the same bytes).
+`Ctrl+S` while a save runs is followed by another save if the card has changed since that one began. On disk the backend keeps projects in `projects\` (or `CCC_PROJECTS_DIR`): a save streams to
 a temporary file, checks that it is a zip with a `project.json` and no unsafe paths, and keeps the previous version in
 `projects\.backups\`; a delete moves the file to `projects\.trash\` (newest 40 entries, 30 days).
 
@@ -1124,6 +1150,12 @@ the marker survives a renderer crash. Each session holds a Web Lock (`gluesday.s
 "running" session without its lock crashed, one with its lock is another open window. Without Web Locks a 5 s
 heartbeat decides.
 
+**A start that was cut short** (`app/src/diag/startMark.ts`). The browser writes localStorage to the disk about 5 s later, so
+when all of it is killed in the first seconds of a start the marker is lost. A copy of it stands in a small IndexedDB
+database (`gluesday-start`), on the disk before a card is loaded (at the page's start, at Restore, at opening), and goes
+once the card is drawn and 7 s have passed. A session that said goodbye never counts. One such start is a line in the log;
+two in a row are told with the crash note, as a crash that comes again. `app/tests/diag/start-killed.mjs` kills a real browser.
+
 **Frontend log** (`app/src/diag/log.ts`): `log.debug / info / warn / error(source, message, data?)`. A ring of the last
 1000 entries; a crash-surviving mirror of the last ~300 entries in localStorage (`gluesday.log.<session>`, last 3
 sessions); shipped to the backend with `POST /api/log` every 2 s (right away after an error, a keepalive post on
@@ -1143,7 +1175,8 @@ panel came unglued", logged at error level, the rest keeps working and the sessi
 **Autosave** (`app/src/project/autosave.ts`, `idb.ts`) writes the card and its pictures to IndexedDB: one record pair
 per browser window (`autosave:<session>` and its earlier copy `autosave-prev:<session>`, rotated at most every 5
 minutes; pictures in a shared `blobs` store). It saves 2.5 s after the last change (at the latest 12 s into continuous
-editing, in an idle moment), every 20 s as a safety net, when the tab is hidden, synchronously on page hide, and as a
+editing, in an idle moment; while a hand drags something it waits until the hand is still, but not beyond those 12 s:
+`project/hand.ts`), every 20 s as a safety net, when the tab is hidden, synchronously on page hide, and as a
 checkpoint before risky work (export, generate, cutting mat, photo import, opening another card). At start-up the pairs
 of windows that are gone are checked: unsaved work is offered (the crashed window's own card first), saved or empty
 pairs are deleted, at most 10 recoverable pairs are kept.

@@ -11,16 +11,20 @@ export const PRESSING_V = 2 as const;
 export const STITCH_MARKS = { sewV: 2, holeV: 2, fitV: 1 } as const;
 /** Yarn, of which only cord reads it: matt cotton string with fur and undone ends (CraftLayer.cordV). */
 export const CORD_MARK = { cordV: 2 } as const;
-/** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV). */
-export const PIPE_MARK = { pipeV: 2 } as const;
+/** Cord and wool: laid down they come to rest as a bundle of strands does, over themselves where they cross (CraftLayer.cordSim, craftbox/rest.ts). */
+export const REST_MARK = { cordSim: 1 } as const;
+/** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV); the fur of one that stands as dense as a real one (furV). */
+export const PIPE_MARK = { pipeV: 2, furV: 1 } as const;
 /** Cotton wool that nothing shows through: a wad with a skin of fine fibres (CraftLayer.cottonV). */
 export const COTTON_MARK = { cottonV: 2 } as const;
+/** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
+export const TAPE_FLAKES = 2 as const;
 /** The brighter metal of poured glitter (glitter/render/look.ts). */
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */
 export const WRITTEN_EDGE = 4 as const;
-/** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts). */
-export const WRITTEN_FLOW = 1 as const;
+/** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts). */
+export const WRITTEN_FLOW = 2 as const;
 /** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
 export const WRITTEN_BITE = 1 as const;
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */
@@ -43,7 +47,7 @@ export function glueLaid(glue: GlueTypeId, skill: number): NonNullable<GlueLayer
   return {
     v: 1,
     skill,
-    ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const } : {}),
+    ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const, thread: 1 as const } : {}),
     ...(glue === 'glitter-glue' ? { gel: 2 as const } : {}),
     ...(glue === 'pva' || glue === 'glue-stick' ? { film: 1 as const } : {}),
   };

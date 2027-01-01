@@ -2,6 +2,7 @@
  * The sign by a stuck piece (moveWords.ts). It takes no clicks and goes with the picked pieces: under them (the turning pin
  * is above), or above them for a finger, whose hand lies below; on the other side when there is no room.
  */
+import { memo } from 'react';
 import { layerFrame } from './geometry';
 import { useStore } from '../../state/store';
 import { signText, useMoveSign } from './moveWords';
@@ -11,12 +12,13 @@ const HALF = 130;
 /** Above a piece: clear of the turning pin. */
 const ABOVE = 72;
 
-export function MoveSign({ width, height, near }: { width: () => number; height: () => number; near?: { x: number; y: number } | null }) {
+export const MoveSign = memo(function MoveSign({ width, height, near }: { width: () => number; height: () => number; near?: { x: number; y: number } | null }) {
   const sign = useMoveSign((s) => s.sign);
-  const project = useStore((s) => s.project);
-  const selection = useStore((s) => s.selection);
-  const ui = useStore((s) => s.ui);
-  if (!sign) return null;
+  // (without a sign it asks nothing of the card)
+  const project = useStore((s) => (sign ? s.project : null));
+  const selection = useStore((s) => (sign ? s.selection : null));
+  const ui = useStore((s) => (sign ? s.ui : null));
+  if (!sign || !project || !selection || !ui) return null;
   const corners = project.layers.filter((l) => selection.includes(l.id)).flatMap((l) => layerFrame(project, l)?.corners ?? []);
   if (!corners.length) return null;
   const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]);
@@ -35,4 +37,4 @@ export function MoveSign({ width, height, near }: { width: () => number; height:
       </div>
     </div>
   );
-}
+});

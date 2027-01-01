@@ -9,14 +9,14 @@ import { produce } from 'immer';
 import { groupIndex } from './groups';
 import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerCloner } from './groupsOps';
 import { getPaperType } from './papers';
-import { colouredThrough } from './paperSides';
+import { colouredThrough, hasSkin } from './paperSides';
 import { creaseView } from '../crumple/record';
 import { asCut, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
 import type { GroupSet } from './groups';
-import type { BurnMap } from './burn';
+import { mirrorBurn, type BurnMap } from './burn';
 import type { SpillMap } from './spill';
-import type { Pokes } from './pokes';
+import { mirrorPokes, type Pokes } from './pokes';
 import type { Pinches } from './pinches';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
@@ -46,7 +46,7 @@ const WHOSE = {
   sewnBack: 'card', format: 'card', version: 'card', id: 'card', name: 'card', createdAt: 'card', updatedAt: 'card', styleId: 'card', canvas: 'card',
   lighting: 'card', finish: 'card', candle: 'card', opening: 'card', sheets: 'card', popup: 'card', show: 'card', puppet: 'card', advent: 'card',
   pieceDefaults: 'card', crease: 'card', dryFitMoves: 'card', editMode: 'card', desk: 'card', quick: 'card', burnedAs: 'card', edgeSeen: 'card',
-  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', assets: 'card', referenceAssetIds: 'card',
+  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', leggedAs: 'card', measuredAs: 'card', woodAs: 'card', backedAs: 'card', sheenAs: 'card', assets: 'card', referenceAssetIds: 'card',
 } as const satisfies Record<keyof Project, 'page' | 'mark' | 'card' | 'named'>;
 type Whose<W> = { [K in keyof typeof WHOSE]: (typeof WHOSE)[K] extends W ? K : never }[keyof typeof WHOSE];
 export type PagePart = Whose<'page' | 'mark'>;
@@ -154,13 +154,42 @@ export function withFace(bg: Background, face: PageFace): Background {
   return { ...next, ...face };
 }
 
+const isInside = (page: PageId): boolean => page === 'inside-left' || page === 'inside-right';
+
+const plain = new WeakMap<Background, Background>(), drawn = new WeakMap<object, object>();
+/**
+ * A page that shows the back of a sheet with a skin (gold card, glitter card, gift wrap) as it is drawn: plain pale card, no mirror and no
+ * glitter. For drawing only: the card keeps its one paper. The same card gives the same object.
+ */
+export function asBackSide<P extends Pick<Project, 'background' | 'opening' | 'backedAs'>>(p: P): P {
+  const bg = p.background, type = getPaperType(bg.paper.type);
+  if (!p.backedAs || !hasSkin(type) || !(bg.behind || (p.opening && isInside(p.opening.open)))) return p;
+  const had = drawn.get(p);
+  if (had) return had as P;
+  let back = plain.get(bg);
+  if (!back) {
+    back = { ...bg, paper: { ...bg.paper, type: 'cardstock', tint: null, thicknessMm: bg.paper.thicknessMm ?? type.thicknessMm } };
+    delete back.behind;
+    delete back.paper.gloss;
+    plain.set(bg, back);
+  }
+  const made = { ...p, background: back };
+  drawn.set(p, made);
+  return made;
+}
+
 /** A face nothing has been done to: the other side of the sheet the front is on (model/paperSides.ts), or the paper's own colour. */
-function freshFace(p: Project): PageFace {
+function freshFace(p: Project, page: PageId): PageFace {
   const paper = p.background.paper;
   const type = getPaperType(paper.type);
   const front = openPage(p) === 'front' ? p.background : (p.opening?.parked.front?.face ?? p.background);
+  // (one sheet: its skin is on the outside, front and back; inside is its plain back)
+  if (p.backedAs && hasSkin(type)) return { color: isInside(page) ? type.backColor : front.imageAssetId ? type.baseColor : front.color, imageAssetId: null };
   return { color: type.dyedThrough || colouredThrough(type, !!front.imageAssetId) ? front.color : (paper.tint ?? type.baseColor), imageAssetId: null };
 }
+
+/** The colour of a page nobody has done anything to. */
+export const blankColour = (p: Project, page: PageId): RGB => freshFace(p, page).color;
 
 function openContent(p: Project): PageContent {
   return { face: faceOf(p.background), layers: p.layers, ...partsOf(p) };
@@ -169,11 +198,11 @@ function openContent(p: Project): PageContent {
 /** The content of any page; a page not yet used is blank. */
 export function pageContent(p: Project, page: PageId): PageContent {
   if (page === openPage(p)) return openContent(p);
-  return p.opening?.parked[page] ?? { face: freshFace(p), layers: [] };
+  return p.opening?.parked[page] ?? { face: freshFace(p, page), layers: [] };
 }
 
 function isUnused(p: Project, c: PageContent): boolean {
-  const fresh = freshFace(p);
+  const fresh = freshFace(p, openPage(p));
   return !c.layers.length && !PAGE_MARKS.some((k) => c[k]) && !c.face.imageAssetId && c.face.color === fresh.color;
 }
 
@@ -198,6 +227,7 @@ export function switchPage(p: Project, page: PageId): Project {
 export function pageProject(p: Project, page: PageId): Project {
   if (!p.opening) return p;
   const next = { ...switchPage(p, page) };
+  if (p.backedAs && isInside(page) && hasSkin(getPaperType(next.background.paper.type))) next.background = { ...next.background, behind: true };
   if (p.crease) next.crease = { ...p.crease, view: creaseView(p.crease, page, p.opening.fold) };
   delete next.opening;
   // (a page on its own still shows the back of what is sewn through it)
@@ -217,10 +247,30 @@ export function allLayers(p: Pick<Project, 'layers' | 'opening'>): Layer[] {
   return [...p.layers, ...Object.values(p.opening.parked).flatMap((c) => c.layers)];
 }
 
-/** Fold the card (or change how it is folded). */
+/**
+ * Fold the card (or change how it is folded). A hole goes through the leaf: what was poked or burnt into the front before is on the page
+ * behind it from the first moment, seen from there, as it is when it is made in a folded card (holes/make.ts, burn/grid.ts).
+ */
 export function foldCard(p: Project, fold: FoldKind): Project {
-  if (p.opening) return p.opening.fold === fold ? p : { ...p, opening: { ...p.opening, fold } };
-  return { ...p, opening: { v: OPENING_VERSION, fold, open: 'front', parked: {} } };
+  if (p.opening?.fold === fold) return p;
+  const next: Project = p.opening ? { ...p, opening: { ...p.opening, fold } } : { ...p, opening: { v: OPENING_VERSION, fold, open: 'front', parked: {} }, ...(p.dustedAs === 1 ? { dustedAs: 2 } : {}) }; // (new pages: each with dust of its own, the front as it was)
+  // (only the front's leaf: the back and the page behind it are turned over the same way in both folds)
+  const front = pageContent(p, 'front'), behind = OTHER_FACE.front, inside = pageContent(next, behind);
+  const over = (f: FoldKind): ['x' | 'y', number] => { const axis = otherFaceAxis(f, 'front'); return [axis, axis === 'x' ? p.canvas.widthPx : p.canvas.heightPx]; };
+  const pokes = (list: Pokes['list'], f: FoldKind): Pokes['list'] => { const [axis, size] = over(f); return mirrorPokes(list, size, axis); };
+  const burnt = (m: BurnMap, f: FoldKind): BurnMap => { const [axis, size] = over(f), r = mirrorBurn(m, size, axis); return m.met ? { ...r, met: m.met } : r; };
+  const was = p.opening?.fold, had = was && inside.pokes ? pokes(pokes(inside.pokes.list, was), fold) : [];
+  const list = [...had, ...pokes((front.pokes?.list ?? []).filter((q) => !had.some((o) => o.n === q.n)), fold)];
+  // (a mark without its picture has no hole to take along)
+  const burn = was && inside.burn?.data ? burnt(burnt(inside.burn, was), fold) : front.burn?.data ? burnt(front.burn, fold) : undefined;
+  if (!list.length && !burn) return next;
+  return withPageContent(next, behind, { ...inside, ...(list.length ? { pokes: { v: 1, list } } : {}), ...(burn ? { burn } : {}) });
+}
+
+/** The card with another content on this page. */
+function withPageContent(p: Project, page: PageId, c: PageContent): Project {
+  const o = p.opening!;
+  return page === o.open ? withOpenContent(p, c, o) : { ...p, opening: { ...o, parked: { ...o.parked, [page]: c } } };
 }
 
 /** A single card again: the front stays, the other pages go. */

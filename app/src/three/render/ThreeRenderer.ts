@@ -526,12 +526,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    * as something else is made since. The next picture with a pose finds the page ready.
    */
   async poseSoon<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>): Promise<T | undefined> {
-    const { input: asked, key, swell } = this.sceneAsk(input, true), { background } = input.project, now = this.scene, { builder } = this;
+    const { input: asked, key, swell } = this.sceneAsk(input, true, false), { background } = input.project, now = this.scene, { builder } = this;
     const { light } = this.sceneLight(input, background.paper.thicknessMm ?? getPaperType(background.paper.type).thicknessMm);
     const had = now && now.key.length === key.length && key.every((v, i) => v === now.key[i]) ? now.built : null;
     this.posing?.cancel();
-    const job = runInSteps((function* () {
-      const built = had ?? (yield* builder.buildSteps(asked, { light, swell }));
+    // (its hot glue comes later, as in every picture on screen)
+    const off = this.putOff(), job = runInSteps((function* () {
+      const built = had ?? off.note(yield* builder.buildSteps(asked, { light, swell, later: off.later }));
       return { built, made: yield* make(built, asked, light) };
     })(), { urgency: SOON });
     this.posing = job;
@@ -767,20 +768,20 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const { project } = input;
     const thick = project.background.paper.thicknessMm ?? getPaperType(project.background.paper.type).thicknessMm;
     const { light, cam } = this.sceneLight(input, thick);
-    const off = this.pose ? undefined : this.putOff();
+    const off = this.putOff();
     // (its hot glue first, off the page: the quick shapes, then the map; the view before stays on screen meanwhile)
-    for (let n = 0; off && n < 4 && !this.gone; n++) {
-      const wait = this.builder.hotGlue(this.sceneAsk(input).input);
+    for (let n = 0; n < 4 && !this.gone; n++) {
+      const wait = this.builder.hotGlue(this.toBuild(this.sceneAsk(input).input));
       if (!wait) break;
       await Promise.race([wait, new Promise((r) => setTimeout(r, GLUE_WAIT_MS))]);
     }
     if (this.gone) return;
     const ask = this.sceneAsk(input), shapes = hotSimGeneration();
-    this.building = runInSteps(this.builder.buildSteps(ask.input, { light, swell: ask.swell, later: off?.later }), { urgency: SOON });
+    this.building = runInSteps(this.builder.buildSteps(this.toBuild(ask.input), { light, swell: ask.swell, later: off.later }), { urgency: SOON });
     const built = await this.building.done;
     this.building = null;
     if (!built || this.gone) return;
-    off?.note(built);
+    off.note(built);
     await this.paperFirst(input, built);
     await warm;
     if (this.gone || this.kit.gl.isContextLost()) return;
@@ -815,14 +816,19 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   /** What a built scene depends on, and the card as it is built from. */
-  private sceneAsk(input: RenderInput, pose = !!this.pose): { input: RenderInput; key: unknown[]; swell: PaintSwell | null } {
+  private sceneAsk(input: RenderInput, pose = !!this.pose, apart = !!this.pose?.apart): { input: RenderInput; key: unknown[]; swell: PaintSwell | null } {
     const key = super.sceneKey(input, 0);
     const swell = this.swellOf(input.project);
     key.push(swell?.key);
     // (a crumpled card that stands open: its leaves meet at a straight fold)
     if (pose && input.project.crease) input = { ...input, project: straightEdge(input.project) };
     if (input.project.crease) key.push(pose);
+    if (apart) key.push('apart');
     return { input, key, swell };
+  }
+  /** What the builder is given: a picture that is put together elsewhere has none of its pieces built here (ScenePose.apart). */
+  private toBuild(input: RenderInput): RenderInput {
+    return this.pose?.apart ? { ...input, layers: [] } : input;
   }
 
   /** No pictures of a held piece (Renderer.heldFor): the sheets themselves are moved here (heldScene). */
@@ -989,11 +995,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     input = held?.input ?? asked;
     const old = held ? this.scene : this.rebuilt(input, key, shapes, light, swell);
     // (as old as it is while the new one is on its way: rebuilt)
-    const off = this.want.spread && !this.filing && !pose ? this.putOff() : undefined;
+    const off = this.want.spread && !this.filing ? this.putOff() : undefined;
     const same = !held && !!old && (!!this.again || (!!this.anew && given === old.raw) || (old.key.length === key.length && key.every((v, i) => v === old.key[i]))) && (!!off || !this.behind.has(old.built));
     const ready = this.ahead && !held && !same && this.ahead.key.length === key.length && key.every((v, i) => v === this.ahead!.key[i]) ? this.ahead.built : null;
     if (pose && !same) this.ahead = null;
-    const fresh = held || same ? null : ready ?? this.builder.build(input, { light, swell, later: off?.later }), built = held?.scene ?? (fresh ? (off?.note(fresh) ?? fresh) : old!.built);
+    const fresh = held || same ? null : ready ?? this.builder.build(this.toBuild(input), { light, swell, later: off?.later }), built = held?.scene ?? (fresh ? (off?.note(fresh) ?? fresh) : old!.built);
     const glue = this.behind.get(built);
     if (glue) this.lack('the shape of the hot glue', glue);
     const scene = held ? held.scene : same && old!.pose === pose?.key ? old!.scene : pose ? pose.apply(built, input, light) : built;
@@ -1059,7 +1065,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     let old = this.scene;
     // (nothing differs but the count of those shapes)
     const onlyShapes = () => !!old && old.shapes !== undefined && old.key.length === key.length && key.every((v, i) => v === old!.key[i] || (v === shapes && old!.key[i] === old!.shapes));
-    if (!this.want.spread || this.filing || this.pose || !onlyShapes()) {
+    if (!this.want.spread || this.filing || !onlyShapes()) {
       this.again?.job.cancel();
       this.again = null;
       return old;
@@ -1071,7 +1077,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       this.again = null;
     }
     if (!this.again && old!.shapes !== shapes) {
-      const off = this.putOff(), job = runInSteps(this.builder.buildSteps(input, { light, swell, later: off.later }), { urgency: SOON });
+      const off = this.putOff(), job = runInSteps(this.builder.buildSteps(this.toBuild(input), { light, swell, later: off.later }), { urgency: SOON });
       const next: NonNullable<ThreeRenderer['again']> = { job, key, shapes, built: null };
       this.again = next;
       void job.done.then((built) => {

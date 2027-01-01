@@ -52,7 +52,8 @@ puddle, Lifted edges a curling corner with an underside, Age yellowing with foxi
 **Registry.** `app/src/ui/kit/thumbFx.ts` holds `THUMB_KINDS`, `THUMB_FX` (a record keyed by meaning, such as
 `wonkiness`, `skill`, `glueAmount`) and `thumbFxProps(key)`. `Slider` gets a REQUIRED prop `fx: ThumbFxKey`, and writes
 `data-fx-key` on `.pk-slider`. The same meaning looks the same everywhere (Skill in the Cut section, the cutting mat and
-the skill mixer; Brush size in the toolbar and the mat). A new slider writes `fx="wrinkles"`; if nothing fits it adds a
+the skill mixer, with a drawing of its own for each task: gluing, lettering, writing, tearing, folding and so on are modes
+of the kind `cut`, clumsy at the left end and perfect at the right; Brush size in the toolbar and the mat). A new slider writes `fx="wrinkles"`; if nothing fits it adds a
 row to `THUMB_FX` reusing a kind and mode, and a brand-new look adds a kind, its rules in `thumbFx.css` and a gallery
 row. The capture sliders get an `fx` field on `SliderCtl`, set in the `slider()` helper from a table keyed by
 `block.field`.

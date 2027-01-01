@@ -59,14 +59,13 @@ await withDemo({ width: 1440, height: 900, dpr: 1, setup: (h) => openStrip(h.pag
     const input = e.renderInput(e.project);
     const rl = input.layers.find((x) => x.built && x.layer.kind !== 'tape' && x.layer.kind !== 'glue');
     const piece = rl.built.pieces[0];
-    const f = piece.fields;
-    const saved = new Float32Array(f);
+    // (what is known of a lift is kept by the fields: others are looked at anew, build/lift.ts)
+    const own = piece.fields, f = new Float32Array(own);
     for (let i = 3; i < f.length; i += 4) f[i] = 0;
     f[3 + 4 * Math.floor(f.length / 8)] = 0.5; // one texel with a half lift
-    r.pieceLift.delete(piece);
+    piece.fields = f;
     const v = r.edgeRingReachMm(input, e.project);
-    f.set(saved);
-    r.pieceLift.delete(piece);
+    piece.fields = own;
     return v;
   });
   rep.check('G17', 'a lifted corner (lift field 0.5) widens the reach over the flat sheet', lifted > flat + 0.3, { lifted: r3(lifted), flat: r3(flat) });

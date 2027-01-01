@@ -805,7 +805,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     cancelAi();
     autoPick.current = null;
     setHintWait(false);
-    if (doc.keepItem()) setNote(`Kept as piece ${doc.items.length}. Now select the next thing, or cut them all out.`);
+    const at = (doc.home ?? doc.items.length) + 1;
+    if (doc.keepItem()) setNote(`Kept as piece ${at}. Now select the next thing, or cut them all out.`);
   };
 
   // --- commit ----------------------------------------------------------------------------
@@ -834,10 +835,16 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     }
   };
 
-  const requestClose = useCallback(() => {
-    if (doc?.edited && !committing) setConfirmClose('close');
-    else closeDialog();
-  }, [doc, committing, closeDialog]);
+  /** Closing throws a selection away: it is asked first, on the mat itself, so the sheet stays until the answer (Dialog's own controls ask here). */
+  const mayClose = useCallback(() => {
+    if (!doc?.edited || committing) return true;
+    setConfirmClose('close');
+    return false;
+  }, [doc, committing]);
+  const requestClose = () => {
+    if (mayClose()) closeDialog();
+  };
+  const keepCutting = () => setConfirmClose(null);
 
   /** Another picture on the mat. The kept pieces belong to this one: they are not thrown away without asking. */
   const changePhoto = (id: string | null) => {
@@ -853,8 +860,8 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   };
 
   // --- keyboard ----------------------------------------------------------------------------
-  const keyState = useRef({ undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview, keep });
-  keyState.current = { undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview, keep };
+  const keyState = useRef({ undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview, keep, confirmClose, keepCutting });
+  keyState.current = { undo, redo, chooseTool, setBrushPx, doc, op, setShowPreview, keep, confirmClose, keepCutting };
   useEffect(() => {
     // sliders and tick boxes are not typing: the mat's keys keep working after you touch one
     const isTyping = (t: EventTarget | null) =>
@@ -863,6 +870,13 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     const onKey = (e: KeyboardEvent) => {
       const k = keyState.current;
       const ctrl = e.ctrlKey || e.metaKey;
+      // Escape answers the question whether to throw the pieces away: no
+      if (e.key === 'Escape' && k.confirmClose) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        k.keepCutting();
+        return;
+      }
       if (ctrl && (e.key === 'z' || e.key === 'Z')) {
         if (isTyping(e.target)) return;
         e.preventDefault();
@@ -968,7 +982,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const aiOff = !segOk && (ai.state === 'online' || ai.state === 'offline');
 
   return (
-    <Dialog title={title} onClose={requestClose} width="95vw" className="cm-dialog">
+    <Dialog title={title} onClose={closeDialog} mayClose={mayClose} width="95vw" className="cm-dialog">
       <div
         ref={rootRef}
         className={`cm-root ${dragOver ? 'is-drop' : ''}`}
@@ -1091,7 +1105,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                   onPick={(i) => {
                     cancelAi();
                     doc.editItem(i);
-                    setNote(`Piece ${i + 1} is selected again: change it, then keep it or cut out.`);
+                    setNote(`Piece ${doc.home! + 1} is selected again: change it, then keep it or cut out.`);
                   }}
                   onRemove={(i) => doc.removeItem(i)}
                   onMoved={() => setNote(null)}
@@ -1390,9 +1404,9 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
               </div>
               <div className="cm-cutbar-go">
                 {confirmClose ? (
-                  <div className="cm-confirm" data-level-chrome="note">
+                  <div className="cm-confirm" role="alert" data-level-chrome="note">
                     <span>{doc?.items.length ? `Throw away ${pieceCount > 1 ? `these ${pieceCount} pieces` : 'this piece'}?` : 'Throw away this selection?'}</span>
-                    <Button size="sm" onClick={() => setConfirmClose(null)}>
+                    <Button size="sm" autoFocus onClick={keepCutting}>
                       Keep cutting
                     </Button>
                     <Button size="sm" variant="danger" onClick={discard}>

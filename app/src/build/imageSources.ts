@@ -85,6 +85,7 @@ export async function imageSources(layer: ImageLayer, ctx: SourceContext): Promi
       key: 'main',
       ...('frame' in frame && skill >= 0.5 && skill < 0.75 ? { handSkill: 0.75 } : {}),
       mask,
+      ...(layer.maskAssetId ? { cutOut: true as const } : {}),
       subject: found ? new DeferredMask(w, h, { mask: found, crop }) : undefined,
       originX: -w / 2,
       originY: -h / 2,

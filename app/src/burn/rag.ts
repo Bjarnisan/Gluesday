@@ -3,6 +3,7 @@
  * ragged, how far in it is black and brown, and how the rim curls. The burn map (burn/grid.ts), the pictures (burn/look.ts), the live view
  * (burn/view.ts, as a texture) and the 3D sheets all read this one tile, so a hole keeps its shape from view to view.
  */
+import { finish } from '../util/steps';
 import { hash } from './noise';
 
 /** Texels along a side of the tile, and their size, mm: it repeats after 128 mm. */
@@ -35,10 +36,13 @@ const smooth = (a: number, b: number, v: number): number => {
 
 let tile: Float32Array | null = null;
 /** The tile, RAG_PARTS numbers to a texel, row after row. Made when a fire is first drawn. */
-export function ragTile(): Float32Array {
+export const ragTile = (): Float32Array => tile ?? finish(ragTileSteps());
+/** ragTile() in small parts, for whoever can wait. */
+export function* ragTileSteps(): Generator<void, Float32Array> {
   if (tile) return tile;
   const out = new Float32Array(RAG_N * RAG_N * RAG_PARTS);
-  for (let j = 0; j < RAG_N; j++)
+  for (let j = 0; j < RAG_N; j++) {
+    if (j % 64 === 63) yield;
     for (let i = 0; i < RAG_N; i++) {
       const x = (i + 0.5) * RAG_MM, y = (j + 0.5) * RAG_MM, o = (j * RAG_N + i) * RAG_PARTS;
       // one side of a hole is nearly smooth, another ragged; and one hole is calmer all round than the next
@@ -48,6 +52,7 @@ export function ragTile(): Float32Array {
       // (a card lies on something: its rim comes up more than it goes down)
       out[o + 3] = Math.max(-0.5, Math.min(1, 0.3 + 1.3 * wave(x, y, 13, 31) + 0.5 * wave(x, y, 5.5, 32)));
     }
+  }
   return (tile = out);
 }
 

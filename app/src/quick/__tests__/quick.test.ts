@@ -1,6 +1,10 @@
 /** The choices of the quick card on top of composeCard: what a change touches, what it leaves alone, what a file may hold. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../../model/factory';
 import type { Layer, Project } from '../../model/types';
+import { hasOlderLook } from '../../project/newestLook';
+import { inTheLookOf } from '../../project/sameLook';
+import { updateCard } from '../../project/updateCard';
 import { normalizeProject } from '../../project/zip';
 import { useStore } from '../../state/store';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, placePart, setAskFirst, startCard, takeOff, wordsFor } from '../actions';
@@ -274,5 +278,78 @@ describe('a cut-out is trusted only when it is one whole thing', () => {
     expect(trustedBox(mask([0, 40, 100, 100]))).toBeNull(); // touches both sides
     expect(trustedBox(mask([40, 40, 60, 60]))).toBeNull(); // too small
     expect(trustedBox(mask([10, 10, 45, 90], [55, 10, 90, 80]))).toBeNull(); // two things
+  });
+});
+
+describe('an old card that is made anew by a choice', () => {
+  const picture = (id: string) => ({ asset: { id, kind: 'source' as const, name: id, mime: 'image/jpeg', createdAt: 0, width: 1600, height: 1200 } });
+  const CHANGES: [string, () => Promise<boolean>][] = [
+    ['other words', () => change({ words: 'Happy birthday dear old friend' }, 'Words')],
+    ['words so long that a printed note comes', () => change({ words: 'Happy birthday\nWe hope that you have a very fine day with cake and candles and all of your friends, and that the sun shines on you from the morning to the evening.' }, 'Words')],
+    ['another maker', () => change({ skill: 'daycare' }, 'Level')],
+    ['a photo', () => change({ photos: [picture('one')] }, 'Photo')],
+    ['another photo', () => change({ photos: [picture('two'), picture('three')] }, 'Photos')],
+    ['no photo', () => change({ photos: [] }, 'No photo')],
+    ['another shape', () => anotherShape('hero')],
+    ['another colour', () => anotherColour('hero')],
+    ['another card colour', () => change({ set: 2 }, 'Card colour')],
+    ['other letters', () => change({ letters: 1 }, 'Letters')],
+    ['another one', () => anotherOne()],
+    ['another occasion', () => changeOccasion('christmas')],
+  ];
+  const cardMarks = (p: Project) => Object.fromEntries(Object.keys(NEW_CARD_MARKS).map((k) => [k, p[k as keyof Project]]));
+  const pieceMarks = (p: Project) => p.layers.map((l) => { const m = l as unknown as Record<string, unknown>; return l.kind === 'text' ? [m.handV, m.drawV, m.clipV] : [m.handV, m.drawV]; });
+  /** The open card as a version of long ago saved it, `drawV` as it was then. */
+  const age = (drawV: number | undefined): void => {
+    const p = structuredClone(card()) as unknown as Record<string, unknown> & { layers: Record<string, unknown>[] };
+    for (const k of Object.keys(NEW_CARD_MARKS)) delete p[k];
+    if (drawV) Object.assign(p, { burnedAs: 1, foldedAs: 1, dustedAs: 1 });
+    for (const l of p.layers) { delete l.clipV; delete l.handV; if (drawV) l.drawV = drawV; else delete l.drawV; }
+    useStore.getState().setProject(p as unknown as Project);
+  };
+
+  it.each([[undefined], [4]])('keeps its look at every one of them (pieces drawn as %s), until it is updated', async (drawV) => {
+    age(drawV);
+    const was = cardMarks(card()), piece = [undefined, drawV];
+    expect(hasOlderLook(card())).toBe(true);
+    const seen = new Set<string>();
+    for (const [name, go] of CHANGES) {
+      const before = card();
+      expect(await go(), name).toBe(true);
+      expect(card(), name).not.toBe(before);
+      expect(cardMarks(card()), name).toEqual(was);
+      for (const m of pieceMarks(card())) expect(m.slice(0, 2), name).toEqual(piece);
+      for (const l of card().layers) { seen.add(l.kind); if (l.kind === 'text') expect(l.clipV, name).toBeUndefined(); }
+      // (it is still the card this view made: the next choice is not asked about)
+      expect(isAsMade(card()), name).toBe(true);
+    }
+    expect([...seen].sort()).toEqual(['image', 'shape', 'text']);
+    updateCard();
+    expect(hasOlderLook(card())).toBe(false);
+    expect(await change({ skill: 'master' }, 'Level')).toBe(true);
+    expect(hasOlderLook(card())).toBe(false);
+  });
+
+  it('a new card has all of today\'s marks, before and after each of them', async () => {
+    for (const [name, go] of [['new', () => Promise.resolve(true)] as (typeof CHANGES)[number], ...CHANGES]) {
+      expect(await go(), name).toBe(true);
+      expect(cardMarks(card()), name).toEqual(NEW_CARD_MARKS);
+      for (const m of pieceMarks(card())) expect(m, name).toEqual(m.length > 2 ? [NEW_PIECE_MARKS.handV, NEW_PIECE_MARKS.drawV, NEW_PIECE_MARKS.clipV] : [NEW_PIECE_MARKS.handV, NEW_PIECE_MARKS.drawV]);
+      expect(hasOlderLook(card()), name).toBe(false);
+    }
+    // really starting a new card on an old one
+    age(4);
+    startCard({ theme: 'birthday', skill: 'weekend', lang: 'en' });
+    expect(cardMarks(card())).toEqual(NEW_CARD_MARKS);
+  });
+
+  it('a card without a piece, or one with pieces of two times, goes by what is there', async () => {
+    const p = card(), bare: Project = { ...p, layers: [], leggedAs: undefined };
+    for (const l of inTheLookOf(p, bare).layers) expect([l.handV, (l as { drawV?: number }).drawV]).toEqual([undefined, undefined]);
+    expect(inTheLookOf(p, { ...p, layers: [] })).toEqual(p);
+    // one piece brought from elsewhere was drawn earlier: it stays so, the others stay as they are, and what is new goes with the oldest
+    const [a, ...rest] = p.layers.filter((l) => l.kind === 'shape'), mixed: Project = { ...p, layers: [{ ...a, drawV: 3 } as Layer, ...rest] };
+    const out = inTheLookOf({ ...p, layers: [a, rest[0], { ...rest[0], id: 'other' }] }, mixed).layers as { drawV?: number }[];
+    expect(out.map((l) => l.drawV)).toEqual([3, NEW_PIECE_MARKS.drawV, 3]);
   });
 });

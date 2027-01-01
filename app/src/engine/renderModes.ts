@@ -78,6 +78,8 @@ export interface ScenePose {
   apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
   /** The card has changed and its pages are still being made ready: the picture stays of the card from before. */
   readonly late?: boolean;
+  /** The picture is put together from scenes of its own (the pop-up card): `scene` is the bare card, no piece of it is built for nothing. */
+  readonly apart?: boolean;
   /** Where the corner of the card that is edited lies in the posed scene (world x, y): the desk goes with it. Absent = (0, 0). */
   readonly desk?: readonly [number, number];
 }
@@ -87,10 +89,19 @@ export interface EngineRenderer {
   /** Prepare without blocking; no frame is asked for before it settles. */
   warmUp?(): Promise<void>;
   /** Before warmUp() is through: when the card that `card` gives can be drawn, whole. Absent: when warmUp() is through. */
-  warmFor?(card: () => { project: Project; beside: readonly Layer[] } | null): Promise<void>;
-  /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, sheetFor). */
-  stillFor?(project: Project, beside?: readonly Layer[]): Promise<unknown>[];
-  sheetFor?(project: Project): Promise<unknown> | null;
+  warmFor?(card: () => { project: Project; beside: readonly Layer[]; S?: number } | null): Promise<void>;
+  /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, sheetFor). `S`: zoom x dpr. */
+  stillFor?(project: Project, beside?: readonly Layer[], S?: number): Promise<unknown>[];
+  sheetFor?(project: Project, beside?: readonly Layer[], S?: number): Promise<unknown> | null;
+  /** Drawing in software, programs wait for their turn (render/programSteps.ts): this card needs its own now; so does
+   * this tool; somebody waits for all. */
+  wantFor?(project: Project, beside?: readonly Layer[]): void;
+  wantTool?(tool: 'tape' | 'glue'): void;
+  hurry?(): Promise<void> | null;
+  /** Are some still waiting for their turn (the page out of sight, a hand at work)? Then a long warm-up is no fault. */
+  takesTurns?(): boolean;
+  /** Another card was opened: what its first picture needs beside the pieces is begun. */
+  foresee?(project: Project): void;
   /** The picture on screen may be drawn by stand-ins: nothing is to be kept of it. */
   standsIn?(): boolean;
   /** What is still being made after the start, and who wants to hear when something of it has come. */

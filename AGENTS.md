@@ -25,7 +25,7 @@ Card and program
 - `model` what a card is: types, papers, glues, skill, defaults; pure, no screen. `state` the store and the actions on it.
 - `project` files, autosave, start, last card, history. `export` files for print and picture. `quick` the quick card.
 - `engine` between store and views; when to draw. `util` randomness, work in steps. `geometry` polygons, distance fields.
-- `diag` log, crash notes. `gpu` a lost graphics card. `assets` pictures in a card. `color` photo colours.
+- `diag` log, crash notes. `gpu` a lost graphics card, or none at all. `assets` pictures in a card. `color` photo colours.
 - `parts` a card made from a photo. `ai` talks to `backend`. `sound` every sound. `harness` test scenes for the browser.
 Paper and what lies on it
 - `build` pieces: print, watercolour, folds, workers. `cut` how a hand cuts and tears. `fonts` paper letters. `sheet` how paper lies.
@@ -54,10 +54,15 @@ The type check names every table that lacks a row. These are the places it does 
 - **A menu entry:** `ui/menus/MenuBar.tsx`, what it does in `ui/menus/actions.ts`; on a right click `ui/viewport/ContextMenu.tsx`. The
   exact list is in `ui/menus/__tests__/menuBarItems.test.tsx`.
 - **A setting of a piece:** `ui/panels/KindProps.tsx` or `ui/panels/LookSections.tsx`, with a level (`ui/level/Setting.tsx`).
+- **A control in the properties of a piece:** the panel stays when another piece is picked. What it edits is asked when it is used
+  (`ui/panels/who.ts`); a control with a state of its own begins anew by `ui/kit/anew.ts`. `ui/panels/__tests__/panelStays.test.tsx` asks.
+- **Something a row of the Layers list shows:** `ui/panels/listView.ts` (the rows ask the store nothing themselves; what it leaves out of
+  `sameForRow` and the facts is not drawn when it changes). `ui/panels/__tests__/pageWork.test.tsx` holds how much is drawn.
 - **Something that shows on the card:** all three views, or say which are left out. `three/scene3d/__tests__/everyKind.test.ts` and
   `raytrace/__tests__/everyKind.test.ts` ask.
 
 ## Rules that tests hold
+- What the start need not read comes `later` (`util/later.tsx`), not by React's `lazy` where it is the first thing to show: `util/__tests__/later.test.tsx`.
 - Skill has two scales: the ladder (what is stored and shown) and `Research` (what the cutting tables take, a type of its own); turn it with
   the functions of `model/skill.ts`, never read `cut.skill` raw: `model/__tests__/cutSkillReads.test.ts`.
 - A new field of a card: say in `WHOSE` (`model/pages.ts`) whether each page has its own; turning, saving and clearing go by that list.
@@ -73,8 +78,8 @@ The type check names every table that lacks a row. These are the places it does 
 - `npx tsc --noEmit -p tsconfig.json`. The tests a change needs: `node scripts/near.mjs`
   (`--since main`, or file names; prints only what failed). All: `npx vitest run` (12 to 40 minutes).
 - `npm run dev`, then in the browser, all taking `--base <address>`: zoom and pan `app/tests/zoom` (see its README), speed `app/tests/perf`
-  (`zoomdraws.mjs` drawings in a zoom, `behind.mjs` lag behind the pointer, `frames.mjs` a drag, `firstmoves.mjs` after loading,
-  `start.mjs` start-up, `changes3d.mjs` large changes in 3D paper, `programs.mjs` shaders), stops of the page while something burns `app/tests/burn/stops.mjs`, where burnt tape ends in Standard `app/tests/burn/tapeEnds.mjs`, windows and tools `app/tests/ui`, memory and size `app/tests/budget`.
+  (`zoomdraws.mjs` drawings in a zoom, `behind.mjs` lag behind the pointer, `zoomstops.mjs` what stops the page in a zoom or a drag, `frames.mjs` a drag, `firstmoves.mjs` after loading,
+  `firstparts.mjs` what a first start is made of, `start.mjs` start-up, `close.mjs` closing soon after it, `changes3d.mjs` large changes in 3D paper, `wholeskill.mjs` a slider that cuts every piece anew and what its stops are made of, `programs.mjs` shaders, `stops.mjs` how long saving, opening and undo hold the page up, `gluestops.mjs` hot glue on cards that stand and in photos, `pagework.mjs` what React and the store do, no graphics card needed), stops of the page while something burns `app/tests/burn/stops.mjs`, where burnt tape ends in Standard `app/tests/burn/tapeEnds.mjs`, windows and tools `app/tests/ui`, memory and size `app/tests/budget` (`heap.mjs` who holds the page's memory).
 - Helper: `backend/dev.ps1`; its tests are plain scripts in `backend/tests`.
 
 ## Before you say it is done

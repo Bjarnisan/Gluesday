@@ -37,7 +37,7 @@ export function placeWords(k: number, n: number): string {
 
 export function KeptPieces(props: {
   doc: MatDoc;
-  /** Something is selected besides the kept pieces: it is cut too, and lies above them all. */
+  /** Something is selected besides the kept pieces: it is cut too, and lies above them all, or in its own place when it was one of them. */
   selecting: boolean;
   onPick: (i: number) => void;
   onRemove: (i: number) => void;
@@ -74,6 +74,9 @@ export function KeptPieces(props: {
     listRef.current?.querySelector<HTMLElement>(`[data-piece="${keyOf(want)}"]`)?.focus();
   });
 
+  /** With the piece that is being changed, which keeps its place among them. */
+  const total = () => doc.items.length + (selecting && doc.home !== null ? 1 : 0);
+
   /** Moves item `i` to place `to` of doc.items (0 = underneath). */
   const move = (i: number, to: number) => {
     const item = doc.items[i];
@@ -81,12 +84,12 @@ export function KeptPieces(props: {
     const end = Math.max(0, Math.min(doc.items.length - 1, to));
     focusOn.current = item;
     if (end === i) {
-      say(`Piece ${i + 1} is already ${to > i ? 'on top of the kept pieces' : 'underneath'}.`);
+      say(`Piece ${doc.numberOf(i)} is already ${to > i ? 'on top of the kept pieces' : 'underneath'}.`);
       return;
     }
     doc.moveItem(i, end);
     props.onMoved();
-    say(`Moved ${end > i ? 'up' : 'down'}. It is now piece ${placeWords(end + 1, doc.items.length)}.`);
+    say(`Moved ${end > i ? 'up' : 'down'}. It is now piece ${placeWords(doc.numberOf(end), total())}.`);
   };
 
   // Escape puts a dragged piece back (and does not close the mat); a piece gone meanwhile (Ctrl+Z) ends the drag
@@ -171,14 +174,14 @@ export function KeptPieces(props: {
           <div className="cm-items-head">
             {many ? (
               <>
-                <span className="cm-items-arrow" aria-hidden="true">▲</span> {selecting ? 'On top, below the selection' : 'On top · drag to reorder'}
+                <span className="cm-items-arrow" aria-hidden="true">▲</span> {!selecting ? 'On top · drag to reorder' : doc.home === null ? 'On top, below the selection' : `On top · the selection is piece ${doc.home + 1}`}
               </>
             ) : (
               'Kept pieces · click one to change it'
             )}
           </div>
           {shown.map(({ it, i }, at) => {
-            const held = dragging?.item === it;
+            const held = dragging?.item === it, no = doc.numberOf(i);
             const target = dragging && dragging.to === at ? (at < dragging.from ? ' drop-before' : ' drop-after') : '';
             return (
               <div key={keyOf(it)} className={`cm-item${held ? ' is-held' : ''}${target}`} style={held ? { transform: `translate(${dragging.dx}px, ${dragging.dy}px)` } : undefined}>
@@ -196,20 +199,20 @@ export function KeptPieces(props: {
                   onPointerCancel={() => update(null)}
                   onContextMenu={(e) => many && e.preventDefault()}
                   onKeyDown={(e) => onKeyDown(e, i)}
-                  title={many ? `Change piece ${i + 1}. Drag, or press Alt+Up / Alt+Down, to put it higher or lower` : `Change piece ${i + 1}`}
-                  aria-label={`Change piece ${i + 1}`}
+                  title={many ? `Change piece ${no}. Drag, or press Alt+Up / Alt+Down, to put it higher or lower` : `Change piece ${no}`}
+                  aria-label={`Change piece ${no}`}
                   aria-describedby={many ? `cm-piece-place-${i}` : undefined}
                   aria-keyshortcuts={many ? 'Alt+ArrowUp Alt+ArrowDown ] [' : undefined}
                 >
                   <ItemThumb doc={doc} data={it} />
-                  <span className="cm-item-n">{i + 1}</span>
+                  <span className="cm-item-n">{no}</span>
                 </button>
                 {many && (
                   <span id={`cm-piece-place-${i}`} hidden>
-                    Piece {placeWords(i + 1, n)}. Alt+Up and Alt+Down change which lies on top.
+                    Piece {placeWords(no, total())}. Alt+Up and Alt+Down change which lies on top.
                   </span>
                 )}
-                <button type="button" className="cm-chip-x cm-item-x" onClick={() => props.onRemove(i)} title={`Remove piece ${i + 1}`} aria-label={`Remove piece ${i + 1}`}>
+                <button type="button" className="cm-chip-x cm-item-x" onClick={() => props.onRemove(i)} title={`Remove piece ${no}`} aria-label={`Remove piece ${no}`}>
                   ×
                 </button>
               </div>
