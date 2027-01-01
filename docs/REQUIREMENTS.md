@@ -2188,11 +2188,11 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: by eye beside real crumpled paper.
 - Evidence: as CUT-232.
 
-**CUT-234 · Paper crumples as its thickness and stiffness have it** — *Partly met* (owner: team/next-real-papers) · user
+**CUT-240 · Thick paper crumples as thick paper does** — *Partly met* (owner: team/next-real-papers) · user
 
-- A card crumpled from now on has flat facets between sharp creases, a little bow left in each. Thin paper: narrow facets and many fine creases. Thick paper: wide facets, few creases, standing higher. Cards and sheets crumpled before bake as before, to the bit.
-- Check: `crumple/__tests__/feel.test.ts`; by eye beside real crumpled sheets of thin, ordinary and thick coloured paper.
-- Evidence: `crumple/feel.ts`, `crumple/facets.ts`; the sheet file keeps what it was told (byte 29). Twelve 60 x 84 mm cards stand on their creases 0.82 mm on average on thin paper and 3.09 mm on thick (limit 0.4; before, at the same thicknesses, 0.88 and 1.09); on thin paper one card of the twelve is flat between its waves (0.01 mm; before 0.05). Baking takes as long as before (about 0.3 s for a 5 x 7 card).
+- A thick card crumpled from now on has wide flat facets between a few sharp creases, a little bow left in each, and stands higher. Every other paper, and every card crumpled before, is crumpled and baked as before, to the bit. Still missing: thin paper like the real thing (long crossing creases, small flat faces). Tried twice and not taken; the second try, a net of straight creases laid over the sheet, is in the history of team/next-real-papers.
+- Check: `crumple/__tests__/feel.test.ts`; by eye beside real crumpled sheets of thick coloured paper.
+- Evidence: `crumple/feel.ts`, `crumple/facets.ts`; the sheet file keeps what it was told (byte 29). Twelve 60 x 84 mm cards of thick paper stand on their creases 3.09 mm on average (before, at the same thickness, 1.09).
 
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 

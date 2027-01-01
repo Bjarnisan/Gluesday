@@ -3,7 +3,6 @@ import { bakeSheet } from '../bake';
 import { feelOf } from '../feel';
 import { decodeSheet, encodeSheet, type CreaseSheet } from '../format';
 import { facetsOf } from '../facets';
-import { eachNear, netOf } from '../net';
 import { runStory } from '../story';
 import { makeSheet } from '../sim';
 import { getPaperType } from '../../model/papers';
@@ -41,14 +40,15 @@ describe('a sheet crumpled before the paper had a say', () => {
 
 describe('a sheet crumpled since', () => {
   const felt = (id: Parameters<typeof getPaperType>[0]) => feelOf(getPaperType(id).thicknessMm, getPaperType(id).stiffness);
-  it('knows its paper: construction paper and card are ordinary, printer paper thin, grey board thick', () => {
+  it('has a say on thick paper alone: every other paper is crumpled as before', () => {
     expect(felt('construction')).toBe(0);
     expect(felt('cardstock')).toBe(0);
-    expect(felt('printer')).toBeGreaterThan(0.9);
+    expect(felt('printer')).toBe(0);
+    expect(felt('tissue')).toBe(0);
     expect(felt('greyboard')).toBe(-1);
   });
   it('keeps what it was told in its file, in a byte that was always 0, and is still a ruled one', () => {
-    for (const feel of [-1, -0.37, 0, 1]) {
+    for (const feel of [-1, -0.37, 0]) {
       const bytes = encodeSheet({ ...folded(), feel }), s = decodeSheet(bytes);
       expect(s.feel).toBe(feel);
       expect(s.ruled).toBe(true);
@@ -64,28 +64,18 @@ describe('a sheet crumpled since', () => {
     expect(edges(0)).toBeGreaterThan(edges(-1));
   });
   it('bakes to numbers everywhere, the same every time, and no lower than the table', () => {
-    for (const feel of [-1, 0, 1]) {
+    for (const feel of [-1, -0.5, 0]) {
       const map = bakeSheet({ ...folded(), feel }, 3);
       expect(map.data.every(Number.isFinite)).toBe(true);
       expect(sum(bakeSheet({ ...folded(), feel }, 3).data)).toBe(sum(map.data));
       expect(map.data.filter((_, i) => i % 4 === 2).every((v) => v > -0.001)).toBe(true);
     }
   });
-  it('lays a net of long straight creases over thin paper alone, the same every time', () => {
-    const s = { ...folded(), feel: 1 }, n = s.mat.length / 2;
-    const x = Float64Array.from({ length: n }, (_, i) => s.mat[i * 2] + s.w / 2), y = Float64Array.from({ length: n }, (_, i) => s.h / 2 - s.mat[i * 2 + 1]);
-    const long = netOf(s, x, y).filter((c) => Math.hypot(c.bx - c.ax, c.by - c.ay) >= 25);
-    expect(long.length).toBeGreaterThan(8);
-    expect(netOf(s, x, y)).toEqual(netOf(s, x, y));
-    for (const feel of [0, -1]) expect(netOf({ ...s, feel }, x, y)).toEqual([]);
-  });
-  it('and the net keeps the paper whole: across a crease the height does not jump', () => {
-    const c = { ax: 0, ay: 0, bx: 50, by: 0, turn: 0.15, left: 5, right: 9 };
-    const at = (y: number) => eachNear(c, 25, y)[0];
-    expect(Math.abs(at(0.001) - at(-0.001))).toBeLessThan(0.001);
-    expect(at(0)).toBeGreaterThan(0);
-    expect(at(9.5)).toBe(0);
-    expect(at(-9.5)).toBe(0);
+  it('and the hands on thin paper do what they did before the paper had a say, to the bit', () => {
+    const r = runStory({ w: 60, h: 84, seed: 5, step: 5, thicknessMm: 0.1, stiffness: 0.3, solid: () => 0 }, () => {}, {}, () => true);
+    const was = runStory({ w: 60, h: 84, seed: 5, step: 5, thicknessMm: 0.1, solid: () => 0 }, () => {}, {}, () => true);
+    expect('feel' in r).toBe(false);
+    expect(sum(r.z)).toBe(sum(was.z));
   });
   it('stands higher on thick paper', () => {
     const high = (thicknessMm: number) => {

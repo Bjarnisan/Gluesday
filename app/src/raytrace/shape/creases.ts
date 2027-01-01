@@ -62,8 +62,7 @@ export function* sharpen(m: CreaseMap, mmPerPx: number, fine = 1): Generator<voi
   yield;
   const data = d.slice(), folds = new Uint8Array(n);
   let f: FoldLines | undefined;
-  // (thin paper's net is straight folds between flat faces already: refolding would round them off again and add pinches of its own)
-  const paper = m.netted ? z : yield* refolded(z, w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7), fine, (folds) => (f = folds));
+  const paper = yield* refolded(z, w, h, mmPerPx, (x, y) => fbm2D(x, y, 0x3f1, 16, 2), mulberry32(0x5a7), fine, (folds) => (f = folds));
   // (a sheet of version 1.0.0: one number says how near a crack is, or a pale line: they go along each for itself)
   if (!m.bits && f) {
     const crack = new Float32Array(n), pale = new Float32Array(n);

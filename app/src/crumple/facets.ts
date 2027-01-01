@@ -3,14 +3,14 @@
  * creases and sharp only where a fold is, their width set by the paper; the simulation's mesh alone leaves every paper in the same soft
  * billows. So the mesh's faces are gathered into facets of the paper's width, along the sharpest creases where there are any, the edges
  * between them are drawn out smooth, each facet slopes as the faces in it do on the whole (a little bow stays), and where two meet there
- * is a crease. Thin paper's facets are only the ground for its net of creases (net.ts). Pure.
+ * is a crease. Thin paper also gets fine creases that no mesh this coarse could fold. Pure.
  */
 import type { CreaseSheet } from './format';
 import type { CreaseLine } from './lines';
 import { mulberry } from './sim';
 
-/** Width of a facet (mm): ordinary paper, the thinnest (under its net), the thickest. */
-const WIDE = 19, WIDE_THIN = 24, WIDE_THICK = 40;
+/** Width of a facet (mm): where thick paper begins, and the thickest. */
+const WIDE = 19, WIDE_THICK = 40;
 /** How much of its own shape every place keeps: nearly plane, never quite. */
 export const BOW = 0.25;
 /** A crease at least this sharp in the ball (rad) is where one facet rather ends. */
@@ -64,7 +64,7 @@ export function facetsOf(s: CreaseSheet, x0: ArrayLike<number>, y0: ArrayLike<nu
     }
 
   // ---- the faces gathered into facets
-  const wide = feel > 0 ? WIDE + (WIDE_THIN - WIDE) * feel : WIDE + (WIDE - WIDE_THICK) * feel;
+  const wide = WIDE + (WIDE - WIDE_THICK) * feel;
   const r = mulberry(seedOf(s));
   const order = Array.from({ length: nt }, (_, i) => i);
   for (let i = nt - 1; i > 0; i--) {
@@ -171,8 +171,7 @@ export function facetsOf(s: CreaseSheet, x0: ArrayLike<number>, y0: ArrayLike<nu
       const i = of[t], j = of[u];
       if (u < t || i === j) continue;
       const jx = slopes[j][0] - slopes[i][0], jy = slopes[j][1] - slopes[i][1];
-      // (thin paper creases sharply)
-      const sharpness = Math.min(0.75, Math.hypot(jx, jy) * 1.2 * (1 + 0.8 * Math.max(0, feel)));
+      const sharpness = Math.min(0.75, Math.hypot(jx, jy) * 1.2);
       // (a ridge where the paper turns down across it)
       if (sharpness > 0.04) edges.push({ pts: [[x[a] - w / 2, h / 2 - y[a]], [x[b] - w / 2, h / 2 - y[b]]], ids: [], s: sharpness, mountain: jx * (cx[u] - cx[t]) + jy * (cy[u] - cy[t]) < 0 });
     }
@@ -202,5 +201,5 @@ export function facetsOf(s: CreaseSheet, x0: ArrayLike<number>, y0: ArrayLike<nu
   return { gx, gy, x, y, z: flat, edges };
 }
 
-/** The same sheet, the same facets and fine creases. */
-export const seedOf = (s: CreaseSheet): number => s.z.reduce((h, v) => Math.imul(h ^ Math.round(v * 500), 0x01000193) >>> 0, 0x811c9dc5);
+/** The same sheet, the same facets. */
+const seedOf = (s: CreaseSheet): number => s.z.reduce((h, v) => Math.imul(h ^ Math.round(v * 500), 0x01000193) >>> 0, 0x811c9dc5);

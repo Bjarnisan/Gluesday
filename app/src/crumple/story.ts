@@ -189,7 +189,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   /** The next of `n` steps after `s`. */
   const next = (s: number, n: number, stride: number): number => (s >= n ? n + 1 : Math.min(n, s + (hurry() ? stride : 1)));
   const big = Math.sqrt((w * h) / (127 * 177.8));
-  const feel = input.stiffness === undefined ? undefined : feelOf(input.thicknessMm ?? CARD_THICK, input.stiffness);
+  const feel = input.stiffness === undefined ? undefined : feelOf(input.thicknessMm ?? CARD_THICK, input.stiffness) || undefined;
   const way = temperFor(temperOf(seed, w, h), feel);
   const sheet = makeSheet(w, h, input.step ?? stepFor(w, h, input.thicknessMm, input.points, way.size), seed, way.folds);
   const cloth = new Cloth(sheet, input.solid, seed + 1);
