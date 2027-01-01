@@ -24,7 +24,7 @@ it('a card keeps the look it was saved with, and is told of the new one', () => 
     const said = olderLook(q).items.map((i) => i.text).join(' ');
     expect(/under clear tape/.test(said)).toBe(was === 1);
     expect(/mirrors the room round it/.test(said)).toBe(!was);
-    expect(/beside foil are as light/.test(said)).toBe(was !== 3);
+    expect(/fur on a card with foil/.test(said)).toBe(was !== 3);
   }
   // (without tape only what became of the things beside it; without foil nothing)
   expect(olderLook({ ...p, mirroredAs: 1, layers: [foil] }).items.length).toBe(1);
