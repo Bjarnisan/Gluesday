@@ -72,4 +72,4 @@ export async function loadLater(quiet: () => Promise<void> = idle): Promise<void
     await p.load().catch(() => {});
   }
 }
-const idle = (): Promise<void> => new Promise((ok) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => ok(), { timeout: 500 }) : setTimeout(ok, 50)));
+export const idle = (): Promise<void> => new Promise((ok) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => ok(), { timeout: 500 }) : setTimeout(ok, 50)));

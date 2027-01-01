@@ -127,6 +127,30 @@ describe('Engine warm-up', () => {
     expect(warmFor).toHaveBeenCalledTimes(1);
   });
 
+  it('the empty card is not drawn for somebody who has just asked for theirs, but after a moment it is', async () => {
+    const { cardComes, FIRST_PICTURE_MS, openingEnded } = await import('../../project/onItsWay');
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    const drawn: string[] = [], e = new Engine() as unknown as Priv & Record<string, unknown> & { frame(): void };
+    const empty = createProject();
+    // (as far as the question whether the sheet is there: that is asked of every picture that is to be drawn)
+    e.renderer = { sheetFor: (p: { id: string }) => (drawn.push(p.id), new Promise(() => {})), dispose() {} };
+    e.canvas = {};
+    e.project = empty;
+    cardComes(empty.id);
+    e.frame();
+    await vi.advanceTimersByTimeAsync(FIRST_PICTURE_MS / 2);
+    expect(drawn).toEqual([]);
+    await vi.advanceTimersByTimeAsync(FIRST_PICTURE_MS);
+    expect(drawn.length).toBeGreaterThan(0);
+    // once something stands there, each picture is drawn as it comes
+    cardComes(empty.id);
+    drawn.length = 0;
+    e.lastResult = {};
+    e.frame();
+    expect(drawn).toEqual([empty.id]);
+    openingEnded(empty.id);
+  });
+
   it('drawing in software: a file has what waits for its turn begun, one who only wants to know does not; waiting is no fault', async () => {
     const e = new Engine() as unknown as Priv & { whenWarm(hurry?: boolean): Promise<void>; renderer: unknown };
     const all = deferred(), hurry = vi.fn(() => all.promise), r = { warmUp: () => all.promise, hurry, takesTurns: () => true, dispose() {} };

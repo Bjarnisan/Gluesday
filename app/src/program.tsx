@@ -16,8 +16,10 @@ import { showBareCrashPage } from './ui/diag/CrashScreen';
 import { keepFrameLater } from './ui/startFrame';
 import { tellWhenDrawn } from './ai/drawn';
 import { engine } from './engine/Engine';
+import { cardSeen, onItsWay } from './project/onItsWay';
+import { aheadState } from './project/openAhead';
 import { useQuickEntry } from './quick/view';
-import { loadLater } from './util/later';
+import { idle, loadLater } from './util/later';
 
 // the speed test for ray tracing is a page of its own (raytest/): no card is open beside it
 const RayTest = new URLSearchParams(location.search).has('raytest') ? lazy(() => import('./raytest/RayTest')) : null;
@@ -30,7 +32,17 @@ const first = engine.onFrame(() => {
   const s = engine.getStatus();
   if (s.warming || s.building) return;
   first();
-  void loadLater();
+  void loadLater(quiet);
+});
+/** Not while a card is being opened, nor while the pieces of one that is asked about are made ahead. */
+async function quiet(): Promise<void> {
+  while (onItsWay() || engine.getStatus().building || /^(waiting|working)$/.test(aheadState.state)) await new Promise((ok) => setTimeout(ok, 50));
+  await idle();
+}
+engine.onFrame(() => {
+  if (!onItsWay()) return;
+  const s = engine.getStatus();
+  if (!s.warming && !s.building) cardSeen(engine.getProject()?.id);
 });
 
 export const Program = () => <AppErrorBoundary>{RayTest ? <Suspense><RayTest /></Suspense> : <App />}</AppErrorBoundary>;
