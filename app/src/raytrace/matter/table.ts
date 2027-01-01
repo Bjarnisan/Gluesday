@@ -54,7 +54,7 @@ export interface ClearMatter {
   /** Film: how high its own crepe wrinkles are; 0 = it has none. */
   crepe: number;
 }
-export type PaperId = 'woolly' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated' | 'evened' | 'board';
+export type PaperId = 'woolly' | 'felted' | 'plain' | 'card' | 'cotton' | 'coldpress' | 'pressed' | 'rough' | 'silky' | 'mixed' | 'pulp' | 'coated' | 'evened' | 'board';
 export type ClearId = 'glue-seep' | 'glue-dry' | 'glue-film' | 'glue-smear' | 'glue-wet' | 'glue-hot' | 'glue-hot-set' | 'glue-hot-foot' | 'glue-hot-shade' | 'glue-air' | 'tape-clear' | 'tape-flat' | 'tape-masking' | 'tape-washi' | 'tape-glitter' | 'tape-glitter-2' | 'ink-felt' | 'ink-wax' | 'glitter' | 'glue-glitter' | 'wool';
 export type MatterId = PaperId | ClearId;
 
@@ -118,6 +118,8 @@ export const MATTER: Record<PaperId, PaperMatter> = {
   evened: { kind: 'paper', mat: 'fine', relief: 0.1, dye: 0.035, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.008, 0.42], smooth: true },
   /** Grey board as measured: pressed hard, its recycled fibres all but one grey. */
   board: { kind: 'paper', mat: 'fine', relief: 0.07, dye: 0.015, freeMm: 0.02, gloss: 0.36, f0: 0.016, felt: [0.008, 0.42], smooth: true },
+  /** Felt: no sheet of paper but a pressed mat of fibres lying every way, deep, unevenly dense, with no shine of its own to speak of (body.ts feltMat). */
+  felted: { kind: 'paper', mat: 'coarse', relief: 0.38, dye: 0.22, freeMm: 0.03, gloss: 0.6, f0: 0.005, felt: [0.018, 0.7] },
   /** Printer paper: short fibres, chalk between them, pressed smooth (smoother than card, as in three/material/params.ts SMOOTH_TOOTH). */
   plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019, felt: [0.0115, 0.4], smooth: true },
   /** Card: the same, denser. */
@@ -141,7 +143,7 @@ export const MATTER: Record<PaperId, PaperMatter> = {
 };
 
 const PAPERS: Partial<Record<string, PaperId>> = {
-  construction: 'woolly', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'pressed', 'watercolor-rough': 'rough', watercolor: 'coldpress', handmade: 'cotton', parchment: 'cotton',
+  construction: 'woolly', felt: 'felted', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'pressed', 'watercolor-rough': 'rough', watercolor: 'coldpress', handmade: 'cotton', parchment: 'cotton',
   kraft: 'pulp', cardboard: 'pulp', newspaper: 'pulp', 'glossy-photo': 'coated', 'matte-photo': 'coated', magazine: 'coated', wrapping: 'coated', vellum: 'coated',
 };
 /** Of a sheet of this paper type. Undefined: not paper to the eye (foil, glitter). A cut edge and a bare back are always paper. */
@@ -186,8 +188,8 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     // what a white sheet lets through fixes how many times light is turned inside it (two-stream: T = 1 / (1 + 3/4 depth))
     const depth = m.transmit > 0.01 ? Math.min(24, Math.max(0.6, (1 / m.transmit - 1) / 0.75)) : 24;
     const free = m.transmit > 0.01 ? m.thicknessMm / depth : q.freeMm;
-    const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0, dyed = m.matter === 'woolly' && !white && !!nature;
-    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen) + (m.sheen ?? 0) * Math.max(0, DARK_F0 - q.f0), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1) * (dyed ? DYED_FELT : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : q.round ? -2 : q.pebble ? -1 : 0, dyed ? 1 : 0])], k * MATTER_FLOATS);
+    const wall = !m.paper, nature = m.paper?.nature, white = m.paper?.white, sheen = white?.sheen ?? 0, dyed = m.matter === 'woolly' && !white && !!nature, felted = m.matter === 'felted';
+    out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen) + (m.sheen ?? 0) * Math.max(0, DARK_F0 - q.f0), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1) * (dyed ? DYED_FELT : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : q.round ? -2 : q.pebble ? -1 : 0, felted ? 2 : dyed ? 1 : 0])], k * MATTER_FLOATS);
     if (m.age) (out[k * MATTER_FLOATS + 13] = m.age.much), out.set(m.age.at, k * MATTER_FLOATS + 12 + NATURE_FLOATS);
     const f = m.paper?.flecks;
     if (f) out.set([f.perCm2, f.paler, f.darker, Math.round(100 * f.share) + Math.min(0.99, f.orange)], k * MATTER_FLOATS + 12 + NATURE_FLOATS + AGE_FLOATS);
