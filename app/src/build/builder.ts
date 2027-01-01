@@ -98,6 +98,32 @@ function onItsSheet(project: Project, { fill, look }: PieceSource): FillSpec {
   return fill.kind === 'printed' ? { ...fill, paperColor: of(fill.paperColor) } : fill;
 }
 
+/** The last key of a layer, and the card (its layers apart) it was made with. */
+const keyed = new WeakMap<Layer, { card: object; key: string }>();
+let cardOf: { project: Project; card: object } | null = null;
+/** The same object as long as nothing of the card but its layers (and when it was changed last) is another. */
+function cardApart(project: Project): object {
+  const was = cardOf?.project;
+  if (was !== project) {
+    const a = was as unknown as Record<string, unknown> | undefined, b = project as unknown as Record<string, unknown>;
+    const same = !!a && Object.keys(b).length === Object.keys(a).length && Object.keys(b).every((k) => k === 'layers' || k === 'updatedAt' || a[k] === b[k]);
+    cardOf = { project, card: same ? cardOf!.card : {} };
+  }
+  return cardOf!.card;
+}
+/**
+ * buildKey, remembered: at every key and every step of a slider one piece of the card is another, and all of them were asked. Not for what goes by
+ * the other layers of the card: handwriting (the paper under it) and craft things (what holds them).
+ */
+export function keyOf(project: Project, layer: Layer): string {
+  if (layer.kind === 'craft' || (layer.kind === 'text' && layer.written)) return buildKey(project, layer);
+  const card = cardApart(project), had = keyed.get(layer);
+  if (had?.card === card) return had.key;
+  const key = buildKey(project, layer);
+  keyed.set(layer, { card, key });
+  return key;
+}
+
 /** Everything that changes pixels of the built pieces. */
 export function buildKey(project: Project, layer: Layer): string {
   // a craft thing: only its shape, never its place (craftbox/model.ts craftSpec)
@@ -480,7 +506,7 @@ export class LayerBuilder {
 
   isUpToDate(project: Project, layer: Layer): boolean {
     const d = this.done.get(layer.id);
-    return !!d && !d.preview && d.key === buildKey(project, layer);
+    return !!d && !d.preview && d.key === keyOf(project, layer);
   }
 
   /** Did the last try to make this layer go wrong (a picture that is not there)? Then nothing of it is on its way. */
@@ -505,7 +531,7 @@ export class LayerBuilder {
    */
   ensure(project: Project, layer: Layer): Promise<BuiltLayer | null> {
     if (!isBuiltLayer(layer)) return Promise.resolve(null);
-    const key = buildKey(project, layer);
+    const key = keyOf(project, layer);
     const st = this.stateOf(layer.id);
     if (st.target !== key) {
       const t = nowMs();
@@ -781,6 +807,7 @@ export class LayerBuilder {
     this.timings.push(timing);
     if (this.timings.length > 64) this.timings.shift();
     // one layer per task: source generation (fonts, masks) of many layers must not add up to one long task
+    // (a first look is for a hand that is at work now: its keys would hold this back otherwise)
     await yieldToMain();
     if (signal.aborted) throw new BuildCancelledError();
     const t1 = nowMs();
