@@ -175,7 +175,7 @@ export function DeskLayer() {
 
   const scene = useMemo(() => deskScene(pile ? card : { ...card, desk: undefined }, engineOutlines(card)), [card, pile, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null; behind?: boolean; far?: Painted | null; farJob?: Job | null; farT?: ReturnType<typeof setTimeout> | 0 }>({
+  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null; behind?: boolean; far?: Painted | null; farJob?: Job | null; farT?: ReturnType<typeof setTimeout> | 0; size?: { w: number; h: number } }>({
     painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
   });
 
@@ -186,7 +186,8 @@ export function DeskLayer() {
     const el = canvas.current?.parentElement;
     if (!el) return null;
     const s = useStore.getState();
-    return deskViewOf(s.project, shownView(), { w: el.clientWidth, h: el.clientHeight }, Math.min(3, window.devicePixelRatio || 1), s.ui.renderOn);
+    // (asked of the page itself, the size makes it lay out everything that has just changed there and then: at every undo, in the middle of it)
+    return deskViewOf(s.project, shownView(), st.current.size ?? { w: el.clientWidth, h: el.clientHeight }, Math.min(3, window.devicePixelRatio || 1), s.ui.renderOn);
   };
   /** Lets go of the coarse picture being made. */
   const dropFar = (): void => {
@@ -497,10 +498,14 @@ export function DeskLayer() {
   useEffect(() => {
     const r = st.current;
     const box = canvas.current?.parentElement;
-    const ro = typeof ResizeObserver === 'undefined' || !box ? null : new ResizeObserver(() => r.painter && paint.current());
+    const ro = typeof ResizeObserver === 'undefined' || !box ? null : new ResizeObserver(() => {
+      r.size = { w: box.clientWidth, h: box.clientHeight };
+      if (r.painter) paint.current();
+    });
     if (box) ro?.observe(box);
     return () => {
       ro?.disconnect();
+      r.size = undefined;
       cancelAnimationFrame(r.raf);
       clearTimeout(r.late || undefined);
       clearTimeout(r.ahead || undefined);

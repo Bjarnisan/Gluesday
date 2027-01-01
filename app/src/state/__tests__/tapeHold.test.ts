@@ -113,6 +113,17 @@ describe('what a strip holds', () => {
   });
 });
 
+describe('several strips laid at once (pasted)', () => {
+  it('each holds what it holds measured alone', () => {
+    const { p } = card('stuck', 5), strips = [strip(p, 80, 60), strip(p, 140, 60), strip(p, 90, 80, 50), strip(p, 300, 190), strip(p, 200, 100, 90, 25)];
+    st().setProject(p);
+    st().updateProject((d) => void d.layers.push(...strips), { label: 'Paste' });
+    const now = st().project, laid = now.layers.filter((l): l is TapeLayer => l.kind === 'tape');
+    expect(laid.map((t) => t.holds)).toEqual(laid.map((t) => measureHolds(now, t)));
+    expect(new Set(laid.map((t) => t.holds!.ids.length)).size).toBeGreaterThan(1);
+  });
+});
+
 describe('Arrange', () => {
   it('a taped set is moved as one, and its strip still holds it', () => {
     const { p, a } = card('dry-fit', 2);
