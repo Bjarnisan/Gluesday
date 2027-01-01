@@ -26,6 +26,13 @@ const RARE_GLUE: Fixed = {
 };
 /** The card's own sheet, flat and unglued. */
 const SHEET: Fixed = { ...RARE, ...RARE_GLUE, u_card: 1, u_hasGlue: 0, u_wrinkle: 0 };
+/** The same, slightly wrinkled: old cards have their wrinkles by `u_wrinkle`, newer ones as folds (sheet/folds.ts). */
+const { u_wrinkle: _w, u_foldAmt: _f, ...WRINKLED } = SHEET;
+/** The card a new browser shows: a flat sheet of plain card, nothing printed on it, not aged, cut clean. A third quicker to make than SHEET's. */
+const BLANK: Fixed = {
+  ...SHEET, u_tool: 8, u_hasImg: 0, u_print: 0, u_aging: 0, u_transmit: 0, u_seeThru: 0, u_metal: 0, u_own: 0, u_felt: 0, u_warm: 0, u_flocDye: 0, 'u_pattern.x': 0,
+  'u_tearA.x': 0, u_lip: 0, u_fresh: 0, u_foilEdge: 0, u_rimWander: 0, u_foldMarks: 0, u_liftMm: 0,
+};
 
 /**
  * The stand-ins for one cutting tool, the smallest first. `u_foldAmt` is judged by its first component alone (`first`): the others only
@@ -33,7 +40,9 @@ const SHEET: Fixed = { ...RARE, ...RARE_GLUE, u_card: 1, u_hasGlue: 0, u_wrinkle
  */
 export function smallPieces(tool: number): SmallPiece[] {
   return [
+    { name: 'render-piece-blank', fixed: { ...BLANK, 'u_clip.z': 0 } },
     { name: 'render-piece-card', fixed: { ...SHEET, 'u_clip.z': 0 } }, // nothing around the card: it has no cut edge
+    { name: 'render-piece-wrinkled', fixed: { ...(WRINKLED as Fixed), 'u_clip.z': 0 } },
     { name: `render-piece-card-${tool}`, fixed: { ...SHEET, u_tool: tool } },
     { name: `render-piece-plain-${tool}`, fixed: { ...RARE, ...RARE_GLUE, u_card: 0, u_tool: tool } },
     { name: `render-piece-extras-${tool}`, fixed: { u_card: 0, u_tool: tool, u_clear: 0 } },
@@ -71,25 +80,23 @@ export function smallFor(value: (name: string) => number | ArrayLike<number>): S
  * must never quietly be the whole program.
  */
 export function smallSource(whole: string, s: SmallPiece): string {
-  let src = whole;
-  for (const [key, v] of Object.entries(s.fixed)) {
-    const [name, part = SWITCH[name]] = key.split('.');
-    let found = false;
-    src = src.replace(/^([ \t]*)uniform[ \t]+((?:(?:lowp|mediump|highp)[ \t]+)?(\w+))[ \t]+([\w \t,]+);/gm, (all: string, pad: string, full: string, type: string, list: string) => {
-      const names = list.split(',').map((x) => x.trim());
-      if (!names.includes(name)) return all;
-      found = true;
-      const rest = names.filter((x) => x !== name);
-      const left = rest.length ? `\n${pad}uniform ${full} ${rest.join(', ')};` : '';
-      if (part) {
-        const n = +type.slice(3);
-        const parts = [...'xyzw'.slice(0, n)].map((c) => (c === part ? literal(v, 'float') : `${name}_.${c}`));
-        return `${pad}uniform ${full} ${name}_;\n#define ${name} ${type}(${parts.join(', ')})${left}`;
-      }
-      return `${pad}const ${full} ${name} = ${literal(v, type)};${left}`;
+  const left = new Map(Object.entries(s.fixed).map(([key, v]) => { const [name, part = SWITCH[name]] = key.split('.'); return [name, { v, part }] as const; }));
+  // (once over the text, which is long, and not once for each of some forty uniforms: every start makes two of these)
+  const src = whole.replace(/^([ \t]*)uniform[ \t]+((?:(?:lowp|mediump|highp)[ \t]+)?(\w+))[ \t]+([\w \t,]+);/gm, (all: string, pad: string, full: string, type: string, list: string) => {
+    const names = list.split(',').map((x) => x.trim()), gone = names.filter((n) => left.has(n));
+    if (!gone.length) return all;
+    const out = gone.map((name) => {
+      const { v, part } = left.get(name)!;
+      left.delete(name);
+      if (!part) return `${pad}const ${full} ${name} = ${literal(v, type)};`;
+      const parts = [...'xyzw'.slice(0, +type.slice(3))].map((c) => (c === part ? literal(v, 'float') : `${name}_.${c}`));
+      return `${pad}uniform ${full} ${name}_;\n#define ${name} ${type}(${parts.join(', ')})`;
     });
-    if (!found) throw new Error(`${s.name}: the piece program has no uniform ${name}`);
-  }
+    const rest = names.filter((n) => !gone.includes(n));
+    if (rest.length) out.push(`${pad}uniform ${full} ${rest.join(', ')};`);
+    return out.join('\n');
+  });
+  for (const name of left.keys()) throw new Error(`${s.name}: the piece program has no uniform ${name}`);
   return src;
 }
 

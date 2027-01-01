@@ -88,7 +88,11 @@ export function layerLocal(p: Project, l: Layer): { box: Box; m: Mat3 } | null {
   if (l.kind === 'glitter') return null; // no handles, outline or box: picked from the Layers panel only
   if (l.kind === 'craft') return { box: craftLocalBox(p, l, pxPerMm(p.canvas.dpi)), m: layerMatrix(l, null) };
   const built = engine.builder.latest(l.id);
-  if (!built || !built.pieces.length) return null;
+  if (!built) {
+    const is = engine.planned?.(p, l) ?? null;
+    return is && { box: cornersBox(is.flat(2)), m: layerMatrix(l, null) };
+  }
+  if (!built.pieces.length) return null;
   const box = builtBox(built);
   if (!box) return null;
   return { box, m: layerMatrix(l, built) };
@@ -238,7 +242,12 @@ function cachedOutline(key: object, make: () => Vec2[][], closed: boolean): { d:
 export function layerOutlineLocal(p: Project, l: Layer): LocalOutline | null {
   if (isPieceLayer(l)) {
     const built = engine.builder.latest(l.id);
-    if (!built || !built.pieces.length) return null;
+    if (!built) {
+      // (just laid down: the line it is going to be cut along)
+      const is = engine.planned?.(p, l) ?? null;
+      return is && { ...cachedOutline(is, () => is.flat(), true), m: layerMatrix(l, null), open: false };
+    }
+    if (!built.pieces.length) return null;
     // (a drawing is framed, not traced: the outline of a scribble is only clutter)
     const framed = l.kind === 'text' && !!l.written?.strokes;
     const c = cachedOutline(built, () => {

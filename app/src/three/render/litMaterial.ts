@@ -94,15 +94,17 @@ vec3 gdRoomAt(vec3 R, float rough) {
 const FOLD_LINE = `#ifdef GD_FOLDS
 // (the facet as it was baked, in place of the mesh's rounded one; the relief of the fibres stays on it)
 // (pNd: the paper material's own normal for scattered light, material/glsl.ts)
-vec3 gdLean = (viewMatrix * vec4(gdFoldN(gdW.xy) - gdNw, 0.0)).xyz;
-geometryNormal = normalize(geometryNormal + gdLean);
-pNd = normalize(pNd + gdLean);
-if (gdLamps > 0) material.diffuseContribution *= gdFoldLine(gdW.xy, normalize(gdPos[0].xyz - gdW * gdPos[0].w));
+if (gdFolded > 0.5) {
+  vec3 gdLean = (viewMatrix * vec4(gdFoldN(gdW.xy) - gdNw, 0.0)).xyz;
+  geometryNormal = normalize(geometryNormal + gdLean);
+  pNd = normalize(pNd + gdLean);
+  if (gdLamps > 0) material.diffuseContribution *= gdFoldLine(gdW.xy, normalize(gdPos[0].xyz - gdW * gdPos[0].w));
+}
 #endif
 `;
 const FOLD_SHADE = `    #ifdef GD_FOLDS
     // (the mesh's own shadow or that of the finer folds, whichever is deeper: they are the same ridge)
-    if (!sky) lit = min(lit, 1.0 - gdFoldShade(gdW.xy, L));
+    if (!sky && gdFolded > 0.5) lit = min(lit, 1.0 - gdFoldShade(gdW.xy, L));
     #endif
 `;
 

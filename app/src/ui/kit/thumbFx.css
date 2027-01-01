@@ -115,16 +115,113 @@
 }
 
 /* ------------------------------------------------------------------------------------------------ cut (Skill: clumsy to perfect) */
-.pk-knob[data-fx='cut'] .pk-knob-core {
+.pk-knob[data-fx='cut'][data-m=''] .pk-knob-core {
   display: block;
   inset: -0.5px;
   background: none;
   border: 1.2px dashed color-mix(in srgb, var(--ui-ink) 65%, transparent);
   opacity: calc(1 - var(--v));
 }
-.pk-knob[data-fx='cut'] .pk-knob-face {
+.pk-knob[data-fx='cut'][data-m=''] .pk-knob-face {
   clip-path: var(--fx-a);
   border-radius: 0;
+}
+/* the other things a hand does (the tasks of the card maker, writing, tearing, folding). --u = how clumsy: 1 at the left end, 0 at the right.
+   A small picture takes the place of the brad, so that it can be told at 22 px. */
+.pk-knob[data-fx='cut'] {
+  --u: calc(1 - var(--v));
+}
+.pk-knob[data-fx='cut']:is([data-m='tear'], [data-m='fold'], [data-m='write'], [data-m='letter'], [data-m='print'], [data-m='tape'], [data-m='place']) .pk-knob-brad {
+  display: none;
+}
+.pk-knob[data-fx='cut'][data-m='tear'] .pk-knob-core {
+  display: block;
+  clip-path: var(--fx-b);
+  background: color-mix(in srgb, var(--ui-chip) 20%, #fffdf4);
+  border-radius: 0;
+}
+.pk-knob[data-fx='cut'][data-m='tear'] .pk-knob-face {
+  clip-path: var(--fx-a);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ui-accent) 78%, var(--ui-chip));
+}
+/* a round sheet folded over: the upper half comes down on the lower one, askew at first */
+.pk-knob[data-fx='cut'][data-m='fold'] .pk-knob-face {
+  clip-path: inset(24% 0 0 0);
+  background: color-mix(in srgb, var(--ui-accent) 70%, var(--ui-chip));
+  box-shadow: none;
+}
+.pk-knob[data-fx='cut'][data-m='fold'] .pk-knob-over::before {
+  clip-path: inset(24% 0 0 0);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0) 24%, rgb(255 255 255 / 0.75) 26% 33%, rgb(0 0 0 / 0.14) 41%, rgb(0 0 0 / 0) 62%), var(--ui-chip);
+  transform-origin: 8% 24%;
+  transform: rotate(calc(var(--u) * -20deg)) scale(calc(1 - var(--u) * 0.06));
+}
+.pk-knob[data-fx='cut'][data-m='write'] .pk-knob-over::before {
+  clip-path: var(--fx-a);
+  border-radius: 0;
+  background: var(--ui-ink);
+}
+.pk-knob[data-fx='cut'][data-m='glue'] .pk-knob-core {
+  display: block;
+  inset: -7px;
+  clip-path: var(--fx-a);
+  border-radius: 0;
+  background:
+    radial-gradient(circle at 72% 70%, rgb(255 255 255 / 0.95) 0 1.2px, rgb(255 255 255 / 0) 2.6px),
+    radial-gradient(circle at 24% 28%, rgb(255 255 255 / 0.7) 0 1px, rgb(255 255 255 / 0) 2.2px),
+    radial-gradient(circle, rgb(255 252 232 / 0.55) 0 45%, rgb(255 244 200 / 0.95) 68%, rgb(190 168 108 / 0.9) 100%);
+}
+.pk-knob[data-fx='cut'][data-m='letter'] .pk-knob-over::before {
+  content: 'A';
+  inset: 4px;
+  border-radius: 0.5px;
+  background: var(--ui-accent);
+  color: #fffdf4;
+  font: 700 12px/14px Georgia, 'Times New Roman', serif;
+  text-align: center;
+  box-shadow: 0 0.6px 1px rgb(0 0 0 / 0.45);
+  transform: translate(calc(var(--u) * -1.4px), calc(var(--u) * 1.6px)) rotate(calc(var(--u) * -27deg)) skewX(calc(var(--u) * 9deg));
+}
+/* a printed patch: pale, with white lines across it where the printer left some out */
+.pk-knob[data-fx='cut'][data-m='print'] .pk-knob-over::before {
+  inset: 3.5px;
+  background: color-mix(in srgb, var(--ui-accent) calc(45% + var(--v) * 55%), var(--ui-chip));
+}
+.pk-knob[data-fx='cut'][data-m='print'] .pk-knob-over::after {
+  inset: 3.5px;
+  background: repeating-linear-gradient(8deg, rgb(255 253 244 / 0) 0 1.7px, rgb(255 253 244 / 0.95) 2.2px 3px, rgb(255 253 244 / 0) 3.5px 4.6px);
+  opacity: var(--u);
+}
+.pk-knob[data-fx='cut'][data-m='tidy'] .pk-knob-over {
+  background: linear-gradient(63deg, rgb(0 0 0 / 0) 20%, rgb(0 0 0 / calc(var(--u) * 0.5)) 22% 23.5%, rgb(0 0 0 / 0) 25%);
+}
+.pk-knob[data-fx='cut'][data-m='tidy'] .pk-knob-over::before {
+  z-index: 1;
+  background: repeating-radial-gradient(ellipse 5px 7px at 62% 56%, rgb(60 38 20 / 0.75) 0 0.6px, rgb(60 38 20 / 0) 0.7px 1.7px);
+  mask-image: radial-gradient(ellipse 7px 9px at 62% 56%, #000 60%, transparent 100%);
+  opacity: var(--u);
+}
+/* a strip of tape across the chip, longer than it is wide */
+.pk-knob[data-fx='cut'][data-m='tape'] .pk-knob-over::before {
+  inset: 7px -3.5px;
+  border-radius: 0;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 40%), color-mix(in srgb, var(--ui-gold) 72%, #fff3c8);
+  box-shadow: 0 0 0 0.5px rgb(90 66 20 / 0.55), 0 0.8px 1px rgb(0 0 0 / 0.3);
+  transform: translateY(calc(var(--u) * 1.5px)) rotate(calc(var(--u) * -36deg));
+}
+/* the place, drawn with a pencil, and the piece that should lie in it */
+.pk-knob[data-fx='cut'][data-m='place'] .pk-knob-over::after {
+  inset: 5px;
+  border-radius: 0;
+  border: 1px dashed color-mix(in srgb, var(--ui-ink) 70%, transparent);
+}
+.pk-knob[data-fx='cut'][data-m='place'] .pk-knob-over::before {
+  inset: 6px;
+  border-radius: 0;
+  background: var(--ui-accent);
+  box-shadow: 0 0.6px 1px rgb(0 0 0 / 0.45);
+  transform: translate(calc(var(--u) * 3px), calc(var(--u) * -2.4px)) rotate(calc(var(--u) * 31deg));
 }
 
 /* ------------------------------------------------------------------------------------------------ crumple (Wrinkles) */

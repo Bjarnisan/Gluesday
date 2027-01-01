@@ -34,7 +34,7 @@ import { SampledLights, sample2, type Bounds2, MOVING_SKY, TILE, spotsOf, glowSp
 import { changedBoxes, rect, shadowOf, sumFor } from './sumMask';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet, type Held } from './sheets';
-import { canHold, liftNeeded, movedShape, movedSince, underOf, type Under } from './held';
+import { burntSince, canHold, liftNeeded, movedShape, movedSince, underOf, type Under } from './held';
 import { hashSeed } from '../../util/random';
 import { unpark } from './solidLook';
 import { DecalPainter } from './decals';
@@ -362,8 +362,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     }
     const ids = [...moved.keys()].join();
     if (this.held?.ids !== ids) {
-      this.again?.job.cancel();
-      this.again = null;
+      this.dropAgain();
       this.letGoOfHeld();
       this.held = { base, ids, under: underOf(base.built, new Set(moved.keys())), lift: 0, job: null };
     }
@@ -444,8 +443,17 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     let wait: Promise<unknown> | undefined;
     return { later: (until) => { wait = until; }, note: (built) => { if (wait) this.behind.set(built, wait); return built; } };
   }
-  /** The card being built again in steps because slow shapes of hot glue have come (rebuilt); `built` once it is. */
-  private again: { job: StepJob<Scene3D>; key: unknown[]; shapes: number; built: Scene3D | null } | null = null;
+  /**
+   * The card being built again in steps because slow shapes of hot glue have come, or because it burnt (rebuilt); `built` once it is. `burnt`: until then
+   * the card from before the fire is drawn; `until` ends when the new one is in a picture, or is not made after all.
+   */
+  private again: { job: StepJob<Scene3D> | null; key: unknown[]; shapes: number; built: Scene3D | null; burnt?: { until: Promise<void>; tell(): void } } | null = null;
+  /** The card on its way is not wanted any more. */
+  private dropAgain(): void {
+    this.again?.job?.cancel();
+    this.again?.burnt?.tell();
+    this.again = null;
+  }
   /**
    * Moves the finished sheets (a card that stands open). `apply` leaves `scene` alone and returns a NEW one, whose version holds `key` and
    * whose moved meshes have a new meshVersion. When only `key` changes nothing is built again. `layers`: what the films and flat pictures
@@ -666,7 +674,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return { input, key, swell };
   }
   /** What the builder is given: a picture that is put together elsewhere has none of its pieces built here (ScenePose.apart). */
-  private toBuild = (input: RenderInput): RenderInput => (this.pose?.apart ? { ...input, layers: [] } : input);
+  private toBuild(input: RenderInput): RenderInput {
+    return this.pose?.apart ? { ...input, layers: [] } : input;
+  }
 
   /** No pictures of a held piece (Renderer.heldFor): the sheets themselves are moved here (heldScene). */
   protected override holdsPictures(): boolean {
@@ -720,11 +730,12 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     const { light, cam } = this.sceneLight(input, cardThick);
     // (through a hole burnt in the card one sees the table it lies on)
     const { surround } = layoutOf(project), open = surround === 'cut';
-    const onTable = surround === 'table' || (hasHoles(project.burn) && !open);
     const mm = 25.4 / project.canvas.dpi;
     // (on screen only, and on a card that lies flat: what is outside the window need not be painted as sharp; decals.ts)
     const shown = this.want.spread && !this.filing && !this.pose ? [reg.cx0 * mm, reg.cy0 * mm, reg.cx1 * mm, reg.cy1 * mm] : undefined;
     const scene = this.sceneFor(input, light, cam, reg.w / ((reg.cx1 - reg.cx0) * mm), shown);
+    // (the fire that is in this picture)
+    const { burn } = this.again?.burnt ? this.scene!.from!.project : project, onTable = surround === 'table' || (hasHoles(burn) && !open);
     // (only a hole burnt through: the cutting mat lies there, as in the flat view)
     const under = matInPicture(project) ? paintMatUnder(this.kit, input, light, [reg.cx0, reg.cy0], reg.w, reg.h, reg.scale) : null;
     const mat = under && new THREE.ExternalTexture(under.textures[0]);
@@ -807,7 +818,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return false;
   }
   protected override sceneKey(input: RenderInput, scale: number): unknown[] {
-    return [...super.sceneKey(input, scale), this.pose?.key, this.swellOf(input.project)?.key];
+    // (and whether the card from before the fire is still drawn in its place: what the camera makes of that, its glare, is not the burnt one's)
+    return [...super.sceneKey(input, scale), this.pose?.key, this.swellOf(input.project)?.key, !!this.again?.burnt];
   }
 
   private swellOf(project: Project): PaintSwell | null {
@@ -825,13 +837,17 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     // (hot glue whose slow shape is still being worked out: a file waits for it, render/onItsWay.ts)
     if (slowShapePending(input.layers.map((rl) => rl.layer.id))) this.lack('the slow shape of the hot glue', hotSlowReady());
     const { pose } = this;
-    const { input: asked, key, swell } = this.sceneAsk(input);
+    const { input: asked, key, swell } = this.sceneAsk(input), given = input, flat0 = this.flats.painted;
     const shapes = hotSimGeneration();
     const held = this.heldScene(asked, key, light, swell);
     // (while a hand holds pieces, all that is painted is painted as it was: they are only moved)
     input = held?.input ?? asked;
     const old = held ? this.scene : this.rebuilt(input, key, shapes, light, swell);
     // (as old as it is while the new one is on its way: rebuilt)
+    if (this.again?.burnt) {
+      this.lack('the card in 3D after the fire', this.again.burnt.until);
+      input = old!.from!;
+    }
     const off = this.want.spread && !this.filing ? this.putOff() : undefined;
     const same = !held && !!old && (!!this.again || (old.key.length === key.length && key.every((v, i) => v === old.key[i]))) && (!!off || !this.behind.has(old.built));
     const fresh = held || same ? null : this.builder.build(this.toBuild(input), { light, swell, later: off?.later }), built = held?.scene ?? (fresh ? (off?.note(fresh) ?? fresh) : old!.built);
@@ -853,6 +869,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       pxPerMm,
     );
     this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input }, this.small);
+    // (the standard renderer painted those, in a room without the photographer: the map of the room is one for both, and the first passes of this picture
+    // were lit by that one. A file is left as it always was)
+    if (this.flats.painted !== flat0 && this.want.spread && !this.filing) this.sceneLight(given, given.project.background.paper.thicknessMm ?? getPaperType(given.project.background.paper.type).thicknessMm);
     if (this.peelTex && !pose && !input.project.peels?.length) (this.peelTex.tex && this.kit.gl.deleteTexture(this.peelTex.tex)), (this.peelTex = null);
     // (the glue pass's backdrop is only wanted while films are painted, and is as large as the largest of them: up to 125 MB)
     if (this.decals.painted + this.flats.painted !== painted) this.glue.trim?.();
@@ -890,36 +909,51 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   /**
    * The slow shapes of hot glue arrive one by one, long after the card is on screen, and building it again for each held the
-   * page for a fifth of a second or more. On screen, while that is all that has changed, the card is built in steps and the
-   * one there is goes on being drawn (this.again is then set). Returns the scene to go on from.
+   * page for a fifth of a second or more; a card that burnt is cut and laid down anew in many places, one to two seconds. On screen, while
+   * that is all that has changed, the card is built in steps and the one there is goes on being drawn (this.again is then set).
+   * Returns the scene to go on from.
    */
   private rebuilt(input: RenderInput, key: unknown[], shapes: number, light: LightInfo, swell: PaintSwell | null): ThreeRenderer['scene'] {
     let old = this.scene;
     // (nothing differs but the count of those shapes)
-    const onlyShapes = () => !!old && old.shapes !== undefined && old.key.length === key.length && key.every((v, i) => v === old!.key[i] || (v === shapes && old!.key[i] === old!.shapes));
-    if (!this.want.spread || this.filing || !onlyShapes()) {
-      this.again?.job.cancel();
-      this.again = null;
+    const but = (from: unknown[], n: number | undefined) => n !== undefined && from.length === key.length && key.every((v, i) => v === from[i] || (v === shapes && from[i] === n));
+    const onlyShapes = !!old && but(old.key, old.shapes), on = this.again;
+    // (while a hand is at it the card has to follow: then in one go, as ever, unless it is this very card that is on its way)
+    const burnt = !onlyShapes && !this.pose && !!old?.from && burntSince(old.from, input) && (!this.host.interacting?.() || (!!on?.burnt && but(on.key, on.shapes)));
+    if (!this.want.spread || this.filing || !(onlyShapes || burnt)) {
+      this.dropAgain();
       return old;
     }
+    // (the card has changed since: what was made of it is thrown away)
+    if (on && (!!on.burnt !== burnt || (burnt && !but(on.key, on.shapes)))) this.dropAgain();
     const done = this.again;
     if (done?.built) {
       // (built again to the same card, which the glue that came often gives: the light sum goes on, it is not begun anew)
       old = this.scene = { key: done.key, built: done.built, scene: done.built, epoch: old!.epoch + (done.built.version === old!.built.version ? 0 : 1), shapes: done.shapes, from: input };
       this.again = null;
+      done.burnt?.tell();
     }
-    if (!this.again && old!.shapes !== shapes) {
-      const off = this.putOff(), job = runInSteps(this.builder.buildSteps(this.toBuild(input), { light, swell, later: off.later }), { urgency: SOON });
-      const next: NonNullable<ThreeRenderer['again']> = { job, key, shapes, built: null };
-      this.again = next;
-      void job.done.then((built) => {
+    if (!this.again && (old!.shapes !== shapes || (burnt && !done?.built))) {
+      this.again = { job: null, key, shapes, built: null };
+      if (burnt && !done?.built) {
+        let tell = (): void => {};
+        this.again.burnt = { until: new Promise((shown) => (tell = shown)), tell: () => tell() };
+      }
+    }
+    const next = this.again;
+    // (the pieces that burnt are still being cut and printed: begun now, the card would be built twice)
+    if (next && !next.job && !(burnt && this.host.building?.())) {
+      const off = this.putOff();
+      next.job = runInSteps(this.builder.buildSteps(this.toBuild(input), { light, swell, later: off.later }), { urgency: SOON });
+      void next.job.done.then((built) => {
         if (this.again !== next || this.gone) return;
-        if (!built) return void (this.again = null);
+        if (!built) return this.dropAgain();
         next.built = off.note(built);
         this.invalidate();
       }, (e: unknown) => {
         // (the next picture builds it in one go, and says what went wrong)
         console.error('[three] building the card again', e);
+        next.burnt?.tell();
         this.again = this.scene = null;
       });
     }
@@ -972,7 +1006,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     if (s.moving && !moving) (s.n = 0), this.dropMask(s);
     s.moving = moving;
     // (while the card is built behind a picture of pieces just let go, that picture is not refined: the build comes first)
-    const goal = this.held?.job && !this.filing ? 1 : this.want.passes;
+    const goal = (this.held?.job || this.again?.burnt) && !this.filing ? 1 : this.want.passes;
     const fit = Math.max(1, Math.floor(HELD_MS / this.passHeld));
     const run = this.want.spread ? Math.min(goal - s.n, fit, s.n === 0 ? this.want.first ?? FIRST : STEP) : goal - s.n;
     if (run > 0) {
@@ -1408,7 +1442,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   override dispose(): void {
     this.gone = true;
     this.building?.cancel();
-    this.again?.job.cancel();
+    this.dropAgain();
     this.letGoOfHeld();
     this.three.resetState();
     this.three.setRenderTarget(null);

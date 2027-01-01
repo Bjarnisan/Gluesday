@@ -130,6 +130,17 @@ describe('the cards that stand', { timeout: 120000 }, () => {
     return { view, project, useStore, three, picture, on: () => !!pose };
   }
   const settled = async (w: Program, ids: string[]): Promise<void> => { do await soon(); while (work.busy || w.cache.slowShapePending(ids)); await new Promise((r) => setTimeout(r, 120)); };
+  /** The picture once it has stopped changing: what has settled is built in steps behind it, which a busy computer takes its time for. */
+  const still = async (picture: () => Promise<Scene3D>): Promise<Scene3D> => {
+    let now = await picture();
+    for (let quiet = 0; quiet < 8;) {
+      await new Promise((r) => setTimeout(r, 60));
+      const next = await picture();
+      quiet = differs(now, next) ? 0 : quiet + 1;
+      now = next;
+    }
+    return now;
+  };
   const PAGES = ['left-glue0', 'right-glue0', 'front-glue0'];
 
   it('a folded card is there at once, its glue follows on every page; closed or changed meanwhile, all is well', async () => {
@@ -157,7 +168,7 @@ describe('the cards that stand', { timeout: 120000 }, () => {
       await new Promise((r) => setTimeout(r, 50));
       await f.picture();
       await settled(w, PAGES);
-      const end = await f.picture();
+      const end = await still(f.picture);
       expect(end.sheets.some((s) => s.layerId === 'left-top')).toBe(false);
       for (const id of PAGES) expect(end.solids.some((s) => s.layerId === id), id).toBe(true);
       // folded once more from nothing but the shapes, on the page

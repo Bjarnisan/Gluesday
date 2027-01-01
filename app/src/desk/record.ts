@@ -15,6 +15,7 @@ import { resolveLook } from '../model/look';
 import { getPaperType } from '../model/papers';
 import { layerScaleXY } from '../engine/layerGeometry';
 import { GLITTER_INKS } from '../glitter/model';
+import { keptSpots, type KeptSpots } from '../glitter/spots/record';
 import { hashSeed } from '../util/random';
 import { letterOf, type FallenLetters } from '../state/letGo';
 import { tearOf, type Tear } from '../fx/tear';
@@ -198,6 +199,10 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
       }),
     };
   };
+  const spotsOn = (l: Layer): { spots?: KeptSpots } => {
+    const spots = l.kind === 'image' ? keptSpots(prev, l.id) : null;
+    return spots ? { spots } : {};
+  };
   const discard = (l: Layer, letters?: readonly string[]): void => {
     if (!isPaperPiece(l)) return;
     const outline = ctx.outlineOf?.(l.id);
@@ -216,7 +221,7 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
       const near: [number, number] = [x < card.w / 2 ? -card.clearMm - 12 : card.w + card.clearMm + 12, Math.min(card.h * 0.88, Math.max(card.h * 0.12, y))];
       if (card.hand === 'left') near[0] = card.w - near[0];
       const pile = pileFor(desk.events, `fell:${of}`, near, size ? Math.min(40, (Math.max(size.w, size.h) * mm) / 2) : 9, card, hashSeed(l.seed, of));
-      add({ k: 'discard', of, pile, how: d.out.length > 1 ? 'scattered' : 'aside', tool: d.tool, paper: d.paper, out: d.out, ...(l.transform.flipX ? { flip: true as const } : {}), ...(ink.length && !letters ? { ink } : {}), src: plain(l) }, { p: prev, l }, l.id, l.seed, 'fell', letters?.[0] ?? '');
+      add({ k: 'discard', of, pile, how: d.out.length > 1 ? 'scattered' : 'aside', tool: d.tool, paper: d.paper, out: d.out, ...(l.transform.flipX ? { flip: true as const } : {}), ...(ink.length && !letters ? { ink } : {}), src: plain(l), ...spotsOn(l) }, { p: prev, l }, l.id, l.seed, 'fell', letters?.[0] ?? '');
       return;
     }
     const look = resolveLook(prev, l);
@@ -231,7 +236,7 @@ export function recordDesk(prev: Project, next: Project, ctx: RecordContext = {}
     });
     // (the same shape the animation ends with: a small rip leaves the bite behind, a tear in half gives these two)
     const fits = tear && l.kind !== 'text' && d.out.length === 1 && how.how === (tear.kind === 'half' ? 'ripped' : 'aside');
-    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, ...(fits ? tornOff(l, d, tear) : { out: d.out }), ...(how.far ? { far: how.far } : {}), ...(l.transform.flipX ? { flip: true as const } : {}), ...(ink.length ? { ink } : {}), src }, { p: prev, l }, l.id, l.seed, how.how);
+    add({ k: 'discard', of: l.id, how: how.how, tool: d.tool, paper: d.paper, ...(fits ? tornOff(l, d, tear) : { out: d.out }), ...(how.far ? { far: how.far } : {}), ...(l.transform.flipX ? { flip: true as const } : {}), ...(ink.length ? { ink } : {}), src, ...spotsOn(l) }, { p: prev, l }, l.id, l.seed, how.how);
     discarded++;
   };
   /** A piece was cut (or a sticker peeled off its backing). */

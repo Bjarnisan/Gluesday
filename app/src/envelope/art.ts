@@ -13,6 +13,7 @@ import { pageProject } from '../model/pages';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import type { Layer, PaperTypeId, Project, TapeKind } from '../model/types';
 import type { MarkTool } from '../build/marks/types';
+import { newWriting } from '../fonts/handwriting/hands';
 import { hashSeed, mulberry32 } from '../util/random';
 import { envelopeSize, flapHalf, type EnvelopeConfig } from './config';
 import type { PagePicture } from './page';
@@ -82,8 +83,11 @@ function taped(p: Project, skill: number, rows: typeof FRONT_TAPE): Layer[] {
   });
 }
 
-/** The addressed side: the name written by hand (or nothing), and far too much tape where the maker is very young. */
-export function frontProject(wMm: number, hMm: number, skill: number, name: string): Project {
+/**
+ * The addressed side: the name written by hand (or nothing), and far too much tape where the maker is very young. `card`: whose hand it is,
+ * the one the card is written in. (An envelope is made anew each time and keeps only its pictures, so one already sent stays as it was.)
+ */
+export function frontProject(wMm: number, hMm: number, skill: number, name: string, card: Pick<Project, 'id' | 'layers'>): Project {
   const look = envelopePaper(skill);
   const p = sheetProject(wMm, hMm, skill, look.color, look.paper);
   const lines = nameLines(name);
@@ -92,7 +96,7 @@ export function frontProject(wMm: number, hMm: number, skill: number, name: stri
     const longest = Math.max(...lines.map((l) => [...l].length));
     const size = Math.max(3, Math.min(hMm * (skill < 0.13 ? 0.11 : 0.075), (wMm * 0.62) / (longest * 0.78), (hMm * 0.42) / (lines.length * 1.6)));
     p.layers.push({
-      ...t, id: 'name', seed: 41, written: { v: 1, tool: look.pen }, sizeMm: size, colorMode: 'single', palette: [look.ink], align: 'center', lineSpacing: 1.7,
+      ...t, id: 'name', seed: 41, written: { v: 1, tool: look.pen, ...newWriting(card) }, sizeMm: size, colorMode: 'single', palette: [look.ink], align: 'center', lineSpacing: 1.7,
       look: { ...t.look, cut: { ...t.look.cut, skill } },
       transform: { x: p.canvas.widthPx * 0.45, y: p.canvas.heightPx * 0.6, rotation: skill >= 1 ? 0 : -0.07 * (1 - skill), scale: 1, flipX: false },
     });
@@ -203,7 +207,7 @@ function lining(g: OffscreenCanvasRenderingContext2D): void {
 export async function frontPicture(project: Project, name: string, card: ImageBitmap): Promise<OffscreenCanvas> {
   const skill = cardSkill(project);
   const size = envelopeSize(...cardSizeMm(project.canvas));
-  const bmp = await sheetPicture(frontProject(size.w * size.mmPerUnit, size.h * size.mmPerUnit, skill, name));
+  const bmp = await sheetPicture(frontProject(size.w * size.mmPerUnit, size.h * size.mmPerUnit, skill, name, project));
   const [c, g] = canvas(bmp.width, bmp.height);
   g.drawImage(bmp, 0, 0);
   bmp.close();

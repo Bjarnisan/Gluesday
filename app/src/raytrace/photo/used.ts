@@ -53,9 +53,13 @@ export function usedOf(id: string, w: number, h: number): Used {
   // (leftovers: none on two cards in five, one on most others, two on a few; on either side of the card, not only behind it)
   const many = r.float(), count = many < 0.4 ? 0 : many < 0.85 ? 1 : 2;
   // (a dark crumb was tried as a fourth kind: it looked like an insect, so half of them are paper)
+  // (two crumbs of paper on one table were two white eyes: the second leftover is then a pencil line)
+  let paper = false;
   const bits = Array.from({ length: BITS }, (_, i): Four => {
     const [x, y, turn] = beside(2, 24);
-    return [x, y, turn, i < count ? Math.min(3, r.int(1, 4)) : 0];
+    const drawn = Math.min(3, r.int(1, 4)), what = i >= count ? 0 : drawn === 3 && paper ? 2 : drawn;
+    paper ||= what === 3;
+    return [x, y, turn, what];
   });
   return { seed, bundles, longs, patch, cup, bits };
 }
@@ -135,7 +139,8 @@ void leftovers(vec2 pmm, float pix, float far_, inout vec3 c, inout vec2 grad, i
       gloss = mix(gloss, 0.8, s);
       rough = mix(rough, 0.22, s);
     } else {
-      vec3 paper = fract(key * 0.29) < 0.7 ? vec3(0.82, 0.79, 0.72) : vec3(0.60, 0.47, 0.32);
+      // (duller than the card's own paper: as white as that it was the first thing one saw)
+      vec3 paper = fract(key * 0.29) < 0.7 ? vec3(0.58, 0.53, 0.44) : vec3(0.46, 0.35, 0.23);
       c = mix(c, paper * (0.85 + 0.3 * vnoise(e * 3.0)), s);
       grad += out_ * 0.3 * s * smoothstep(-0.6 * size, 0.0, d);
       // (it stands a little on the wood: a thin shade on one side)

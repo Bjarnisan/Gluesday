@@ -1,6 +1,7 @@
 /** Every choice in the quick card: a changed input, a new card, one undo step. */
 import { STOCK, type Stock } from '../model/occasions';
 import type { ID, Layer, Project } from '../model/types';
+import { inTheLookOf } from '../project/sameLook';
 import { useStore } from '../state/store';
 import { composeCard, movePart, shows, type QuickEdit, type QuickInput, type QuickPart, type QuickProject } from './composeCard';
 import { inputOf, isAsMade, quickOf } from './meta';
@@ -45,7 +46,8 @@ export async function change(patch: Partial<QuickInput> | ((input: QuickInput) =
   const before = project(), input = inputOf(before), made = isAsMade(before);
   if (!input) return false;
   if (!made && !(await askFirst())) return false;
-  const next = composeCard({ ...input, ...(typeof patch === 'function' ? patch(input) : patch) });
+  // (an old card stays drawn as it was: only "Update the card" gives it the new look)
+  const next = inTheLookOf(composeCard({ ...input, ...(typeof patch === 'function' ? patch(input) : patch) }) as QuickProject & Project, before);
   await ensureNote(next);
   // something else was done while the note was drawn: go on from that card
   if (project() !== before) return change(patch, label);

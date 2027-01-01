@@ -525,6 +525,8 @@ export interface PasteOutcome extends OpResult {
   pasted: ID[];
   /** The new groups. */
   groups: ID[];
+  /** Each piece of the clipboard -> its copy on the card. */
+  copies?: ReadonlyMap<ID, ID>;
   /** The clipboard for the NEXT paste (the pasted pieces, so it lands a bit further along). */
   clipboard: Clipboard | null;
 }
@@ -554,7 +556,11 @@ export function pasteClipboard(clip: Clipboard, cloner: LayerCloner, adjust?: (c
   st().select(pasted);
   const message = `Pasted ${count(pasted.length, 'piece')}`;
   say(message);
-  return { ok: true, changed: true, message, pasted, groups, clipboard: clipboardFor(st().project, pasted) };
+  const copies = new Map(plan.layers.map((x) => [x.from, x.layer.id] as const)), to = (id: ID): ID => copies.get(id) ?? id;
+  const next = clipboardFor(st().project, pasted);
+  // (the glitter of a pasted photo is laid after this: the next paste takes it from this clipboard)
+  if (clip.spots) next.spots = new Map([...clip.spots].map(([of, { glue, glitter }]) => [to(of), { glue: { ...glue, id: to(glue.id) }, glitter: { ...glitter, id: to(glitter.id) } }]));
+  return { ok: true, changed: true, message, pasted, groups, copies, clipboard: next };
 }
 
 // ---------------------------------------------------------------------------

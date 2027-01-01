@@ -11,8 +11,8 @@ export const PRESSING_V = 2 as const;
 export const STITCH_MARKS = { sewV: 2, holeV: 2, fitV: 1 } as const;
 /** Yarn, of which only cord reads it: matt cotton string with fur and undone ends (CraftLayer.cordV). */
 export const CORD_MARK = { cordV: 2 } as const;
-/** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV). */
-export const PIPE_MARK = { pipeV: 2 } as const;
+/** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV); the fur of one that stands as dense as a real one (furV). */
+export const PIPE_MARK = { pipeV: 2, furV: 1 } as const;
 /** Cotton wool that nothing shows through: a wad with a skin of fine fibres (CraftLayer.cottonV). */
 export const COTTON_MARK = { cottonV: 2 } as const;
 /** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
@@ -33,6 +33,8 @@ export const HOLE_FORM = 2 as const;
 export const FLAT_FOOT = 1 as const;
 /** Glued paper that burned with the card under it has a narrow brown round a hole (build/burnPiece.ts). */
 export const BURN_MET = 1 as const;
+/** A strip of paper tape (masking, washi) browns, chars and burns through like the thin paper it is (TapeLayer.charV, burn/tape.ts). */
+export const TAPE_CHARS = 1 as const;
 /** Creases of a crumpled card that throw shadows and catch the light (crumple/record.ts). */
 export const CREASE_LIT = 1 as const;
 /** A flattened-out piece from the desk: short ridges and uneven faces (build/crumpledPiece.ts). */

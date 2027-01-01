@@ -36,10 +36,14 @@ export function ridgesOf(folds: CreaseHeights, W: number, H: number): NonNullabl
   return (last = { key, w, h, cell: CELL_MM, data });
 }
 
-/** For the lit materials of what has these folds (render/litMaterial.ts, GD_FOLDS). gdW: world mm, y up. */
+/**
+ * For the lit materials of the papers of a crumpled card (render/litMaterial.ts, GD_FOLDS), gdFolded: whether this one has the folds. (One
+ * program for both: a piece that is moved has them no longer, and waited 0.7 s for a program of its own at the letting go.) gdW: world mm, y up.
+ */
 export const FOLD_SHADE_GLSL = /* glsl */ `
 #ifdef GD_FOLDS
 uniform highp sampler2D gdRidge;
+uniform float gdFolded;
 uniform vec2 gdRidgeAt;       // 1 / the size of the picture, mm
 vec4 gdFoldAt(vec2 p) { return textureLod(gdRidge, vec2(p.x, -p.y) * gdRidgeAt, 0.0); }
 float gdRidgeH(vec2 p) { return gdFoldAt(p).z; }

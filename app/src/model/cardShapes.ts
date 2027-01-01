@@ -278,7 +278,7 @@ export function reachesEdge(p: Pick<Project, 'canvas' | 'background'>, l: Layer)
 }
 
 /** Half the size of a piece's box before it is turned, card px: near enough to know how much room the picture needs around the card. */
-function halfSize(l: Layer, pxPerMm: number): Vec2 {
+export function halfSize(l: Layer, pxPerMm: number): Vec2 {
   const sy = Math.abs(l.transform.scale), sx = sy * (l.transform.aspect ?? 1);
   switch (l.kind) {
     case 'image':

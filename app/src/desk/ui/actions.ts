@@ -7,7 +7,7 @@ import { useStore } from '../../state/store';
 import { zoomToRect } from '../../ui/viewport/viewActions';
 import type { MenuItem } from '../../ui/menus/NotepadMenu';
 import { cleanDesk, setSwitch, tidyDesk, type DeskSwitch } from '../log';
-import { putBackScrap, scrapName, takeable } from '../putBack';
+import { discardOf, putBackScrap, scrapName, takeable } from '../putBack';
 import { deskScene, sceneBox, type SceneOutlines } from '../scene';
 import { fromTheHand } from '../../hands/settings';
 import { storedMode } from '../../state/mode';
@@ -71,7 +71,7 @@ export function putBack(key: string, at?: readonly [number, number]): boolean {
   const scrap = all.find((x) => x.key === key);
   if (!scrap || !takeable(s.project, scrap)) return false;
   const total = all.filter((x) => x.event === scrap.event).length + ((s.project.desk?.events.find((e) => e.id === scrap.event) as { taken?: string[] }).taken?.length ?? 0);
-  const name = scrapName(s.project, scrap);
+  const name = scrapName(s.project, scrap), spots = discardOf(s.project, scrap)?.spots;
   let id: string | null = null;
   const back = (): void => fetching(() => s.updateProject((d: Draft<Project>) => {
     id = putBackScrap(d as Project, { scrap, total, at, now: Date.now() });
@@ -80,6 +80,7 @@ export function putBack(key: string, at?: readonly [number, number]): boolean {
   else back();
   if (!id) return false;
   useStore.getState().select([id]);
+  if (spots) void import('../../glitter/spots/make').then((m) => m.fetchSpots(id!, spots));
   say(`Put back: ${name}. Undo reverses it`);
   return true;
 }

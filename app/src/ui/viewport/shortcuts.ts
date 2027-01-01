@@ -31,7 +31,7 @@ export const TOOL_HINTS: Record<ToolId, string> = {
   shape: 'Shape: pick one on the left, then drag on the card to cut it (or click for a standard size).',
   lasso: 'Freehand: draw a loop around — it is cut out of coloured paper along your line.',
   tape: 'Tape: drag from one end of the strip to the other, or click for a short piece.',
-  glue: 'Glue brush: paint glue smears. Brush size and kind of glue are next to the tool.',
+  glue: 'Glue brush: paint glue smears. Brush size and kind of glue are in its yellow note.',
   glitter: 'Glitter: paint glue, pour glitter on it, then blow the loose glitter off towards the top (press B).',
   craft: 'Craft box: click to stick on a button or eyes, drag to lay yarn or cotton wool. Pick the thing in the flyout.',
   hole: 'Holes: click for one hole, drag for a row. They go through the pieces and the card.',
@@ -342,6 +342,7 @@ export function pastePieces(at?: [number, number], exact = false): void {
         }
       : undefined,
   ));
+  if (held.spots && r.copies) void import('../../glitter/spots/make').then((m) => m.bringSpots(r.copies!, held.spots!));
   // the next paste lands a bit further along
   if (r.clipboard) clipboard = r.clipboard;
   if (exact && r.pasted.length) continueLastStep('Paste exact copy', `paste-exact:${r.pasted.join(',')}`);

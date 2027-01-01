@@ -1,5 +1,6 @@
 import type { Layer, LookOverrides, PieceLook, Project, ProjectStyle } from './types';
 import { applyMaterials } from './materials';
+import { MEASURED_GREY_BOARD } from './measuredPaper';
 import { getStyle } from './styles';
 import { applyPieceDefaults, followsPieceDefaults } from './pieceDefaults';
 import { applyTaskLevels, handSkill } from './tasks';
@@ -23,7 +24,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs'>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs' | 'measuredAs'>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -63,6 +64,8 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.tracedAs) look = { ...look, paper: { ...look.paper, remains: true } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };
+  // (grey board as measured: lighter and warmer, unless somebody chose a colour)
+  if (project.measuredAs && look.paper.type === 'greyboard' && !look.paper.tint) look = { ...look, paper: { ...look.paper, tint: MEASURED_GREY_BOARD } };
   if (look.paper.type === 'handmade' && look.paper.sheetId) {
     const sheet = project.sheets?.list.find((h) => h.id === look.paper.sheetId);
     if (sheet) look = { ...look, paper: { ...look.paper, sheet } };

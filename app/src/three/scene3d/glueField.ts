@@ -5,6 +5,7 @@
  * The maps are 8 bit: a step of the hot-glue height is 0.01 mm, which a glossy surface shows as ripples. The fields are therefore means
  * over several texels, smoothed a little: what surface tension does to the real thing.
  */
+import { finish } from '../../util/steps';
 import type { BuiltPiece } from '../../build/types';
 import { glueHeightMm } from '../../glue/glueMap';
 import { hotDecodeD } from '../../glue/hotGlueCodec';
@@ -15,10 +16,10 @@ import type { StrokeShape } from '../../glue/hotSim/stroke';
 import { contactTan } from '../../glue/hotSim/free';
 import { atFoot, meetAt, wanderer } from '../../glue/hotSim/meet';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
-import { buildOverlayMap } from '../../glue/overlay';
+import { overlayMapSteps } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
 import { askHotMap, hotMapAsked, hotMapsDone, takeHotField, warmHotMap } from '../../glue/hotMapClient';
-import { buildHotLayerMap, buildStrokeMap, paintHere, planHotLayerMap, settledHotWork, type HotMap, type HotStroke, type MapWork } from '../../glue/strokes';
+import { hotLayerMapSteps, buildStrokeMap, paintHere, planHotLayerMap, settledHotWork, type HotMap, type HotStroke, type MapWork } from '../../glue/strokes';
 import type { GlueLayer, GlueStroke, GlueTypeId } from '../../model/types';
 import { hashSeed } from '../../util/random';
 
@@ -138,10 +139,13 @@ export function fieldAt(f: HeightField, a: Float32Array, x: number, y: number, b
 }
 
 /** The glue under a piece's edge ('under') or over it ('over'), in texels of the piece. */
-export function pieceField(piece: BuiltPiece, what: 'under' | 'over', pxPerMm: number): HeightField | null {
+export const pieceField = (...a: Parameters<typeof pieceFieldSteps>): HeightField | null => finish(pieceFieldSteps(...a));
+export function* pieceFieldSteps(piece: BuiltPiece, what: 'under' | 'over', pxPerMm: number): Generator<void, HeightField | null> {
+  yield;
   const { type, wet } = piece.look.glue;
   if (what === 'under') return piece.glue ? heightField({ data: piece.glue, w: piece.width, h: piece.height, cell: 1, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
-  const o = buildOverlayMap(piece, pxPerMm);
+  const o = yield* overlayMapSteps(piece, pxPerMm);
+  yield;
   return o ? heightField({ ...o, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
 }
 
@@ -163,21 +167,29 @@ export interface GlueHand {
 }
 
 /** Hot glue of a layer: one body, whatever number of beads (and layers) melted into it, and the hairs the nozzle left. */
-export function hotLayer(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo = false): { fields: HeightField[]; hairs: HotStringPath[]; sim?: HotMap['sim'] } {
+export const hotLayer = (...a: Parameters<typeof hotLayerSteps>): HotLayer => finish(hotLayerSteps(...a));
+type HotLayer = { fields: HeightField[]; hairs: HotStringPath[]; sim?: HotMap['sim'] };
+export function* hotLayerSteps(layer: GlueLayer, pxPerMm: number, h: GlueHand, photo = false): Generator<void, HotLayer> {
   const owner = h.owner ?? layer.id;
+  yield;
   // (the same shapes as the standard view; worked out here and now if they are not there yet. The photo takes the slow ones.)
-  const map = (end?: 'from' | 'to') => buildHotLayerMap(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: photo ? 'photo' : 'wait', owner, end });
+  const map = (end?: 'from' | 'to') => hotLayerMapSteps(h.beads ?? layer.strokes, pxPerMm, layer.seed, h.skill, h.press, { sim: photo ? 'photo' : 'wait', owner, end });
   if (photo) {
-    const m = map(), f = m && heightField(m, layer.glue, 1 / pxPerMm);
+    const m = yield* map();
+    yield;
+    const f = m && heightField(m, layer.glue, 1 / pxPerMm);
+    yield;
     if (f && m.sim) { trueHeights(f, m.sim, pxPerMm); overHeights(f, m.sim, pxPerMm); }
     return { fields: f ? [f] : [], hairs: m?.hairs ?? [], sim: m?.sim };
   }
   // (the glue settles onto its slow shapes, glue/hotSim/cache.ts: the field before and the field after, blended)
   const field = (m: HotMap | null): HeightField | null => m && mapField(m, layer.glue, pxPerMm);
-  const t = hotSettle(owner), m = map(t <= 0 ? 'from' : 'to');
+  const t = hotSettle(owner), m = yield* map(t <= 0 ? 'from' : 'to');
+  yield;
   let f = field(m);
-  if (f && t > 0 && t < 1) { const a = field(map('from')); if (a) f = blendFields(a, f, t); }
-  hotCalls.set(owner, () => field(map('to')));
+  if (f && t > 0 && t < 1) { const a = field(yield* map('from')); if (a) f = blendFields(a, f, t); }
+  yield;
+  hotCalls.set(owner, () => field(finish(map('to'))));
   if (hotCalls.size > 16) hotCalls.delete(hotCalls.keys().next().value!);
   return { fields: f ? [f] : [], hairs: m?.hairs ?? [], sim: m?.sim };
 }
@@ -320,18 +332,22 @@ function trueHeights(f: HeightField, sim: NonNullable<HotMap['sim']>, pxPerMm: n
     }
 }
 /** The gels keep a body per stroke. */
-export function layerFields(layer: GlueLayer, pxPerMm: number, h: GlueHand): HeightField[] {
-  const wet = !!layer.wet;
-  return layer.strokes.flatMap((s, i) => {
+export const layerFields = (...a: Parameters<typeof layerFieldsSteps>): HeightField[] => finish(layerFieldsSteps(...a));
+export function* layerFieldsSteps(layer: GlueLayer, pxPerMm: number, h: GlueHand): Generator<void, HeightField[]> {
+  const wet = !!layer.wet, out: HeightField[] = [];
+  for (const [i, s] of layer.strokes.entries()) {
     const seed = hashSeed(layer.seed, i), key = [layer.glue, pxPerMm, seed, h.mess, h.skill, wet, layer.laid?.film ?? 0].join('|');
     let hit = strokeFields.get(s);
     if (hit?.key !== key) {
+      yield;
       const m = buildStrokeMap(layer.glue, s, pxPerMm, seed, h.mess, h.skill, wet, !!layer.laid?.film);
+      yield;
       hit = { key, field: m && heightField(m, layer.glue, 1 / pxPerMm, wet, !!layer.laid?.film && layer.glue === 'pva') };
       strokeFields.set(s, hit);
     }
-    return hit.field ? [hit.field] : [];
-  });
+    if (hit.field) out.push(hit.field);
+  }
+  return out;
 }
 
 const inUnits = (p: HotStringPath[], k: number, x0: number, y0: number): HotStringPath[] =>

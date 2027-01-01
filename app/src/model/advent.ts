@@ -4,7 +4,8 @@
  *
  * Doors are counted 1..n; door n is the last and opens on the day itself, the others on the days before it.
  */
-import type { ID } from './types';
+import { isHand, newWriting } from '../fonts/handwriting/hands';
+import type { HandId, ID, Project } from './types';
 
 export type Behind =
   /** A photo of their own. */
@@ -27,6 +28,8 @@ export interface AdventSettings {
   behind: Record<string, Behind>;
   /** Doors dragged elsewhere: their middle, as fractions of the card. */
   at: Record<string, [number, number]>;
+  /** How the words behind the doors are written, as for a TextLayer. Absent = a calendar from before this: a felt pen of the first kind. */
+  written?: { e?: 4; flow?: 1; bite?: 1; hand?: HandId };
 }
 
 export const MAX_DOORS = 24;
@@ -39,8 +42,9 @@ const hash = (s: string): number => {
   return h >>> 0;
 };
 
-export const defaultAdvent = (projectId: string): AdventSettings => ({ v: 1, date: null, doors: MAX_DOORS, seed: hash(projectId), behind: {}, at: {} });
-export const adventOf = (p: { id: string; advent?: AdventSettings }): AdventSettings => p.advent ?? defaultAdvent(p.id);
+/** A calendar made now, from this card. */
+export const defaultAdvent = (p: Pick<Project, 'id' | 'layers'>): AdventSettings => ({ v: 1, date: null, doors: MAX_DOORS, seed: hash(p.id), behind: {}, at: {}, written: newWriting(p) });
+export const adventOf = (p: Pick<Project, 'id' | 'layers' | 'advent'>): AdventSettings => p.advent ?? defaultAdvent(p);
 
 /** A day of the calendar, without a clock: [year, month 1..12, day]. */
 export type Day = [number, number, number];
@@ -78,7 +82,7 @@ const doorKey = (k: string): boolean => /^([1-9]|1\d|2[0-4])$/.test(k);
 /** From a file, never trusted. `assets`: the project's own. null = leave the key off. */
 export function normalizeAdvent(v: unknown, assets: Record<string, unknown>): AdventSettings | null {
   if (!isObj(v) || v.v !== 1) return null;
-  const out = defaultAdvent('');
+  const out: AdventSettings = { v: 1, date: null, doors: MAX_DOORS, seed: hash(''), behind: {}, at: {} };
   out.date = parseDay(v.date) ? (v.date as string) : null;
   if (Number.isInteger(v.doors)) out.doors = Math.max(1, Math.min(MAX_DOORS, v.doors as number));
   if (typeof v.seed === 'number' && Number.isFinite(v.seed)) out.seed = v.seed >>> 0;
@@ -91,6 +95,10 @@ export function normalizeAdvent(v: unknown, assets: Record<string, unknown>): Ad
   }
   for (const [k, p] of Object.entries(isObj(v.at) ? v.at : {})) {
     if (doorKey(k) && Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number' && Number.isFinite(n))) out.at[k] = [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))];
+  }
+  if (isObj(v.written)) {
+    const w = v.written;
+    out.written = { ...(w.e === 4 ? { e: 4 } : {}), ...(w.flow === 1 ? { flow: 1 } : {}), ...(w.bite === 1 ? { bite: 1 } : {}), ...(isHand(w.hand) ? { hand: w.hand } : {}) };
   }
   return out;
 }

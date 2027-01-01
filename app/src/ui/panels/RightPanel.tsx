@@ -11,19 +11,25 @@ import { useStore } from '../../state/store';
 import { PaperSheet, Tabs } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
 import { boardEdgeKind } from '../theme/themes';
-import { AssetsPanel } from '../ai/AssetsPanel';
-import { ReferencesPanel } from '../references/ReferencesPanel';
 import { LayersPanel } from './LayersPanel';
-import { HistoryPanel } from './HistoryPanel';
 import { PaneActiveContext } from './paneActive';
 import { PropertiesPanel } from './PropertiesPanel';
 import { warmPanel } from './panelPick';
-import { StylePanel } from './StylePanel';
-import { ScenePanel } from './scene/ScenePanel';
+import { noteSlotRef, toolSlotRef } from './panelSlots';
+import { later, type Later } from '../../util/later';
 import './panels.css';
+
+// (the panes that are closed at every start)
+const StylePanel = later(() => import('./StylePanel').then((m) => m.StylePanel));
+const ScenePanel = later(() => import('./scene/ScenePanel').then((m) => m.ScenePanel));
+const AssetsPanel = later(() => import('../ai/AssetsPanel').then((m) => m.AssetsPanel));
+const ReferencesPanel = later(() => import('../references/ReferencesPanel').then((m) => m.ReferencesPanel));
+const HistoryPanel = later(() => import('./HistoryPanel').then((m) => m.HistoryPanel));
 
 type TabId = 'layers' | 'style' | 'scene' | 'assets' | 'references' | 'history';
 const TAB_IDS: TabId[] = ['layers', 'style', 'scene', 'assets', 'references', 'history'];
+
+const LATER: Partial<Record<TabId, Later>> = { style: StylePanel, scene: ScenePanel, assets: AssetsPanel, references: ReferencesPanel, history: HistoryPanel };
 
 const LIST_H_KEY = 'rp-list-h';
 
@@ -152,6 +158,9 @@ export function RightPanel() {
       if (warmPanel()) return schedule();
       const n = nextToWarm(TAB_IDS, mountedRef.current);
       if (!n) return;
+      // (its program first: it is put together in one go here)
+      const part = LATER[n];
+      if (part && !part.there()) return void part.load().then(schedule, () => {});
       // A pane first mounted hidden (display: none) measures every PaperSheet as 0 x 0, so its first reveal re-measured and
       // re-drew each sheet one after the other (a forced layout per sheet: ~340 ms on Render). Mounting it visible for one
       // synchronous commit lets the sheets measure for real, and hiding it at once keeps that work out of the first reveal.
@@ -239,6 +248,7 @@ export function RightPanel() {
           onChange={changeTab}
         />
       </div>
+      <div className="rp-tool" ref={toolSlotRef} />
       <div
         className="rp-body"
         data-tab={tab}
@@ -266,6 +276,7 @@ export function RightPanel() {
         {pane('references', <ReferencesPanel />)}
         {pane('history', <HistoryPanel />)}
       </div>
+      <div className="rp-note" ref={noteSlotRef} />
     </div>
   );
 }

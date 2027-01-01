@@ -47,6 +47,7 @@ import { SOON } from '../util/stepRunner';
 import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { sourceSign } from './sourceSign';
+import { keptBeside } from './beside';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import type { WornParts } from './cornerPiece';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -479,6 +480,11 @@ export class LayerBuilder {
     return !!d && !d.preview && d.key === buildKey(project, layer);
   }
 
+  /** Did the last try to make this layer go wrong (a picture that is not there)? Then nothing of it is on its way. */
+  failed(layerId: string): boolean {
+    return (this.states.get(layerId)?.failedKey ?? null) !== null;
+  }
+
   /** Number of layers waiting for a build (queued, building, or showing only a preview). */
   pendingCount(): number {
     let n = 0;
@@ -893,9 +899,8 @@ export class LayerBuilder {
     // fetched back from the desk (build/keptPiece.ts, loaded only for such a layer): before stains and burns, which lie on it
     const kept = layer.fromDesk;
     if (kept && (kept.text === undefined || (layer.kind === 'text' && layer.text === kept.text))) {
-      const { keptPieces } = await import('./keptPiece');
       const kpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-      pieces.splice(0, pieces.length, ...keptPieces(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }));
+      pieces.splice(0, pieces.length, ...(await keptBeside(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }, byWorkers)));
     }
     // what spilt cocoa left on it (build/spillPiece.ts, loaded only for a stained layer)
     if (layer.spill) {

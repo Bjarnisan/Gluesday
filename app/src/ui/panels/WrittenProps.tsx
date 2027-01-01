@@ -1,12 +1,11 @@
 /** "Write a message": the text layer's handwriting mode (fonts/handwriting), shown inside the text tool's panel. */
-import { WRITTEN_BITE, WRITTEN_EDGE, WRITTEN_FLOW } from '../../model/newMarks';
 import type { Draft } from 'immer';
 import { WRITTEN_WONKINESS } from '../../build/written';
 import type { MarkTool } from '../../build/marks/types';
 import { isOverridden } from '../../model/look';
 import { formatSkill, SKILL_LADDER } from '../../model/skill';
 import type { HandId, Project, TextLayer } from '../../model/types';
-import { nextHand } from '../../fonts/handwriting/hands';
+import { newWriting } from '../../fonts/handwriting/hands';
 import { useStore } from '../../state/store';
 import { Button, ChoiceChips, ColorSwatch, Slider, CHRISTMAS_SWATCHES } from '../kit';
 import { Setting } from '../level/Setting';
@@ -59,7 +58,7 @@ export function TextModeChips({ layer }: { layer: TextLayer }) {
               delete l.written;
               return;
             }
-            l.written = { v: 1, tool: 'felt', e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE, hand: nextHand(useStore.getState().project) };
+            l.written = { v: 1, tool: 'felt', ...newWriting(useStore.getState().project) };
             l.colorMode = 'single';
             l.sizeMm = Math.min(l.sizeMm, MESSAGE_CAP_MM);
           },
@@ -92,7 +91,7 @@ export function WrittenControls({ project, layer, swatches }: { project: Project
   return (
     <>
       <Setting level="simple">
-        <Slider label="Skill" fx="skill" value={skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} format={formatSkill} hint="Who is writing" onChange={(v) => setSkill(v, 'written-skill')} />
+        <Slider label="Skill" fx="skillWriting" value={skill} min={0} max={1} step={0.01} ends={[SKILL_LADDER[0].name, SKILL_LADDER[SKILL_LADDER.length - 1].name]} format={formatSkill} hint="Who is writing" onChange={(v) => setSkill(v, 'written-skill')} />
         <Stops stops={SKILL_STOPS} value={skill} onPick={(v) => setSkill(v)} />
         {isOverridden(layer, 'cut', 'skill') && (
           <Button size="sm" variant="plain" onClick={() => edit(layer, (l) => void delete l.look.cut?.skill, 'Skill follows the card')}>

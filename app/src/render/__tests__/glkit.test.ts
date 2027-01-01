@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GLKit } from '../glkit';
+import { pageBuilding } from '../pageBuilt';
 import { RENDER_PROGRAMS, cameraFor } from '../Renderer';
 import type { Project } from '../../model/types';
 
@@ -200,16 +201,20 @@ describe('GLKit', () => {
     expect(kit.isReady('bad')).toBe(false);
   });
 
-  it('without KHR_parallel_shader_compile finishes one program per tick', async () => {
-    const f = fakeGl({ parallel: false });
-    const kit = new GLKit(f.gl);
-    const a = kit.programAsync('a', 'vsA', 'fsA');
-    const b = kit.programAsync('b', 'vsB', 'fsB');
-    await vi.advanceTimersByTimeAsync(17);
-    expect(kit.pendingCount).toBe(1);
-    await vi.advanceTimersByTimeAsync(17);
-    expect(kit.pendingCount).toBe(0);
-    await expect(Promise.all([a, b])).resolves.toHaveLength(2);
+  it('without KHR_parallel_shader_compile finishes as many programs a tick as there is time for: one where an answer takes long', async () => {
+    for (const [ms, left] of [[0, 0], [5, 2]] as const) {
+      const f = fakeGl({ parallel: false }), gl = f.gl as unknown as { getProgramParameter: (p: object, n: number) => unknown }, ask = gl.getProgramParameter.bind(gl);
+      gl.getProgramParameter = (p, n) => ((spent += ms), ask(p, n));
+      let spent = 0;
+      const now = performance.now.bind(performance), clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + spent);
+      const kit = new GLKit(f.gl), all = ['a', 'b', 'c'].map((n) => kit.programAsync(n, `vs${n}`, `fs${n}`));
+      await vi.advanceTimersByTimeAsync(17);
+      expect([ms, kit.pendingCount]).toEqual([ms, left]);
+      await vi.advanceTimersByTimeAsync(60);
+      expect(kit.pendingCount).toBe(0);
+      await expect(Promise.all(all)).resolves.toHaveLength(3);
+      clock.mockRestore();
+    }
   });
 
   it('a changed source replaces the pending compile (the old promise rejects)', async () => {
@@ -221,6 +226,19 @@ describe('GLKit', () => {
     f.finishAll();
     await vi.advanceTimersByTimeAsync(20);
     expect((await neu).fs).toBe('fsA2');
+  });
+
+  it('asks about no program before the page has its card view: the card would be drawn first, and the page wait for it', async () => {
+    const f = fakeGl(), kit = new GLKit(f.gl);
+    pageBuilding(true);
+    const a = kit.programAsync('a', 'vsA', 'fsA');
+    f.finishAll();
+    await vi.advanceTimersByTimeAsync(300);
+    expect([f.calls.includes('link'), kit.pendingCount]).toEqual([true, 1]); // (handed over, but not asked about)
+    pageBuilding(false);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(kit.pendingCount).toBe(0);
+    await a;
   });
 
   it('asks about no program while the graphics process is still busy: the page would wait behind that work', async () => {

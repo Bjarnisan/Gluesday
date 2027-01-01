@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Closes the program's tab in every way that matters and asks the next start what it thinks happened: closed at rest, closed while the page
- * stands still (the browser ends it after half a second, without a goodbye), and really crashed, at rest.
+ * stands still over what a press of the mouse set going (the browser ends it after half a second, without a goodbye), and really crashed, at
+ * rest. And listens whether a page that nobody touches keeps still.
  *
  *   node tests/diag/closing.mjs --base http://localhost:5173      (GLUESDAY_BROWSER = another browser than Edge)
  *
@@ -16,6 +17,15 @@ const i = process.argv.indexOf('--base'), BASE = (i > 0 ? process.argv[i + 1] : 
 const ctx = await chromium.launchPersistentContext(dir, { ...(process.env.GLUESDAY_BROWSER ? { executablePath: process.env.GLUESDAY_BROWSER } : { channel: 'msedge' }), headless: true, args: ['--enable-unsafe-swiftshader'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
+/** How often each page has said that it lives (diag/still.ts). */
+await ctx.addInitScript(() => {
+  const post = Worker.prototype.postMessage;
+  window.__pulses = 0;
+  Worker.prototype.postMessage = function (...a) {
+    if (a[0] && typeof a[0] === 'object' && 'pulse' in a[0]) window.__pulses++;
+    return post.apply(this, a);
+  };
+});
 /** The next start: its own session, and what it has written of the others once it has looked. */
 const next = async () => {
   const p = await ctx.newPage();
@@ -26,11 +36,31 @@ const next = async () => {
   return { page: p, id, all };
 };
 let now = await next();
-for (const [name, block, how] of [['closed at rest', 0, 'close'], ['closed, still for 0.8 s', 800, 'close'], ['closed, still for 4 s', 4000, 'close'], ['crashed', 0, 'crash']]) {
+{
+  const count = () => now.page.evaluate(() => window.__pulses);
+  // (a start goes on for a while: pictures land, the card is kept once)
+  let idle = Infinity, from = await count();
+  for (let t = 0; t < 40 && idle; t += 5) {
+    await sleep(5000);
+    const n = await count();
+    idle = n - from;
+    from = n;
+  }
+  await now.page.mouse.move(300, 300);
+  await now.page.mouse.move(320, 310);
+  await sleep(2000);
+  const awake = (await count()) - from, ok = !idle && awake > 4;
+  if (!ok) bad++;
+  console.log(`${ok ? 'PASS' : 'FAIL'} the pulse: ${idle} beats in 5 s at rest, ${awake} in the 2 s after a move`);
+}
+for (const [name, block, how] of [['closed at rest', 0, 'close'], ['closed, still for 0.8 s after a press', 800, 'close'], ['closed, still for 4 s after a press', 4000, 'close'], ['crashed', 0, 'crash']]) {
   const { page, id } = now;
   if (block) {
-    page.evaluate((ms) => void setTimeout(() => { const t = performance.now(); while (performance.now() - t < ms); }, 0), block).catch(() => {});
-    await sleep(30);
+    // (at rest, as a person's page is before the press)
+    await page.evaluate((ms) => window.addEventListener('pointerdown', () => { const t = performance.now(); while (performance.now() - t < ms); }, { once: true }), block);
+    await sleep(5000);
+    void page.mouse.move(300, 300).then(() => page.mouse.down()).catch(() => {});
+    await sleep(100);
   }
   if (how === 'crash') page.goto('chrome://crash').catch(() => {});
   else page.close().catch(() => {});

@@ -32,6 +32,7 @@ import { buildAdventPage, pageName, type PageData, type PageDoor } from './page'
 import { canGoBehind, picturesOf } from './pieces';
 import { keepClear, outlineBox, planDoors, skillOf } from './plan';
 import { PEEK, PEEKED, REFUSALS, drawSlip, loadHand } from './slips';
+import { slipLayers } from './written';
 import { PAPER } from '../model/paperColours';
 import { hashSeed } from '../util/random';
 
@@ -388,7 +389,12 @@ export async function makeAdvent(project: Project, o: AdventOptions = {}): Promi
     // (before the numbers: a piece of the card is measured while the engine still has the card's pieces)
     await draw(e, p, 0.1);
     const ins = inside(e, p, doors, k, s, feast, await cutOutsOf(p));
-    const daySheet = await draw(e, ins.day, CELL);
+    // (a calendar made now has the words behind its doors written with the card's own pens, on the sheet itself, as in a photo of it)
+    const words = s.written ? doors.flatMap((d, i) => {
+      const says = ins.doors[i].words, [x0, y0, x1, y1] = d.box.map((v) => v * k);
+      return says === undefined ? [] : slipLayers(p, s, says, (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.86, (y1 - y0) * 0.82, s.seed + d.day);
+    }) : [];
+    const daySheet = await draw(e, { ...ins.day, layers: [...ins.day.layers, ...words] }, CELL);
     const litSheet = await draw(e, ins.lit, CELL);
 
     o.onStage?.('Cutting out the numbers…');
@@ -442,8 +448,13 @@ export async function makeAdvent(project: Project, o: AdventOptions = {}): Promi
       const cell = crop(what.kind === 'candle' ? litSheet : daySheet, boxPx, CELL);
       let big: number | undefined;
       if (what.words !== undefined) {
-        drawSlip(cell.getContext('2d')!, what.words, cell.width / 2, cell.height / 2, cell.width * 0.9, cell.height * 0.86, s.seed + d.day, {});
-        big = await slip(what.words, 640, 440, s.seed + d.day, undefined, undefined, 'words');
+        if (s.written) {
+          const note = slipLayers(p, s, what.words, 350, 250, 640, 440, s.seed + d.day);
+          big = await add('words', cutOut(e, await draw(e, { ...small, canvas: { ...p.canvas, widthPx: 700, heightPx: 500 }, layers: note }, 1), [note[0]], 1).canvas, 'image/webp', 0.82);
+        } else {
+          drawSlip(cell.getContext('2d')!, what.words, cell.width / 2, cell.height / 2, cell.width * 0.9, cell.height * 0.86, s.seed + d.day, {});
+          big = await slip(what.words, 640, 440, s.seed + d.day, undefined, undefined, 'words');
+        }
       } else if (what.photo) {
         // the whole photo, drawn afresh: nothing of the file it came from (place, date, camera) goes along
         const bmp = await getAssetBitmap(what.photo);

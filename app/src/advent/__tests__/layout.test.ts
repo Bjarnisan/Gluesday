@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { christmasEve, defaultAdvent, doorDay, normalizeAdvent, openOn, targetDay } from '../../model/advent';
+import { handOfCard } from '../../fonts/handwriting/hands';
+import { adventOf, christmasEve, defaultAdvent, doorDay, normalizeAdvent, openOn, targetDay } from '../../model/advent';
 import { createProject } from '../../model/factory';
+import type { Project, TextLayer } from '../../model/types';
+import { olderLook, toNewestLook } from '../../project/newestLook';
 import { packProject, unpackProject } from '../../project/zip';
 import { autoFill } from '../content';
 import { layoutDoors, overlap, type Box } from '../layout';
 import { plainPiece } from '../plan';
 import { wrapLines } from '../slips';
+import { slipLayers } from '../written';
 
 const clear: Box[] = [[10, 8, 117, 40], [45, 48, 82, 95]];
 const hiddenPart = (b: Box) => clear.reduce((s, k) => s + overlap(b, k), 0) / ((b[2] - b[0]) * (b[3] - b[1]));
@@ -119,7 +123,32 @@ describe('saved with the project', () => {
   it('keeps the choices through a save and a load, and leaves the key off a card without them', () => {
     const p = createProject();
     expect(unpackProject(packProject(p, [])).project.advent).toBeUndefined();
-    p.advent = { ...defaultAdvent(p.id), date: '2027-03-09', doors: 7, behind: { '7': { kind: 'words', text: 'Look up.' }, '2': { kind: 'auto', shuffle: 2 } }, at: { '1': [0.25, 0.5] } };
+    p.advent = { ...defaultAdvent(p), date: '2027-03-09', doors: 7, behind: { '7': { kind: 'words', text: 'Look up.' }, '2': { kind: 'auto', shuffle: 2 } }, at: { '1': [0.25, 0.5] } };
     expect(unpackProject(packProject(p, [])).project.advent).toEqual(p.advent);
+  });
+
+  it('writes a calendar made now as new writing is, and one saved before that with the pen it had', () => {
+    const p = createProject();
+    p.advent = { ...defaultAdvent(p), behind: { '1': { kind: 'words', text: 'Look up.' } } };
+    expect(p.advent.written).toEqual({ e: 4, flow: 1, bite: 1, hand: handOfCard(p.id) });
+    const pen = (q: Project) => (slipLayers(q, adventOf(q), 'Look up.', 200, 200, 400, 300, 3)[1] as TextLayer).written;
+    expect(pen(p)).toEqual({ v: 1, tool: 'felt', ...p.advent.written });
+    // (a long text on a small slip: with a finer pen, or its letters fill up)
+    const small = 'There is hot cocoa waiting for you in the kitchen, and the good biscuits are behind the bread.';
+    const tool = (q: Project) => (slipLayers(q, adventOf(q), small, 100, 100, 260, 260, 3)[1] as TextLayer).written!.tool;
+    expect(tool(p)).toBe('ballpoint');
+    // as an earlier version saved it: no word of how it is written
+    const { written: _, ...before } = p.advent, old = unpackProject(packProject({ ...p, advent: before }, [])).project;
+    expect(old.advent).toEqual(before);
+    expect(pen(old)).toEqual({ v: 1, tool: 'felt' });
+    expect(tool(old)).toBe('felt');
+    // made as things look now, when asked to; the hand stays the one it had
+    expect(olderLook(old).items.map((i) => i.id)).toEqual(['pens']);
+    const now = toNewestLook(old);
+    expect(now.advent).toEqual({ ...before, written: { e: 4, flow: 1, bite: 1 } });
+    expect(toNewestLook(now)).toBe(now);
+    // (what this version does not know is left out)
+    const odd = { ...p, advent: { ...before, written: { e: 9, flow: 2, bite: 1, hand: 'nobody' } } } as unknown as Project;
+    expect(unpackProject(packProject(odd, [])).project.advent!.written).toEqual({ bite: 1 });
   });
 });

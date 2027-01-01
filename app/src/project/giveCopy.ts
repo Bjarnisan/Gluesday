@@ -89,9 +89,12 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
   rimmedAs: 'carry',
   mirroredAs: 'carry',
   fibredAs: 'carry',
+  measuredAs: 'carry',
   tracedAs: 'carry',
   foiledAs: 'carry',
+  leggedAs: 'carry',
   woodAs: 'carry',
+  backedAs: 'carry',
 };
 
 /** What goes along of a crumpled card: the creases, not the pieces that came off. */

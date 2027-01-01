@@ -34,8 +34,10 @@ export function* sharpen(m: CreaseMap, mmPerPx: number, fine = 1): Generator<voi
   const { width: w, height: h, data: d } = m, n = w * h, hold = (mmPerPx / HOLD_MM) ** 2;
   const z = new Float32Array(n), want = new Float32Array(n);
   for (let k = 0; k < n; k++) z[k] = d[4 * k + 2];
+  yield;
   // (half steps between texels, so that what flows into one flows out of the next)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!x && y % 128 === 127) yield;
     const k = y * w + x;
     let s = hold * z[k];
     if (x + 1 < w) s -= 0.5 * mmPerPx * (d[4 * k] + d[4 * k + 4]);
@@ -45,7 +47,7 @@ export function* sharpen(m: CreaseMap, mmPerPx: number, fine = 1): Generator<voi
     want[k] = s;
   }
   for (let r = 0; r < 2 * ROUNDS; r++) {
-    if (r % 8 === 7) yield;
+    if (r % 3 === 0) yield;
     for (let y = 0; y < h; y++) {
       const up = y > 0, low = y + 1 < h;
       for (let x = (y + r) & 1; x < w; x += 2) {
@@ -81,10 +83,12 @@ export function* sharpen(m: CreaseMap, mmPerPx: number, fine = 1): Generator<voi
     data[4 * k] = (paper[b] - paper[a]) / ((b - a || 1) * mmPerPx);
     data[4 * k + 1] = (paper[e] - paper[c]) / (((e - c) / w || 1) * mmPerPx);
     data[4 * k + 2] = paper[k];
+    if (x === w - 1 && y % 128 === 127) yield;
   }
   yield;
   const turn = 2 * mmPerPx * TURN;
   for (let y = 1; y + 1 < h; y++) for (let x = 1; x + 1 < w; x++) {
+    if (x === 1 && y % 128 === 127) yield;
     const o = 4 * (y * w + x), r = 4 * w;
     if (Math.hypot(data[o + 4] - data[o - 4], data[o + 5] - data[o - 3], data[o + r] - data[o - r], data[o + r + 1] - data[o - r + 1]) < turn) continue;
     for (let b = Math.max(0, y - AROUND); b <= Math.min(h - 1, y + AROUND); b++) folds.fill(1, b * w + Math.max(0, x - AROUND), b * w + Math.min(w, x + AROUND + 1));
