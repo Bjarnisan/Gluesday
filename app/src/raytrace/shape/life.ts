@@ -9,6 +9,7 @@
  * cut-torn-collage): a glued 20 mm letter stands 0.2-0.6 mm off at its loose edges and up to about 1 mm at a corner; stiff loose card
  * 1-3 mm. Nothing here goes past 3 mm by itself.
  */
+import { byLevel, messOf } from './mess';
 import type { GlueTypeId, Project } from '../../model/types';
 import type { BuiltPiece } from '../../build/types';
 import { fbm2D } from '../../geometry/noise';
@@ -34,13 +35,7 @@ import { longFolds } from './wet';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { tapeReal } from '../../glue/tapeSkill';
 
-/** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. God-like is laid by a perfect hand, but it is still paper. */
-const MESSY = [1.8, 1.4, 1, 0.45, 0.1];
-export const messOf = (skill: number): number => byLevel(MESSY, skill);
-function byLevel(v: readonly number[], skill: number): number {
-  const s = Math.min(4, Math.max(0, skill * 4)), i = Math.min(3, Math.floor(s));
-  return v[i] + (v[i + 1] - v[i]) * (s - i);
-}
+export { messOf };
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);

@@ -1,0 +1,123 @@
+/**
+ * Workers that share a row of jobs with the page (raytrace/shape/sheetsBeside.ts). Whoever is free takes the next one: the page does not wait for a job
+ * that nobody has begun, it does it itself. So all are done as soon as they can be, and with no workers at all it is as it was.
+ *
+ * A job is only put together when it is handed over, and few are on their way at a time: what is copied for a worker would else lie there twice.
+ */
+export interface Turn<Got> {
+  done: boolean;
+  /** null: it could not be done there; the page does it. */
+  got: Got | null;
+}
+
+export interface Crew<Job, Got> {
+  /** Puts a job in the row. `make`: the job, and memory of it that may be given away; `bytes`: about how large it is. (Those that take longest first.) */
+  add(make: () => { job: Job; give?: ArrayBuffer[] }, bytes: number): Turn<Got>;
+  /** Loads the workers: there will be work in a moment. */
+  warm(): void;
+  /** For the page: true if nobody has begun this one. It is out of the row then. */
+  take(t: Turn<Got>): boolean;
+  /** What the page's own work waits for now, or null; and until that has come. */
+  waits: Turn<Got> | null;
+  there(): Promise<void>;
+  close(): void;
+}
+
+/** Of one worker: so many jobs under way (the page looks for answers only now and then, and it should not stand idle until then), and so many bytes. */
+const JOBS = 3, BYTES = 16e6;
+
+interface Row<Job, Got> extends Turn<Got> { make: (() => { job: Job; give?: ArrayBuffer[] }) | null; bytes: number }
+
+export function crew<Job, Got>(count: number, make: (i: number) => Worker): Crew<Job, Got> {
+  type R = Row<Job, Got>;
+  const pool: { w: Worker; busy: Map<number, R>; bytes: number }[] = [], row: R[] = [];
+  let next = 0, over = false, begun = false, call: (() => void)[] = [];
+  const answer = (t: R, got: Got | null): void => {
+    t.got = got;
+    t.done = true;
+    const c = call;
+    call = [];
+    c.forEach((f) => f());
+  };
+  const start = (): void => {
+    begun = true;
+    try {
+      while (pool.length < count) {
+        const at = { w: make(pool.length), busy: new Map<number, R>(), bytes: 0 };
+        at.w.onmessage = ({ data: { id, got } }: MessageEvent<{ id: number; got: Got | null }>) => {
+          const t = at.busy.get(id);
+          if (!t) return;
+          at.busy.delete(id);
+          at.bytes -= t.bytes;
+          answer(t, got);
+          feed();
+        };
+        // (it could not be loaded, or fell over: what it had is the page's)
+        at.w.onerror = () => {
+          at.w.terminate();
+          pool.splice(pool.indexOf(at), 1);
+          for (const t of at.busy.values()) answer(t, null);
+          at.busy.clear();
+        };
+        pool.push(at);
+      }
+    } catch {
+      over = !pool.length;
+    }
+  };
+  const feed = (): void => {
+    if (over) return;
+    if (!begun && row.length) start();
+    for (let given = true; given && row.length; ) {
+      given = false;
+      // (one each before anybody gets a second)
+      for (const at of [...pool].sort((a, b) => a.busy.size - b.busy.size)) {
+        const t = row[0];
+        if (!t || at.busy.size >= JOBS || (at.busy.size && at.bytes + t.bytes > BYTES)) continue;
+        row.shift();
+        const { job, give } = t.make!();
+        t.make = null;
+        at.busy.set(++next, t);
+        at.bytes += t.bytes;
+        given = true;
+        try {
+          at.w.postMessage({ id: next, job }, give ?? []);
+        } catch {
+          // (something in it cannot be copied)
+          at.busy.delete(next);
+          at.bytes -= t.bytes;
+          answer(t, null);
+        }
+      }
+    }
+  };
+  return {
+    waits: null,
+    add(make, bytes) {
+      const t: R = { done: false, got: null, make, bytes };
+      row.push(t);
+      feed();
+      return t;
+    },
+    warm() { if (!begun && !over) start(); },
+    take(t) {
+      const i = row.indexOf(t as R);
+      if (i < 0) return false;
+      row.splice(i, 1);
+      (t as R).make = null;
+      return true;
+    },
+    async there() {
+      const { waits } = this;
+      while (waits && !waits.done && !over) await new Promise<void>((r) => call.push(r));
+    },
+    close() {
+      over = true;
+      row.length = 0;
+      for (const { w, busy } of pool.splice(0)) { w.terminate(); busy.clear(); }
+      const c = call;
+      call = [];
+      c.forEach((f) => f());
+    },
+  };
+}

@@ -7,6 +7,8 @@
  *
  * or `buildScene3D(input)` for one scene.
  */
+import { edgeFire, FIRE_MM } from './edgeFire';
+import { PEELS_ID } from './ids';
 import { handSkill } from '../../model/tasks';
 import { rimShare, rimWander } from '../../model/rimWander';
 import type { BuiltPiece } from '../../build/types';
@@ -89,7 +91,8 @@ const RUNS_OUT = 0.12;
 /** Glue smears and glitter: a film on the paper. */
 const FILM_MM = 0.02;
 /** The film with the marks of lifted pieces. */
-export const PEELS_ID = 'card#peels';
+export { edgeFire };
+export { PEELS_ID };
 /** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
 /** (the builder runs on every change of the card; these take some ms a piece) */
@@ -2091,8 +2094,6 @@ export function pokedEdge(project: Project): ((x: number, y: number) => number) 
 
 /** Where a burnt rim curls in the live view its triangles are no longer than this, mm. */
 const BENT_MM = 0.9;
-/** Beyond this no spot is asked how near the fire was, mm. */
-const FIRE_MM = 8;
 /** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */
 export function charredBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred'> {
   if (!hasHoles(fireOf(project.burn))) return {};
@@ -2110,22 +2111,6 @@ interface Land {
 }
 
 const FOLD_MM = 0.3, PAST_MM = 20;
-/**
- * How far a spot is from the edge of a sheet that was cut with fire (sheet mm, y up): the same question as for a hole, only that the fire was outside.
- * `past`: takes a point on the card's fold beyond it (null: it is not on the fold). There is no edge there.
- */
-export function edgeFire(rings: readonly Ring[], past: (x: number, y: number) => [number, number] | null = () => null): (x: number, y: number) => number {
-  let away: ((x: number, y: number) => number) | null = null, near: ((x: number, y: number) => number) | null = null;
-  const open = (): Ring[] => rings.map((r) => r.flatMap(([x, y], i): Ring => {
-    const [p, q] = r[(i + 1) % r.length], a = past(x, y), b = past(p, q);
-    return a && b ? [[x, y], a, b] : [[x, y]];
-  }));
-  // (the map rounds a square corner off by a quarter of a mm: close to the edge the outline itself is asked)
-  return (x, y) => {
-    const d = -(away ??= distanceTo(open(), FIRE_MM))(x, y);
-    return Math.abs(d) > 0.6 ? d : Math.sign(d) * (near ??= fireDistance(open(), () => 1))(x, y);
-  };
-}
 /** How far a spot (sheet mm, y up) is from a hole that was burnt in a piece, mm: read off its texels (BuiltPiece.byFire). */
 function byHole(piece: BuiltPiece, F: Frame): (x: number, y: number) => number {
   const { width: w, height: h } = piece, d = piece.byFire!, det = F.a * F.d - F.b * F.c;

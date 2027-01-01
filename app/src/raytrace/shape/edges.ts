@@ -7,11 +7,12 @@ const LEAN_MOST = 0.6;
  *
  * WATERTIGHT: the new side starts and ends exactly on the rims of the two faces, and only ever stands OUTWARDS from the old one.
  */
-import { fbm2D, hash2 } from '../../geometry/noise';
+import { fbmAt, hash2 } from '../../geometry/noise';
 import { mulberry32 } from '../../util/random';
 import { finish } from '../../util/steps';
 import type { RtMesh } from '../scene';
 import type { Fringe } from '../../three/scene3d/fringe';
+import { Soup } from './soup';
 import { wedge } from './tear';
 
 export interface EdgeLook {
@@ -71,38 +72,21 @@ const ROWS = [0, 0.12, 0.35, 0.62, 0.86, 1];
 const BROKE_STEP = 0.045;
 const BROKE_ROWS = [0, 0.14, 0.36, 0.66, 1, 1.13, 1.27, 1.41, 1.55, 1.7, 1.85, 2];
 
-/** Triangles being gathered. */
-export class Soup {
-  p: number[] = [];
-  n: number[] = [];
-  t: number[] = [];
-  i: number[] = [];
-  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u = 0, v = 0): number {
-    const l = Math.hypot(nx, ny, nz) || 1;
-    this.p.push(x, y, z);
-    this.n.push(nx / l, ny / l, nz / l);
-    this.t.push(u, v);
-    return this.p.length / 3 - 1;
-  }
-  mesh(): RtMesh {
-    return { positions: new Float32Array(this.p), normals: new Float32Array(this.n), uvs: new Float32Array(this.t), indices: new Uint32Array(this.i), material: 0 };
-  }
-}
-
 /** One bent fibre, three-sided, pointed at its end (a very short one is straight: nobody sees it bend). */
 export function hair(s: Soup, x: number, y: number, z: number, dx: number, dy: number, long: number, r: number, rnd: () => number, lie = 1): void {
   const parts = Math.max(long < 0.1 ? 1 : 2, Math.min(7, Math.ceil(long / 0.12))), step = long / parts, bend = ((rnd() - 0.5) * 1.5) / parts;
   // (lie below 0: a long one, that hangs down on what lies below)
   let rise = lie < 0 ? -0.04 / long : (rnd() - 0.45) * 0.35 * lie, wob = 0, last = -1;
   for (let i = 0; i <= parts; i++) {
-    const w = r * (i === parts ? 0.35 : 1), first = s.p.length / 3;
+    const w = r * (i === parts ? 0.35 : 1), first = s.points;
     for (let k = 0; k < 3; k++) {
       const a = (k * 2 * Math.PI) / 3 + 0.5, side = Math.cos(a), up = Math.sin(a);
       s.vert(x - dy * side * w, y + dx * side * w, z + up * w, -dy * side, dx * side, up);
     }
     if (last >= 0) for (let k = 0; k < 3; k++) {
       const n = (k + 1) % 3;
-      s.i.push(last + k, last + n, first + n, last + k, first + n, first + k);
+      s.tri(last + k, last + n, first + n);
+      s.tri(last + k, first + n, first + k);
     }
     last = first;
     wob = 0.6 * wob + (rnd() - 0.5) * 0.7;
@@ -142,17 +126,23 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
   const firsts: number[] = [];
   for (let k = 0; k < indices.length; k += 6) firsts.push(Math.min(indices[k], indices[k + 1], indices[k + 2]));
   // where two edges meet at an angle nothing may stand out, or the corner would gape
-  const ends = new Map<string, number[]>();
-  const name = (v: number): string => `${P[3 * v]},${P[3 * v + 1]},${P[3 * v + 2]}`;
-  for (const q of firsts) for (const v of [q, q + 3]) {
-    const l = ends.get(name(v));
-    if (l) l.push(v);
-    else ends.set(name(v), [v]);
-  }
-  const sharp = (v: number): boolean => {
-    const l = ends.get(name(v))!;
-    return l.length !== 2 || N[3 * l[0]] * N[3 * l[1]] + N[3 * l[0] + 1] * N[3 * l[1] + 1] + N[3 * l[0] + 2] * N[3 * l[1] + 2] < 0.995;
+  // (the ends of all edges by where they are: a table with the last one put in each place of it, and of each end the one before)
+  const count = 2 * firsts.length, corner = (e: number): number => firsts[e >> 1] + (e & 1 ? 3 : 0), size = 1 << (32 - Math.clz32(2 * count + 7)), head = new Int32Array(size).fill(-1), prior = new Int32Array(count);
+  const spot = new Float32Array(3), bits = new Int32Array(spot.buffer);
+  const place = (v: number): number => {
+    for (let c = 0; c < 3; c++) spot[c] = P[3 * v + c] + 0; // (never -0: it is the same place as 0)
+    const k = Math.imul(bits[0], 0x9e3779b1) ^ Math.imul(bits[1], 0x85ebca6b) ^ Math.imul(bits[2], 0xc2b2ae35);
+    return (k ^ (k >>> 15)) & (size - 1);
   };
+  for (let e = 0; e < count; e++) { const k = place(corner(e)); prior[e] = head[k]; head[k] = e; }
+  const sharp = (v: number): boolean => {
+    // (unless just two end here and look the same way)
+    let a = -1, b = -1, n = 0;
+    for (let e = head[place(v)]; e >= 0; e = prior[e]) { const q = corner(e); if (P[3 * q] === P[3 * v] && P[3 * q + 1] === P[3 * v + 1] && P[3 * q + 2] === P[3 * v + 2]) (b = a), (a = q), n++; }
+    return n !== 2 || N[3 * a] * N[3 * b] + N[3 * a + 1] * N[3 * b + 1] + N[3 * a + 2] * N[3 * b + 2] < 0.995;
+  };
+  const deepAt = fbmAt(o.seed ^ 0x6b1, 1.6, 2), ledgeAt = fbmAt(o.seed ^ 0x2a7, 0.06, 1), grainAt = fbmAt(o.seed ^ 0x38d, 0.11, 2), scoreAt = fbmAt(o.seed ^ 0x517, 0.08, 1);
+  const bigAt = fbmAt(o.seed, 1.1, 2), smallAt = fbmAt(o.seed ^ 0x51, 0.24, 2), farAt = fbmAt(o.seed ^ 0x2f3, 11, 1), tuftAt = fbmAt(o.seed ^ 0x4c5, 1.3, 2);
   const levels = br ? BROKE_ROWS : ROWS, rows = levels.length;
   const here = newColumn(), before = newColumn(), after = newColumn();
   let snapped = stuck();
@@ -174,7 +164,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     const blend = (key: 'bulge' | 'rough' | 'burr', w: number): number => (w ? o[key] + (part!.look[key] - o[key]) * w : o[key]);
     const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     /** How deep the blade got at a place, as a share of the thickness, before the card broke. */
-    const depth = (f: number): number => (br ? Math.min(0.85, Math.max(0.15, br.at + 0.3 * fbm2D(mix(b, c, 0, f), mix(b, c, 1, f), o.seed ^ 0x6b1, 1.6, 2))) : 0);
+    const depth = (f: number): number => (br ? Math.min(0.85, Math.max(0.15, br.at + 0.3 * deepAt(mix(b, c, 0, f), mix(b, c, 1, f)))) : 0);
     /** A row of the mesh at a place: how far through the sheet it lies. */
     const through = (f: number, v: number): number => (br ? (v <= 1 ? v * depth(f) : depth(f) + (v - 1) * (1 - depth(f))) : v);
     /** What the tool did to the side there, mm outwards: nothing at either rim. */
@@ -185,10 +175,10 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       const round = br!.shoulder * lean * Math.max(0, Math.sin((Math.PI / 2) * Math.min(1, s / at)) - s);
       const low = smooth(at - 0.06, at + 0.08, s) * (1 - smooth(0.9, 1, s));
       // layers: ledges that run along the side for a millimetre or so, and the grain of the break
-      const ledge = fbm2D(q * 0.07, z, o.seed ^ 0x2a7, 0.06, 1), grain = fbm2D(q, z * 0.35, o.seed ^ 0x38d, 0.11, 2);
+      const ledge = ledgeAt(q * 0.07, z), grain = grainAt(q, z * 0.35);
       // here and there a shred hangs on
       const u = q / br!.apartMm, k = Math.floor(u), flap = 1 + 2 * Math.max(0, 1 - (Math.abs(u - k - 0.15 - 0.7 * hash2(k, 0, o.seed ^ 0x49f)) * br!.apartMm) / 0.6);
-      const score = br!.streak * Math.max(0, 0.3 + fbm2D(q, z * 0.04, o.seed ^ 0x517, 0.08, 1)) * Math.sin(Math.PI * Math.min(1, Math.max(0, s)));
+      const score = br!.streak * Math.max(0, 0.3 + scoreAt(q, z * 0.04)) * Math.sin(Math.PI * Math.min(1, Math.max(0, s)));
       return round + score + br!.out * low * flap * Math.max(0, 0.4 + 0.7 * ledge + 0.9 * grain);
     };
     /** All of a place f along that is the same however deep it lies: where it is, which way is out, and how it is worn there. */
@@ -203,7 +193,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       if (s1) k = Math.min(k, ((1 - f) * len) / 0.12);
       const w = shareAt(f);
       C.f = f; C.x = x; C.y = y; C.nx = nx; C.ny = ny; C.k = Math.max(0, k); C.w = w;
-      C.big = fbm2D(x, y, o.seed, 1.1, 2);
+      C.big = bigAt(x, y);
       C.bulge = blend('bulge', w); C.rough = blend('rough', w); C.burr = blend('burr', w);
       C.lean = o.lean ? Math.min(LEAN_MOST, o.lean.run * Math.max(0, mix(a, d, 2, f) - mix(b, c, 2, f))) : 0;
     };
@@ -211,7 +201,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     const at = (C: Column, s: number, out: number[]): void => {
       const { f, x, y, nx, ny, k, w, big } = C;
       const round = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, s)))));
-      const small = fbm2D(x + 0.31 * s, y - 0.23 * s, o.seed ^ 0x51, 0.24, 2);
+      const small = smallAt(x + 0.31 * s, y - 0.23 * s);
       const e = k * (round * Math.max(0, C.bulge + C.rough * (0.7 * big + 0.75 * small + 0.25)) + (br && w < 1 ? (1 - w) * tool(f, s, x, y, nx, ny) : 0));
       const up = k * C.burr * Math.max(0, 0.35 + big + 0.4 * small) * Math.max(0, 1 - Math.abs(s - 0.12) / 0.14) * (s > 0 ? 1 : 0);
       const run = o.lean ? k * s * C.lean : 0;
@@ -223,12 +213,12 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     };
     const where = (f: number, s: number, out: number[]): void => { column(f, here); at(here, s, out); };
     const cols = Math.max(1, Math.ceil(len / (br ? BROKE_STEP : STEP_MM))), dv = br ? 0.04 : 0.06;
-    if ((done += cols) > STOP || hairs.p.length + felt.p.length + ripped.p.length - grown > STOP * 60) {
+    if ((done += cols) > STOP || hairs.points + felt.points + ripped.points - grown > STOP * 20) {
       done = 0;
-      grown = hairs.p.length + felt.p.length + ripped.p.length;
+      grown = hairs.points + felt.points + ripped.points;
       yield;
     }
-    const first = side.p.length / 3, h = 0.02 / len;
+    const first = side.points, h = 0.02 / len;
     const turned = (P[d + 1] - P[a + 1]) * (P[b + 2] - P[a + 2]) * N[a] - (P[d] - P[a]) * (P[b + 2] - P[a + 2]) * N[a + 1] < 0;
     const m = [0, 0, 0, 0, 0], l0 = m.slice(), l1 = m.slice(), u0 = m.slice(), u1 = m.slice();
     for (let i = 0; i <= cols; i++) for (let r = 0; r < rows; r++) {
@@ -257,7 +247,8 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     }
     for (let i = 0; i < cols; i++) for (let r = 0; r < rows - 1; r++) {
       const v = first + i * rows + r;
-      side.i.push(v, v + 1, v + rows + 1, v, v + rows + 1, v + rows);
+      side.tri(v, v + 1, v + rows + 1);
+      side.tri(v, v + rows + 1, v + rows);
     }
     // the fibres
     const fray = frays(N[a], N[a + 1]);
@@ -291,7 +282,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
       if (fur) {
         // here a tuft, there a bare place; some lengths of a tear are furry and others nearly clean
         const f = (j + 0.5) / lengths, x = mix(b, c, 0, f), y = mix(b, c, 1, f);
-        const stretch = Math.max(0.08, 1 + 2.2 * fbm2D(x, y, o.seed ^ 0x2f3, 11, 1)) * Math.max(0.1, 1 + 1.5 * fbm2D(x, y, o.seed ^ 0x4c5, 1.3, 2));
+        const stretch = Math.max(0.08, 1 + 2.2 * farAt(x, y)) * Math.max(0.1, 1 + 1.5 * tuftAt(x, y));
         for (pulled += long1 * fur.perMm * stretch * fray * (rip ? w : 1); pulled >= 1; pulled--) {
           where((j + near()) / lengths, 0.1 + 0.6 * near(), m);
           const L = Math.min(fur.most, 0.03 - Math.log(1 - 0.999 * near()) * fur.mm * (near() < 0.08 ? 2.4 : 1)) * fray, turn = (near() + near() - 1) * 1.4, ca = Math.cos(turn), sa = Math.sin(turn);
@@ -317,7 +308,7 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
   yield;
   const body = side.mesh();
   yield;
-  const loose = hairs.i.length ? hairs.mesh() : null;
+  const loose = hairs.corners ? hairs.mesh() : null;
   yield;
-  return { side: body, hairs: loose, felt: felt.i.length ? felt.mesh() : null, ripped: ripped.i.length ? ripped.mesh() : null, broken: broken.i.length ? broken.mesh() : null };
+  return { side: body, hairs: loose, felt: felt.corners ? felt.mesh() : null, ripped: ripped.corners ? ripped.mesh() : null, broken: broken.corners ? broken.mesh() : null };
 }
