@@ -42,7 +42,7 @@ import { isStickable } from '../panels/holdState';
 import { setLook } from '../panels/layerOps';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
-import { DeleteFx } from '../../fx/overlay/DeleteFx';
+import { later } from '../../util/later';
 import { BlowFx } from '../../glitter/ui/BlowFx';
 import { HandsAtWork } from '../../hands/HandsAtWork';
 import { SiblingNote } from '../../sibling/SiblingNote';
@@ -108,6 +108,8 @@ const foreseeOn = (p: Project, marks: PeelMark[]): void => {
 };
 
 /** The moving parts, only for a card that has some. */
+// (pieces that leave and arrive: nothing does before the card is there)
+const DeleteFx = later(() => import('../../fx/overlay/DeleteFx').then((m) => m.DeleteFx));
 const MechLayer = lazy(() => import('../../mech/ui/MechLayer'));
 
 type Gesture =

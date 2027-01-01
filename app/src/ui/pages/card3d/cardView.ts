@@ -2,7 +2,6 @@
  * The folded card in the 3D paper mode: Closed, Open or Standing, the outer edge to drag, and a way to each page. Nothing
  * here is kept with the card: it is a way of looking at it. Editing stays flat; leaving the view brings it back.
  */
-import { create } from 'zustand';
 import { engine } from '../../../engine/Engine';
 import { openPage, PAGE_IDS, pageProject, type PageId } from '../../../model/pages';
 import { straightEdge } from '../../../crumple/record';
@@ -20,12 +19,11 @@ import { showPage } from '../pageOps';
 import { edgeIn, faceMid, poseBook, type Book, type Pose, type Turn, type V3 } from './book';
 import { pageDents, type PageDent } from './dents';
 import { bookFrom, nominalTarget, pageSize, opened, reachOf, STANDS, type CardPose } from './folded';
+import { seenBy, useCardView } from './cardSeen';
 import { carried, carryStep, swingStep, trail, type Carried, type Swing } from './motion';
 
 export type { CardPose };
-
-/** What the control shows; null: not looking at the card (flat editing, or a plain tilt). */
-export const useCardView = create<{ pose: CardPose | null }>(() => ({ pose: null }));
+export { eyeNow, seenNow, useCardView } from './cardSeen';
 
 interface Eye { yaw: number; tilt: number; zoom: number }
 
@@ -83,6 +81,7 @@ function flattened(f: Flat, open: Scene3D, input: RenderInput, light: LightInfo)
 }
 
 let live: Live | null = null;
+seenBy(() => live?.seen ?? null);
 /** Numbers every pose ever given to the renderer: a key is never used twice. */
 let stamp = 0;
 let token = 0;
@@ -195,21 +194,12 @@ export function edgeAt(theta: number): V3[] | null {
   if (!v?.made) return null;
   return edgeIn(v.made.book, { ...poseOf(v), theta: opened(v.made, theta), lag: 0 }, v.made.turn);
 }
-export const seenNow = () => live?.seen ?? null;
 /** The line `mm` in from the free edge as it is now (with no `mm`: as far in as nearly the fold), world. Null: nothing is drawn yet. */
 export function insideEdge(mm?: number): V3[] | null {
   const v = live;
   if (!v?.made) return null;
   const { book, turn } = v.made;
   return edgeIn(book, poseOf(v), turn, mm ?? 0.92 * (book.fold === 'side' ? book.W : book.H));
-}
-/** The eye of the tilted view on this card in a viewport of this size; null: straight down. */
-export function eyeNow({ canvas, background }: Pick<Project, 'canvas' | 'background'>, viewW: number, viewH: number): SeenFrom | null {
-  const { orbit } = useRenderMode.getState(), posed = seenNow();
-  if (!orbit) return null;
-  const mm = 25.4 / canvas.dpi, widthMm = canvas.widthPx * mm, heightMm = canvas.heightPx * mm;
-  const paper = background.paper, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm;
-  return { target: posed?.target ?? [widthMm / 2, -heightMm / 2, thick], widthMm: posed?.widthMm ?? widthMm, heightMm: posed?.heightMm ?? heightMm, orbit, viewW, viewH };
 }
 export const thetaNow = () => live?.swing.theta ?? 0;
 /** Somebody swings the panel: 'aimed' with the pointer, 'shown' by a button; null: nobody does. */

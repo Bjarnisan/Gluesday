@@ -103,7 +103,7 @@ import { ProgramSteps } from './programSteps';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
-import { CARD_SHEET, CUT_PIECE, KNIFE_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
+import { bareCard, BLANK_SHEET, CARD_SHEET, CUT_PIECE, KNIFE_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
 import { withFire } from '../holes/drawn';
 import { afterFire, keepBeyond, knowsBeyond, pastTheEdge, wholeCard } from './burntShape';
 import { askFire } from '../burn/ask';
@@ -182,6 +182,8 @@ const NO_RIM = (): (() => void) => () => {};
 /** Of those, what the first picture waits for only if its card needs it (stillFor). In a new browser the whole piece program takes 12 s, and
  * small ones stand in for it (standIns.ts); the table takes 3 s, and most cards lie on none. */
 const RENDER_LATER = ['render-piece', 'render-table'];
+/** What a card with nothing on it is drawn with (standIns.ts bareCard), beside its sheet's own stand-in: handed over first, and that card waits for no other. */
+export const BARE = ['render-capture', 'render-desk', 'render-present', 'render-capture-util', 'render-sheet', 'render-paper-bake', 'render-paper2-bake', 'render-wear-bake', 'render-crumple-bake', 'render-grain-bake', 'render-env-bake', 'render-env-filter'];
 /** The view's glare is made ahead (Renderer.glowAhead) once the hand has been away or still this long at fit: not at every rest after an edit. */
 const GLOW_AHEAD_MS = 4000;
 /** A card of at most so many layers has the pictures of a held piece made at the press (Renderer.heldSoon). */
@@ -472,6 +474,9 @@ export class Renderer {
   protected warmDone = false;
   /** What every card needs is there (the rest is still being made), and the promise of it. */
   private firstDone = false;
+  /** What a card with nothing on it needs of them is there, and the wait for that. */
+  private bareDone = false;
+  private bareWarm: Promise<void> | null = null;
   private firstWarm: Promise<void> | null = null;
   private tableWait: Promise<void> | null = null;
   /** The same for the whole piece program and for its two stand-ins (null: there, or not asked for). */
@@ -631,11 +636,25 @@ export class Renderer {
         await kit.gpuIdle();
       }
     };
-    const firstJobs = [...ask(first), glueWarm('first')];
+    const small = app && LEAN_PIECE ? (this.bridge = new PieceBridge(kit, PROG['render-piece'] as Source)) : null;
+    const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)])).catch(() => {});
+    // (what a card with nothing on it needs, the largest of it first: that card is what a new browser shows)
+    const bare = first.filter(([n]) => BARE.includes(n)), more = first.filter(([n]) => !BARE.includes(n));
+    if (small) this.sheetWait = standIn(BLANK_SHEET).then(() => void (this.sheetWait = null));
+    const bareJobs = ask(bare);
+    if (small)
+      this.bareWarm = Promise.all(bareJobs)
+        .then(() => primed(bare))
+        .catch(() => {}) // (firstWarm says what is wrong)
+        .then(() => {
+          this.bareDone = true;
+          times.bare = Math.round(performance.now() - t0);
+        });
+    const firstJobs = [...bareJobs, ...ask(more), glueWarm('first')];
     this.firstWarm = Promise.all(firstJobs)
       .then(() => {
         times.compiled = Math.round(performance.now() - t0);
-        return primed(first);
+        return Promise.all([this.bareWarm, primed(small ? more : first)]);
       })
       .catch((e: unknown) => console.error('[renderer] warm-up priming failed', e))
       .then(() => {
@@ -643,10 +662,7 @@ export class Renderer {
         times.first = Math.round(performance.now() - t0);
         this.invalidate();
       });
-    const small = app && LEAN_PIECE ? (this.bridge = new PieceBridge(kit, PROG['render-piece'] as Source)) : null;
-    const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)])).catch(() => {});
     if (small) {
-      this.sheetWait = standIn(CARD_SHEET).then(() => void (this.sheetWait = null));
       this.cutWait = standIn(CUT_PIECE).then(() => void (this.cutWait = null));
       this.askOwn = standIn;
     }
@@ -681,12 +697,11 @@ export class Renderer {
    * What `project` cannot be drawn without and what is still being made after the start (none: it can be drawn). Its tape and glue would
    * be left out for now (GluePass, PassContext.lack), but a card that is opened is shown whole.
    */
-  stillFor(project: Project, beside: readonly Layer[] = []): Promise<unknown>[] {
+  stillFor(project: Project, beside: readonly Layer[] = [], S = 0): Promise<unknown>[] {
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return [];
-    const need = this.askStandIns(project, beside), sheet = this.sheetFor(project);
+    const need = this.askStandIns(project, beside), sheet = this.sheetFor(project, beside, S);
     const pieces = need === 'whole' ? [this.wholeOr(undefined)] : [...need].map((tool) => this.wholeOr(tool === 'knife' ? this.ownWaits.get(KNIFE_PIECE) : this.cutWait));
     return [
-      ...(this.firstDone ? [] : [this.firstWarm!]),
       ...(sheet ? [sheet] : []),
       ...pieces.filter((w) => w !== null),
       ...(this.glue.stillFor?.(project, beside) ?? []),
@@ -723,14 +738,20 @@ export class Renderer {
     return !!this.steps?.left;
   }
   /** The table under this card, or what the card's own sheet is drawn with, if it is not there yet: then no picture can be made at all. */
-  sheetFor(project: Project): Promise<unknown> | null {
+  sheetFor(project: Project, beside: readonly Layer[] = [], S = 0): Promise<unknown> | null {
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return null;
+    // (what every card needs; one with nothing on it far less)
+    if (!this.firstDone) {
+      const bare = this.bareWarm && bareCard(project, beside, S);
+      if (!bare) return this.firstWarm;
+      if (!this.bareDone) return this.bareWarm;
+    }
     if (this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn))) {
       this.steps?.want((n) => n === 'render-table');
       return this.tableWait;
     }
     const need = sheetNeeds(project);
-    return this.wholeOr(need === 'flat' ? this.sheetWait : need === 'wrinkled' ? this.ownWaits.get(WRINKLED_SHEET) : undefined);
+    return this.wholeOr(need === 'blank' ? this.sheetWait : need === 'flat' ? this.ownWaits.get(CARD_SHEET) : need === 'wrinkled' ? this.ownWaits.get(WRINKLED_SHEET) : undefined);
   }
   /** A stand-in that is made only for a card that needs it: every other start would be the slower for it. */
   private ownStandIn(s: SmallPiece): void {
@@ -743,7 +764,8 @@ export class Renderer {
   private askStandIns(project: Project, beside: readonly Layer[]): ReturnType<typeof piecesNeed> {
     const need = piecesNeed(project, beside);
     if (need !== 'whole') {
-      if (sheetNeeds(project) === 'wrinkled') this.ownStandIn(WRINKLED_SHEET);
+      const sheet = sheetNeeds(project);
+      if (sheet === 'wrinkled' || sheet === 'flat') this.ownStandIn(sheet === 'flat' ? CARD_SHEET : WRINKLED_SHEET);
       if (need.has('knife')) this.ownStandIn(KNIFE_PIECE);
     }
     return need;
@@ -784,18 +806,19 @@ export class Renderer {
   }
   private readonly askedFor = new WeakSet<Promise<unknown>>();
   /** Resolves when the card can be drawn: what every card needs, and what this one does (asked again each time: it may be another by then). */
-  async warmFor(card: () => { project: Project; beside: readonly Layer[] } | null): Promise<void> {
+  async warmFor(card: () => { project: Project; beside: readonly Layer[]; S?: number } | null): Promise<void> {
     // (the other modes draw with programs of their own, asked for when all of these are there)
     if (this.constructor !== Renderer) return this.warmUp();
     void this.warmUp();
     const need = (): Promise<unknown>[] => {
       const c = card();
-      return c ? this.stillFor(c.project, c.beside) : [];
+      if (c) return this.stillFor(c.project, c.beside, c.S);
+      // (begun before there is a card (engine/early.ts): asked again when the least that any card needs is there)
+      return this.firstDone ? [] : [this.bareWarm && !this.bareDone ? this.bareWarm : this.firstWarm!];
     };
     const now = card();
     if (this.steps) need(); // (its own are begun beside those of every card)
     else if (now) this.askStandIns(now.project, now.beside);
-    await this.firstWarm;
     for (;;) {
       const wait = need();
       if (!wait.length) break;
@@ -910,7 +933,7 @@ export class Renderer {
 
   /** True when what every card needs is there (render() draws the real image). */
   get ready(): boolean {
-    return !this.warming || this.warmDone || (this.firstDone && this.constructor === Renderer && (!this.wholeWait || this.bridge !== null));
+    return !this.warming || this.warmDone || ((this.firstDone || this.bareDone) && this.constructor === Renderer && (!this.wholeWait || this.bridge !== null));
   }
 
   /**

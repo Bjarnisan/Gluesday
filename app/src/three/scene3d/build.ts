@@ -7,6 +7,7 @@
  *
  * or `buildScene3D(input)` for one scene.
  */
+import { hexLinear, srgbToLinear } from './linear';
 import { handSkill } from '../../model/tasks';
 import { rimShare, rimWander } from '../../model/rimWander';
 import type { BuiltPiece } from '../../build/types';
@@ -147,13 +148,7 @@ const STICKER_MM = 0.08;
 const SHAPED: ReadonlySet<string> = new Set<LayerKind>(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
 const TAPE_MM: Record<string, number> = { clear: 0.05, masking: 0.13, washi: 0.08, duct: 0.25, electrical: 0.15, glitter: 0.12 };
 
-export const srgbToLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-export function hexLinear(hex: string): RGB3 {
-  const h = hex.replace('#', '');
-  const s = h.length === 3 ? h.replace(/./g, '$&$&') : h;
-  const n = parseInt(s.slice(0, 6), 16) || 0;
-  return [srgbToLinear(((n >> 16) & 255) / 255), srgbToLinear(((n >> 8) & 255) / 255), srgbToLinear((n & 255) / 255)];
-}
+export { hexLinear, srgbToLinear } from './linear';
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));

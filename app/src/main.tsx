@@ -3,7 +3,7 @@ import './diag/boot';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './fonts/loadFonts';
-import { App } from './ui/App';
+import { App, QuickApp } from './ui/App';
 import { installDiagnostics } from './diag/install';
 import { handleFatalError } from './diag/fatal';
 import { getLogger, stackOf } from './diag/log';
@@ -13,6 +13,9 @@ import { showBareCrashPage } from './ui/diag/CrashScreen';
 import { keepFrameLater } from './ui/startFrame';
 import { tellWhenDrawn } from './ai/drawn';
 import { engine } from './engine/Engine';
+import { startEarly } from './engine/early';
+import { useQuickEntry } from './quick/entry';
+import { loadLater } from './util/later';
 
 // the speed test for ray tracing is a page of its own (raytest/): no card is open beside it
 const RayTest = new URLSearchParams(location.search).has('raytest') ? lazy(() => import('./raytest/RayTest')) : null;
@@ -21,8 +24,21 @@ installDiagnostics(); // idempotent: ./diag/boot already ran it
 keepFrameLater(); // for the next start
 tellWhenDrawn(engine); // the helper's AI part waits for that
 watchStart(engine); // this start went well: the next one need not worry
+// (what the first picture did without)
+const first = engine.onFrame(() => {
+  const s = engine.getStatus();
+  if (s.warming || s.building) return;
+  first();
+  void loadLater();
+});
 
-createRoot(document.getElementById('root')!, {
+// (the drawing programs are made by other threads while React puts the page together: begun 0.15 s sooner than from the card view itself)
+const full = !!RayTest || useQuickEntry.getState().view === 'full';
+// (not where the frame of the last start is on the page: that is to be seen first, and the browser has kept the programs then)
+const kept = !!document.querySelector('[data-shell]');
+if (full && !RayTest && !kept) startEarly(true);
+
+const root = createRoot(document.getElementById('root')!, {
   // Backstop for an error no error boundary caught (the crash screen itself failed): marks the
   // session crashed, logs, autosaves, and puts up a plain crash page without React.
   onUncaughtError: (error, info) => {
@@ -46,10 +62,16 @@ createRoot(document.getElementById('root')!, {
       stack: [stackOf(cause ?? error), info.componentStack?.trim() ? `Component stack:${info.componentStack}` : ''].filter(Boolean).join('\n') || undefined,
     });
   },
-}).render(
-  <StrictMode>
-    <AppErrorBoundary>
-      {RayTest ? <Suspense><RayTest /></Suspense> : <App />}
-    </AppErrorBoundary>
-  </StrictMode>,
-);
+});
+const show = (): void =>
+  root.render(
+    <StrictMode>
+      <AppErrorBoundary>
+        {RayTest ? <Suspense><RayTest /></Suspense> : <App />}
+      </AppErrorBoundary>
+    </StrictMode>,
+  );
+// ("How do you want to start?" or the quick card is the first thing on the screen then: its program first, or an empty page would be. If it does
+// not come, the page says so)
+if (full) show();
+else void QuickApp.load().then(show, show);

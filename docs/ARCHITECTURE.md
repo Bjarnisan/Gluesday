@@ -862,8 +862,9 @@ names or typed text (the name on the envelope is part of its picture).
 | `glue-surface-<type>`, `glue-tape-<kind>`, `glue-copy`, `glue-tent-*` | Glue and tape passes (`glue/gluePass.ts`) | Warm-up (the glue pass's own `warmUp`) |
 
 **Warm-up.** `Renderer.warmUp()` hands every program to the driver at once; they compile in parallel on the driver's
-threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: one per
-tick). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
+threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: as many
+per tick as there is time for). It begins before React puts the page together (`main.tsx`, `engine/early.ts`). What a card with nothing
+on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first, and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
 warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
 programs are handed over at once; table, tape and glue follow one at a time with a rest between, once the picture is out and
@@ -873,6 +874,12 @@ for after the start comes at most two at a time, only while the page is in sight
 over or asked (`render/pageSight.ts`). In software no picture is begun from `beforeunload` on either: the browser reads each
 one back, and the page stands still that long. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
 Render tab's gallery tiles show "Preparing..." until their idle program is ready (`CAPTURE_CAPS.ready`).
+
+**What the start reads.** The windows, the closed panes on the right, what leaves and arrives and the folded card's 3D view are parts that come
+`later` (`util/later.tsx`): fetched one after the other once the card stands there, or when they are opened. Not React's `lazy`, which keeps back for
+0.3 s what has come once its empty place was shown. The first thing on the screen (the start question, the quick card) is there before React begins.
+`util/__tests__/later.test.tsx` follows every import from `main.tsx` and names the road by which one of them comes in again. The build takes
+the comments out of the shaders' texts (`glslPlugin.ts`).
 
 **Rules** (`render/contracts.ts`, requirements NFR-093 to NFR-099):
 

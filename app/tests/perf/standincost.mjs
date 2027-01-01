@@ -13,7 +13,7 @@
  *   disk     KB the browser keeps of it
  *   text     what the browser's translator makes of it, thousand letters (HLSL under Windows): the code that is left to compile
  * `plain`: a piece without print or anything special from its glue; `extras`: any piece but clear film (the one the start asks for scissors).
- * `sheet`: the card's own, flat (the start asks for it), and wrinkled (asked for by a card that has such a sheet).
+ * `sheet`: the card's own, blank (the start asks for it), flat and wrinkled (asked for by a card that has such a sheet).
  * The program itself gets no larger: a stand-in is made from the same text when it is asked for.
  */
 import { chromium } from 'playwright-core';
@@ -104,7 +104,7 @@ const whole = await many(vs, [fs], 0);
 console.log(`${BASE}, middle of ${REPS}\nthe whole program: made ${Math.round(whole.ms)} ms (${whole.all.join(', ')}), ${whole.disk} KB on disk, text ${k(whole.text)} thousand\n${'tool'.padEnd(10)}${'stand-in'.padEnd(9)}${['made', 'least %', 'later', 'disk', 'text'].map((c) => c.padStart(9)).join('')}`);
 const sheet = (name) => small.smallPieces(0).find((x) => x.name === name);
 const list = [
-  ...(has('no-sheet') ? [] : [['sheet', 'flat', 0, sheet('render-piece-card')], ['sheet', 'wrinkled', 0, sheet('render-piece-wrinkled')]]),
+  ...(has('no-sheet') ? [] : [['sheet', 'blank', 0, sheet('render-piece-blank')], ['sheet', 'flat', 0, sheet('render-piece-card')], ['sheet', 'wrinkled', 0, sheet('render-piece-wrinkled')]]),
   ...TOOLS.flatMap((tool) => ['plain', 'extras'].map((kind) => [tool, kind, ID[tool], small.smallPieces(ID[tool]).find((x) => x.name === `render-piece-${kind}-${ID[tool]}`)])),
 ];
 for (const [tool, kind, id, s] of list) {
