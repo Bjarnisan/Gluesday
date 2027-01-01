@@ -27,7 +27,7 @@ import { framingOf, pictureRect } from '../../model/cardFraming';
 import { cottonLook, craftSkill, craftTopMm, handleLook } from '../../craftbox/model';
 import { bladeLip } from '../../cut/scale';
 import { getPaperSurface, getPaperType } from '../../model/papers';
-import type { PageId } from '../../model/pages';
+import { openPage, type PageId } from '../../model/pages';
 import type { LayerKind, Project, RGB3 } from '../../model/types';
 import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/contracts';
 import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../render/glkit';
@@ -78,7 +78,7 @@ import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulat
 import type { Ask, Beside, Creases, Folds, Hole, Kept, Lies, PhotoShape, Tear } from './photo';
 import { Abreast, placeOf } from './abreast';
 import { cardEdgeTool } from '../../cut/cardOutline';
-import { singeSteps } from './singed';
+import { singePieceSteps, singeSteps, type ToSinge } from './singed';
 import { packRim, rimOf, unpackRim, type Rim } from './rim';
 import { cornerChance, knocked } from './corners';
 import { foldIn } from '../../raytrace/shape/creases';
@@ -615,6 +615,29 @@ export class SceneBuilder {
    * on the one with it, last used first. A build keeps its own (Land), whatever another card's build in between keeps here. */
   private bares: { key: string; z: Float32Array }[] = [];
 
+  /** Begins with what another builder has made so far: that one goes on with its own. (Nothing in these is written to, only put in the place of another.) */
+  startFrom(other: SceneBuilder): this {
+    this.tris = new Map(other.tris);
+    this.meshes = new Map(other.meshes);
+    this.plans = new Map(other.plans);
+    this.bares = [...other.bares];
+    return this;
+  }
+
+  /** The page of a folded card that was built last; and what was made of the others, the one left longest first: a build forgets all that is not on its own. */
+  private page = { card: '', name: '' };
+  private others = new Map<string, SceneBuilder>();
+  private turnTo({ id: card, ...project }: Project): void {
+    const name = openPage(project), was = this.page, { others } = this;
+    this.page = { card, name };
+    if (was.card !== card || !project.opening) return others.clear();
+    if (was.name === name) return;
+    if (this.meshes.size) others.set(was.name, new SceneBuilder().startFrom(this));
+    const had = others.get(name);
+    if (had) this.startFrom(had), others.delete(name);
+    for (let n = [...others.values()].reduce((k, o) => k + o.meshes.size, 0); n > MOST_PUT_ASIDE; ) { const [first, o] = others.entries().next().value!; (n -= o.meshes.size), others.delete(first); }
+  }
+
   /** What a build has in hand while it lays one sheet down. */
   private hand() {
     const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, handling, trims, hotNear, hotRest, overStrand } = this;
@@ -643,6 +666,7 @@ export class SceneBuilder {
     const shared = !input.project.crease || input.project.layers.length >= MANY_CREASED;
     if (!this.meshes.size && shared) opts.beside?.soon?.();
     const { project } = input;
+    this.turnTo(project);
     const ppm = project.canvas.dpi / 25.4;
     const W = project.canvas.widthPx / ppm;
     const H = project.canvas.heightPx / ppm;
@@ -890,8 +914,12 @@ export class SceneBuilder {
             const [x0, y0, x1, y1] = boxOf(m), out = raise >= RAISED_MM ? 0.5 : 0;
             return ` ${groundName(supportUnder(land.ground, x0 - out, y0 - out, x1 + out, y1 + out, () => true).z)}`;
           };
-          if (hit?.cover && hit.key !== key && hit.rest === rest && hit.on === groundName(supportUnder(land.ground, box.x0, box.y0, box.x1, box.y1, hit.cover).z) + beside(hit.value.mesh)) this.meshes.set(spec.id, (hit = { ...hit, key, version: hit.version ?? String(hashSeed(hit.key)) }));
-          if (!hit || hit.key !== key) {
+          const on = hit?.cover && groundName(supportUnder(land.ground, box.x0, box.y0, box.x1, box.y1, hit.cover).z) + beside(hit.value.mesh);
+          // (all about it is called as it was and still it lies on another ground: the edge of a sheet beside it reaches under its rim, half a cell past its outline. That one is
+          // not among those below, whose boxes touch this one)
+          const sunk = !!hit?.cover && hit.key === key && hit.on !== on;
+          if (hit?.cover && hit.key !== key && hit.rest === rest && hit.on === on) this.meshes.set(spec.id, (hit = { ...hit, key, version: hit.version ?? String(hashSeed(hit.key)) }));
+          if (!hit || hit.key !== key || sunk) {
             const note: Laid | undefined = photo ? undefined : {}, swelling = spec.decal ? null : swell?.on(rl.layer.id), plain = piece && !swelling && !spec.decal && !spec.marks && asCut.has(spec) && !(specs.some((q) => q.kind === 'paper' && !q.decal && this.liesOnHot(q)));
             const apart = plain ? yield* this.apart(spec, rl, piece, raise, land, box, out, trims) : null;
             const made = apart ? apart.laid : yield* this.layDown(spec, raise, land, box, !!crease?.creased(rl.layer), hairs, swelling, note), creases = apart ? apart.creases : spec.life?.kept?.creases ?? null;
@@ -907,7 +935,7 @@ export class SceneBuilder {
             // (laid down anew because something changed near it, and the same to the bit: the very same mesh, top and name, so that what is
             // worked out from them (thinned, the cover of its top, what lies on it) is found again. The new key, that it is not laid down again)
             const lying = note?.cover && { rest, on: note.on + beside(value.mesh), cover: note.cover };
-            hit = was && sameBits(was.value, value) ? { key, value: was.value, version: was.version ?? String(hashSeed(was.key)), creases, ...lying } : { key, value, creases, ...lying };
+            hit = was && sameBits(was.value, value) ? { key, value: was.value, version: was.version ?? String(hashSeed(was.key)), creases, ...lying } : { key, value, creases, ...lying, ...(sunk ? { version: String(hashSeed(`${key} ${lying && lying.on}`)) } : {}) };
             this.meshes.set(spec.id, hit);
           }
           const { mesh, top } = hit.value;
@@ -2159,28 +2187,44 @@ function pixelsOf(image: ImageBitmap): ImageData {
 const singedPieces = new WeakMap<object, Picture>();
 /** The same by what it is and where it lies, as long as somebody has it: the page strip's small pictures are made from copies of the pieces on screen. */
 const singedAlike = new Map<string, WeakRef<Picture>>();
-function* singedAlbedo(piece: BuiltPiece, F: Frame, edge: (x: number, y: number) => number): Generator<void, Picture> {
+/** Made beside the page for a piece that is not in a scene yet (singeAsk), by the same name; each is taken once. */
+const singedAhead = new Map<string, Picture>();
+const SINGED_AHEAD = 48;
+const singeName = (piece: BuiltPiece, F: Frame): string => [piece.version, piece.width, piece.height, F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy].join('|');
+/** The outline of a piece on the sheet, mm, y up. */
+const ringsOn = (piece: BuiltPiece, F: Frame): Ring[] => piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
+  const u = (x - piece.x) * F.sx, v = -(y - piece.y) * F.sy;
+  return [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f] as [number, number];
+}));
+const toSinge = (piece: BuiltPiece, F: Frame): ToSinge => ({
+  data: piece.albedo.data, w: piece.width, h: piece.height, inside: Uint8Array.from({ length: piece.width * piece.height }, (_, k) => (piece.fields[4 * k] <= 0 ? 0 : 1)),
+  rings: ringsOn(piece, F), on: [F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy],
+});
+/** What 3D paper will have to paint for a piece that was just built, for a worker to do meanwhile; `came` takes it. Null: nothing. */
+export function singeAsk(piece: BuiltPiece, matrix: Mat3, pxPerMm: number): { ask: ToSinge; came(data: Uint8ClampedArray): void } | null {
+  if (piece.look.cut.tool !== 'burned' || !piece.look.cut.eaten) return null;
+  const F = frameOf(matrix, pxPerMm), name = singeName(piece, F), { albedo } = piece;
+  if (singedPieces.has(albedo) || singedAhead.has(name) || singedAlike.get(name)?.deref()) return null;
+  return {
+    ask: toSinge(piece, F),
+    came(data) {
+      singedAhead.set(name, { ...albedo, data } as Picture);
+      if (singedAhead.size > SINGED_AHEAD) singedAhead.delete(singedAhead.keys().next().value!);
+    },
+  };
+}
+function* singedAlbedo(piece: BuiltPiece, F: Frame): Generator<void, Picture> {
   let made = singedPieces.get(piece.albedo);
   if (!made) {
-    const name = [piece.version, piece.width, piece.height, F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy].join('|');
-    made = singedAlike.get(name)?.deref();
+    const name = singeName(piece, F);
+    made = singedAlike.get(name)?.deref() ?? singedAhead.get(name);
+    singedAhead.delete(name);
     if (!made) {
-      const { width: w, height: h } = piece, data = new Uint8ClampedArray(piece.albedo.data);
-      // (where a texel lies on the sheet, mm, y down)
-      const at = (i: number, j: number): [number, number] => {
-        const u = (i + 0.5) * F.sx, v = -(j + 0.5) * F.sy;
-        return [F.a * u + F.c * v + F.e, -(F.b * u + F.d * v + F.f)];
-      };
-      // (outside the piece nothing is seen; inside, the distance comes from the outline: the fields hold it only a few texels deep)
-      yield* singeSteps(data, w, h, (i, j) => {
-        if (piece.fields[4 * (j * w + i)] <= 0) return 0;
-        const [x, y] = at(i, j);
-        return edge(x, -y);
-      }, at);
-      made = { ...piece.albedo, data } as Picture;
-      for (const [k, ref] of singedAlike) if (!ref.deref()) singedAlike.delete(k);
-      singedAlike.set(name, new WeakRef(made));
+      const ask = toSinge(piece, F);
+      made = { ...piece.albedo, data: yield* singePieceSteps({ ...ask, data: new Uint8ClampedArray(ask.data) }) } as Picture;
     }
+    for (const [k, ref] of singedAlike) if (!ref.deref()) singedAlike.delete(k);
+    singedAlike.set(name, new WeakRef(made));
     singedPieces.set(piece.albedo, made);
   }
   return made;
@@ -2215,10 +2259,7 @@ function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: 
   // (cut foil: metal right through, and a bit folded over is bare metal. The back of the whole piece keeps to model/paperSides.ts, as on doors)
   const foil = spec.foil && { foil: spec.foil.bare ? 'back' as const : 'cut' as const, coreColor: spec.foil.bare ? BARE_FOIL : own || print === 'none' ? meanColor(piece) : face, ...(spec.foil.bare ? { faceColor: BARE_FOIL, backColor: BARE_FOIL, albedo: null, backUp: false } : {}) };
   // (cut out with a flame: its whole outline is the rim of a burn)
-  const burnt = look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
-    const u = (x - piece.x) * F.sx, v = -(y - piece.y) * F.sy;
-    return [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f] as [number, number];
-  })))) : null;
+  const burnt = look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(ringsOn(piece, F))) : null;
   const T = getPaperSurface(paper.id).sss.T;
   const made: SheetMaterial = {
     paper, thicknessMm: thick, faceColor: face,
@@ -2256,7 +2297,7 @@ function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: 
     made.charred = edge ? (x, y) => Math.min(hole(x, y), edge(x, y)) : hole;
   }
   // (3D paper draws no scorch of its own: it goes into the picture. A final picture lays it over: raytrace/shape/charred.ts)
-  if (paint && burnt && look.cut.eaten) made.albedo = yield* singedAlbedo(piece, F, burnt.burntEdge!);
+  if (paint && burnt && look.cut.eaten) made.albedo = yield* singedAlbedo(piece, F);
   return made;
 }
 
@@ -2387,6 +2428,8 @@ export function pokedEdge(project: Project): ((x: number, y: number) => number) 
   return (x, y) => { const d = near(x, y); return d < 1 ? d : Infinity; };
 }
 
+/** Sheets of pages that are not shown, at most: a full one has some 350 (SceneBuilder.turnTo). */
+const MOST_PUT_ASIDE = 700;
 /** Where a burnt rim curls in the live view its triangles are no longer than this, mm. */
 const BENT_MM = 0.9;
 /** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */

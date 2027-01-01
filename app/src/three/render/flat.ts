@@ -247,6 +247,7 @@ export class FlatPainter {
     return n;
   }
 
+  /** (also when nothing is shown any more for now) */
   dispose(): void {
     this.dropSpare();
     for (const e of this.made.values()) this.drop(e);

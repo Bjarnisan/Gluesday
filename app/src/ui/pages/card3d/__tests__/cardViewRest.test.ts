@@ -10,7 +10,7 @@ import type { LightInfo, RenderInput } from '../../../../render/contracts';
 import type { ScenePose } from '../../../../engine/renderModes';
 import type { Scene3D } from '../../../../three/scene3d/types';
 
-const fake = vi.hoisted(() => ({ pose: null as ScenePose | null, asked: false, pages: [] as string[], beyond: null as Partial<Record<string, number>> | null }));
+const fake = vi.hoisted(() => ({ pose: null as ScenePose | null, asked: false, pages: [] as string[], beyond: null as Partial<Record<string, number>> | null, make: null as ((make: (o: Scene3D, i: RenderInput, l: LightInfo) => Generator<void, unknown>) => unknown) | null, ready: [] as { scenes: Scene3D[]; shown: boolean }[] }));
 vi.mock('../../../../engine/Engine', async (real) => {
   const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
   if (!g.requestAnimationFrame) g.requestAnimationFrame = () => 0;
@@ -19,7 +19,13 @@ vi.mock('../../../../engine/Engine', async (real) => {
   return {
     engine: {
       renderInputs: async (projects: Project[]) => projects.map((p) => engine.renderInput(p)),
-      poseSoon: async () => undefined, // (made at the first picture then)
+      // (made at the first picture then, unless `make` says how)
+      poseSoon: async (make: (o: Scene3D, i: RenderInput, l: LightInfo) => Generator<void, unknown>, parts: (m: unknown) => Iterable<Scene3D>, shown?: boolean) => {
+        if (!fake.make) return undefined;
+        const made = fake.make(make);
+        fake.ready.push({ scenes: [...parts(made)], shown: !!shown });
+        return made;
+      },
       setScenePose: (p: ScenePose | null) => void ((fake.pose = p), (fake.asked = true)),
       setInteracting: (on: boolean) => void (on || (fake.asked = true)),
       requestRender: () => void (fake.asked = true),
@@ -356,4 +362,27 @@ describe('the folded card at rest', () => {
       expect(fake.pages).toEqual([page]);
     }
   }, 300_000);
+});
+
+it('a card that changes while it lies open: what is made ready is the very card that is shown next', async () => {
+  useStore.setState({ project: card('front') });
+  await showCard('open');
+  settle(() => 0.5);
+  const was = drawn!.scene;
+  fake.make = (make) => { const g = make(open, input, light); for (;;) { const r = g.next(); if (r.done) return r.value; } };
+  fake.ready.length = 0;
+  const p = useStore.getState().project;
+  useStore.setState({ project: { ...p, background: { ...p.background, color: '#33aa55' } } });
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  expect(fake.ready.map((q) => [q.scenes.length, q.shown])).toEqual([[1, true]]);
+  draw();
+  expect(drawn!.scene).not.toBe(was);
+  // (the same meshes, not others like them: they are on the graphics card already)
+  expect(drawn!.scene.sheets).toBe(fake.ready[0].scenes[0].sheets);
+  // the next pose is made as ever
+  holdEdge(1);
+  frame(16);
+  frame(16);
+  expect(drawn!.scene.sheets).not.toBe(fake.ready[0].scenes[0].sheets);
+  fake.make = null;
 });

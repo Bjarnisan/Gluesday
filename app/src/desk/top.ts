@@ -181,10 +181,22 @@ const LEAST_ROOM = 0.15;
  * it. `card`: its sheets in the world (y up); `at`: where the desk's (0, 0) is there.
  */
 export function roomUnder(feet: DeskTop['feet'], card: readonly { position: ArrayLike<number>; index: ArrayLike<number> }[], at: readonly [number, number]): number[] {
+  // (most lie beside the card: a box round each sheet says so for all of its triangles)
+  const boxes = card.map(({ position: p }) => {
+    const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < p.length; k += 3) {
+      if (p[k] < b[0]) b[0] = p[k];
+      if (p[k] > b[3]) b[3] = p[k];
+      if (p[k + 1] < b[1]) b[1] = p[k + 1];
+      if (p[k + 1] > b[4]) b[4] = p[k + 1];
+      if (p[k + 2] < b[2]) b[2] = p[k + 2];
+    }
+    return b;
+  });
   return feet.map((f) => {
     const x = f.x + at[0], y = at[1] - f.y, r = 0.9 * f.r;
     let z = f.h;
-    for (const { position: p, index } of card) for (let i = 0; i < index.length; i += 3) {
+    for (const [n, { position: p, index }] of card.entries()) for (let i = boxes[n][2] >= z || boxes[n][0] > x + r || boxes[n][3] < x - r || boxes[n][1] > y + r || boxes[n][4] < y - r ? index.length : 0; i < index.length; i += 3) {
       const a = 3 * index[i], b = 3 * index[i + 1], c = 3 * index[i + 2];
       if (Math.min(p[a + 2], p[b + 2], p[c + 2]) >= z) continue;
       if (Math.min(p[a], p[b], p[c]) > x + r || Math.max(p[a], p[b], p[c]) < x - r || Math.min(p[a + 1], p[b + 1], p[c + 1]) > y + r || Math.max(p[a + 1], p[b + 1], p[c + 1]) < y - r) continue;

@@ -50,6 +50,41 @@ export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null 
     if (r.done) return r.value;
   }
 }
+/** A number for a side between two points, whichever of them comes first. (A Map by one number for both made a new object of each that it was asked for.) */
+class Sides {
+  private at = new Int32Array(3 * 1024).fill(-1);
+  private mask = 1023;
+  size = 0;
+  /** Where the side is, or the free place for it. */
+  private find(lo: number, hi: number): number {
+    const { at, mask } = this;
+    for (let k = (Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b)) >>> 7; ; k++) {
+      const q = 3 * (k & mask);
+      if (at[q] === -1 || (at[q] === lo && at[q + 1] === hi)) return q;
+    }
+  }
+  /** NONE where there is none. */
+  get(i: number, j: number): number {
+    const q = i < j ? this.find(i, j) : this.find(j, i);
+    return this.at[q] === -1 ? NONE : this.at[q + 2];
+  }
+  set(i: number, j: number, v: number): void {
+    const lo = Math.min(i, j), hi = Math.max(i, j), q = this.find(lo, hi);
+    if (this.at[q] === -1) {
+      this.at[q] = lo;
+      this.at[q + 1] = hi;
+      this.size++;
+    }
+    this.at[q + 2] = v;
+    if (this.size * 2 <= this.mask) return;
+    const was = this.at;
+    this.mask = 2 * this.mask + 1;
+    this.at = new Int32Array(3 * (this.mask + 1)).fill(-1);
+    for (let k = 0; k < was.length; k += 3) if (was[k] !== -1) { const to = this.find(was[k], was[k + 1]); this.at[to] = was[k]; this.at[to + 1] = was[k + 1]; this.at[to + 2] = was[k + 2]; }
+  }
+}
+const NONE = -2;
+
 /** Every so many triangles or points thinSteps lets the caller go on. */
 const STEP = 2048;
 /**
@@ -88,6 +123,7 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
   const kept = thin.get(m), name = thinName(thick, coarse, was, curl?.key);
   if (kept?.name === name) return kept.mesh;
   const src = PARTS.filter((k) => m[k]), a = Object.fromEntries(src.map((k) => [k, Array.from(m[k]!)])) as Record<(typeof PARTS)[number], number[]>, P = a.position;
+  const lists = src.map((k) => a[k]), wides = src.map((k) => SIZE[k]);
   let n = P.length / 3;
   const fine = thick > 0 ? FINEST_MM : coarse;
   /** Of each point: the share of the sheet gone there, and how much of what its two neighbours gave it is too much. */
@@ -97,7 +133,7 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
   const made: number[] = [], near: number[] = [], first = n;
   /** A point a part of the way from i to j. */
   const between = (i: number, j: number, t: number): number => {
-    for (const k of src) for (let c = 0, w = SIZE[k]; c < w; c++) a[k].push(a[k][w * i + c] * (1 - t) + a[k][w * j + c] * t);
+    for (let q = 0; q < lists.length; q++) { const l = lists[q], w = wides[q]; for (let c = 0; c < w; c++) l.push(l[w * i + c] * (1 - t) + l[w * j + c] * t); }
     // (asked anew: half way along a side of 5 mm it is not half as near)
     if (a.nearFire && t > 0) a.nearFire[n] = plan ? plan.near![n - first] : Math.min(a.nearFire[n], Math.max(0, 1 - fire(P[3 * n], P[3 * n + 1])));
     if (planned && !plan) made.push(i, t > 0 ? j : i), a.nearFire && near.push(a.nearFire[n]);
@@ -109,17 +145,19 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
     return n++;
   };
   const wide = (i: number, j: number): number => Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1]);
-  const MANY = 2 ** 26, side = (i: number, j: number): number => Math.min(i, j) * MANY + Math.max(i, j), asked = new Map<number, boolean>();
+  const asked = new Sides(), short = fine * fine * (1 - 1e-9);
   const long = (i: number, j: number): boolean => {
-    const l = wide(i, j);
+    const dx = P[3 * j] - P[3 * i], dy = P[3 * j + 1] - P[3 * i + 1];
+    // (surely shorter: most are)
+    if (dx * dx + dy * dy < short) return false;
+    const l = Math.hypot(dx, dy);
     if (!(l > fine)) return false;
-    const k = side(i, j);
-    let v = asked.get(k);
-    if (v === undefined) {
+    let v = asked.get(i, j);
+    if (v === NONE) {
       const d = fire((P[3 * i] + P[3 * j]) / 2, (P[3 * i + 1] + P[3 * j + 1]) / 2) - l / 2;
-      asked.set(k, (v = (thick > 0 && (l > FINE_MM ? d < THINS_MM : d < RIM_MM)) || (!!curl && l > coarse && d < CURL_MM)));
+      asked.set(i, j, (v = (thick > 0 && (l > FINE_MM ? d < THINS_MM : d < RIM_MM)) || (!!curl && l > coarse && d < CURL_MM) ? 1 : 0));
     }
-    return v;
+    return v === 1;
   };
   /** Sides of the faces that were halved, by where they lie: the cut side below them is halved alike. */
   const halved = new Map<number, Set<number>>(), HALF = 2 ** 24, spot = (i: number): number => (Math.round(P[3 * i] * 2e3) + HALF) * 2 * HALF + Math.round(P[3 * i + 1] * 2e3) + HALF;
@@ -131,12 +169,12 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
     let calm: number[] = new Array(t.length / 3).fill(0);
     for (let round = 0; round < 16; round++) {
       // (`ends`: the points where a side to be halved ends. A triangle with fewer than two of them has none)
-      const cut = new Map<number, number>(), ends = new Uint8Array(n);
+      const cut = new Sides(), ends = new Uint8Array(n);
       for (let k = 0; k < t.length; k += 3) {
         if (k % (3 * STEP) === 3 * STEP - 3 || (!round && k % 768 === 765)) yield;
         if (calm[k / 3] & 1) continue;
         let any = false;
-        for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1), (ends[i] = ends[j] = 1), (any = true); }
+        for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(i, j, -1), (ends[i] = ends[j] = 1), (any = true); }
         if (!any) calm[k / 3] |= 1;
       }
       if (!cut.size) break;
@@ -154,16 +192,15 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
         for (let k = 0; k < t.length; k += 3) {
           const x = t[k], y = t[k + 1], z = t[k + 2];
           if (!ends[z] || !(ends[x] || ends[y])) continue;
-          const first = side(x, y);
-          if (!cut.has(first) && (cut.has(side(y, z)) || cut.has(side(z, x)))) { cut.set(first, -1); ends[x] = ends[y] = 1; more = true; }
+          if (cut.get(x, y) === NONE && (cut.get(y, z) !== NONE || cut.get(z, x) !== NONE)) { cut.set(x, y, -1); ends[x] = ends[y] = 1; more = true; }
         }
       }
       const mid = (i: number, j: number): number => {
-        const k = side(i, j), v = cut.get(k);
-        if (v === undefined || v >= 0) return v ?? -1;
+        const v = cut.get(i, j);
+        if (v !== -1) return v === NONE ? -1 : v;
         halve(i, j);
         const at = between(Math.min(i, j), Math.max(i, j), 0.5);
-        cut.set(k, at);
+        cut.set(i, j, at);
         return at;
       };
       yield;
