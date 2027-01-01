@@ -13,7 +13,7 @@ import { tapeLaid } from '../../../glue/tapeSkill';
 import { createGlueLayer, createShapeLayer, createTapeLayer } from '../../../model/factory';
 import { glueLaid } from '../../../model/newMarks';
 import type { CraftKind, GlueTypeId } from '../../../model/types';
-import { agrees, at, card, px, ready } from './guessed';
+import { MM, agrees, at, card, px, ready } from './guessed';
 
 ready();
 
@@ -51,7 +51,7 @@ describe('what a photo needs is guessed from the card', () => {
 
   it.each(['cotton', 'button', 'eyes', 'yarn', 'pin', 'thread', 'pins', 'gold', 'post', 'pompom'] as CraftKind[])('craft: %s', async (kind) => {
     const p = card(), line = kind === 'yarn' || kind === 'thread';
-    p.layers.push(Object.assign(createCraftLayer(kind, px(30), px(30), { sizeMm: line ? 2.4 : 12, seed: 21, name: kind, ...(line ? { path: Array.from({ length: 9 }, (_, i): [number, number] => [px(-8 + 2 * i), px(4 * Math.sin(i / 2))]) } : {}) }), { id: kind }));
+    p.layers.push(Object.assign(createCraftLayer(kind, px(MM / 2), px(MM / 2), { sizeMm: line ? 2.4 : 12, seed: 21, name: kind, ...(line ? { path: Array.from({ length: 9 }, (_, i): [number, number] => [px(-8 + 2 * i), px(4 * Math.sin(i / 2))]) } : {}) }), { id: kind }));
     await agrees(p);
   }, 120000);
 });

@@ -2,7 +2,7 @@
  * A crumpled card that opens upwards stands on both its legs (Project.leggedAs): creases bend its feet up and down and its fold is askew, so that
  * without giving way it hung with one corner some mm in the air. With sheets that were really crumpled (crumple/story.ts).
  */
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { encodeSheet } from '../../../crumple/format';
 import { startBake, whenCreasesReady } from '../../../crumple/maps';
 import { CREASE_MIME, type CardCrease } from '../../../crumple/record';
@@ -16,6 +16,18 @@ import { leafPanel, placedPages, putDown, type Map3, type V3 } from '../../../ui
 import { bookFrom, nominalTarget, opened, reachOf } from '../../../ui/pages/card3d/folded';
 import { onItsLegs } from '../../../ui/pages/card3d/legs';
 import { stand, type FoldedCard, type Pages } from '../standing';
+
+// The same few shapes are crumpled by either sheet, in either view, with the mark and without: each is cut out once, and how far every spot lies from its
+// outline is worked out once.
+vi.mock('../../../cut/index', async (orig) => {
+  const real = await orig<typeof import('../../../cut/index')>(), { keptAnswers } = await import('../../../util/__tests__/keptAnswers');
+  return { ...real, cutPiece: keptAnswers(real.cutPiece) };
+});
+vi.mock('../../../geometry/edt', async (orig) => {
+  const real = await orig<typeof import('../../../geometry/edt')>(), { keptAnswers } = await import('../../../util/__tests__/keptAnswers'), { finish } = await import('../../../util/steps');
+  const known = keptAnswers((...a: Parameters<typeof real.sdfFromCoverageSteps>) => finish(real.sdfFromCoverageSteps(...a)), 30);
+  return { ...real, *sdfFromCoverageSteps(...a: Parameters<typeof real.sdfFromCoverageSteps>) { return known(...a); } };
+});
 
 beforeAll(async () => {
   for (const seed of [11, 13]) {

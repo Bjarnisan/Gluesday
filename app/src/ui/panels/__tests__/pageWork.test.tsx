@@ -26,6 +26,8 @@ const count = (fn: () => void): Promise<void> => page.count(fn);
 const row = (id: string) => page.rows.filter((r) => r === id).length;
 
 beforeAll(async () => {
+  // (a clock that goes on only when the test says so)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
   st().setProject(crowdedCard(), { savedName: 'Crowded' });
   page = await mountCounted(async () => {
     const { LayersPanel } = await import('../LayersPanel');
@@ -39,13 +41,13 @@ beforeAll(async () => {
   });
 }, 30_000);
 
-afterAll(() => page.unmount());
+afterAll(() => (vi.useRealTimers(), page.unmount()));
 
 beforeEach(async () => {
   await act(() => {
     st().setProject(crowdedCard(), { savedName: 'Crowded' });
     st().select([TOP]);
-    return new Promise((ok) => setTimeout(ok, 40));
+    return vi.advanceTimersByTimeAsync(40);
   });
   page.resetAsked();
 });
@@ -177,7 +179,7 @@ describe('a crowded card: what is drawn anew in the list and the panel', () => {
     zero();
     await act(async () => {
       setGroupClosed('g1', true);
-      await new Promise((ok) => setTimeout(ok, 400));
+      await vi.advanceTimersByTimeAsync(400);
     });
     expect(page.rows).toEqual(['g1']);
     expect(page.drawn.get('LayersPanel')).toBeLessThanOrEqual(3);

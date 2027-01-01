@@ -1,5 +1,5 @@
 /** A piece in the hand (3D paper): what is drawn in each picture from the press to the change-over after letting go. */
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { RenderInput } from '../../../render/contracts';
 import type { Project } from '../../../model/types';
 
@@ -236,7 +236,10 @@ describe('a piece in the hand', () => {
       hotGlue: (i: unknown) => (asked.push(i), null),
       dropHotGlue: (i: unknown) => void dropped.push(i),
     });
-    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    // (a clock of its own: on a busy computer a hand that moved was as slow as one that rests)
+    const wait = async (ms: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    onTestFinished(() => void vi.useRealTimers());
     h.picture(start);
     h.state.holding = true;
     // (moving: a new place in every picture, sooner than the rest)

@@ -122,8 +122,9 @@ describe('a hole burnt with the match', () => {
       let shown = 0, clean = 0;
       for (let i = 0; i < s.w * s.h; i++) {
         const far = Math.hypot(((i % s.w) + 0.5) * g.cellMm - x, (Math.floor(i / s.w) + 0.5) * g.cellMm - y);
-        if (s.f[1][i] < HOLE_F && s.f[0][i] >= HOLE_F) { shown++; expect(scorchAt(g, 0, i), `${id} ${far.toFixed(1)} mm out`).toBeGreaterThan(0.35); }
-        if (far > 20) { clean++; expect(scorchAt(g, 0, i)).toBeLessThan(0.05); }
+        // (`expect` only where it would fail)
+        if (s.f[1][i] < HOLE_F && s.f[0][i] >= HOLE_F) { shown++; if (!(scorchAt(g, 0, i) > 0.35)) expect(scorchAt(g, 0, i), `${id} ${far.toFixed(1)} mm out`).toBeGreaterThan(0.35); }
+        if (far > 20) { clean++; if (!(scorchAt(g, 0, i) < 0.05)) expect(scorchAt(g, 0, i)).toBeLessThan(0.05); }
       }
       expect(shown).toBeGreaterThan(20);
       expect(clean).toBeGreaterThan(1000);
@@ -136,9 +137,10 @@ describe('a hole burnt with the match', () => {
     const { mul } = bakeCardBurn(alone, w, h, k / mm, k, false), whole = bakeCardBurn(p.burn!, w, h, k / mm, k, false).mul;
     let hole = 0, rim = 0;
     for (let q = 0; q < mul.length; q += 4) {
-      expect(mul[q + 3]).toBe(0);
-      if (whole[q + 3] > 200) { hole++; expect(mul[q]).toBeLessThan(75); }
-      else if (whole[q + 3] === 0 && whole[q] < 60) { rim++; expect(mul[q]).toBeLessThan(125); }
+      // (`expect` is called only where it would fail: a picture has a million places)
+      if (mul[q + 3] !== 0) expect(mul[q + 3]).toBe(0);
+      if (whole[q + 3] > 200) { hole++; if (!(mul[q] < 75)) expect(mul[q]).toBeLessThan(75); }
+      else if (whole[q + 3] === 0 && whole[q] < 60) { rim++; if (!(mul[q] < 125)) expect(mul[q]).toBeLessThan(125); }
     }
     expect(hole).toBeGreaterThan(1000);
     expect(rim).toBeGreaterThan(300);

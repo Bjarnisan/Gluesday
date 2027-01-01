@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { counted } from '../../util/__tests__/workOf';
 import { buildGlueMap, glueOutsetMm } from '../glueMap';
 import { planTapeStrips } from '../tapePlan';
 import { signedDistance, rasterizeRings } from '../sdf';
@@ -102,12 +103,15 @@ describe('glue map', () => {
     }
   });
 
-  it('big piece performance', () => {
-    for (const t of ['glue-stick', 'pva', 'spray'] as GlueTypeId[]) {
-      const r = build(t, 0.6, rect(127, 178));
-      console.log(`${t} full card ${r.width}x${r.height}: ${r.ms.toFixed(0)} ms`);
-      expect(r.ms).toBeLessThan(1500);
-    }
+  it('big piece performance', async () => {
+    // (rounds of its loops for each pixel of a full card, not milliseconds: util/__tests__/workOf.ts; 4 to 6.2 when written)
+    const pad = Math.ceil(14 * PPM), ring = rect(127, 178), width = Math.ceil(ring[2][0]) + 2 * pad, height = Math.ceil(ring[2][1]) + 2 * pad;
+    await counted(() => import('../glueMap'), (m, workOf) => {
+      for (const t of ['glue-stick', 'pva', 'spray'] as GlueTypeId[]) {
+        const each = workOf(() => m.buildGlueMap({ cut: { rings: [ring], slits: [], creases: [], flaps: [] }, rectX: -pad, rectY: -pad, width, height, look: look(t, 0.6), paper: getPaperType('cardstock'), pxPerMm: PPM, seed: 3 })) / (width * height);
+        expect(each, `${t} full card ${width}x${height}`).toBeLessThan(10);
+      }
+    });
   });
 
   it('outset and tape plan', () => {

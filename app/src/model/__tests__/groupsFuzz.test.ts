@@ -67,10 +67,14 @@ function fail(seed: number, step: number, op: string, why: string, p: Project): 
   throw new Error(`seed ${seed} step ${step} (${op}): ${why}\nlayers: ${ids(p).join(' ')}\ngroups: ${JSON.stringify(p.groups)}`);
 }
 
+/** The groups of the card asked about last, by id: every piece of a card asks. (A list is never changed, a change is a new one.) */
+let last: { list: unknown; byId: Map<string, NonNullable<Project['groups']>['list'][number]> } = { list: null, byId: new Map() };
 /** What the card says about a piece, read without the memoised index (a cross-check of it). */
 function effective(p: Project, l: Layer, key: 'visible' | 'locked'): boolean {
   const par = p.groups?.parent ?? {};
-  const byId = new Map((p.groups?.list ?? []).map((g) => [g.id, g] as const));
+  const list = p.groups?.list ?? [];
+  if (list !== last.list) last = { list, byId: new Map(list.map((g) => [g.id, g] as const)) };
+  const { byId } = last;
   let on = key === 'visible' ? l.visible : !l.locked; // "on" = shown / free to edit
   for (let g = par[l.id], n = 0; g !== undefined && n < 40; g = par[g], n++) {
     const grp = byId.get(g)!;
