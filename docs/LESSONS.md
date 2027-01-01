@@ -34,6 +34,8 @@ This comes back more often than anything else, on nearly every material.
 | "The start is too evenly round and the tip is a bit too perfect as it's dificult to end the glue line properly" (hot glue, 22 Dec) | Perfect ends | Beginnings and ends are where a hand shows most | Good |
 | "The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well" (23 Dec) | An even black ring, and flat | Unevenness mostly in long waves, black wide on one side and thin on the other, an edge that lifts | Better; holes through two layers made again, waiting for a verdict |
 | "It's too evenly see though. it should be effected by the roughness of the paper under" (clear sticker, 22 Dec) | One strength all over | Clear where it touches, pale where it does not | Good |
+| "I think the tables need some scratches or something to not be too perfect" (wooden tables made after real wood, 31 Dec) | The grain was right, but the top looked as if nobody had ever used it | A thing that is used shows it: a few scratches in all directions, a dull patch, a dent. On the table, not on the card (3.8 is about cards) | Being made |
+| "Those scratches look artificial. It’s more about where and tear. Having the surface be roughened a bit from years of use" (used tables, 1 Jan) | "Scratches" was taken word for word: separate lines strewn over the wood, each one seen | Use changes a surface before it marks it: duller where hands and plates have been, a little rough, worn most in the middle and at the front edge. A mark of its own is rare. Heavy use (a cutting board) is the far end, not the aim | Being made again |
 
 **Rule.** Put unevenness in at three sizes: long waves, middle bumps and fine teeth. Long waves matter most and are forgotten most. Then vary from one to the
 next. If two of the same thing can be laid on top of each other, it is wrong.
@@ -186,6 +188,9 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
   more light in the room does not simply mean less grain. One phone and one card so far: do not set anything by it before a second series says the same.
 - **Ask a camera for a setting, then look at what it did** (30 Dec): the phone took four photos in a row, each asked for with another exposure, all with one and the same. The
   notes that come with each photo said so; without them the lamps would only have looked "a bit pale".
+- **What a phone does to a picture** (30 and 31 Dec, one phone, 34 pictures of one series and 51 sets of coloured paper; sure). Middle tones are lifted by 1.1 to 1.5 stops, colours stay as strong as they were (0.94 to 1.06), of the finest detail 0.6 to 0.7 is left. Without anything white in view it guesses the light wrong: colours are then not to be measured from the finished picture, only from the raw one.
+- **The same card in the same light, ours beside the real one, shows a wrong material at a glance** (31 Dec). Pictures of other cards in other light had hidden the same faults for days.
+- **The shade of a hand is a shade on the light there is, not another light** (1 Jan). Lamps that were turned or added to make room for it changed the whole photo. Taken off the finished light it covers 17 to 29 % of the card, keeps about three quarters of the light, and the rest of the photo stays within 1 %.
 
 ### 3.2 Colour
 
@@ -270,6 +275,9 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Threads in dark paper** (27 Dec; one scan and two photos, sizes guessed, not sure): short, about 0.35 mm, mostly the dye of the sheet itself and about 1.5 times as light, about 100 per cm² on the one black scan. A whole dark sheet looks nearly flat with a soft mottle. Never lighten a thread in dark paper towards the square root of its colour: it becomes a white hair (sure, seen on five of our cards).
 - **Pale fibres in coloured paper** (30 Dec; a blind judge, our own renders, 2 real pictures at guessed scales; fairly sure of ours, not of the real ones): sown evenly, all one brightness, they read as drawn. Ours measured p90/p10 of brightness 1.3 (a real card fan 1.5 to 2.0) and count per 5 mm square spread 0.85 times its mean (real 0.9 to 2.3). Now clumps and bare places, many short and faint, a few long and bright. In a photo the curls on construction paper came from `nature.ts`, those on kraft from its tile, not from the fibre mats: switch a source off and render before mending it.
 - **Paper that waves under wet paint** (27 Dec; our own eye, no real photo here): waves as real height, added to the sheet's own lift, read as paper, best seen aslant. The same waves as shading only, in the flat view, read as grey smudges: leave them out there.
+- **Nine sheets of coloured craft paper, measured** (31 Dec; one phone, one lamp; sure of the order, less of the last digit). The grain is fine, even and weak: 0.4 to 1.6 % at 1 mm, ours was 3 to 7 %. Pale flecks are short, straight and faint. Black is the exception: 3.8 %, and it shines, 0.05 seen from the side and 0.13 towards the lamp.
+- **How paper crumples goes by how thick it is** (the same sheets): thin gives a dense net of long sharp creases with flat places of 8 to 20 mm between them; thick gives few folds and flat places of 30 to 60 mm.
+- Thin crumpled paper is not a smooth sheet with creases on it (1 Jan, three tries): lines laid over the relief read as ruled. What one sees on a real one is the faces, each with its own tone, and the creases are only where two of them meet. Counting creases does not tell the two apart; look.
 
 ### 3.4 Edges
 
@@ -379,6 +387,9 @@ From generated photos and one sample of a tree, counted by eye, no other real ph
 - A word finder asked about a small close-up is unreliable, and over a whole photo it names only its eight surest. Over overlapping squares, with all its boxes, it is better. Where it names the likes, trust the names further; where it names none, shape has to carry it.
 - **Starting only on what is beyond doubt reads as not working:** one bauble clicked, 3 to 5 taken of 40 to 50. About one wrong in twenty is a better start, with a slider for more and fewer.
 - **A result that comes and goes may be the click, not the program.** One that "found almost nothing" was a test click on the rim, where a pixel to the side means the whole tree. Try clicks in the middle and all round the edge.
+### 3.10 Wood under the card
+
+- From photos of a glued birch top and an acacia board (31 Dec, one of each; sure of these two). Birch: staves about 47 mm wide, each a tone of its own, the wood itself nearly even with soft arches and broad flames; most long seams have no line. Acacia: many short dark dashes along the grain, wide bands of colour, matt. Dashes that do not follow the grain are what gives a drawn table away.
 
 ## 4. How to compare
 
@@ -523,6 +534,18 @@ the relatives in the same round.
 - **The same card is not cut the same by every browser** (31 Dec, measured, not cured: the owner decides). `sin`, `exp`, `atan2`, `pow` and their like differ in the last bit between Node 22 (Linux) and Chromium 159 (3 to 23 % of the values, by 1 unit, `tanh` by 2). Nearly always that moves a cut by 1e-13 of a dot. But `rotateToStraight` (`cut/path.ts`) starts the first stroke at the vertex that turns least, and along a straight side many turn by nothing but that last bit: another one wins, and every stroke after it falls elsewhere. Of 60 cuts with each tool: knife 18, pinking shears 6, deckle 6 different, up to 2 mm in the worst; scissors, torn, burnt, folded and laser none. With near ties given to the first vertex all 480 were the same in both, so this is the one place found; it is not changed, for it would cut saved pieces anew everywhere. Chromium 159 rounds all of them exactly but `pow`, so functions of our own could give the same bits on every computer; whether that keeps today's look depends on the browsers in use: `node app/tests/cut/engines.mjs` asks them. `sameBits.test.ts` holds what one computer gave, and is red on others for this reason.
 - **Which engine a kept value comes from has to stand beside it** (31 Dec). `sameBits.test.ts` was red on two computers and could not say why. Which tools came out the same gave it away: with Node 24 on Linux all but deckle, so the values were taken with V8's own functions and another computer's `pow`. The test now names the functions that differ. In the program `app/src/diag/rounding.ts` looks once for each browser version, a minute after the start, whether it rounds exactly as Edge and Chromium 159 do; if not, that is in the log and in an error report, before a saved card looks different.
 - **A test can be red because of Node** (31 Dec): in Node 22 and 24 as tried here `removeEventListener(type, fn, true)` takes nothing away; `{ capture: true }` does. Browsers take both.
+- **A speed test must prove that the piece moved** (31 Dec, certain). One held the mouse beside the piece and measured a card at rest, beautifully quick.
+- **"Has it" and "has it not" as two programs for the graphics chip cost a stop at the first change** (31 Dec, measured): one program with a switch in it took the stop from 715 to 70 ms.
+- **A long function that runs once is never made quick by the browser.** Cut into a function for each row it is, within the same call (31 Dec, measured).
+- **A value changed on the outermost element makes the browser work out the whole page again**, 40 to 70 ms on this one (31 Dec). Put it on the smallest part that needs it.
+- **Look at a new thing in all three views before asking about it** (31 Dec). The burnt end of the tape was right in photos and in 3D paper; in the everyday view an uncut black band stood out of the card, and only the picture showed it.
+- **A thing that begins must grow out of something** (31 Dec, our own eye). Threads of hot glue with a round end of their own, however well they hung, read as cotton buds.
+- **A page that will not load may only be cold.** The first visit after starting a test server takes minutes on a busy computer and looks like a broken program. Warm it up, then test (31 Dec).
+- **A check that asks for time runs alone** (31 Dec): the start of the program and a drag went red beside other work and green by themselves. The other way round: a check started inside another job tested nothing and said nothing.
+- **The same cut in the same browser, whatever the chip** (31 Dec, measured): Edge on ARM cuts bit for bit as on an ordinary computer. The differences are between browsers and Node, not between computers.
+- **When two versions differ, compare the old one with itself first, and start everything anew each time** (1 Jan). A card "differed" in the new version in two runs of three. It differed from itself as well: a page seen through a hole is drawn in its own time, and the comparison did not wait for it.
+- **Light and shade belong to a point in the room, not to a distance along a ray** (1 Jan). Behind clear glue a ray begins anew, and the glue went grey in the shade of a hand that was nowhere near it. Keep the place.
+- **Two small bright crumbs on a table are two eyes** (1 Jan, our own eye). What lies about beside the card is duller than the card, and never a pair.
 
 ### 5.3 From a note to a fix
 
@@ -563,3 +586,5 @@ the relatives in the same round.
 | 25 Dec 2026 | Crumpled pieces (3.3), hot glue across edges (2.3, 3.5), burnt paper (3.4), "before" pictures (part 2) |
 | 25 Dec 2026, late | Gold: height and colour (2.4, 3.7), clear glue across an edge (3.5) |
 | 31 Dec 2026 | Tests of old looks, comparisons that test nothing, errors that stay (5.2) |
+| 31 Dec 2026, late | Coloured paper and crumpling (3.3), phone pictures (3.1), wood (3.10), used tables (2.1), speed and tests (5.2) |
+| 1 Jan 2027 | Wear is a surface, not scratches (2.1), shade by place, crumbs (5.2) |

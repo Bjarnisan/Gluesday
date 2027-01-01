@@ -1,6 +1,6 @@
 /** Draws the shape of the card's sheet (sheet/card.ts) into the light on it. Its picture is uploaded once per sheet. */
 import type { CardSheet } from '../sheet/card';
-import type { LiftedCorner, SheetAtRest } from '../sheet/sheet';
+import { LIGHT_AT, lightSlopes, type LiftedCorner, type SheetAtRest } from '../sheet/sheet';
 import type { RigGpu } from './contracts';
 import type { GLKit, Mat3, Program } from './glkit';
 
@@ -45,13 +45,15 @@ const range = (v: readonly number[]): number => Math.abs(v[0]) + Math.abs(v[1]);
  * own (capped by the setting Evenness), so together they can be far too much, or cancel and leave a dead flat sheet. This finds how much
  * of the bend's steady part to take out for that, and leaves the rest of its light, which is what looks like paper, as it is.
  */
-export function sheetLight(s: SheetAtRest, r: RigGpu, unevenness: number): SheetLight {
-  const amount = bendLight(unevenness), NX = 9, NY = 11;
+/** `slopes`: those of lightSlopes(s), where they are known already. */
+export function sheetLight(s: SheetAtRest, r: RigGpu, unevenness: number, slopes?: readonly number[]): SheetLight {
+  const amount = bendLight(unevenness), [NX, NY] = LIGHT_AT;
   if (amount <= 0) return { gain: 0, ramp: [0, 0] };
+  slopes ??= lightSlopes(s);
   const flat: number[] = [], bent: number[] = [];
   let leanX = 0, leanY = 0, all = 0;
   for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
-    const x = ((i + 0.5) / NX) * s.w, y = ((j + 0.5) / NY) * s.h, [a, b] = s.slope(x, y), n = 1 / Math.sqrt(1 + a * a + b * b), N = [-a * n, -b * n, n];
+    const x = ((i + 0.5) / NX) * s.w, y = ((j + 0.5) / NY) * s.h, a = slopes[2 * (j * NX + i)], b = slopes[2 * (j * NX + i) + 1], n = 1 / Math.sqrt(1 + a * a + b * b), N = [-a * n, -b * n, n];
     const sh = (v: readonly number[]): number => {
       const [p, q, z] = v, f = [1, q, z, p, p * q, q * z, 3 * z * z - 1, p * z, p * p - q * q];
       return f.reduce((t, k, m) => t + k * lum(r.sh, 3 * m), 0);

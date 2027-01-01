@@ -11,9 +11,12 @@ vi.setConfig({ testTimeout: 400_000, hookTimeout: 400_000 });
 const rect = (x0: number, y0: number, x1: number, y1: number, thick = 0.3, raise = 0, pads = 0): PressPiece => ({ rings: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], pressing: 0.5, mm: thick + raise + pads, thick, raise });
 
 const PTS: [number, number][] = [[10, 15], [70, 15]];
+/** The glue of that line before it is laid over or under anything: once for each hand, quick and slow. */
+const shapes = new Map<string, ReturnType<typeof solveStrokeQuick>>();
 /** A line of 60 mm along y = 15 over the pieces `below`, with the pieces `above` laid on it. */
 function lay(below: PressPiece[], above: PressPiece[] = [], skill = 0.5, by: 'quick' | 'slow' = 'quick') {
-  const { job, ox, oy } = strokeJob(PTS, 4, skill, 7), shape = by === 'slow' ? solveStrokeSlow(job) : solveStrokeQuick(job);
+  const { job, ox, oy } = strokeJob(PTS, 4, skill, 7), key = `${by} ${skill}`, shape = shapes.get(key) ?? (by === 'slow' ? solveStrokeSlow(job) : solveStrokeQuick(job));
+  shapes.set(key, shape);
   const j: OverJob = { over: true, parts: [{ shape, x: ox + shape.x0, y: oy + shape.y0 }], strokes: [{ pts: PTS, widthMm: 4, skill }], pieces: below, ox: 0, oy: 0, wMm: 84, hMm: 30, ...(above.length ? { above: { pieces: above, skill, seed: 3, slow: by === 'slow' } } : {}) };
   const g = overGroup(j), o = g.over!, T = g.part.shape.height, n = T.length;
   const k = (x: number, y = 15): number => Math.floor(y / o.cell) * o.w + Math.floor(x / o.cell);

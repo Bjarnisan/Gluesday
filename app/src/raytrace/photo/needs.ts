@@ -88,6 +88,8 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
       const { paper, glue } = resolveLook(p, l);
       // (what a piece is stuck down with shows as a smear, which any photo knows; but hot glue draws threads)
       add(WORDS[paper.type], WORDS[paper.printMode], glue.type === 'hot-glue' ? ['clear', 'solid'] : []);
+      // (a sticker is printed on glossy photo paper, build/stickerSource.ts; a clear one is a film without its coat)
+      if ('sticker' in l && l.sticker && l.sticker.backing !== 'clear') add(['coat']);
       if (l.kind === 'text' && l.written) add(['clear', 'marks'], l.written.bite && grips(l.written.tool) ? ['grip'] : []);
     }
   }

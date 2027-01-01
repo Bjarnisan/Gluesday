@@ -27,7 +27,14 @@ interface Run {
   outline: Vec2[][];
   marginMm: number;
 }
+const runs = new Map<string, Run>();
+/** One cut and what it told. Several tests look at the same one: it is made once, and none of them changes it. */
 function run(tool: CutToolId, ladder: number, sh: 'tree' | 'disc' | 'star', seed: number, sizeMm = 100): Run {
+  const key = [tool, ladder, sh, seed, sizeMm].join(' '), r = runs.get(key) ?? cutAnew(tool, ladder, sh, seed, sizeMm);
+  runs.set(key, r);
+  return r;
+}
+function cutAnew(tool: CutToolId, ladder: number, sh: 'tree' | 'disc' | 'star', seed: number, sizeMm = 100): Run {
   const { mask, outline } = shape(sh, sizeMm);
   const look = lookFor(tool, ladder, { seed });
   setCutDebug(true);
@@ -192,7 +199,7 @@ describe('every non-scissors tool spans the ladder', () => {
   it('is deterministic per seed at every level', () => {
     for (const tool of ['knife', 'torn', 'burned', 'folded', 'pinking', 'deckle'] as const)
       for (const s of [0, 0.5, 1]) {
-        const a = run(tool, s, 'star', 9).cut, b = run(tool, s, 'star', 9).cut;
+        const a = cutAnew(tool, s, 'star', 9).cut, b = cutAnew(tool, s, 'star', 9).cut;
         expect(JSON.stringify(a)).toBe(JSON.stringify(b));
         for (const ring of a.rings) expect(Number.isFinite(signedArea(ring))).toBe(true);
       }

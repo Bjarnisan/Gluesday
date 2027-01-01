@@ -12,7 +12,8 @@
  *     leaves the mat open; letting go far away changes nothing; Ctrl+Z undoes a move;
  *   - Alt+Up / Alt+Down and ] / [ move the focused piece, the focus goes with it, and it is said to screen readers;
  *   - a plain click still selects the piece to change; remove, and keeping another after a move, behave;
- *   - the pieces on the card lie in the listed order, one undo takes them all away; closing the mat leaves the card alone.
+ *   - the pieces on the card lie in the listed order, one undo takes them all away; closing the mat leaves the card alone;
+ *   - Escape, the cross and a click beside the mat ask before kept pieces are thrown away, and the mat stays in sight meanwhile.
  * window.__store and the mat's document are used to put selections in and to read. Exit code 1 on any FAIL.
  */
 import { chromium } from 'playwright-core';
@@ -291,7 +292,27 @@ try {
   await keep(1);
   await page.locator('.cm-items .cm-item-pick').first().focus();
   await page.keyboard.press('Alt+ArrowDown');
-  await mat.getByRole('button', { name: /^Cancel$/ }).click();
+  // (the sheet used to leave with the question on it)
+  const asks = page.locator('.cm-confirm');
+  for (const [how, close] of [
+    ['Escape', () => page.keyboard.press('Escape')],
+    ['the cross', () => mat.locator('.pk-dialog-close').click()],
+    ['a click beside it', () => page.mouse.click(3, Number(SIZE[2]) / 2)],
+  ]) {
+    await page.evaluate(() => document.activeElement?.blur());
+    await close();
+    await sleep(900);
+    const stays = await page.evaluate(() => {
+      const q = document.querySelector('.cm-dialog .cm-confirm button'), r = q?.getBoundingClientRect();
+      return !!r && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.cm-confirm');
+    });
+    check(`${how} with pieces kept: the mat stays and asks`, stays);
+    if (!stays) break;
+    await page.keyboard.press('Escape');
+    await sleep(500);
+    check('  and Escape means: keep cutting', !(await asks.count()) && (await mat.count()) === 1 && (await listed()) === '21');
+  }
+  await mat.getByRole('button', { name: /^Cancel$/ }).click({ timeout: 5000 });
   await page.locator('.cm-confirm').getByRole('button', { name: /Discard/ }).click();
   await mat.waitFor({ state: 'detached' });
   check('Cancel after a move: nothing on the card', (await layers()) === '');

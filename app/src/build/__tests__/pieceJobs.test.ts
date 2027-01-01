@@ -12,6 +12,8 @@ import type { BuiltPiece, PieceSource, Ring } from '../types';
 import { circleRing, lookFor, maskFromRings, MM, source, starRing, treeRing } from '../../cut/__tests__/fixtures';
 import { InProcessWorker, ScriptedWorker, settle } from './fakeWorker';
 import { createPieceHandler } from '../worker/handler';
+import { getPaperType } from '../../model/papers';
+import { maxLift } from '../lift';
 
 function sources(glue: 'pva' | 'tape-corners'): PieceSource[] {
   const look = lookFor('scissors', 0.5);
@@ -27,7 +29,7 @@ function sources(glue: 'pva' | 'tape-corners'): PieceSource[] {
 }
 
 /** Exact byte content (fields as raw float bits). */
-const bytes = (a: ArrayBufferView | null) => (a ? Array.from(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).join(',') : null);
+const bytes = (a: ArrayBufferView | null) => (a ? new Uint8Array(a.buffer, a.byteOffset, a.byteLength).slice() : null);
 
 function sig(p: BuiltPiece) {
   return {
@@ -86,6 +88,21 @@ describe('wire protocol', () => {
     const back = wireToPiece(structuredClone(w), src, piece.paper);
     expect(sig(back)).toEqual(sig(piece));
     expect(back.look).toBe(src.look);
+  });
+});
+
+describe('the largest lift of a piece (build/lift.ts)', () => {
+  it('comes with the piece from its worker, and is what looking for it finds; other fields are looked at anew', async () => {
+    const { fill: _fill, ...rest } = sources('pva')[0], out: FromWorker[] = [];
+    await new Promise<void>((done) => createPieceHandler((m) => (out.push(structuredClone(m)), done()))({ type: 'build', id: 1, pxPerMm, src: { ...rest, fill: { kind: 'color', color: '#c1121f' } } } as ToWorker));
+    const m = out[0] as Extract<FromWorker, { type: 'piece' }>, w = m.piece!, look = (f: Float32Array) => f.reduce((v, x, i) => (i % 4 === 3 && x > v ? x : v), 0);
+    expect(w.lift).toBe(look(w.fields));
+    // (taken as it was told, not looked for)
+    const told = wireToPiece({ ...w, lift: 0.123 }, sources('pva')[0], getPaperType('cardstock'));
+    expect(maxLift(told.fields)).toBe(0.123);
+    const other = new Float32Array(told.fields);
+    other[7] = 0.9;
+    expect(maxLift(other)).toBe(look(other));
   });
 });
 

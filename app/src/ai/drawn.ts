@@ -7,7 +7,7 @@
 export interface Draws {
   onFrame(fn: () => void): () => void;
   getStatus(): { warming: boolean };
-  whenWarm(): Promise<void>;
+  whenWarm(hurry?: boolean): Promise<void>;
 }
 
 const STILL_MS = 3000;
@@ -19,7 +19,7 @@ export function tellWhenDrawn(engine: Draws): void {
     clearInterval(look);
     stop();
     // (after this frame: the picture goes out first. No helper, no matter: it begins by itself after a while)
-    setTimeout(() => void engine.whenWarm().then(() => fetch('/api/drawn', { method: 'POST' })).catch(() => undefined), 0);
+    setTimeout(() => void engine.whenWarm(false).then(() => fetch('/api/drawn', { method: 'POST' })).catch(() => undefined), 0);
   };
   const stop = engine.onFrame(() => void (!engine.getStatus().warming && tell()));
   // (counted in looks, not by the clock: a page that is held up is not still)

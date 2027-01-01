@@ -9,6 +9,9 @@
 import { STREW } from '../../three/render/glitterStrew';
 import { GLITTER_GLUE as GG } from '../../three/render/markLook';
 
+/** Share of its hue creped paper loses in a photo. (Not where it is burnt: shape/tapeReal.ts browned puts that back.) */
+export const CREPE_PALE = 0.3;
+
 export const CLEAR_WGSL = /* wgsl */ `
 /** The clear matter over the paper this ray is in. on: 0 none, 1 touching, 2 with air between. film: it is a strip of tape. */
 struct Over { on: u32, p: vec3f, n: vec3f, ng: vec3f, deep: f32, ior: f32, eat: vec3f, film: bool, milk: f32, own: vec3f };
@@ -202,13 +205,19 @@ const GT_BARE = 0.2;
 const GT_SILVER = 1.1;
 const GT_PALE = 0.02;
 const GT_THERE = 0.35;
+// (silver since 31 Dec: how much the flakes' light and colour differ, the clumps and their size, mm)
+const GS_DARK = 0.7;
+const GS_BRIGHT = 2.6;
+const GS_TINT = 0.5;
+const GS_CLUMP = 0.08;
+const GS_CLUMP_MM = 0.8;
 // Glitter glue as a clear gel (GlueLayer.laid.gel; seen on black paper in a video of two lines squeezed there): half of a line is under half
 // as bright as its brighter parts, because the paper shows between the flakes. So the gel hardly scatters (mm^-1) and its flakes lie thinner.
 const GEL_HAZE = 0.12;
 const GEL_FEW = 0.06;
 const CLEAR_WAVES = 0.04;   // their slope: a tape never lies even, so it shines in patches and is elsewhere hardly there
 const TAPE_BUCKLE = 0.03;   // the slow soft buckles of a strip of creped paper: slope
-const CREPE_PALE = 0.3;    // share of its hue creped paper loses in a photo: it came out deeper yellow than the colour chosen for it (real tape on newsprint is barely warmer than the paper)
+const CREPE_PALE = ${CREPE_PALE};    // share of its hue creped paper loses in a photo: it came out deeper yellow than the colour chosen for it (real tape on newsprint is barely warmer than the paper)
 // Crayon and pencil (extra.y 1) lie on the paper as a film a few hundredths of a mm thick: the fibres' slopes show through it almost whole.
 const DRY_TOOTH = 0.8;   // the fibres' relief under them (0.24 under wet paint, which levels it)
 const DRY_COVER = 0.2;   // share of that slope a full layer of wax still takes away (paint: 0.6)
@@ -237,6 +246,19 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
         var dye = mix(turned, own * mix(GT_GREEN, GT_BLUE, a.x), cool) * (0.55 + 1.1 * a.y * a.y);
     dye = mix(dye, vec3f(GT_SILVER), step(1.0 - GT_BARE, a.z));
     dye = min(mix(dye, vec3f(dot(dye, vec3f(0.3, 0.55, 0.15))), GT_PALE), vec3f(0.92));
+    // Since 31 Dec 2026 (milk 2), a silver or grey tape: the lift below made nearly every flake the same white. Each keeps its own light and its own
+    // faint colour, and they lie in clumps (one real strip by lamp: mid grey, single sparks from dark to bright).
+    let most = max(own.r, max(own.g, own.b));
+    let silver = select(0.0, 1.0 - smoothstep(0.1, 0.3, (most - min(own.r, min(own.g, own.b))) / max(most, 1e-3)), M.free > 1.5);
+    if (silver > 0.0) {
+      let g = mm / GS_CLUMP_MM; let c = floor(g); let w = smoothstep(vec2f(0.0), vec2f(1.0), g - c);
+      let clump = mix(mix(hash4(c + 7.0).x, hash4(c + vec2f(1.0, 0.0) + 7.0).x, w.x), mix(hash4(c + vec2f(0.0, 1.0) + 7.0).x, hash4(c + vec2f(1.0, 1.0) + 7.0).x, w.x), w.y);
+      let tint = vec3f(1.0) + GS_TINT * (hash4(id + 131.0).xyz - 0.5);
+      let mine = own * tint * (1.0 - GS_CLUMP + 2.0 * GS_CLUMP * clump);
+      dye = mix(dye, min(mine * (0.4 + 1.2 * a.y), vec3f(0.92)), silver);
+      if (k.on && walkRand() < GT_GLOW) { *thr *= min(mine * (GS_DARK + GS_BRIGHT * e.x * e.x * e.x) * pow(0.7, k.deep), vec3f(0.95)); skinN = normalize(nOut - vec3f(0.5 * k.lean, 0.0)); return 3u; }
+      if (k.on) { *thr *= chipMirrors(dye, clamp(dot(normalize(nOut - vec3f(k.lean, 0.0)), -*d), 0.0, 1.0), k.deep); skinN = normalize(nOut - vec3f(k.lean, 0.0)); skinA = GT_ROUGH; return 2u; }
+    }
     var bent = normalize(nOut - vec3f(k.lean, 0.0)); if (dot(bent, -*d) < 0.05) { bent = nOut; }
     // (between the flakes and deep among them: the dyed glue, darker)
     if (!k.on) { *thr *= 0.5 * dye; skinN = nOut; return 3u; }

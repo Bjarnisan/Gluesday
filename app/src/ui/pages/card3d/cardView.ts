@@ -2,7 +2,6 @@
  * The folded card in the 3D paper mode: Closed, Open or Standing, the outer edge to drag, and a way to each page. Nothing
  * here is kept with the card: it is a way of looking at it. Editing stays flat; leaving the view brings it back.
  */
-import { create } from 'zustand';
 import { engine } from '../../../engine/Engine';
 import { openPage, PAGE_IDS, pageProject, type PageId } from '../../../model/pages';
 import { straightEdge } from '../../../crumple/record';
@@ -12,7 +11,7 @@ import { getPaperType } from '../../../model/papers';
 import { lazyHands } from '../../../hands/who';
 import { useRenderMode } from '../../../state/renderMode';
 import { useStore } from '../../../state/store';
-import { SceneBuilder, type Mesh3D, type Scene3D } from '../../../three/scene3d';
+import { follow, SceneBuilder, type Following, type Mesh3D, type Scene3D } from '../../../three/scene3d';
 import { panelSheet } from '../../../sheet/card';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
 import type { Eye as SeenFrom } from './project';
@@ -20,12 +19,11 @@ import { showPage } from '../pageOps';
 import { edgeIn, faceMid, poseBook, type Book, type Pose, type Turn, type V3 } from './book';
 import { pageDents, type PageDent } from './dents';
 import { bookFrom, nominalTarget, pageSize, opened, reachOf, STANDS, type CardPose } from './folded';
+import { seenBy, useCardView } from './cardSeen';
 import { carried, carryStep, swingStep, trail, type Carried, type Swing } from './motion';
 
 export type { CardPose };
-
-/** What the control shows; null: not looking at the card (flat editing, or a plain tilt). */
-export const useCardView = create<{ pose: CardPose | null }>(() => ({ pose: null }));
+export { eyeNow, seenNow, useCardView } from './cardSeen';
 
 interface Eye { yaw: number; tilt: number; zoom: number }
 
@@ -42,6 +40,9 @@ const MOVE_S = 0.9;
 
 /** View > Show hands: loaded when it is on, never otherwise. */
 export const cardHands = lazyHands(() => import('../../../hands/over'));
+
+/** The book made of four page scenes (`of`: their versions), how far it opens and how it stands to the lamp. */
+interface Stood { of: string; book: Book; shut: number; wide: number; turn: Turn; standYaw: number }
 
 interface Live {
   project: Project;
@@ -67,19 +68,20 @@ interface Live {
   /** A swing that was asked for with a button, on its way. */
   carry: Carried | null;
   /** Made at the first draw, when the light is known. */
-  made: { book: Book; flat: Flat; lightKey: string; shut: number; wide: number; turn: Turn; standYaw: number } | null;
+  made: (Stood & { flat: Flat; pages: Partial<Record<PageId, Following>>; lightKey: string }) | null;
   /** The last picture's frame: what the grip is drawn from. */
   seen: { target: V3; widthMm: number; heightMm: number; edge: V3[]; card: Mesh3D[]; desk: readonly [number, number] } | null;
 }
 
-/** The page that is open as a flat card has it (the book bends it): made again when it has changed. */
+/** The page that is open as a flat card has it (the book bends it): made again when it has changed (its hot glue comes with `open`). */
 interface Flat { builder: SceneBuilder; of: string; scene: Scene3D | null; dented?: PageDent }
 function flattened(f: Flat, open: Scene3D, input: RenderInput, light: LightInfo): Scene3D {
-  if (!f.scene || f.of !== open.version) Object.assign(f, { of: open.version, scene: f.builder.build(input, { light, flat: true, dented: f.dented }) });
+  if (!f.scene || f.of !== open.version) Object.assign(f, { of: open.version, scene: f.builder.build(input, { light, flat: true, dented: f.dented, later: () => {} }) });
   return f.scene!;
 }
 
 let live: Live | null = null;
+seenBy(() => live?.seen ?? null);
 /** Numbers every pose ever given to the renderer: a key is never used twice. */
 let stamp = 0;
 let token = 0;
@@ -102,31 +104,49 @@ const poseOf = (v: Live): Pose => {
   return { theta, lag: v.stand > 0.02 ? 0 : trail(v.swing), stand: smooth(v.stand), flip: smooth(v.flip), still };
 };
 
-/** The book and how it stands to the lamp, from the four page scenes. */
+/** The card is made anew, or not shown any more: nothing is on its way for it. */
+function unmake(v: Live): void {
+  for (const f of Object.values(v.made?.pages ?? {})) f.stop();
+  v.made = null;
+}
+function redraw(v: Live): void {
+  v.n = ++stamp;
+  engine.requestRender();
+}
+
+/** The four page scenes, and the card of them. */
 function make(v: Live, open: Scene3D, input: RenderInput, light: LightInfo): NonNullable<Live['made']> {
   const front = v.inputs.front.project;
   const fold = v.project.opening!.fold;
   const shownPage = openPage(v.project);
-  const builder = new SceneBuilder();
-  const pages = {} as Record<PageId, Scene3D>;
+  const pages = {} as Record<PageId, Scene3D>, following: NonNullable<Live['made']>['pages'] = {};
+  // (there at once; more of the hot glue of a page has come: drawn again with it)
+  const came = (): void => { if (live === v && v.made?.pages === following) redraw(v); };
   const of = Object.fromEntries(PAGE_IDS.map((page) => [page, v.inputs[page].project])) as Record<PageId, Project>;
   // (a card with a crease put on it: the book bends the pages, so their scenes are made on a flat card)
   const size = pageSize(front), dents = pageDents(of, fold, size.W, size.H);
   const sheet = panelSheet(front), flat: Flat = { builder: new SceneBuilder(), of: '', scene: null, dented: dents?.[shownPage] };
-  for (const page of PAGE_IDS) pages[page] = page === shownPage ? (sheet || dents ? flattened(flat, open, input, light) : open) : builder.build({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true, dented: dents?.[page] });
-  const book = bookFrom(of, fold, pages, sheet), { shut, wide } = reachOf(v.project, book);
+  for (const page of PAGE_IDS) pages[page] = page === shownPage ? (sheet || dents ? flattened(flat, open, input, light) : open) : (following[page] = follow({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true, dented: dents?.[page] }, came)).scene;
+  return { ...stood(v, pages), flat, pages: following, lightKey: lightKeyOf(light) };
+}
+
+const versionsOf = (pages: Record<PageId, Scene3D>): string => PAGE_IDS.map((page) => pages[page].version).join();
+/** The book of these scenes. Made again when more of their hot glue has come: what is glued inside keeps a shut card open so far. */
+function stood(v: Live, pages: Record<PageId, Scene3D>): Stood {
+  const front = v.inputs.front.project, fold = v.project.opening!.fold, of = Object.fromEntries(PAGE_IDS.map((page) => [page, v.inputs[page].project])) as Record<PageId, Project>;
+  const book = bookFrom(of, fold, pages, panelSheet(front)), { shut, wide } = reachOf(v.project, book);
 
   // standing, the front is turned towards the lamp (a little aside, so that it has a shaded side)
   const theta = opened({ shut, wide }, nominalTarget('standing', fold));
-  const stood = poseBook(book, { theta, lag: 0, stand: 1, flip: 0 }, 'measure');
-  const face = stood.scene.sheets.find((s) => s.id === 'card-front')!.mesh.normal;
+  const up = poseBook(book, { theta, lag: 0, stand: 1, flip: 0 }, 'measure');
+  const face = up.scene.sheets.find((s) => s.id === 'card-front')!.mesh.normal;
   const mid = 3 * faceMid(book);
   const faces = Math.atan2(face[mid + 1], face[mid]);
-  const pivot: [number, number] = [(stood.min[0] + stood.max[0]) / 2, (stood.min[1] + stood.max[1]) / 2];
-  const lamp = stood.scene.lights.find((l) => l.position)?.position;
+  const pivot: [number, number] = [(up.min[0] + up.max[0]) / 2, (up.min[1] + up.max[1]) / 2];
+  const lamp = up.scene.lights.find((l) => l.position)?.position;
   const lampAt = lamp ? Math.atan2(lamp[1] - pivot[1], lamp[0] - pivot[0]) : (3 * Math.PI) / 4;
   const want = lampAt + 0.5;
-  return { book, flat, lightKey: lightKeyOf(light), shut, wide, turn: { angle: want - faces, pivot }, standYaw: ((want * 180) / Math.PI + 90 - 25) % 360 };
+  return { of: versionsOf(pages), book, shut, wide, turn: { angle: want - faces, pivot }, standYaw: ((want * 180) / Math.PI + 90 - 25) % 360 };
 }
 
 /** Where the page that was being edited lies in the closed (or open) card: what lies on the desk stays where it was beside it. */
@@ -150,8 +170,13 @@ const provider = (v: Live): ScenePose => ({
     return PAGE_IDS.filter((p) => p !== shown).flatMap((p) => v.inputs[p].layers);
   },
   apply(scene, input, light) {
-    if (!v.made || v.made.lightKey !== lightKeyOf(light) || (v.project.crease && !v.made.book.crumple)) v.made = make(v, scene, input, light);
-    else v.made.book.pages[openPage(v.project)] = v.made.book.crumple?.gentle || v.made.book.dents ? flattened(v.made.flat, scene, input, light) : scene;
+    if (!v.made || v.made.lightKey !== lightKeyOf(light) || (v.project.crease && !v.made.book.crumple)) unmake(v), (v.made = make(v, scene, input, light));
+    else {
+      const pages = { ...v.made.book.pages };
+      for (const [page, f] of Object.entries(v.made.pages)) pages[page as PageId] = f.scene;
+      pages[openPage(v.project)] = v.made.book.crumple?.gentle || v.made.book.dents ? flattened(v.made.flat, scene, input, light) : scene;
+      if (versionsOf(pages) !== v.made.of) Object.assign(v.made, stood(v, pages));
+    }
     const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
     const [x, y, z] = posed.scene.camera.target;
     const up = smooth(v.stand), by = ABOVE_STRIP * posed.scene.heightMm;
@@ -169,21 +194,12 @@ export function edgeAt(theta: number): V3[] | null {
   if (!v?.made) return null;
   return edgeIn(v.made.book, { ...poseOf(v), theta: opened(v.made, theta), lag: 0 }, v.made.turn);
 }
-export const seenNow = () => live?.seen ?? null;
 /** The line `mm` in from the free edge as it is now (with no `mm`: as far in as nearly the fold), world. Null: nothing is drawn yet. */
 export function insideEdge(mm?: number): V3[] | null {
   const v = live;
   if (!v?.made) return null;
   const { book, turn } = v.made;
   return edgeIn(book, poseOf(v), turn, mm ?? 0.92 * (book.fold === 'side' ? book.W : book.H));
-}
-/** The eye of the tilted view on this card in a viewport of this size; null: straight down. */
-export function eyeNow({ canvas, background }: Pick<Project, 'canvas' | 'background'>, viewW: number, viewH: number): SeenFrom | null {
-  const { orbit } = useRenderMode.getState(), posed = seenNow();
-  if (!orbit) return null;
-  const mm = 25.4 / canvas.dpi, widthMm = canvas.widthPx * mm, heightMm = canvas.heightPx * mm;
-  const paper = background.paper, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm;
-  return { target: posed?.target ?? [widthMm / 2, -heightMm / 2, thick], widthMm: posed?.widthMm ?? widthMm, heightMm: posed?.heightMm ?? heightMm, orbit, viewW, viewH };
 }
 export const thetaNow = () => live?.swing.theta ?? 0;
 /** Somebody swings the panel: 'aimed' with the pointer, 'shown' by a button; null: nobody does. */
@@ -393,6 +409,7 @@ export function leaveCardView(): void {
   token++;
   const had = live !== null || useCardView.getState().pose !== null;
   if (live?.raf) cancelAnimationFrame(live.raf);
+  if (live) unmake(live);
   live = null;
   unwatch?.();
   unwatch = null;
@@ -420,9 +437,8 @@ function watch(): void {
       if (mine !== token || live !== v) return;
       v.project = project;
       v.inputs = inputs;
-      v.made = null;
-      v.n = ++stamp;
-      engine.requestRender();
+      unmake(v);
+      redraw(v);
     }).catch((e) => {
       if (mine === token && live === v) giveUp(e);
     });

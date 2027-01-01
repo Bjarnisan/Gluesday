@@ -29,7 +29,7 @@ const samples = fs.readdirSync(at('./samples/')).filter((f) => f.endsWith('.glue
 const sample = (f: string): Project => unpackProject(new Uint8Array(fs.readFileSync(at('./samples/') + f))).project;
 
 /** A card without any of the fields the walk may write, for comparing what was chosen. */
-const MARK_KEYS = new Set(['burnedAs', 'edgeSeen', 'foldedAs', 'easedAs', 'printedAs', 'softFold', 'finishedAs', 'dustedAs', 'curledAs', 'rimmedAs', 'mirroredAs', 'lit', 'hole', 'foot', 'stampFit', 'drawV', 'handV', 'clipV', 'pressingV', 'sewV', 'holeV', 'cottonV', 'metal', 'e', 'wave', 'f', 'o', 'met', 'folds', 'over', 'meet', 'shade', 'gel', 'bridge', 'film', 'flow', 'bite', 'fibredAs', 'tracedAs', 'fitV', 'foiledAs', 'leggedAs', 'backedAs', 'across']);
+const MARK_KEYS = new Set(['burnedAs', 'cordSim', 'edgeSeen', 'foldedAs', 'easedAs', 'printedAs', 'softFold', 'finishedAs', 'dustedAs', 'curledAs', 'rimmedAs', 'mirroredAs', 'lit', 'hole', 'foot', 'stampFit', 'drawV', 'handV', 'clipV', 'charV', 'pressingV', 'sewV', 'holeV', 'cottonV', 'metal', 'e', 'wave', 'f', 'o', 'met', 'folds', 'over', 'meet', 'shade', 'gel', 'bridge', 'film', 'flow', 'bite', 'fibredAs', 'tracedAs', 'fitV', 'foiledAs', 'flakeV', 'furV', 'leggedAs', 'measuredAs', 'woodAs', 'backedAs', 'thread', 'sheenAs', 'across']);
 // (the card's own "over the edge" is a mark while nobody was asked: absent. A chosen 'cut' is checked below)
 const chosen = (p: Project): unknown => JSON.parse(JSON.stringify({ ...p, background: { ...p.background, overEdge: undefined } }, (k, v) => (MARK_KEYS.has(k) ? undefined : k === 'v' && typeof v === 'number' && v > 1 ? undefined : v)));
 
@@ -48,7 +48,7 @@ describe.each(samples)('%s brought up to date', (file) => {
     const again = unpackProject(bytes).project;
     expect(olderLook(again).items).toEqual([]);
     expect(again.layers).toEqual(now.layers);
-    expect([again.burnedAs, again.edgeSeen, again.foldedAs, again.easedAs, again.printedAs, again.softFold, again.curledAs, again.rimmedAs, again.mirroredAs, again.foiledAs, again.crease?.lit]).toEqual([now.burnedAs, now.edgeSeen, now.foldedAs, now.easedAs, now.printedAs, now.softFold, now.curledAs, now.rimmedAs, now.mirroredAs, now.foiledAs, now.crease?.lit]);
+    expect([again.burnedAs, again.edgeSeen, again.foldedAs, again.easedAs, again.printedAs, again.softFold, again.curledAs, again.rimmedAs, again.mirroredAs, again.foiledAs, again.woodAs, again.crease?.lit]).toEqual([now.burnedAs, now.edgeSeen, now.foldedAs, now.easedAs, now.printedAs, now.softFold, now.curledAs, now.rimmedAs, now.mirroredAs, now.foiledAs, now.woodAs, now.crease?.lit]);
   });
   it('leaves the card it was given alone', () => {
     expect(was).toEqual(sample(file));
@@ -318,4 +318,13 @@ it('and every mark the program writes anywhere is one of them', () => {
     for (const m of text(file).matchAll(/\b([a-z]\w*(?:V|As))(?:\?)?\s*[:=]\s*[1-9]\b/g)) if (!listed.has(m[1])) written.push(`${file}: ${m[0]}`);
   }
   expect(written).toEqual([]);
+});
+
+it('a piece of the version before (drawV 10) looks older only where patterned scissors cut it; all get the mark', () => {
+  const p = createProject(), heart = createShapeLayer(p, 'heart', '#c33');
+  const ten = (tool: 'scissors' | 'pinking' | 'deckle'): Project => ({ ...p, layers: [{ ...heart, drawV: 10, look: { ...heart.look, cut: { ...heart.look.cut, tool } } }] });
+  for (const [tool, shows] of [['scissors', false], ['pinking', true], ['deckle', true]] as const) {
+    expect(olderLook(ten(tool)).items.map((i) => i.id), tool).toEqual(shows ? ['cut'] : []);
+    expect(toNewestLook(ten(tool)).layers[0], tool).toHaveProperty('drawV', 11);
+  }
 });

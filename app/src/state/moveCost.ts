@@ -9,11 +9,11 @@
 import { cureFraction } from '../model/glueCure';
 import { resolveLook } from '../model/look';
 import { peelKind } from '../model/peelMarks';
-import { tapedSets } from '../model/tapeHold';
 import { handSkill } from '../model/tasks';
 import type { GlueTypeId, ID, Layer, PeelMark, PieceLook, Project } from '../model/types';
 import { peelsOfEdit } from './peel';
 import { storedMode } from './mode';
+import { tapedMap } from './tapedMap';
 import { tapeMarksOfEdit } from './tapeRule';
 
 export type MoveCost = 'clean' | 'mark' | 'tear';
@@ -54,15 +54,15 @@ export interface Stuck {
 export const costOfMarks = (marks: readonly PeelMark[]): MoveCost => (!marks.length ? 'clean' : marks.some((m) => m.kind === 'fibre-tear') ? 'tear' : 'mark');
 
 /** Moving `ids` now: what it costs, or null when none of them is stuck down (or this card's moves cost nothing). `marks`: gets the marks it would leave. */
-export function moveCost(project: Project, ids: readonly ID[], now: number = Date.now(), marks: PeelMark[] = []): Stuck | null {
+export function moveCost(project: Project, ids: readonly ID[], now: number = Date.now(), marks?: PeelMark[]): Stuck | null {
   const mode = storedMode(project);
   if (mode === 'dry-fit' || mode === 'keeps' || !ids.length) return null;
   // tape to the card holds: those pieces do not slide, so there is nothing to warn about
-  const held = new Set<ID>(tapedSets(project).flatMap((s) => (s.anchors.length ? s.pieces.map((p) => p.id) : [])));
+  const taped = tapedMap(project);
   let pullPx = 0;
   const stuck = new Set<ID>();
   for (const l of project.layers) {
-    if (!ids.includes(l.id) || held.has(l.id)) continue;
+    if (!ids.includes(l.id) || taped.get(l.id) === 'card') continue;
     const pull = pullOf(project, l, now);
     if (pull === null) continue;
     stuck.add(l.id);
@@ -70,8 +70,10 @@ export function moveCost(project: Project, ids: readonly ID[], now: number = Dat
   }
   if (!stuck.size) return null;
   const next: Project = { ...project, layers: project.layers.map((l) => (stuck.has(l.id) ? ({ ...l, transform: { ...l.transform, x: l.transform.x + 100 } } as Layer) : l)) };
-  marks.push(...peelsOfEdit(project, next, false, now), ...tapeMarksOfEdit(project, next, false));
-  return { cost: costOfMarks(marks), pullPx };
+  // (the marks on the pieces beneath say nothing new about the cost: they are looked for only when the marks themselves are wanted)
+  const made = [...peelsOfEdit(project, next, false, now, { ownOnly: !marks }), ...tapeMarksOfEdit(project, next, false)];
+  marks?.push(...made);
+  return { cost: costOfMarks(made), pullPx };
 }
 
 /** The pull one layer asks for, or null when it is not stuck down. */

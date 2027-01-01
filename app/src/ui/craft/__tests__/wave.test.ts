@@ -1,6 +1,6 @@
 /** The plan of the paper wave (UI-34, 35, 36, 39, SKL-67). How it plays in a browser: tests/ui/craft.mjs. */
-import { describe, expect, it } from 'vitest';
-import { PIECE_MAX_MS, pieceFrames, planWave, waveDuration, type PieceBox, type PieceKind } from '../wave';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BEGIN_AT_ONCE, PIECE_MAX_MS, pieceFrames, playWave, planWave, waveDuration, type PieceBox, type PieceKind } from '../wave';
 
 const box = (x: number, y: number, w = 40, h = 30): PieceBox => ({ x, y, w, h, kind: 'chip' });
 const grid = Array.from({ length: 60 }, (_, i) => box((i % 10) * 140, Math.floor(i / 10) * 140));
@@ -72,5 +72,77 @@ describe('how a piece moves (UI-34, UI-35)', () => {
       const deg = Math.max(...pieceFrames('sheet', 'down', size, 1).map(turn));
       expect(Math.tan((deg * Math.PI) / 180) * (size / 2)).toBeLessThanOrEqual(2);
     }
+  });
+});
+
+describe('playing it: spread out, and nothing left behind (NFR-091)', () => {
+  afterEach(() => (vi.useRealTimers(), vi.unstubAllGlobals()));
+  /** 60 chips in a page without a browser; a picture every `every` ms. */
+  function page(every = 16) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const log: { t: number; what: string }[] = [], at = () => Math.round(performance.now() - t0);
+    let picture = 0;
+    const pieces = Array.from({ length: 60 }, (_, i) => {
+      const own = new Map<string, string>();
+      return {
+        own, begun: [] as number[], from: 0, off: 0,
+        style: { setProperty: (k: string, v: string) => (own.set(k, v), log.push({ t: at(), what: 'own' })), removeProperty: (k: string) => own.delete(k) },
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: (i % 10) * 100, top: Math.floor(i / 10) * 100, width: 40, height: 30, right: (i % 10) * 100 + 40, bottom: Math.floor(i / 10) * 100 + 30 }),
+        animate() { this.begun.push(picture); const a = { set currentTime(v: number) { p.from = v; }, cancel: () => void p.off++ }, p = this; return a; },
+      };
+    });
+    vi.stubGlobal('document', { activeElement: null, body: {}, querySelectorAll: (q: string) => (q.includes('.pk-btn') ? pieces : []) });
+    vi.stubGlobal('window', { innerWidth: 1000, innerHeight: 700 });
+    vi.stubGlobal('getComputedStyle', () => ({ color: '' }));
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(() => (picture++, f()), every));
+    vi.stubGlobal('cancelAnimationFrame', (h: number) => clearTimeout(h));
+    const t0 = performance.now(), root = { worn: [] as number[], ended: 0, held: 0 };
+    const play = (from = 0, to = 1) => playWave({ from, to, origin: { x: 0, y: 0 }, wear: () => ((root.held = pieces.filter((p) => p.own.get('--pk-tilt') === '1.96').length), root.worn.push(at())), onEnd: () => root.ended++ });
+    return { pieces, root, play, clean: () => pieces.every((p) => p.own.size === 0) };
+  }
+
+  it('a few pieces begin in each picture, the root changes once half way, and pieces not reached yet hold the old look', () => {
+    const { pieces, root, play, clean } = page();
+    play();
+    vi.advanceTimersByTime(340);
+    expect(root.worn).toEqual([]);
+    const reached = pieces.filter((p) => p.begun.length).length;
+    expect(reached).toBeGreaterThan(5);
+    expect(reached).toBeLessThan(55);
+    expect(pieces.filter((p) => p.own.get('--pk-tilt') === '0')).toHaveLength(reached); // (they have the new one already)
+    vi.advanceTimersByTime(600);
+    expect(root.worn).toEqual([350]);
+    expect(root.held).toBeGreaterThan(5);
+    expect(pieces.every((p) => p.begun.length === 1)).toBe(true);
+    const of = pieces.map((p) => p.begun[0]);
+    for (const n of new Set(of)) expect(of.filter((x) => x === n).length).toBeLessThanOrEqual(BEGIN_AT_ONCE);
+    expect(root.ended).toBe(1);
+    expect(clean()).toBe(true);
+  });
+
+  it('stopped at any moment it leaves the new look, once, and nothing on the pieces; not the root when another wave follows', () => {
+    for (const ms of [0, 20, 200, 349, 351, 500, 730]) {
+      const { root, play, clean } = page(), stop = play();
+      vi.advanceTimersByTime(ms);
+      stop();
+      stop();
+      vi.advanceTimersByTime(3000);
+      expect([ms, root.worn.length, root.ended, clean()]).toEqual([ms, 1, 0, true]);
+      vi.useRealTimers();
+    }
+    const { root, play, clean } = page(), stop = play();
+    vi.advanceTimersByTime(200);
+    stop(true);
+    vi.advanceTimersByTime(3000);
+    expect([root.worn.length, clean()]).toEqual([0, true]);
+  });
+
+  it('ends in time where pictures are rare: what is late begins part of the way', () => {
+    const { pieces, root, play, clean } = page(300);
+    play();
+    vi.advanceTimersByTime(1100);
+    expect([root.worn, root.ended, clean()]).toEqual([[350], 1, true]);
+    expect(Math.max(...pieces.map((p) => p.from))).toBeGreaterThan(100);
   });
 });

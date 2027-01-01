@@ -62,6 +62,8 @@ export interface PieceSource {
   elevationMm: number;
   /** A letter of a text layer: below ladder .4 the cut may make it hard to read. */
   lettering?: boolean;
+  /** The subject of a cut-out photo, which nobody wants to cut into (patterned scissors: cut/snipJoins.ts). */
+  cutOut?: true;
   /** Override of look.cut.marginMm (e.g. lettering usually 0). */
   marginMm?: number;
   seed: number;

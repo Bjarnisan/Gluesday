@@ -222,7 +222,7 @@ export async function openPhoto(project: Project): Promise<void> {
 let laid = 0;
 
 async function layOut(project: Project): Promise<void> {
-  closeStudio();
+  closeStudio(project.id === card?.id);
   const turn = ++laid;
   given = stamp(project);
   card = structuredClone(project);
@@ -279,7 +279,9 @@ async function sketchAll(p: Project): Promise<void> {
   }
 }
 
-function closeStudio(): void {
+/** `goesOn`: it is opened again for the same card. How its sheets settled is known then (shape/beside.ts), else that is let go with it. */
+function closeStudio(goesOn = false): void {
+  if (!goesOn && card) void import('../shape/beside').then((b) => b.forgetSettled(), () => undefined);
   redraw = null;
   work?.stop.abort();
   work = null;
@@ -511,7 +513,7 @@ export async function takePhoto(): Promise<void> {
 
 /** The studio goes and gives the graphics card back (the picture generator needs it); "Take another" lays the card out anew. */
 export function freeCard(): void {
-  if (get().phase === 'done') closeStudio();
+  if (get().phase === 'done') closeStudio(true);
 }
 
 /** Enough: the photo as it is now. */

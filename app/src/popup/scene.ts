@@ -7,7 +7,7 @@ import { getPaperType } from '../model/papers';
 import { sidesOf } from '../model/paperSides';
 import type { LightInfo, RenderInput } from '../render/contracts';
 import { hash01 } from '../render/util';
-import { SceneBuilder, type Scene3D, type Sheet3D, type Solid3D } from '../three/scene3d';
+import { follow, type Following, type Scene3D, type Sheet3D, type Solid3D } from '../three/scene3d';
 import { hashSeed } from '../util/random';
 import { place, slab, type Frame } from './mesh';
 import { point, stripKey, STRUT_TAB, TAB, type Solution, type V3 } from './solver';
@@ -43,21 +43,35 @@ export function cutElsewhere(m: Sheet3D['material'], card: string, part: string)
   return { ...m, seed: hashSeed(card, 'popup', part), clouds: [m.clouds?.[0] ?? 1, at('x'), at('y')] };
 }
 
-/** One builder for the wall and one for every piece: a turn of the card then only moves what is already made. */
-export function popupScenes(): (input: RenderInput, light: LightInfo, plan: ScenePlan, theta: number, version: string) => Scene3D {
-  const wallBuilder = new SceneBuilder();
-  const floorBuilder = new SceneBuilder();
-  const builders = new Map<string, SceneBuilder>();
-  const made = new Map<string, { input: RenderInput; scene: Scene3D }>();
-  const build = (key: string, builder: SceneBuilder, input: RenderInput, light: LightInfo, keep: (layerId: string) => boolean): Scene3D => {
-    const hit = made.get(key);
-    if (hit && hit.input === input) return hit.scene;
-    const scene = builder.build({ ...input, layers: input.layers.filter((l) => keep(l.layer.id)) }, { light, flat: true });
-    made.set(key, { input, scene });
-    return scene;
-  };
+export interface PopupScenes {
+  (input: RenderInput, light: LightInfo, plan: ScenePlan, theta: number, version: string): Scene3D;
+  /** Resolves when all the hot glue of the last one is there and settled. */
+  settled(): Promise<void>;
+  /** The card is put away: nothing more is worked out for it. */
+  stop(): void;
+}
 
-  return (input, light, plan, theta, version) => {
+/** What the hot glue of a pop-up goes by (SceneOptions.whose): on its wall it has not the pieces round it that stand. */
+const WHOSE = 'popup';
+
+/**
+ * The wall and every piece made once: a turn of the card then only moves what is already made. They are there at once and their hot glue
+ * follows; `came`: there is more of it, the card can be drawn again.
+ */
+export function popupScenes(came: () => void = () => {}): PopupScenes {
+  const made = new Map<string, Following>(), used = new Set<string>();
+  const build = (key: string, all: RenderInput, light: LightInfo, layers: RenderInput['layers']): Scene3D => {
+    const input = { ...all, layers };
+    used.add(key);
+    let part = made.get(key);
+    if (part) return part.at(input);
+    made.set(key, (part = follow(input, { light, flat: true, whose: WHOSE }, came)));
+    return part.scene;
+  };
+  const kept = (input: RenderInput, keep: (layerId: string) => boolean): RenderInput['layers'] => input.layers.filter((l) => keep(l.layer.id));
+
+  const pose = (input: RenderInput, light: LightInfo, plan: ScenePlan, theta: number, version: string): Scene3D => {
+    used.clear();
     const { solution: s, units, art } = plan;
     const { project } = input;
     const ppm = project.canvas.dpi / 25.4;
@@ -83,7 +97,7 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
     const standing = new Set(units.filter((u) => s.layers.some((l) => l.piece.id === u.id)).flatMap((u) => u.members));
     // (pins, eyes and string of a jumping jack stand with it)
     const pins = fixings(project.layers, standing);
-    const rest = build(`wall ${[...standing].join()} / ${[...plan.moved.keys()].join()}`, wallBuilder, input, light, (id) => !standing.has(id) && !pins.has(id) && !plan.moved.has(id));
+    const rest = build(`wall ${[...standing].join()} / ${[...plan.moved.keys()].join()}`, input, light, kept(input, (id) => !standing.has(id) && !pins.has(id) && !plan.moved.has(id)));
     const onWall = (x: number, y: number, z: number): V3 => [x, y + H, flatZ(z)];
     const moved = (q: Sheet3D, f: Frame, how: (x: number, y: number, z: number) => V3, id = q.id, turn?: (x: number, y: number, z: number) => V3): Sheet3D => ({
       ...q, id, mesh: place(q.mesh, f, how, turn), meshVersion: `${version}|${id}`,
@@ -98,17 +112,12 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
 
     // the words that would be hidden, lying on the floor
     if (plan.moved.size) {
-      const key = `floor ${[...plan.moved].join()}`;
-      let hit = made.get(key);
-      if (!hit || hit.input !== input) {
-        const layers = input.layers.filter((l) => plan.moved.has(l.layer.id)).map((l) => {
-          const m = Float32Array.from(l.layerMatrix);
-          m[7] += plan.moved.get(l.layer.id)! * ppm;
-          return { ...l, layerMatrix: m, baseHeightMm: 0 };
-        });
-        made.set(key, (hit = { input, scene: floorBuilder.build({ ...input, layers }, { light, flat: true }) }));
-      }
-      for (const q of hit.scene.sheets.slice(1)) sheets.push(moved(q, floor, (x, y, z) => [x, y, flatZ(z)]));
+      const lying = build(`floor ${[...plan.moved].join()}`, input, light, kept(input, (id) => plan.moved.has(id)).map((l) => {
+        const m = Float32Array.from(l.layerMatrix);
+        m[7] += plan.moved.get(l.layer.id)! * ppm;
+        return { ...l, layerMatrix: m, baseHeightMm: 0 };
+      }));
+      for (const q of lying.sheets.slice(1)) sheets.push(moved(q, floor, (x, y, z) => [x, y, flatZ(z)]));
     }
 
     /** A part of plain card, in a colour (coloured paper, as in the photo) or in the card's own. */
@@ -130,10 +139,8 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
 
     for (const l of s.layers) {
       const u = units.find((q) => q.id === l.piece.id)!;
-      let builder = builders.get(u.id);
-      if (!builder) builders.set(u.id, (builder = new SceneBuilder()));
       const fixed = pins.size ? fixings(project.layers, u.members) : pins;
-      const unit = build(`piece ${u.members.join()}`, builder, input, light, (id) => u.members.includes(id) || fixed.has(id));
+      const unit = build(`piece ${u.members.join()}`, input, light, kept(input, (id) => u.members.includes(id) || fixed.has(id)));
       const own = unit.sheets.slice(1);
       const mid = (u.box.x0 + u.box.x1) / 2;
       const up = (y: number) => y + u.box.y1;
@@ -163,6 +170,8 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
       });
     }
 
+    // (a part as it was with other pieces standing: the same glue may not be worked out for two of them at once)
+    for (const [key, part] of made) if (part.glued && !used.has(key)) (part.stop(), made.delete(key));
     return {
       ...rest,
       version,
@@ -176,6 +185,10 @@ export function popupScenes(): (input: RenderInput, light: LightInfo, plan: Scen
       camera: { ...rest.camera, target: [W / 2, -H * 0.45, H * 0.3] },
     };
   };
+  return Object.assign(pose, {
+    settled: async () => void (await Promise.all([...made.values()].map((part) => part.settled()))),
+    stop: () => { for (const part of made.values()) part.stop(); made.clear(); },
+  });
 }
 
 function placedSolid(q: Solid3D, f: Frame, how: (x: number, y: number, z: number) => V3): { position: Float32Array; normal: Float32Array } {

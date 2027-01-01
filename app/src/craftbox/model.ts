@@ -3,7 +3,7 @@
  * layer is made of, what has to be rebuilt when it changes (craftSpec) and where it is (for picking and outlines).
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
-import { CORD_MARK, COTTON_MARK, PIPE_MARK, STITCH_MARKS } from '../model/newMarks';
+import { CORD_MARK, COTTON_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { marchingSquares } from '../geometry/contour';
@@ -87,7 +87,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     seed: opts.seed ?? randomSeed(),
     sizeMm: opts.sizeMm ?? newSizeMm(craft, opts.yarn),
     color: opts.color ?? d.color,
-    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : {}) } : {}),
+    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : REST_MARK) } : {}),
     ...(craft === 'pompom' ? { pom: opts.pom ?? 'tinsel' } : {}),
     ...(craft === 'cotton' ? COTTON_MARK : {}),
     ...(opts.path ? { path: opts.path } : {}),
@@ -148,12 +148,17 @@ export interface CraftSpec {
   yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
   /** Cord as it is made today (CraftLayer.cordV). */
   cord?: 2;
+  /** It comes to rest as a bundle of strands does (CraftLayer.cordSim, rest.ts); `held`: the strips of tape over it, build px. */
+  rests?: 1;
+  held?: Vec2[][];
   /** Needle and thread: the holes fit (CraftLayer.fitV). */
   fitV?: 1;
   /** Pipe cleaner or tinsel as made today (CraftLayer.pipeV). */
   pipeV?: 2;
   /** Cotton wool as made today (CraftLayer.cottonV). */
   cottonV?: 2;
+  /** Its fur stands dense in a photo (CraftLayer.furV). */
+  furV?: 1;
   /** Build px around the origin. */
   path?: [number, number][];
   /** A pipe cleaner that stands up. */
@@ -196,6 +201,23 @@ function paleCore(hex: string, dyed: boolean): string {
   return '#' + [16, 8, 0].map((s) => Math.round(((n >> s) & 255) * (1 - t) + 255 * t).toString(16).padStart(2, '0')).join('');
 }
 
+/** The strips of tape laid over a line of yarn later, in its own build px (to half a millimetre, so that a nudge builds nothing). */
+function tapeOver(project: Project, layer: CraftLayer, buildScale: number): Vec2[][] {
+  const t = layer.transform, mm = project.canvas.dpi / 25.4, [kx, ky] = layerScaleXY(t, 1), c = Math.cos(t.rotation), s = Math.sin(t.rotation), groups = groupIndex(project), path = layer.path ?? [], from = project.layers.findIndex((l) => l.id === layer.id), room = layer.sizeMm * mm;
+  const xs = path.map((p) => p[0]), ys = path.map((p) => p[1]), round = (v: number): number => Math.round((v / mm) * 2) * 0.5 * mm;
+  return from < 0 || !path.length ? [] : project.layers.slice(from + 1).flatMap((l) => {
+    if (l.kind !== 'tape' || !groups.visible(l)) return [];
+    const q = l.transform, [hx, hy] = [(l.lengthMm / 2) * mm * Math.abs(q.scale), (l.widthMm / 2) * mm * Math.abs(q.scale)], a = Math.cos(q.rotation), b = Math.sin(q.rotation);
+    const quad = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([x, y]): Vec2 => {
+      const X = q.x + a * x - b * y - t.x, Y = q.y + b * x + a * y - t.y, u = (c * X + s * Y) / (kx || 1), v = (c * Y - s * X) / (ky || 1);
+      return [round(t.flipX ? -u : u), round(v)];
+    });
+    const X = quad.map((p) => p[0]), Y = quad.map((p) => p[1]);
+    if (Math.max(...X) < Math.min(...xs) - room || Math.min(...X) > Math.max(...xs) + room || Math.max(...Y) < Math.min(...ys) - room || Math.min(...Y) > Math.max(...ys) + room) return [];
+    return [quad.map(([x, y]): Vec2 => [x * buildScale, y * buildScale])];
+  });
+}
+
 export function craftSpec(project: Project, layer: CraftLayer, buildScale: number): CraftSpec {
   const t = layer.transform;
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
@@ -205,6 +227,8 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
   if (spec.yarn === 'cord' && layer.craft === 'yarn' && layer.cordV === 2) spec.cord = 2;
   if (isPipe(spec.yarn) && layer.pipeV === 2) spec.pipeV = 2;
+  if (spec.yarn === 'pipe' && layer.furV === 1) spec.furV = 1;
+  if (layer.craft === 'yarn' && layer.cordSim === 1 && !isPipe(spec.yarn)) { spec.rests = 1; const held = tapeOver(project, layer, buildScale); if (held.length) spec.held = held; }
   if (layer.craft === 'post') {
     const { widthPx: W, heightPx: H } = project.canvas;
     spec.trip = layer.trip ?? 0.5;
@@ -296,7 +320,7 @@ export function handleLook(project: Project, layer: CraftLayer): HandleLook {
     const d = inside[i] ? toRim(p, [vx / long, vy / long], rings) / k / size : Infinity;
     return d <= ROUND_EDGE_MM ? Math.max(0.5, Math.round(2 * d) / 2) : null;
   });
-  return { a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
+  return { ...(layer.yarn === 'pipe' && layer.furV === 1 && { dense: true as const }), a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
 }
 
 /** What a wad of cotton wool is made from. `ppm`: px of its path to a mm. */

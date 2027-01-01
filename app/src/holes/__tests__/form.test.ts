@@ -73,7 +73,15 @@ describe('the form of a hole', () => {
   it("a child's thin pin leaves a dent with a small crescent on one side; a surer hand and every other tool do not", () => {
     // (the opening is far smaller than the pin, and its middle lies beside that of the push)
     const of = (q: Poke): [number, number] => { const ring = outlineOf(form(q)); let area = 0; ring.forEach(([x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; area += (x * v - u * y) / 2; }); return [(2 * Math.sqrt(Math.abs(area) / Math.PI)) / q.d, Math.hypot(ring.reduce((v, p) => v + p[0], 0), ring.reduce((v, p) => v + p[1], 0)) / ring.length / q.d]; };
-    const mean = (d: number, s: number): number[] => [0, 1].map((k) => SEEDS.reduce((v, n) => v + of(poke('pin', d, s, n))[k], 0) / SEEDS.length);
+    // (each width and level is worked out once: it is asked for more than once below)
+    const known = new Map<string, number[]>();
+    const mean = (d: number, s: number): number[] => {
+      const key = `${d} ${s}`, had = known.get(key);
+      if (had) return had;
+      const all = SEEDS.map((n) => of(poke('pin', d, s, n))), m = [0, 1].map((k) => all.reduce((v, q) => v + q[k], 0) / SEEDS.length);
+      known.set(key, m);
+      return m;
+    };
     for (const s of [0, 0.25]) {
       expect(mean(0.9, s)[0]).toBeLessThan(0.75 * mean(0.9, 0.5)[0]);
       expect(mean(0.9, s)[1]).toBeGreaterThan(1.5 * mean(0.9, 0.5)[1]);

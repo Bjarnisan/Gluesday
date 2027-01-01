@@ -23,7 +23,8 @@
  *
  * When it saves (crash-safe autosave brief, section C):
  *   - 2.5 s after the last change (project or dirty), at the latest 12 s into continuous editing,
- *     in an idle moment when the browser offers one (createSaveScheduler; tested)
+ *     in an idle moment when the browser offers one (createSaveScheduler; tested). While a hand drags
+ *     something it waits until the hand is still (project/hand.ts), but not beyond those 12 s
  *   - a 20 s safety interval, when the tab is hidden, and on pagehide (a synchronous write: an
  *     async one never finishes while the page unloads)
  *   - checkpoint(reason) right before risky work (export / generate / cutting mat, photo import,
@@ -35,10 +36,11 @@
  */
 import type { AssetMeta, ID, Project } from '../model/types';
 import { useStore, withStepIds } from '../state/store';
-import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, registerAsset } from '../assets/assetStore';
+import { clearAssets, getAssetBlob, getAssetMeta, registerAsset } from '../assets/assetStore';
 import { cleanStoredBlob } from '../assets/cleanImage';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
 import { normalizeProject, referencedAssetIds } from './zip';
+import { handMoves, watchHand } from './hand';
 import { letGo, openingNow, workAhead } from './openAhead';
 import { canvasTooLarge, tooHeavy } from './limits';
 import { allLayers } from '../model/pages';
@@ -48,6 +50,7 @@ import { confirmBox, showRestoreNote, toast } from '../ui/project/overlays';
 import { stir } from '../diag/awake';
 import { formatTs, log } from '../diag/log';
 import { aliveSessionIds, currentSessionId, previousCrash, updateSession } from '../diag/session';
+import { cardComing } from '../diag/startMark';
 
 /** Safety interval (the debounce does the regular saving). */
 export const AUTOSAVE_INTERVAL_MS = 20_000;
@@ -67,6 +70,8 @@ export const FAILURES_BEFORE_TOAST = 2;
 export const WRITE_TIMEOUT_MS = 30_000;
 /** At most this many recoverable cards (of windows that are gone) are kept. */
 export const MAX_RECOVERABLE = 10;
+/** How often a save that a dragging hand holds up looks whether the hand is still. */
+export const HELD_LOOK_MS = 100;
 /** After a failed startup check, the next autosave tries it again at the earliest this much later. */
 export const RECHECK_MS = 30_000;
 
@@ -196,29 +201,42 @@ export interface SaveScheduler {
   poke(): void;
   /** Runs a pending save now. */
   flush(): void;
+  /** A pending save is due from now on: it runs as soon as nothing holds it up. */
+  hurry(): void;
   cancel(): void;
   pending(): boolean;
   setTiming(delayMs: number, maxWaitMs: number): void;
   timing(): { delayMs: number; maxWaitMs: number };
 }
 
-/** Debounce with a maximum wait. Uses the global setTimeout (vitest fake timers drive it in tests). */
-export function createSaveScheduler(opts: { delayMs: number; maxWaitMs: number; run: () => void; now?: () => number }): SaveScheduler {
+/**
+ * Debounce with a maximum wait. Uses the global setTimeout (vitest fake timers drive it in tests).
+ * `held`: something the save should not come into the middle of (a hand that drags). A save that is due waits for its end, but the
+ * maximum wait holds all the same, and `holdMs` after the first change nothing holds it up any more.
+ */
+export function createSaveScheduler(opts: { delayMs: number; maxWaitMs: number; run: () => void; now?: () => number; held?: () => boolean; holdMs?: number }): SaveScheduler {
   let delayMs = opts.delayMs;
   let maxWaitMs = opts.maxWaitMs;
   const now = opts.now ?? (() => Date.now());
   let timer: ReturnType<typeof setTimeout> | null = null;
   let firstAt: number | null = null;
   let lastAt = 0;
-  const fire = () => {
+  let due = false;
+  const run = () => {
     timer = null;
     firstAt = null;
+    due = false;
     opts.run();
+  };
+  const fire = () => {
+    const left = (firstAt ?? lastAt) + Math.min(maxWaitMs, opts.holdMs ?? Infinity) - now();
+    if (left > 0 && opts.held?.()) timer = setTimeout(fire, Math.min(HELD_LOOK_MS, left));
+    else run();
   };
   const arm = () => {
     if (timer) clearTimeout(timer);
-    const due = Math.min(lastAt + delayMs, (firstAt ?? lastAt) + maxWaitMs);
-    timer = setTimeout(fire, Math.max(0, due - now()));
+    const at = due ? now() : Math.min(lastAt + delayMs, (firstAt ?? lastAt) + maxWaitMs);
+    timer = setTimeout(fire, Math.max(0, at - now()));
   };
   return {
     poke() {
@@ -229,13 +247,19 @@ export function createSaveScheduler(opts: { delayMs: number; maxWaitMs: number; 
     flush() {
       if (timer) {
         clearTimeout(timer);
-        fire();
+        run();
       }
+    },
+    hurry() {
+      if (!timer || due) return;
+      due = true;
+      arm();
     },
     cancel() {
       if (timer) clearTimeout(timer);
       timer = null;
       firstAt = null;
+      due = false;
     },
     pending: () => timer !== null,
     setTiming(d, m) {
@@ -705,10 +729,16 @@ export function startAutosave(): void {
   void openDb()
     .then((db) => (dbHandle = db))
     .catch(() => undefined);
-  scheduler = createSaveScheduler({ delayMs: AUTOSAVE_DEBOUNCE_MS, maxWaitMs: AUTOSAVE_MAX_WAIT_MS, run: () => whenIdle(() => void autosaveNow()) });
+  watchHand(window);
+  // (held up by a dragging hand, but never past the longest wait, nor longer than until the regular save would have come)
+  scheduler = createSaveScheduler({ delayMs: AUTOSAVE_DEBOUNCE_MS, maxWaitMs: AUTOSAVE_MAX_WAIT_MS, run: () => whenIdle(() => void autosaveNow()), held: handMoves, holdMs: AUTOSAVE_INTERVAL_MS });
   // the startup check first: it tells this window's records apart from the recoverable ones
   void prepareRecovery().finally(() => {
-    timer = setInterval(() => void autosaveNow(), AUTOSAVE_INTERVAL_MS);
+    timer = setInterval(() => {
+      // (what is not saved yet has a save pending: that one comes when the hand is still)
+      if (handMoves() && scheduler?.pending()) scheduler.hurry();
+      else void autosaveNow();
+    }, AUTOSAVE_INTERVAL_MS);
     useStore.subscribe((s, prev) => {
       if (s.project !== prev.project || s.dirty !== prev.dirty) scheduler?.poke();
       // another card replaced the restored one: a crash now is not "soon after restoring" it
@@ -911,11 +941,15 @@ export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = '
       if (b?.blob) blobs.push([rec.project.assets?.[id] ?? b.meta, await cleanStoredBlob(b.blob).catch(() => b.blob)]);
       else missing.push(rec.project.assets?.[id]?.name ?? id);
     }
+    // like a normal open: normalizeProject validates and fills defaults, so a malformed autosave cannot break the
+    // editor (DOC-024); the steps are restored the same way (a step whose picture is gone is cut)
+    const there = new Set(blobs.map(([m]) => m.id));
+    const back = restoreRecordHistory(rec, opts.offset ?? 0, { isRegistered: (id) => there.has(id) });
+    // (on the disk before the card is drawn: one that brings the browser down is told at the next start. Before the pictures change
+    // hands: the card on the screen keeps its own that long)
+    await cardComing({ id: back.project.id, name: back.project.name, layers: back.project.layers.length, savedName: rec.savedName, fileName: null, kind: 'restore', offset: back.offset, past: back.past, future: back.future, from: rec.session });
     clearAssets();
     for (const [m, b] of blobs) registerAsset(m, b);
-    // like a normal open: normalizeProject validates and fills defaults, so a malformed autosave cannot break the
-    // editor (DOC-024); the steps are restored the same way, after the pictures (a step whose picture is gone is cut)
-    const back = restoreRecordHistory(rec, opts.offset ?? 0, { isRegistered: (id) => hasAsset(id) });
     useStore.getState().installHistory(back.project, { past: back.past, future: back.future }, { savedName: rec.savedName, left: back.left, kind: 'restore', offset: back.offset });
     useStore.setState({ dirty: true });
     const now = Date.now();

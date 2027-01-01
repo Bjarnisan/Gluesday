@@ -1,6 +1,6 @@
 /**
- * Which of the small stand-ins (shaders/pieceSmall.ts) are made at every start, and whether a card can be drawn with them alone while the
- * whole piece program is still being made (Renderer.stillFor). The draw itself looks at the values (PieceBridge.settle); this says it
+ * Which of the small stand-ins (shaders/pieceSmall.ts) are made at every start, which only for a card that needs it, and whether a card can
+ * be drawn with them alone while the whole piece program is still being made (Renderer.stillFor). The draw itself looks at the values (PieceBridge.settle); this says it
  * beforehand, so that a card is shown whole or not yet. When in doubt: not yet.
  */
 import { cardPaperOf, resolveLook } from '../model/look';
@@ -12,25 +12,47 @@ import { smallPieces, type SmallPiece } from './shaders/pieceSmall';
 import { TOOL_ID } from './util';
 
 const of = (kind: string): SmallPiece => smallPieces(TOOL_ID.scissors).find((s) => s.name.startsWith(`render-piece-${kind}`))!;
-/** The card's own flat sheet with nothing around it, and a piece cut with scissors (nearly all are). */
-export const CARD_SHEET = of('card'), CUT_PIECE = of('extras');
+/** The card as it is when nothing has been done with it, and a piece cut with scissors (nearly all are). */
+export const BLANK_SHEET = of('blank'), CUT_PIECE = of('extras');
+/** The card's own flat sheet with nothing around it, printed on or of another paper than plain card: only asked for by a card that has such a sheet. */
+export const CARD_SHEET = of('card');
+/** The card's own sheet, wrinkled or not, with nothing around it: only asked for by a card that has such a sheet (Kindergarten, Matisse, Victorian). */
+export const WRINKLED_SHEET = of('wrinkled');
 
-/** The card's sheet needs nothing that CARD_SHEET leaves out. */
-export function plainSheet(p: Project): boolean {
+/** The stand-in that the card's sheet can be drawn with, null: only the whole program will do. */
+export function sheetNeeds(p: Project): 'blank' | 'flat' | 'wrinkled' | null {
   const paper = cardPaperOf(p);
-  return layoutOf(p).surround === 'none' && !(paper.wrinkle > 0) && !paper.clearFilm && paper.type !== 'foil' && !getPaperSurface(paper.type).crinkle;
+  if (layoutOf(p).surround !== 'none' || paper.clearFilm || paper.type === 'foil' || getPaperSurface(paper.type).crinkle) return null;
+  if (paper.wrinkle > 0) return 'wrinkled';
+  // (what else BLANK takes for granted goes with plain card: standIns.test.ts)
+  return paper.type === 'cardstock' && !paper.sheetId && !(paper.aging > 0) && !p.background.imageAssetId && p.background.edge === 'clean' && !p.background.shape ? 'blank' : 'flat';
 }
 
-/** What the card's pieces are drawn with: nothing (it has none), the stand-in, or only the whole program. */
-export function piecesNeed(p: Project, beside: readonly Layer[] = []): 'nothing' | 'cut' | 'whole' {
-  let need: 'nothing' | 'cut' = 'nothing';
+/**
+ * A card with nothing on it: its sheet (one of the three above), the light, the camera and the mat it lies on are all there is to
+ * draw, so of the programs of a start only those of Renderer's BARE are waited for. When in doubt: not bare. `S`: zoom x dpr (above 1 the
+ * card is put on the screen another way).
+ */
+export function bareCard(p: Project, beside: readonly Layer[] = [], S = 0): boolean {
+  return !p.layers.length && !beside.length && !(S > 1) && sheetNeeds(p) !== null && !p.background.imageAssetId && !p.background.shape && p.background.edge !== 'torn' &&
+    !p.peels?.length && !p.burn && !p.spill && !p.pinches && !p.crease;
+}
+
+/** Pieces cut with a craft knife: only asked for by a card that has such pieces (Diorama, Silhouette). */
+export const KNIFE_PIECE = smallPieces(TOOL_ID.knife).find((s) => s.name.startsWith('render-piece-extras'))!;
+/** The cutting tools there is a stand-in for. */
+export type SmallTool = 'scissors' | 'knife';
+
+/** The stand-ins that the card's pieces are drawn with, by tool (none: it has no pieces), or 'whole': only the whole program will do. */
+export function piecesNeed(p: Project, beside: readonly Layer[] = []): ReadonlySet<SmallTool> | 'whole' {
+  const need = new Set<SmallTool>();
   const style = getStyle(p.styleId);
   for (const l of [...p.layers, ...beside]) {
     if (l.kind === 'tape' || l.kind === 'glue' || l.kind === 'glitter') continue;
     if (l.kind === 'craft') return 'whole';
-    const look = resolveLook(p, l, style);
-    if (look.cut.tool !== 'scissors' || look.paper.clearFilm) return 'whole';
-    need = 'cut';
+    const look = resolveLook(p, l, style), { tool } = look.cut;
+    if ((tool !== 'scissors' && tool !== 'knife') || look.paper.clearFilm) return 'whole';
+    need.add(tool);
   }
   return need;
 }

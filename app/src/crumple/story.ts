@@ -7,8 +7,9 @@
  *
  * The world: the desk is z = 0, the middle of the card (0, 0), x to the right, y away from whoever sits there; mm and seconds.
  */
+import { feelOf } from './feel';
 import { Cloth, makeSheet, mulberry, onFold, type Sheet } from './sim';
-import { temperOf, wavesOf } from './temper';
+import { temperFor, temperOf, wavesOf } from './temper';
 import { aim, bodyOf, fly, qAxis, qBack, qMat, qMul, qPart, type Flight, type Quat, type V3 } from './throw';
 
 /** Side of a triangle for a 5 x 7 inch card 0.3 mm thick (mm). Thin paper takes more and finer folds, a thick board few and wide ones; a larger sheet has larger ones, though not as much larger as it is. */
@@ -52,6 +53,8 @@ export interface StoryInput {
   step?: number;
   thicknessMm?: number;
   points?: number;
+  /** The paper's stiffness, 0..1. With it the paper's thickness and stiffness decide how it crumples (feel.ts); without, every paper crumples alike. */
+  stiffness?: number;
   /** 0 plain card .. 1 a glued piece on it, at card mm. */
   solid(x: number, y: number): number;
   /** 0 bare paper .. 1 something to look at that will stay on (absent = solid). The ball likes to lie with that upwards. */
@@ -66,6 +69,8 @@ export interface StoryResult {
   /** Per hinge: the sharpest it was bent in the ball, and what is left of it (rad, + = a ridge towards the printed side). */
   peak: Float32Array;
   rest: Float32Array;
+  /** feel.ts, where the paper was told. */
+  feel?: number;
 }
 /** Moments of the film, s. */
 export interface Marks {
@@ -184,7 +189,8 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
   /** The next of `n` steps after `s`. */
   const next = (s: number, n: number, stride: number): number => (s >= n ? n + 1 : Math.min(n, s + (hurry() ? stride : 1)));
   const big = Math.sqrt((w * h) / (127 * 177.8));
-  const way = temperOf(seed, w, h);
+  const feel = input.stiffness === undefined ? undefined : feelOf(input.thicknessMm ?? CARD_THICK, input.stiffness) || undefined;
+  const way = temperFor(temperOf(seed, w, h), feel);
   const sheet = makeSheet(w, h, input.step ?? stepFor(w, h, input.thicknessMm, input.points, way.size), seed, way.folds);
   const cloth = new Cloth(sheet, input.solid, seed + 1);
   for (let k = 0; k < cloth.yieldAt.length; k++) cloth.yieldAt[k] *= way.stands;
@@ -753,7 +759,7 @@ export function* storyOf(input: StoryInput, emit: (f: StoryFrame) => void, tell:
     z[i] = cloth.x[i * 3 + 2];
     for (let c = 0; c < 2; c++) off[i * 2 + c] = cloth.x[i * 3 + c] - mat[i * 2 + c];
   }
-  return { sheet, z, off, peak: Float32Array.from(peak), rest: Float32Array.from(cloth.rest) };
+  return { sheet, z, off, peak: Float32Array.from(peak), rest: Float32Array.from(cloth.rest), ...(feel === undefined ? {} : { feel }) };
 }
 
 /** How it leaves the hand: speed, spin, and how far the wrist has turned it by then. */

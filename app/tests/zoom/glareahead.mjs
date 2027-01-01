@@ -49,7 +49,12 @@ try {
     r.glowPrepass = function (...a) { window.__made++; return was.apply(this, a); };
   });
   // (after the start's own programs and 4 s of a still hand: that may take some seconds)
-  await page.waitForFunction(() => window.__engine.renderer.glowAheadMade > window.__base, null, { timeout: 30000, polling: 200 }).catch(() => undefined);
+  // (30 s in which no program is compiling: it waits for those, and on a busy computer one can take half a minute by itself)
+  await page.waitForFunction(() => {
+    const r = window.__engine.renderer, now = performance.now();
+    if (r.kit.pendingCount || window.__calm === undefined) window.__calm = now;
+    return r.glowAheadMade > window.__base || now - window.__calm > 30000;
+  }, null, { timeout: 240000, polling: 200 }).catch(() => undefined);
   const ahead = await page.evaluate(() => window.__engine.renderer.glowAheadMade - window.__base);
   check(ahead >= 1, `made ahead at rest at fit (${ahead})`);
   check((await page.evaluate(() => window.__made)) === ahead, 'and only then');
