@@ -8,6 +8,7 @@ import type { Sheet3D } from '../../three/scene3d';
 import { createProject, createShapeLayer } from '../factory';
 import { resolveLook } from '../look';
 import { olderLook, toNewestLook } from '../../project/newestLook';
+import { linear } from '../../raytrace/photo/things/mesh';
 import { flecksOf, MEASURED_GREY_BOARD } from '../measuredPaper';
 import { getPaperType } from '../papers';
 import type { PaperTypeId } from '../types';
@@ -51,6 +52,14 @@ describe('measured coloured paper', () => {
     expect(flecksOf([0.22, 0.49, 0.78]).orange).toBeCloseTo(0.4, 2);
     expect(flecksOf([0.635, 0.068, 0]).perCm2).toBeCloseTo(4.7, 1);
     expect(flecksOf([0.79, 0.63, 0.52]).perCm2).toBeCloseTo(1.3, 1);
+  });
+  it('only a blue sheet has orange fibres: on black they were two bright dots in the middle of a clean sheet', () => {
+    const of = (hex: string) => flecksOf(linear(hex)).orange;
+    // (what stood here before, in whole flecks for 100 cm2: black 5, purple 7, cream 2, grey 39)
+    for (const hex of ['#1c1c1e', '#000000', '#5b3a8c', '#1f3a6e', '#c8202c', '#f3efe4', '#f58500', '#2e6b3a', '#f2c4cf', '#8a8a8a', '#6b4a2e']) expect(of(hex), hex).toBe(0);
+    // (and the blue ones have all of theirs)
+    expect(of('#9cc8ec')).toBeCloseTo(0.389, 3);
+    expect(of('#3f7fc4')).toBeCloseTo(0.2289, 3);
   });
   it('a grey board piece of a new card is lighter, unless somebody chose its colour; of an old card it is as it was', () => {
     const p = createProject(), l = createShapeLayer(p, 'rect', '#000000');
