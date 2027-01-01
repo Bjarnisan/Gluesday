@@ -3,18 +3,23 @@
  * What lies between the program's frame and the card at a start, several builds by turns. Each start gets a copy of a browser profile of its own
  * build: for a second start one that has been started exactly once, and has kept its frame.
  *
- *   node tests/perf/tocard.mjs --base http://127.0.0.1:8791,http://127.0.0.1:8792 [--start second|first|question] [--press 5000] [--reps 5] [--demo] [--cpu 1]
- *                              [--as-card [--answer 2] [--pace 0]] [--exe <a Chromium in place of Edge>]
+ *   node tests/perf/tocard.mjs --base http://127.0.0.1:8791,http://127.0.0.1:8792 [--start second|first|question] [--press 5000] [--reps 5] [--demo] [--click] [--cpu 1]
+ *                              [--as-card [--busy warm|cold] [--answer 2] [--pace 0]] [--exe <a Chromium in place of Edge>]
  *
  * Builds with the test switches (`npm run build:test`). --press: so many ms after "How do you want to start?" stands there "All the tools" is pressed.
  *
+ * --click: the first menu is pressed as soon as it stands there, and closed again.
+ *
  * Without a graphics card: --as-card lets the program think there is one (it goes another way without), nothing is drawn, and the card's answers are
  * imitated. --answer: each question about a program takes so many ms, as when the graphics process has other things to do. --pace: the programs are
- * ready one after the other, so many ms apart, in the order they were handed over. With a real card leave all three out.
+ * ready one after the other, so many ms apart, in the order they were handed over. --busy: the graphics process as one line in which everything stands
+ * (taking a program over, making it ready, painting the page), and every question waits until what was asked before is done: 'warm', the browser has
+ * kept the programs; 'cold', it makes them. Rough costs by the length of a program, not measured ones: for which order is better, not for how long.
+ * With a real card leave all of these out.
  *
  * Moments in ms from the address, the middle and (least to most): question, press; kept (the first painting), app, link (the first program is handed
- * over), ask (the first question), few (what an empty card is drawn with is there: Renderer's BARE), card, every (all a start makes); asked: ms the
- * page stood still for answers until the card; after: from the press to the card.
+ * over), ask (the first question), few (what an empty card is drawn with is there: Renderer's BARE), ready (the engine says so: it may be drawn), card, every (all a start makes); asked: ms the
+ * page stood still for answers until the card; stop: its longest stop until all is there; after: from the press to the card.
  */
 import { chromium } from 'playwright-core';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
@@ -23,7 +28,7 @@ import path from 'node:path';
 
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(`--${k}`);
 const BASES = String(opt('base', 'http://127.0.0.1:8766')).split(',').map((b) => b.replace(/\/$/, '')), START = opt('start', 'second'), REPS = +opt('reps', 5), CPU = +opt('cpu', 1), EXE = opt('exe', ''), PRESS = +opt('press', 5000);
-const AS = has('as-card') ? { answer: +opt('answer', 0), pace: +opt('pace', 0) } : null, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const AS = has('as-card') ? { answer: +opt('answer', 0), pace: +opt('pace', 0), busy: opt('busy', '') } : null, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const PROBE = (as) => {
   const T = (window.__T = {}), m = (k) => (T[k] ??= performance.now()), G = WebGL2RenderingContext.prototype, READY = 0x91b1, due = new WeakMap();
@@ -35,6 +40,43 @@ const PROBE = (as) => {
     G.getExtension = function (x) { return /parallel_shader/.test(x) ? { COMPLETION_STATUS_KHR: READY } : ext.call(this, x); };
   }
   const link = G.linkProgram, ask = G.getProgramParameter;
+  if (as?.busy) {
+    const cold = as.busy === 'cold', now = () => performance.now(), threads = Array(6).fill(0), texts = new WeakMap(), size = new WeakMap(), ends = new WeakMap(), { shaderSource, attachShader, validateProgram, fenceSync, getSyncParameter } = G;
+    let end = 0;
+    const job = (ms) => (end = Math.max(end, now()) + ms), wait = (until = end) => { const t = now(); while (now() < until); if (!T.card) T.asked = (T.asked ?? 0) + now() - t; };
+    G.shaderSource = function (s, t) { texts.set(s, t.length); return shaderSource.call(this, s, t); };
+    G.attachShader = function (p, s) { size.set(p, (size.get(p) ?? 0) + (texts.get(s) ?? 0)); return attachShader.call(this, p, s); };
+    G.linkProgram = function (p) {
+      m('link');
+      const kb = (size.get(p) ?? 0) / 1000, from = job(cold ? kb / 4 : 1 + kb / 60), k = threads.indexOf(Math.min(...threads));
+      due.set(p, (threads[k] = Math.max(threads[k], from) + (cold ? 60 + kb * 12 : 0)));
+      return link.call(this, p);
+    };
+    G.validateProgram = function (p) { job(cold ? (size.get(p) ?? 0) / 5000 : 0.5); return validateProgram.call(this, p); };
+    G.getProgramParameter = function (p, what) { m('ask'); wait(); if (what === READY) return now() >= (due.get(p) ?? 0); wait(due.get(p)); return ask.call(this, p, what); };
+    G.fenceSync = function (...a) { const s = fenceSync.apply(this, a); ends.set(s, end); return s; };
+    G.getSyncParameter = function (s, w) { return w === this.SYNC_STATUS ? (now() >= ends.get(s) ? this.SIGNALED : this.UNSIGNALED) : getSyncParameter.call(this, s, w); };
+    for (const k of ['getUniformLocation', 'getAttribLocation', 'getActiveUniform', 'getShaderParameter', 'checkFramebufferStatus', 'readPixels', 'getError', 'getParameter', 'getShaderInfoLog', 'getProgramInfoLog', 'getSupportedExtensions', 'clientWaitSync', 'finish']) { const was = G[k]; G[k] = function (...a) { wait(); return was.apply(this, a); }; }
+    // (a canvas for WebGL is opened there too, and its extensions asked for)
+    const open = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (k, ...a) { if (/^webgl/.test(k) && !this.opened) { this.opened = true; job(cold ? 30 : 8); wait(); } return open.call(this, k, ...a); };
+    // (the page's own painting stands in the same line: what is seen first, the real page, and that once more when its papers are there. The next
+    // screen frame, and the word that something has been painted, come when it is done)
+    let painted = 0, seen = null, papers = false, menu = false, told = [];
+    const raf = window.requestAnimationFrame.bind(window), Observer = window.PerformanceObserver;
+    const paint = (ms) => raf(() => setTimeout(() => { painted = job(ms); setTimeout(() => { T.kept ??= now(); for (const f of told.splice(0)) f(); }, painted - now()); }, 0));
+    window.requestAnimationFrame = (f) => raf(function g(t) { now() < painted ? raf(g) : f(t); });
+    window.PerformanceObserver = class extends Observer {
+      constructor(f) { super(f); this.f = f; }
+      observe(o) { if (o.type !== 'paint') return super.observe(o); const tell = () => this.f({ getEntries: () => [{ name: 'first-contentful-paint', startTime: T.kept }] }, this); T.kept ? setTimeout(tell, 0) : told.push(tell); }
+    };
+    new MutationObserver(() => {
+      const a = document.querySelector('.app, .q-ask');
+      if (a && a !== seen) paint(cold ? (seen ? 200 : 1500) : seen ? 40 : 60), (seen = a);
+      if (!papers && document.documentElement.dataset.textures === 'ready') (papers = true), paint(cold ? 600 : 30);
+      if (!menu && document.querySelector('.pk-dropdown')) (menu = true), paint(cold ? 700 : 20);
+    }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-textures'] });
+  } else {
   G.linkProgram = function (p) { m('link'); if (as) due.set(p, (free = Math.max(free, performance.now()) + as.pace)); return link.call(this, p); };
   G.getProgramParameter = function (p, what) {
     m('ask');
@@ -44,13 +86,22 @@ const PROBE = (as) => {
     if (!T.card) T.asked = (T.asked ?? 0) + performance.now() - t;
     return r;
   };
+  }
+  new PerformanceObserver((l) => l.getEntries().forEach((e) => (T.stop = Math.max(T.stop ?? 0, e.duration)))).observe({ type: 'longtask', buffered: true });
   (function look() {
     const c = document.querySelector('.viewport-canvas');
     if (document.querySelector('.app:not([data-shell]) .toolbar')) m('app');
+    if (c && window.__engine?.renderer && !window.__engine.getStatus().warming) m('ready');
     if (c && !c.hasAttribute('data-blank')) m('card');
     if (!T.card) setTimeout(look, 4);
   })();
-  new PerformanceObserver((l) => l.getEntries().forEach((e) => e.name === 'first-contentful-paint' && (T.kept = e.startTime))).observe({ type: 'paint', buffered: true });
+  if (!as?.busy) new PerformanceObserver((l) => l.getEntries().forEach((e) => e.name === 'first-contentful-paint' && (T.kept = e.startTime))).observe({ type: 'paint', buffered: true });
+  // (which call to the card held the page longest)
+  for (const o of [G, HTMLCanvasElement.prototype]) for (const k of Object.getOwnPropertyNames(o)) {
+    if (!/^(get|check|link|validate|compile|read|draw|finish|flush|tex|client)/.test(k) || typeof Object.getOwnPropertyDescriptor(o, k).value !== 'function') continue;
+    const was = o[k];
+    o[k] = function (...a) { const t = performance.now(), v = was.apply(this, a), ms = performance.now() - t; if (ms > (T.held?.[0] ?? 20)) T.held = [ms, `${k} ${Math.round(ms)} at ${Math.round(t)}`]; return v; };
+  }
 };
 const launch = async (dir) => {
   const c = await chromium.launchPersistentContext(dir, { ...(EXE ? { executablePath: EXE } : { channel: 'msedge' }), headless: true, viewport: { width: 1440, height: 900 }, args: [...(AS ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--ignore-gpu-blocklist']), '--no-proxy-server'] }), p = c.pages()[0] ?? (await c.newPage());
@@ -82,6 +133,11 @@ try {
       const [c, p] = await launch(copy);
       if (CPU > 1) await (await c.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: CPU });
       await p.goto(has('demo') ? `${b}/?view=full&demo=1` : b, { waitUntil: 'commit' });
+      if (has('click') && START !== 'question') {
+        await p.click('.app:not([data-shell]) .pk-topmenu-btn', { timeout: 60000 });
+        await p.waitForSelector('.pk-dropdown', { timeout: 60000 });
+        await p.keyboard.press('Escape');
+      }
       if (START === 'question') {
         await p.waitForSelector('.q-ask .q-start', { timeout: 60000 });
         await p.evaluate(async (ms) => { window.__T.question = performance.now(); await new Promise((r) => setTimeout(r, ms)); window.__T.press = performance.now(); [...document.querySelectorAll('.q-ask .q-start')].at(-1).click(); }, PRESS);
@@ -94,5 +150,5 @@ try {
 } finally {
   for (const d of dirs.values()) gone(d), gone(`${d}-copy`);
 }
-console.log(`${START} start${has('demo') ? ', the sample card' : ', empty card'}${AS ? `, as with a graphics card: an answer takes ${AS.answer} ms, the programs are ready ${AS.pace} ms apart` : ''}${CPU > 1 ? `, page ${CPU} x slower` : ''}, ${REPS} by turns`);
-for (const [b, all] of rows) console.log(`${b}  ${['question', 'press', 'kept', 'app', 'link', 'ask', 'few', 'asked', 'card', 'every', 'after'].map((k) => { const v = all.map((r) => r[k]).filter(Number.isFinite).map(Math.round).sort((x, y) => x - y); return v.length ? `${k} ${v[v.length >> 1]} (${v[0]} to ${v.at(-1)})` : ''; }).filter(Boolean).join('   ')}`);
+console.log(`${START} start${has('demo') ? ', the sample card' : ', empty card'}${has('click') ? ', a menu pressed' : ''}${AS ? AS.busy ? `, as with a graphics card, ${AS.busy}` : `, as with a graphics card: an answer takes ${AS.answer} ms, the programs are ready ${AS.pace} ms apart` : ''}${CPU > 1 ? `, page ${CPU} x slower` : ''}, ${REPS} by turns`);
+for (const [b, all] of rows) console.log(`${b}  ${['question', 'press', 'kept', 'app', 'link', 'ask', 'few', 'ready', 'asked', 'card', 'every', 'stop', 'after'].map((k) => { const v = all.map((r) => r[k]).filter(Number.isFinite).map(Math.round).sort((x, y) => x - y); return v.length ? `${k} ${v[v.length >> 1]} (${v[0]} to ${v.at(-1)})` : ''; }).filter(Boolean).join('   ')}\n    held longest by: ${all.map((r) => r.held?.[1] ?? '-').join(', ')}`);
