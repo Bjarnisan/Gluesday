@@ -174,10 +174,12 @@ export interface PaperParams {
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
   filmSkill?: number;
   /**
-   * Build-time only (never saved): a sticker of the newer look (StickerAttr.v 2), stuck with its own adhesive: how well it
+   * Build-time only (never saved): a sticker of the newer look (StickerAttr.v 2 and 3), stuck with its own adhesive: how well it
    * was rubbed down, 0..1 (1: no air under it). It does not curl or wear like paper.
    */
   vinyl?: number;
+  /** Build-time only (never saved): that sticker shines evenly in 3D paper (StickerAttr.v 3). */
+  evenSheen?: true;
 }
 
 export interface GlueParams {

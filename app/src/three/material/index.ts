@@ -43,6 +43,8 @@ export interface PaperMaterialOptions {
   paper: PaperType;
   /** Offsets of the procedural detail, so two sheets never show the same patch. */
   seed: number;
+  /** Stuck down flat all over, as a sticker is: it has none of the waves of a loose print, and shines evenly. */
+  stuck?: true;
   /** Colour of the unprinted sheet, cut core and back; default: the paper type's. three.js Color values are linear. */
   sheetColor?: ColorRepresentation;
   coreColor?: ColorRepresentation;
@@ -106,6 +108,9 @@ export interface PaperMaterials {
 
 /** How much of the light that comes through a sheet its strands or flecks hold back. */
 const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 0.35, laid: 0.3 };
+
+/** How a sticker that is stuck down leans on the whole, and the grain of the paper that comes through its film: how wide, mm, and how steep. By eye, beside our photos. */
+const STUCK_LEAN = [85, 0.03] as const, STUCK_GRAIN = [0.75, 0.014] as const;
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
@@ -192,7 +197,12 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     uniforms.pFoldFrame = { value: new Vector4(f.centre[0], f.centre[1], Math.cos(f.grain), Math.sin(f.grain)) };
     uniforms.pFoldCore = { value: new Color(o.coreColor ?? o.paper.coreColor) };
   }
-  if (p.waveSlope > 0) {
+  if (p.waveSlope > 0 && o.stuck) {
+    // (a sticker lies flat all over: one slow lean from side to side, and the grain of the paper it is stuck to)
+    defines.P_STUCK = '';
+    uniforms.pWave = { value: new Vector2(tiles.tooth(STUCK_LEAN[0]), STUCK_LEAN[1]) };
+    uniforms.pGrain = { value: new Vector2(tiles.tooth(STUCK_GRAIN[0]), STUCK_GRAIN[1]) };
+  } else if (p.waveSlope > 0) {
     defines.P_WAVE = '';
     uniforms.pWave = { value: new Vector2(tiles.tooth(18), p.waveSlope) };
   }

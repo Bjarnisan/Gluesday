@@ -53,7 +53,7 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
   if (!contour.length || !(pxPerMm > 0)) return src;
   // the offset works in mm (its grid cell sizes are mm); the sources are in build px
   const mmRings = contour.map((r) => r.map((p) => [p[0] / pxPerMm, p[1] / pxPerMm] as [number, number]));
-  const newer = sticker.v === 2;
+  const newer = sticker.v === 2 || sticker.v === 3;
   const dieMm = newer ? stickerRim(mmRings, sticker.outlineMm) : stickerOutline(mmRings, sticker.outlineMm);
   const grown = dieMm.map((r) => r.map((p) => [p[0] * pxPerMm, p[1] * pxPerMm] as [number, number]));
   if (!grown.length) return src;
@@ -157,6 +157,7 @@ export function applySticker(src: PieceSource, sticker: StickerAttr, pxPerMm: nu
       ...(sticker.backing === 'clear' ? { clearFilm: true, filmSkill: src.look.cut.skill } : {}),
       // (clear film has its own trapped air, sticker/filmContact.ts; one still on its backing sheet has none yet)
       ...(newer ? { vinyl: sticker.backing === 'white' && !useLiner ? rubbedDown(handSkill(src.look, 'gluing'), src.look.glue) : 1, thicknessMm: VINYL_MM } : {}),
+      ...(sticker.v === 3 ? { evenSheen: true as const } : {}),
     },
   };
   return {

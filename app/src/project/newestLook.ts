@@ -194,6 +194,7 @@ const SAY = {
   burntStem: (n: number) => s(n, 'Of 1 burnt tinsel stem the bare wires are left, black and bent.', 'Of # burnt tinsel stems the bare wires are left, black and bent.'),
   burntBall: (n: number) => s(n, '1 burnt pom-pom is a charred ball, not a picture with a hole in it.', '# burnt pom-poms are charred balls, not pictures with a hole in them.'),
   cotton: (n: number) => s(n, '1 tuft of cotton wool is thick and soft, and nothing shows through it.', '# tufts of cotton wool are thick and soft, and nothing shows through them.'),
+  sheenOfSticker: (n: number) => s(n, 'In 3D paper 1 sticker shines evenly, not in patches.', 'In 3D paper # stickers shine evenly, not in patches.'),
   sticker: (n: number) => s(n, '1 sticker gets a smooth die-cut edge.', '# stickers get a smooth die-cut edge.'),
   press: (n: number) => s(n, '1 piece shows how hard it was pressed down.', '# pieces show how hard they were pressed down.'),
   glitter: (n: number) => s(n, 'The glitter shines brighter.', 'The glitter shines brighter (# layers).'),
@@ -298,8 +299,8 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     if (!l.written && (l.fontId === 'ransom' || l.fontId === 'headline')) note('clip');
   }
   if ((l.kind === 'image' || l.kind === 'text' || l.kind === 'shape') && l.sticker && l.sticker.v !== DEFAULT_STICKER.v) {
+    note(l.sticker.v === 2 ? 'sheenOfSticker' : 'sticker');
     l.sticker.v = DEFAULT_STICKER.v;
-    note('sticker');
   }
   const glue = l.look?.glue;
   if (glue && glue.pressing !== undefined && glue.pressingV !== N.PRESSING_V) {
