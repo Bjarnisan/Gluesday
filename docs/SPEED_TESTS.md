@@ -78,6 +78,13 @@ it cannot be parted), then none over 4.7 s. A limit of their own would help them
 photo with it, the same to the last bit: a card that is put down asks only the spots that can be the lowest (`ui/pages/card3d/book.ts` lowestOnes: of 4,000 a few hundred), and how bright
 each spot of a lamp is, which goes by its shape, is found out once (`raytrace/photo/light.ts` spotsOf). Now 0.9 s at most, 3.0 s beside twelve other programs.
 
+**`holes/mesh`** 19.1 s instead of 24.4, **`raytrace/shape`** 25.4 instead of 27.1, **`build/ownTear`** 32.2 instead of 32.9 (1 Jan, `cloud/quick-holes`): filling and tracing outlines. That every
+builder in the last two works out anew how the same bent card lies is not kept from one to the next: it would save 2 s of the one and nothing of the other, and the program never asks twice
+(its builder for photos stays, and the sheet itself is kept, `sheet/card.ts` cardSheet). A standing or a flat bent card is photographed in the time it took.
+
+**`cut/lettering`** 29 s instead of 34 (1 Jan, `cloud/quick-letters`). Half of what is left is the test's own (it fills every letter at three pixels a mm and counts its bays), the rest cutting.
+Tried, and no gain: plain sweeps down the columns in the distances that glue asks for (`glue/sdf.ts`).
+
 ## Each changed file still fails when its fault is put back
 
 | Test file | Fault put back | In |
