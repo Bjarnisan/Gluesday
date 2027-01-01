@@ -100,6 +100,7 @@ import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
 import { ProgramSteps } from './programSteps';
+import { shownBefore } from './screenShown';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
@@ -640,7 +641,8 @@ export class Renderer {
     const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)])).catch(() => {});
     // (what a card with nothing on it needs, the largest of it first: that card is what a new browser shows)
     const bare = first.filter(([n]) => BARE.includes(n)), more = first.filter(([n]) => !BARE.includes(n));
-    kit.first = (n) => BARE.includes(n) || n === BLANK_SHEET.name;
+    // (only where they come from the browser's store: while they are being made, seconds, the order of asking wins nothing)
+    if (app && shownBefore()) kit.first = (n) => BARE.includes(n) || n === BLANK_SHEET.name;
     if (small) this.sheetWait = standIn(BLANK_SHEET).then(() => void (this.sheetWait = null));
     const bareJobs = ask(bare);
     if (small)

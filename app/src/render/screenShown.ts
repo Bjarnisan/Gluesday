@@ -59,6 +59,15 @@ export function signFor(env: ScreenEnv, before: ShownBefore): () => boolean {
 }
 
 const KEY = 'gluesday.screenShownBefore';
+const before = ((): boolean => {
+  try {
+    return localStorage.getItem(KEY) === '1';
+  } catch {
+    return false; // (no storage, or none at all: tests)
+  }
+})();
+/** Was the page on the screen in this browser before this start? Then the browser has kept the drawing programs too, unless the program was updated since. */
+export const shownBefore = (): boolean => before;
 let sign: (() => boolean) | null = null;
 
 /** In a page: has the sign come? Anywhere else (a worker, the tests) there is nothing to wait for. */
@@ -66,13 +75,7 @@ export function screenShown(): boolean {
   if (sign) return sign();
   if (typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined' || typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('paint')) return true;
   const store: ShownBefore = {
-    get: () => {
-      try {
-        return localStorage.getItem(KEY) === '1';
-      } catch {
-        return false;
-      }
-    },
+    get: shownBefore,
     set: () => {
       try {
         localStorage.setItem(KEY, '1');
@@ -95,4 +98,18 @@ export function screenShown(): boolean {
     after: (ms, cb) => void setTimeout(cb, ms),
   }, store);
   return sign();
+}
+
+/**
+ * Once the sign has come. For what opens a canvas behind the page: that waits in the graphics process for all the painting that is under way, in a new
+ * browser up to seconds, and the page stands still with it. (By the clock: a page out of sight has no frames.)
+ */
+export function whenShown(then: () => void, shown: () => boolean = screenShown): () => void {
+  let timer: ReturnType<typeof setTimeout> | 0 = 0;
+  const look = (): void => {
+    if (shown()) then();
+    else timer = setTimeout(look, 30);
+  };
+  look();
+  return () => clearTimeout(timer || undefined);
 }

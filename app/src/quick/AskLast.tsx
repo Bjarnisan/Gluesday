@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { startEarly } from '../engine/early';
 import { lastCard } from '../project/lastCard';
 import { openLastCard, startNew, useLastCard } from '../project/lastCardQuestion';
+import { whenShown } from '../render/screenShown';
 import { useStore } from '../state/store';
 import { QuickApp } from '../ui/App';
 import { aboutLastCard, LastCardPicture, useLastCardCheck } from '../ui/viewport/LastCardQuestion';
@@ -27,7 +28,7 @@ export function AskUnder() {
 /** Goes on while the question stands. */
 export function BehindAsk() {
   useLastCardCheck(useLastCard((s) => !!s.ask));
-  useEffect(() => startEarly(), []); // (the question has been painted: main.tsx waits for that)
+  useEffect(() => whenShown(startEarly), []);
   // a card was opened here (the last one, or a file dropped on the page): shown in the view that can
   const loaded = useStore((s) => s.loaded);
   useEffect(() => {

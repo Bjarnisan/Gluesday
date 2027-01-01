@@ -910,6 +910,9 @@ export class Engine {
         this.requestRender();
       };
       this.showWhenThere(r);
+      // (a card view gives its card in the same breath)
+      this.noCard = false;
+      queueMicrotask(() => void (this.noCard = !this.project));
     }
     const settled = warm.catch((e) => console.warn('renderer warm-up failed', e));
     void settled.then(() => {
@@ -930,6 +933,8 @@ export class Engine {
     });
   }
 
+  /** The renderer began with no card on the page: behind "How do you want to start?". */
+  private noCard = false;
   private showWhenThere(r: EngineRenderer): void {
     const token = this.warmToken;
     const card = () => (this.project ? { project: this.renderOn ? this.project : workingView(this.project), beside: extraLayers(this.project), S: this.view.zoom * this.view.dpr } : null);
@@ -1022,9 +1027,9 @@ export class Engine {
       this.emitStatus();
       this.showWhenThere(this.renderer);
     }
-    // (it came while the renderer still prepares. Who waits then waits for what was needed when they began: with no card yet, behind "How do you
+    // (it came while the renderer already prepares without one. Who waits then waits for what was needed when they began: with no card yet, behind "How do you
     // want to start?", for every program of a start, and a press meanwhile changed nothing, 2.5 to 3 s)
-    else if (another && this.warming && this.renderer?.warmFor) this.showWhenThere(this.renderer);
+    else if (another && this.warming && this.noCard && this.renderer?.warmFor) (this.noCard = false), this.showWhenThere(this.renderer);
     this.compileAhead(p);
     // (a drag that only moves pieces: nothing a piece is built from is its own place; what lies under handwriting is looked at on letting go)
     if (!another && this.interacting && prev && placesOnly(prev, p)) {

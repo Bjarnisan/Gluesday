@@ -1,6 +1,6 @@
 // The sign that the page's first pictures are on the screen (screenShown.ts): no question about a drawing program before it.
-import { describe, expect, it } from 'vitest';
-import { BOUND_MS, CALM_FRAMES, CALM_MS, signFor, watchScreen, type ScreenEnv } from '../screenShown';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BOUND_MS, CALM_FRAMES, CALM_MS, signFor, watchScreen, whenShown, type ScreenEnv } from '../screenShown';
 
 /** A page whose clock, frames, first paint and timers the test moves. */
 function page(start = 100) {
@@ -82,5 +82,34 @@ describe('only the first time in a browser profile', () => {
       p.frame(16);
     }
     expect([shown(), shown(), marks, before]).toEqual([true, true, 1, true]);
+  });
+});
+
+describe('what opens a canvas behind the page waits for the sign', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it('however long that takes, and runs once', () => {
+    vi.useFakeTimers();
+    let shown = false;
+    const then = vi.fn();
+    whenShown(then, () => shown);
+    vi.advanceTimersByTime(3000);
+    expect(then).not.toHaveBeenCalled();
+    shown = true;
+    vi.advanceTimersByTime(3000);
+    expect(then).toHaveBeenCalledTimes(1);
+  });
+
+  it('at once where it has come, and not at all when called off', () => {
+    vi.useFakeTimers();
+    const now = vi.fn(), off = vi.fn();
+    let shown = true;
+    whenShown(now, () => shown);
+    expect(now).toHaveBeenCalledTimes(1);
+    shown = false;
+    whenShown(off, () => shown)();
+    shown = true;
+    vi.advanceTimersByTime(3000);
+    expect(off).not.toHaveBeenCalled();
   });
 });

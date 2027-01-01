@@ -103,6 +103,7 @@ describe('Engine warm-up', () => {
     e.renderer = r;
     e.startWarmUp(r);
     expect(asked).toEqual([null]);
+    await vi.advanceTimersByTimeAsync(1); // (the question stands there)
     const card = createProject();
     e.setProject(card);
     e.setProject({ ...card }); // (the same card, changed: not again)
@@ -114,6 +115,16 @@ describe('Engine warm-up', () => {
     forNone.resolve(); // (the first wait ends later: nothing comes of it)
     await vi.advanceTimersByTimeAsync(1);
     expect([e.warming, rafCalls]).toEqual([false, frames]);
+  });
+
+  it('a card view gives its card in the same breath as its canvas: that start asks once', async () => {
+    const e = new Engine() as unknown as Priv & { renderer: unknown; setProject(p: unknown): void };
+    const warmFor = vi.fn(() => deferred().promise), r = { warmUp: () => deferred().promise, warmFor, laterCame: null, stillFor: () => [], foresee() {}, dispose() {} };
+    e.renderer = r;
+    e.startWarmUp(r);
+    e.setProject(createProject());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(warmFor).toHaveBeenCalledTimes(1);
   });
 
   it('drawing in software: a file has what waits for its turn begun, one who only wants to know does not; waiting is no fault', async () => {
