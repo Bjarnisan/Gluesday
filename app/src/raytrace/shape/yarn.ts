@@ -17,6 +17,8 @@ export interface YarnLook {
   soft: boolean;
   /** Cord made as cotton string (CraftLayer.cordV 2): absent, the hard even cord of before. */
   cotton?: true;
+  /** Wool with full cut ends, and in 3D paper down that lies along it (CraftLayer.roundV 2). Absent: as in 1.1.0. */
+  tuft?: true;
   seed: number;
   /** Sewing thread, in single stitches that come up out of a hole and go down into the next; its colour, linear. */
   thread?: V3;
@@ -57,6 +59,8 @@ const LACING = { plies: 3, strands: 5, ridge: 1, mid: 0.56, ply: 0.48, groove: 0
 const WOOL2 = { ...WOOL, plies: 4, strands: 9, ridge: 1.05, mid: 0.54, ply: 0.51, groove: 0.07, wavers: 0.11, drift: 0.34, swell: 0.3, hairs: 2.2, nap: 420, tall: 0.7, stands: 1.8, hairR: 0.007, hairMm: [1, 4.2], off: 0.45 } as const;
 /** These two wear their fibres as a soft halo: fine ones that bow off the ply and curl back, and their plies are not all one lightness. */
 export const isHalo = (look: YarnLook): boolean => (look.thread ? look.sizeMm > 1.3 : look.soft && !!look.v);
+/** The tuft that a cut end of wool is (YarnLook.tuft): so many fibres on a ply, from how far back and how long (widths), and over how much its plies run to a point under them. */
+const TUFT = { fibres: 420, back: 0.5, long: [0.16, 0.5], parts: 6, point: 0.45 } as const;
 /** Between two of its rings, mm; over so much of a stitch it gets narrow and goes down into the hole, and how deep, in half widths. */
 const THREAD_STEP = 0.18, DOWN_MM = 0.45, DOWN = 1.3;
 /** (fit) In a hole it fills it goes down later and less, so that the two stitches meet in it with hardly a gap. */
@@ -278,6 +282,16 @@ export function twistOf(l: YarnLine, look: YarnLook, { Y, R, sewn, poor, cord }:
   return { ax, long, loose, start, mids, big, coming, gather };
 }
 
+/** A cut end of wool is a full tuft: its plies go apart only a little, and come together again at its very end. */
+export function closed({ ax, mids, coming }: Pick<Twist, 'ax' | 'mids' | 'coming'>, mid: number): void {
+  for (const m of mids) for (let i = 0; i < m.length; i++) {
+    const end = coming(ax.s[i]);
+    if (end <= 0) continue;
+    const off = add(m[i], ax.at[i], -1), apart = Math.hypot(...off) / (mid * ax.r[i]);
+    m[i] = add(ax.at[i], off, ((1 + 0.3 * (apart - 1)) * (1 - 0.22 * end)) / apart);
+  }
+}
+
 /** Its plies as one body, and its hairs as another. The same every time for a seed. */
 export const yarnMeshes = (...a: Parameters<typeof yarnMeshesSteps>): { body: RtMesh; hairs: RtMesh } => finish(yarnMeshesSteps(...a));
 /** yarnMeshes() in small parts. */
@@ -292,6 +306,7 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
   for (const l of lines) {
     if (l.pts.length < 2) continue;
     const { ax, long, start, mids, big, coming, gather } = twistOf(l, look, make, to, ground, rnd), n = ax.at.length;
+    if (look.tuft) closed({ ax, mids, coming }, Y.mid);
     // (a cord's fur is thick here and thin there)
     const furred = (s: number): boolean => !gather || rnd() < 1.6 * (0.55 + 0.55 * gather(s)) ** 2;
     for (let q = 0; q < Y.plies; q++) {
@@ -310,7 +325,7 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
         // (sewn: drawn thin where the hole takes it in, so the hole shows round it)
         // (pulled thin and tight where the hole takes it, and slack and full between the holes)
         const into = sewn && !l.fray ? Math.max(0, 1 - Math.min(s, long - s) / (1.6 * DOWN_MM)) : 0, full = sewn && look.sizeMm > 1.3 && !l.fray ? 1 + 0.14 * Math.sin((Math.PI * s) / long) : 1;
-        const b = Y.ply * ax.r[i] * fat * big(q, s) * (1 - (cord ? 0.4 : 0.25) * end) * (1 - (look.fit ? 0.05 : 0.2) * into) * full * (i === 0 || i === n - 1 ? (cord ? 0.6 : look.fit ? 0.95 : 0.8) : 1);
+        const b = Y.ply * ax.r[i] * fat * big(q, s) * (1 - (cord ? 0.4 : 0.25) * end) * (1 - (look.fit ? 0.05 : 0.2) * into) * full * (i === 0 || i === n - 1 ? (cord ? 0.6 : look.fit ? 0.95 : 0.8) : 1) * (look.tuft ? 1 - 0.4 * Math.max(0, 1 - Math.min(s, long - s) / (TUFT.point * look.sizeMm)) ** 2 : 1);
         // (the strands turn against the plies: on the outside they run along the yarn)
         if (i) turned += ((dot(ax.long[i], e2) / Math.max(0.3, dot(ax.long[i], t)) / (Y.ply * ax.r[i])) * Math.hypot(...add(mid[i], mid[i - 1], -1)));
         turns.push(turned);
@@ -393,6 +408,23 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
       // (a cord's brush comes out from a little way inside it)
       const j = cord ? i - back * Math.floor(rnd() * 4) : i;
       strew(j, unit(add(mul(ax.long[i], back), up, (cord ? 0.55 : 0.6) * rnd())), add(mid[j], up, 0.8 * Y.ply * ax.r[i] * Math.sqrt(rnd())), up, look.sizeMm * (cord ? 0.5 + 0.9 * rnd() : 0.4 + 0.9 * rnd()), 0.3 * rnd());
+    }
+    if (!look.tuft) continue;
+    // a cut end of wool is a tuft: short fibres close together, a quarter of them from its middle, that go on the way their ply went and spread a little
+    const own = mulberry32(look.seed ^ 0x7af7), per = (n - 1) / Math.max(0.1, long), some_ = (): number => own() - 0.5;
+    for (const [i, back] of [[0, -1], [n - 1, 1]] as const) for (const mid of mids) {
+      yield;
+      for (let k = 0; k < TUFT.fibres; k++) {
+        const j = Math.min(n - 1, Math.max(0, i - back * Math.floor(TUFT.back * look.sizeMm * own() ** 1.5 * per))), heart = k % 4 === 0, a = own() * 2 * Math.PI, up = unit(add(mul(ax.side[j], Math.cos(a)), ax.up[j], Math.sin(a)));
+        const along = unit(add(mul(ax.long[i], back), unit(add(mid[Math.min(n - 1, j + 1)], mid[Math.max(0, j - 1)], -1)), 0.5 * back)), bow: V3 = [some_(), some_(), some_()], step = (look.sizeMm * mix(TUFT.long, own() ** 1.4)) / TUFT.parts;
+        let at = pressedAt(ax, j, heart ? add(ax.at[j], up, 0.5 * ax.r[j] * Math.sqrt(own())) : add(mid[j], up, 0.85 * Y.ply * ax.r[j] * Math.sqrt(own()))), way = unit(add(along, up, (heart ? 0.35 : 0.7) * own()));
+        const line: V3[] = [];
+        for (let q = 0; q <= TUFT.parts; q++) {
+          line.push((at = [at[0], at[1], Math.max(ground(at[0], at[1]) + 1.45 * Y.hairR, at[2])]));
+          way = unit(add(add(way, bow, 0.35), [some_(), some_(), some_()], 0.55)); at = add(at, way, step);
+        }
+        stand(line, Y.hairR * (1 + 0.8 * own()));
+      }
     }
   }
   const mesh = (p: number[], q: number[], i: number[], m: number, t?: number[]): RtMesh => ({ positions: Float32Array.from(p), normals: Float32Array.from(q), uvs: t ? Float32Array.from(t) : new Float32Array((p.length / 3) * 2), indices: Uint32Array.from(i), material: m });

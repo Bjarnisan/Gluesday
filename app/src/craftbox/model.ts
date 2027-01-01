@@ -4,7 +4,7 @@
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
 import type { BurnMap } from '../model/burn';
-import { BODY_MARK, CORD_MARK, COTTON_MARK, ENDS_MARK, EYES_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS } from '../model/newMarks';
+import { BODY_MARK, CORD_MARK, COTTON_MARK, ENDS_MARK, EYES_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS, WOOL_MARK } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { marchingSquares } from '../geometry/contour';
@@ -88,7 +88,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     seed: opts.seed ?? randomSeed(),
     sizeMm: opts.sizeMm ?? newSizeMm(craft, opts.yarn),
     color: opts.color ?? d.color,
-    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : REST_MARK) } : {}),
+    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : REST_MARK), ...((opts.yarn ?? 'wool') === 'wool' ? WOOL_MARK : {}) } : {}),
     ...(craft === 'pompom' ? { pom: opts.pom ?? 'tinsel' } : {}),
     ...(craft === 'cotton' ? COTTON_MARK : {}),
     ...(craft === 'eyes' ? EYES_MARK : craft === 'pompom' || (craft === 'yarn' && opts.yarn === 'tinsel') ? BODY_MARK : {}),
