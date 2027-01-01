@@ -124,6 +124,35 @@ describe('several strips laid at once (pasted)', () => {
   });
 });
 
+describe('pieces that cannot reach a strip', () => {
+  it('are passed over, and what it holds is the same: their outlines are not even asked for', async () => {
+    const { setPieceOutlineSource } = await import('../../model/peelMarks');
+    const { seeded } = await import('../../project/__tests__/workedCard');
+    const rnd = seeded(9), { p } = card('stuck', 0);
+    for (let i = 0; i < 60; i++) {
+      const l = piece(p, 10 + 180 * rnd(), 10 + 250 * rnd(), 'none');
+      l.transform = { ...l.transform, rotation: 6 * rnd(), scale: 0.2 + 0.9 * rnd(), ...(i % 3 ? {} : { aspect: 0.5 + rnd() }) };
+      p.layers.push(l);
+    }
+    // (an outline that is not round its middle and reaches out of its box: a star that leans)
+    const shape = (l: Layer): [number, number][] => Array.from({ length: 11 }, (_, k) => { const a = (k / 11) * 6.283, r = (k % 2 ? 14 : 27) * l.transform.scale; return [r * Math.cos(a) * (l.transform.aspect ?? 1) + 4 * l.transform.scale, r * Math.sin(a)]; });
+    let asked = 0;
+    const outline = (l: Layer): [number, number][][] => (asked++, [shape(l)]), reach = (l: Layer): number => Math.max(...shape(l).map(([x, y]) => Math.hypot(x, y)));
+    const strips = Array.from({ length: 25 }, () => strip(p, 190 * rnd(), 270 * rnd(), 10 + 60 * rnd(), 8 + 20 * rnd()));
+    try {
+      setPieceOutlineSource(outline);
+      const all = strips.map((t) => measureHolds(p, t)), every = asked;
+      asked = 0;
+      setPieceOutlineSource(outline, reach);
+      expect(strips.map((t) => measureHolds(p, t))).toEqual(all);
+      expect(all.some((h) => h.ids.length > 1)).toBe(true);
+      expect(asked).toBeLessThan(every / 2);
+    } finally {
+      setPieceOutlineSource(null);
+    }
+  });
+});
+
 describe('Arrange', () => {
   it('a taped set is moved as one, and its strip still holds it', () => {
     const { p, a } = card('dry-fit', 2);

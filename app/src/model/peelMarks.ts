@@ -42,7 +42,13 @@ export interface PeelFootprint {
 /** Where the cut outlines of built pieces come from (the engine registers it): piece axes, mm from the centre; null = not built. */
 export type PieceOutlineSource = (layer: Layer, dpi: number) => Vec2[][] | null;
 let outlineSource: PieceOutlineSource | null = null;
-export const setPieceOutlineSource = (source: PieceOutlineSource | null): void => void (outlineSource = source);
+/** How far from the centre of its layer such an outline reaches at most, mm: what can be told without working the outline out. */
+export type PieceReachSource = (layer: Layer, dpi: number) => number | null;
+let reachSource: PieceReachSource | null = null;
+export const setPieceOutlineSource = (source: PieceOutlineSource | null, reach: PieceReachSource | null = null): void => {
+  outlineSource = source;
+  reachSource = reach;
+};
 
 /** Most points a mark keeps of an outline (all rings together), and the spacing they are thinned to at first (mm). */
 export const OUTLINE_POINTS = 260;
@@ -286,11 +292,8 @@ export function tornMark(a: PeelArgs, torn: TornAt): PeelMark {
   };
 }
 
-/**
- * The piece's footprint in card mm (centre, turn, box), or null for layers that are not stuck-down pieces (tape, glue,
- * glitter). A rough box: images use the crop, shapes their natural size, lettering an estimate from its text.
- */
-export function pieceFootprint(layer: Layer, dpi: number): PeelFootprint | null {
+/** The rough box of a piece, mm (see pieceFootprint). */
+function roughBox(layer: Layer, dpi: number): { w: number; h: number } | null {
   const t = layer.transform;
   const [sx, sy] = layerScaleXY(t);
   const mm = MM_PER_IN / Math.max(1, dpi);
@@ -307,9 +310,33 @@ export function pieceFootprint(layer: Layer, dpi: number): PeelFootprint | null 
     h = (1 + (lines - 1) * layer.lineSpacing) * layer.sizeMm * 1.4 * sy;
   } else return null;
   if (!(w > 0) || !(h > 0)) return null;
+  return { w, h };
+}
+
+/**
+ * The piece's footprint in card mm (centre, turn, box), or null for layers that are not stuck-down pieces (tape, glue,
+ * glitter). A rough box: images use the crop, shapes their natural size, lettering an estimate from its text.
+ */
+export function pieceFootprint(layer: Layer, dpi: number): PeelFootprint | null {
+  const box = roughBox(layer, dpi);
+  if (!box) return null;
+  const { w, h } = box, t = layer.transform, mm = MM_PER_IN / Math.max(1, dpi);
   const rings = outlineSource?.(layer, dpi);
   const outline = rings ? thinRings(rings) : undefined;
   return { x: t.x * mm, y: t.y * mm, rotation: t.rotation, w, h, ...(outline ? { outline } : {}) };
+}
+
+/**
+ * May any of the piece lie in this box (card mm)? Yes when in doubt; a no is certain. Most pieces of a card are far from whatever is asked
+ * about, and their outlines need not be worked out for that.
+ */
+export function mayReach(layer: Layer, dpi: number, box: { x0: number; y0: number; x1: number; y1: number }): boolean {
+  if (!outlineSource) return true; // (its box: as quickly worked out)
+  const r = reachSource?.(layer, dpi), rough = roughBox(layer, dpi);
+  if (r === undefined || r === null || !rough) return true;
+  // (an outline is rounded to 0.01; where it comes to nothing, the rough box counts)
+  const mm = MM_PER_IN / Math.max(1, dpi), x = layer.transform.x * mm, y = layer.transform.y * mm, far = Math.max(r, Math.hypot(rough.w, rough.h) / 2) + 0.05;
+  return x + far >= box.x0 && x - far <= box.x1 && y + far >= box.y0 && y - far <= box.y1;
 }
 
 /** The upright bounding box of a turned box (card mm). */

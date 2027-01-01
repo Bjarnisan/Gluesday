@@ -57,9 +57,11 @@ export function pileFor(
   let full: [number, number] = [w + card.clearMm + body, near[1]], fullRoom = -Infinity, fullCost = Infinity;
   for (let x = -0.9 * w; x <= 1.9 * w; x += STEP_MM)
     for (let y = -0.3 * h; y <= 1.3 * h; y += STEP_MM) {
-      if (!isClear(x, y, body, body, card)) continue;
       // the sides are in view beside the card and the working hand is on the right
       const cost = Math.hypot(x - near[0], y - near[1]) + (y < 0 || y > h ? radius : 0) + (x < 0 ? 10 : 0);
+      // (there is a free spot nearer than this: neither this one nor how full the desk is counts any more)
+      if (free && cost >= freeCost) continue;
+      if (!isClear(x, y, body, body, card)) continue;
       let room = Infinity;
       for (const p of others) room = Math.min(room, Math.hypot(x - p.x, y - p.y) - p.r - radius);
       if (room >= PILE_GAP_MM) {
