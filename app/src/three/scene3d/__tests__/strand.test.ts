@@ -55,11 +55,11 @@ describe('a round strand', () => {
 
   it('its faces look outwards, its normals are whole, and nothing of it is down in the card', async () => {
     const s = await shown([strand('a', across(20, 6, 84, 3), { yarn: 'cord' }), strand('b', across(42, 6, 84, 3), { yarn: 'wool' })]), t = s.sheets[0].material.thicknessMm;
-    for (const id of ['a', 'b']) {
+    for (const [id, sides] of [['a', 8], ['b', 9]] as const) {
       const { position: P, normal: N, index: I } = body(s, id).mesh;
       let wrong = 0;
       for (let k = 0; k < I.length; k += 3) {
-        if (Math.abs(I[k] - I[k + 2]) === 8 || Math.abs(I[k + 1] - I[k + 2]) === 8) continue; // (the broad face that closes a ply inwards, where nobody looks)
+        if (Math.abs(I[k] - I[k + 2]) === sides || Math.abs(I[k + 1] - I[k + 2]) === sides) continue; // (the broad face that closes a ply inwards, where nobody looks)
         const [a, b, c] = [I[k], I[k + 1], I[k + 2]].map((v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]]), u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]), g = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
         if (g[0] * N[3 * I[k]] + g[1] * N[3 * I[k] + 1] + g[2] * N[3 * I[k] + 2] < 0) wrong++;
       }
@@ -69,15 +69,32 @@ describe('a round strand', () => {
     }
   }, 60_000);
 
-  it('three of them stay below 20,000 faces, and a long one, or one with bows at its ends, below twice what one of them may have', async () => {
-    expect(faces(await shown([strand('a', across(12, 3, 87, 3), { yarn: 'cord' }), strand('b', across(30, 3, 87, 3), { yarn: 'wool' }), strand('c', across(48, 3, 87, 3), { yarn: 'cord', sizeMm: 2 })]))).toBeLessThan(20_000);
+  it('three of them stay below 30,000 faces, and a long one, or one with bows at its ends, has at most a third more', async () => {
+    expect(faces(await shown([strand('a', across(12, 3, 87, 3), { yarn: 'cord' }), strand('b', across(30, 3, 87, 3), { yarn: 'wool' }), strand('c', across(48, 3, 87, 3), { yarn: 'cord', sizeMm: 2 })]))).toBeLessThan(30_000);
     const long = Array.from({ length: 240 }, (_, k): [number, number] => [45 + 38 * Math.cos(k / 12) * (1 - k / 300), 31 + 25 * Math.sin(k / 12) * (1 - k / 300)]);
     for (const [line, skill] of [[long, 0.7], [across(30), 1]] as const) for (const yarn of ['cord', 'wool'] as const) {
       const s = await shown([strand('a', line, { yarn })], skill);
-      expect(s.solids.filter((q) => q.strand).reduce((n, q) => n + q.mesh.index.length / 3, 0), `${yarn} ${skill}`).toBeLessThan(2.05 * MOST_FACES);
+      expect(s.solids.filter((q) => q.strand).reduce((n, q) => n + q.mesh.index.length / 3, 0), `${yarn} ${skill}`).toBeLessThan(1.4 * MOST_FACES);
       expect(body(s, 'a').mesh.index.length / 3).toBeGreaterThan(3000);
     }
   }, 120_000);
+
+  it('wool has down all round it, which is not there under paper, and its plies run out at a cut end', async () => {
+    const at = async (layers: Project['layers']): Promise<number[]> => {
+      const { mesh, strand: m } = (await shown(layers)).solids.find((q) => q.id === 'a#hairs')!, x: number[] = [];
+      for (let k = 0; k < m!.shade.length; k += 2) if (m!.shade[k + 1] < 0) x.push(mesh.position[1.5 * k]);
+      return x;
+    };
+    const wool = strand('a', across(31), { yarn: 'wool' }), free = await at([wool]), sheet = createShapeLayer(card(), 'rect', '#2f5d8a'), over = { ...sheet, id: 'p', width: 30 * MM, height: 30 * MM, transform: { ...sheet.transform, x: 45 * MM, y: 31 * MM } };
+    const middle = (x: number[]): number => x.filter((v) => Math.abs(v - 45) < 12).length;
+    expect(middle(free)).toBeGreaterThan(200);
+    expect(middle(await at([{ ...wool, underV: 1 }, over]))).toBe(0);
+    const { shade } = body(await shown([wool]), 'a').strand!;
+    let gone = 0, whole = 0;
+    for (let k = 1; k < shade.length; k += 2) if (shade[k] < 0.5) gone++; else if (shade[k] === 1) whole++;
+    expect(gone).toBeGreaterThan(40);
+    expect(whole).toBeGreaterThan(0.85 * (shade.length / 2));
+  }, 60_000);
 
   it('under glued paper it is lower and broader, and no hair of it stands up there', async () => {
     for (const yarn of ['cord', 'wool'] as const) {

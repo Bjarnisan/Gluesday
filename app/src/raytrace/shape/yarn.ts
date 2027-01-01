@@ -179,11 +179,11 @@ export function laidLines(lines: readonly YarnLine[], sizeMm: number, to: (x: nu
 export interface Axis { at: V3[]; long: V3[]; side: V3[]; up: V3[]; s: number[]; r: number[]; /** How broad and how low its round section is there (YarnLine.rest). */ wide?: number[]; low?: number[] }
 
 /** The middle of the yarn, every STEP_MM: `to` puts a point of the line on the card, `ground` says how high that is. */
-function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, rnd: () => number, sewn = false, fit = false): Axis {
+function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, rnd: () => number, sewn = false, fit = false, apart = STEP_MM): Axis {
   const flat = l.pts.map(([x, y]) => to(x, y)), at: V3[] = [], s: number[] = [], r: number[] = [], wide: number[] = [], low: number[] = [], high: number[] = [], rest = l.rest;
   let total = 0;
   for (let i = 1; i < flat.length; i++) total += Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]);
-  const thick = waver(rnd, total, 2.6), fine = waver(rnd, total, 0.9), n = Math.max(6, Math.round(total / (sewn ? THREAD_STEP : STEP_MM))), step = total / n;
+  const thick = waver(rnd, total, 2.6), fine = waver(rnd, total, 0.9), n = Math.max(6, Math.round(total / (sewn ? THREAD_STEP : apart))), step = total / n;
   for (let i = 1, k = 0, done = 0; i < flat.length; i++) {
     const [ax, ay] = flat[i - 1], [bx, by] = flat[i], d = Math.hypot(bx - ax, by - ay);
     for (; k <= n && (k * step <= done + d || i === flat.length - 1); k++) {
@@ -254,9 +254,9 @@ export interface Twist {
   /** Cotton string: where its fur is thick and where thin. */
   gather: ((s: number) => number) | null;
 }
-export function twistOf(l: YarnLine, look: YarnLook, { Y, R, sewn, poor, cord }: ReturnType<typeof makeOf>, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, rnd: () => number): Twist {
+export function twistOf(l: YarnLine, look: YarnLook, { Y, R, sewn, poor, cord }: ReturnType<typeof makeOf>, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, rnd: () => number, apart = STEP_MM): Twist {
   const turns = (2 * Math.PI) / (Y.plies * Y.ridge * look.sizeMm);
-  const ax = axisOf(l, R, Y.wavers, to, ground, rnd, sewn, look.fit), n = ax.at.length, long = ax.s[n - 1], pull = waver(rnd, long, 9), start = rnd() * 2 * Math.PI, loose = (cord ? CORD_END : LOOSE_END) * look.sizeMm, gather = cord ? waver(rnd, long, 1.7) : null;
+  const ax = axisOf(l, R, Y.wavers, to, ground, rnd, sewn, look.fit, apart), n = ax.at.length, long = ax.s[n - 1], pull = waver(rnd, long, 9), start = rnd() * 2 * Math.PI, loose = (cord ? CORD_END : LOOSE_END) * look.sizeMm, gather = cord ? waver(rnd, long, 1.7) : null;
   // (how far it has turned at each ring)
   const wound = [start];
   for (let i = 1; i < n; i++) wound.push(wound[i - 1] + turns * (1 + Y.drift * pull(ax.s[i])) * (ax.s[i] - ax.s[i - 1]));
