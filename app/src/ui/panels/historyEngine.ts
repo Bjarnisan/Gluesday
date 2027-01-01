@@ -15,11 +15,12 @@ import { exportSize } from '../../render/capture/caps';
 import type { Project } from '../../model/types';
 import type { PreviewEngine } from './historyRender';
 
-export function createLivePreviewEngine(): PreviewEngine<Project, ImageBitmap> {
+/** `keep`: the pieces of the last picture stay for the next one. */
+export function createLivePreviewEngine(keep = true): PreviewEngine<Project, ImageBitmap> {
   const off = createOffscreenEngine(); // throws without WebGL2: the service then keeps the layout thumbnail
   const eng = off.engine;
   eng.shapes = true;
-  eng.builder.lender = engine.builder;
+  eng.builder.borrowFrom(engine.builder);
   return {
     async render(project, width) {
       await off.follow();
@@ -29,8 +30,12 @@ export function createLivePreviewEngine(): PreviewEngine<Project, ImageBitmap> {
       const blob = await eng.exportPng(scale, 'preview'); // (3D paper: fewer passes; the flat renderer draws the same)
       const bmp = await createImageBitmap(blob);
       eng.releaseGpu(); // textures of the pieces are freed after each render
+      if (!keep) eng.builder.prune(new Set());
       return bmp;
     },
-    dispose: off.dispose,
+    dispose() {
+      eng.builder.borrowFrom(null);
+      off.dispose();
+    },
   };
 }

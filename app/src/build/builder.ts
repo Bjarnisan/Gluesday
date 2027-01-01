@@ -346,20 +346,37 @@ export class LayerBuilder {
   }
 
   /**
-   * Another builder whose finished builds are used here too, where the key is the same (so it is the same build): the small pictures of the pages and of
-   * the history cut and held every piece of the card on screen a second time.
+   * Another builder whose builds are used here too, where the key is the same (so it is the same build): the small pictures of the pages and of the
+   * history cut and held every piece of the card on screen a second time. It uses what is finished here in turn, and never waits for it.
    */
-  lender: LayerBuilder | null = null;
+  private lender: LayerBuilder | null = null;
+  private readonly borrowers = new Set<LayerBuilder>();
+  /** null: no more. */
+  borrowFrom(lender: LayerBuilder | null): void {
+    this.lender?.borrowers.delete(this);
+    this.lender = lender;
+    lender?.borrowers.add(this);
+  }
+  /** The finished build of exactly this state that another builder has, and how long it took. */
+  private twin(id: string, key: string): { built: BuiltLayer; ms: number } | null {
+    for (const o of this.lender ? [this.lender] : this.borrowers) {
+      const d = o.done.get(id), built = d && d.key === key && !d.preview ? d.built : o === this.lender ? o.past.get(id, key) : null;
+      if (built) return { built, ms: o.states.get(id)?.fullMs ?? 0 };
+    }
+    return null;
+  }
   private borrow(id: string, key: string): void {
-    if (!this.lender) return;
+    if (!this.lender && !this.borrowers.size) return;
     const had = this.done.get(id);
     if (had && had.key === key && !had.preview) return;
-    const d = this.lender.done.get(id), built = d && d.key === key && !d.preview ? d.built : this.lender.past.get(id, key);
-    if (!built) return;
+    const t = this.twin(id, key);
+    if (!t) return;
     this.retire(id, had);
-    this.done.set(id, { key, built, gen: ++this.generation, preview: false });
+    this.done.set(id, { key, built: t.built, gen: ++this.generation, preview: false });
+    // (what it took: a layer slow to build gets quick looks while it is dragged)
+    if (t.ms) this.stateOf(id).fullMs = t.ms;
     queueMicrotask(() => {
-      if (this.done.get(id)?.built === built) this.listeners.forEach((f) => f(id, built));
+      if (this.done.get(id)?.built === t.built) this.listeners.forEach((f) => f(id, t.built));
     });
   }
 
@@ -746,6 +763,8 @@ export class LayerBuilder {
     const current = this.states.get(id) === st && st.running === run;
     if (current) st.running = null;
     const cancelled = err instanceof BuildCancelledError || run.ctl.signal.aborted;
+    // (both made it at the same time: one of the two is kept)
+    if (built && !run.preview && !cancelled) built = this.twin(id, run.key)?.built ?? built;
     if (built && !cancelled && this.states.get(id) === st) {
       const d = this.done.get(id);
       const isTarget = run.key === st.target;
