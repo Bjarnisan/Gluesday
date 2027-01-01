@@ -259,7 +259,7 @@ export const CLASS_CAL: Readonly<Record<DetailClass, { alb: number; h: number; t
 export const PAPER_GAIN: Partial<Record<PaperTypeId, number>> = {
   printer: 1.5,
   construction: 1.6,
-  felt: 1.6,
+  felt: 1.4,
   cardstock: 0.67,
   newspaper: 0.75,
   magazine: 0.64,
