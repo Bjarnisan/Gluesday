@@ -13425,7 +13425,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 ## Rows from team/installer, 1 Jan: setup program and updates
 
-**NFR-212 · Gluesday says when there is a newer version** - *Met* (not tried against GitHub itself: there is no release yet) - stated (owner: "Can you make an installer and auto checking for updates?")
+**NFR-212 · Gluesday says when there is a newer version** - *Met* (the first release is there since 1 Jan, v1.1.1; an update from it waits for the next one) - stated (owner: "Can you make an installer and auto checking for updates?")
 
 - The helper asks the latest release of the one repository at most once in 24 hours, in a thread of its own, 6 s at most, some seconds after the card stands there; nothing waits for it. It sends a plain User-Agent "Gluesday" and nothing about the user or the computer. No release, no network or an odd answer: nothing is said, one line in `server.log`.
 - The page: a notice by the version line, "Version 1.1 is ready" with Update and Later; after Later a quiet line, for that version. Help > Look for new versions (on by default) and Look now; menus do not follow the level, so both are there at Simple too. Versions are compared as numbers; an older or equal one is never offered. A copy from Git is told to double-click update.bat.
@@ -13442,13 +13442,13 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Check: `app/src/ui/update/__tests__/updates.test.tsx`, `scripts/installer/e2e.ps1`.
 - A file that a virus scanner or the search index holds for a moment is tried again for about 1.5 s (`backend/swap.py`): the note of a newer version, and every save of a card. Before, such a save failed at once, and a newer version was told a day late.
 
-**NFR-215 · One setup file installs Gluesday, without administrator and without anything else** - *Partly met* (x64 tried with the real Python 3.14.11 and packages, in test folders only: nothing was installed for real; the ARM64 setup is built and its file headers read, but it was never started; not signed) - stated (same words)
+**NFR-215 · One setup file installs Gluesday, without administrator and without anything else** - *Partly met* (x64 tried with the real Python 3.14.11 and packages, in test folders only: nothing was installed for real; both setups were installed, updated and removed on GitHub's own x64 and ARM computers for v1.1.1; not yet on the owner's; not signed) - stated (same words)
 
 - `Gluesday-Setup-x64.exe` / `-arm64.exe`: window and `/quiet /dir= /nostart`; start menu, optional desktop shortcut, row under Installed apps with Remove; cards in Documents\Gluesday; cards of a Git copy are offered and copied, never moved or written over. Removing never removes cards and says where they are. Over an older version: only the helper of that folder is stopped, the new files take the old ones' place at the end, and any failure leaves the old version whole. The AI part is not in it.
 - From the double-click to the page being answered: 1.2 to 1.6 s, as `start.bat` of a copy from Git on the same computer; now and then a start of the installed copy took 6 to 9 s (cause not found).
 - Check: `scripts/installer/e2e.ps1` (install, save, update, broken and damaged setup, file in use, remove).
 
-**NFR-216 · A release is made from its tag and carries nothing of the builder's computer** - *Partly met* (the way on GitHub was not run before the first tag) - deduced
+**NFR-216 · A release is made from its tag and carries nothing of the builder's computer** - *Met* (v1.1.1, 1 Jan: built, tried on both kinds of computer and released from its tag) - deduced
 
 - `scripts/installer/build.ps1`: parts checked against SHA-256s in the repository, no download, version from `app/package.json`, licences of all that is carried in `LICENSES.txt`, stops when the payload holds the Windows user name or the source folder. Files that come unchanged out of a pinned zip or wheel are not searched for it: the first run on GitHub (v1.1.0, 1 Jan) stopped at a wheel made at GitHub, which holds the name of GitHub's own user. So v1.1.0 has no setup.
 - `.github/workflows/release.yml`: a tag `v1.2.0` builds both setup files on GitHub from that commit, tries each from install to removal on a computer of its own kind (x64, ARM), and only then makes the release; a change of these files on `main` is built and tried the same way, without a release. What comes from outside is pinned to commits and SHA-256s; only the last job may write.
