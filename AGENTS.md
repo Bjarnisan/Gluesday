@@ -20,6 +20,8 @@ out in a worker: cut, print, relief) > one of three views, `engine/renderModes.t
 `three/mode.ts` (3D paper), `raytrace/RayRenderer.ts` (photos). 3D paper and photos share one scene: `three/scene3d/build.ts`,
 `raytrace/fromScene3d.ts`. What a card is made of: `model/types.ts`. Saving and opening: `project/zip.ts`.
 
+The setup program and releases: `scripts/installer` (its README; the check for updates is `backend/updates.py`, `app/src/ui/update`).
+
 ## Folders of `app/src`
 Card and program
 - `model` what a card is: types, papers, glues, skill, defaults; pure, no screen. `state` the store and the actions on it.

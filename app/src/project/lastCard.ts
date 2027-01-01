@@ -11,6 +11,8 @@ export interface LastCard {
 }
 
 export const LAST_CARD_KEY = 'gluesday.lastCard';
+/** This window only: "Update" is about to load the page again, and this card is to come back without a question (NFR-209). */
+export const REOPEN_KEY = 'gluesday.reopen';
 
 /** Names as Windows sees them: large and small letters are the same file. */
 export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
