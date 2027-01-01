@@ -1051,6 +1051,11 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - **Nothing keeps an earlier card**: a key that is kept names its objects and does not hold them (`Renderer.ts` `named`), a sum keeps of its card only what it compares (`sumMask.ts` `seenOf`), a
   finished job is let go. The small pictures of the pages and of the history use the builds of the card on screen and it uses theirs (`LayerBuilder.borrowFrom`): same key, same build.
   `tests/perf/changes3d.mjs --memory yes` tells what the page holds after each change, `--heap <change>` who holds it.
+- **What the time until a change is seen is made of** tells `tests/perf/changes3d.mjs --when yes` (`whenBook.mjs`): the pieces (by the workers), then the scene, then what is made ready. To keep it short:
+  the cut of a piece that is as it was cut stays with its build (`build/builder.ts` `own`), so that it only burns; burnt pieces are browned by the workers while others are still being cut
+  (`ThreeRenderer.layerBuilt`, `singeAsk`); outlines are cut by each other along their rims only (`geometry/coverRuns.ts`); a builder puts the other pages of a folded card aside (`SceneBuilder.turnTo`) and can
+  begin with what another has made (`startFrom`); the table in the look from the side is not painted while pieces are still coming (`useTiltedDesk.ts`). An engine off screen that is done for now keeps
+  nothing of the card (`Engine.putAway`).
 - **A strip picture in 3D** has its scene built in steps when nothing else waits (`ThreeRenderer.readyFile`), its hot glue awaited from the workers (`follow.ts`), which is what a file
   presses itself. **The table in the look from the side** (`desk/ui/useTiltedDesk.ts`) is painted in steps, one painting at a time; `desk/ready.ts` has it made before the look begins.
 - **The torn edge of a card** is made beside the page for every view: `build/cardEdgeSoon.ts` asks a piece worker for the outline and its distances, and what calls `cardOutline` or `cardEdgeField`
