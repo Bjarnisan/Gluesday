@@ -5,6 +5,7 @@
  */
 import { memoryOf, ownCopy } from '../memory';
 import { battery } from '../../util/battery';
+import { littleMemory } from '../../util/littleMemory';
 import { keepThin, thinKept } from '../../three/scene3d/burntSheet';
 import type { EdgeFire } from '../../three/scene3d/edgeFire';
 import type { Mesh3D, Scene3D, Sheet3D } from '../../three/scene3d/types';
@@ -19,8 +20,8 @@ import { askedOf, sheetWork, type SheetAsk, type SheetGot } from './sheetWork';
 
 export type SheetsBeside = Crew<SheetAsk, SheetGot>;
 /** One, and on a computer with more than four cores two: the page makes sheets as well, and each has a heap of its own. On four cores a second one saved a twentieth of the time. */
-export const makers = (cores: number, onBattery: boolean): number => (cores > 4 && !onBattery ? 2 : 1);
-export const sheetsBeside = (count = makers((globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator?.hardwareConcurrency ?? 4, battery().on()), make = (i: number): Worker => new Worker(new URL('./sheets.worker.ts', import.meta.url), { type: 'module', name: `photo-sheets-${i}` })): SheetsBeside => crew(count, make);
+export const makers = (cores: number, onBattery: boolean, little = false): number => (cores > 4 && !onBattery && !little ? 2 : 1);
+export const sheetsBeside = (count = makers((globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator?.hardwareConcurrency ?? 4, battery().on(), littleMemory()), make = (i: number): Worker => new Worker(new URL('./sheets.worker.ts', import.meta.url), { type: 'module', name: `photo-sheets-${i}` })): SheetsBeside => crew(count, make);
 
 /** The cut sides, kept as long as the mesh of the sheet they are on; and as they are where fire took the paper. */
 export const edges = new WeakMap<object, EdgeBody>(), unbrokenEdges = new WeakMap<object, EdgeBody>();

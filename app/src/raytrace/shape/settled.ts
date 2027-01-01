@@ -1,4 +1,9 @@
-/** Sheets of a photo as they settled, kept by a sign of all that went in (beside.ts says what for). */
+/**
+ * Sheets of a photo as they settled, kept by a sign of all that went in: the sheet itself and the heights under it. So a studio that is opened anew (the
+ * calendar or the card, after a restart of the graphics card), the card built again once its hot glue is laid, a door cut out of it: only a sheet that
+ * changed, or that lies on one that did, is settled again. It takes 4 bytes a point, 7 MB for a card of 149 layers, and is let go when the photo's
+ * window closes or it is another card (photo/job.ts).
+ */
 import type { Plate } from './plate';
 
 /** Bytes kept at most: far more than a card needs. */

@@ -4,6 +4,10 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { everyKind } from '../../../harness/scenes/everyKind';
+import { encodeSheet } from '../../../crumple/format';
+import { startBake } from '../../../crumple/maps';
+import { CREASE_MIME } from '../../../crumple/record';
+import { makeSheet } from '../../../crumple/sim';
 import { createShapeLayer } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
@@ -12,11 +16,12 @@ import { sameBits } from '../../../three/scene3d/build';
 import { cutOut, heightsAt, putBack } from '../../../three/scene3d/apart';
 import { latticeUnder, makeGrid } from '../../../three/scene3d/heightfield';
 import { memoryOf } from '../../memory';
-import type { Workers } from '../beside';
 import { laid } from '../lay.worker';
 import { LIFE } from '../life';
-import { sceneBeside, type SceneJob } from '../sceneBeside';
-import { forgetSettled } from '../settled';
+import { sceneBeside, settlers, type SceneJob, type Workers } from '../sceneBeside';
+import { forgetSettled, settledBytes } from '../settled';
+import { makers } from '../sheetsBeside';
+import { littleMemory } from '../../../util/littleMemory';
 
 // (the grain of the paper under the pens is baked on a canvas, which node has none of)
 vi.mock('../../../build/marks/tooth', () => ({ toothSampler: () => (x: number, y: number, o: { tooth: number }) => void (o.tooth = Math.sin(40 * x) * Math.cos(40 * y)) }));
@@ -134,8 +139,65 @@ describe('sheets of a photo that workers and the page lay together', { timeout: 
     const sheets = asked.filter((a) => a.lay).length;
     asked = []; waiting = [];
     expect(same(built(sceneBeside(4, () => pretend()), () => 0, { eager: true }), was)).toBe(true);
+    // (and it is let go when the photo's window closes)
+    expect(settledBytes()).toBeGreaterThan(0);
+    forgetSettled();
+    expect(settledBytes()).toBe(0);
     // (those that lie on something and settle at all take it along)
     expect(asked.filter((a) => a.known > 0).length).toBeGreaterThan(sheets / 3);
+  });
+});
+
+describe('sheets that workers lay on a card that is no plain rectangle', { timeout: 180000 }, () => {
+  /** The card changed, as the page alone makes it. */
+  const changed = async (change: (p: Project) => void): Promise<{ of: RenderInput; page: Scene3D }> => {
+    const p = structuredClone(card);
+    change(p);
+    const { engine } = await import('../../../engine/Engine');
+    for (const l of p.layers) await engine.builder.ensure(p, l);
+    const of = engine.renderInput(p);
+    return { of, page: new SceneBuilder().build(of, { photo: LIFE }) };
+  };
+  it('a heart with a torn edge: what reaches over its edge is trimmed there', async () => {
+    const { of, page } = await changed((p) => { p.background = { ...p.background, edge: 'torn', shape: { v: 1, kind: 'heart' } }; });
+    expect(same(page)).toBe(false);
+    expect(same(built(sceneBeside(4, () => pretend()), (n) => n - 1, { eager: true, of }), page)).toBe(true);
+    expect(asked.filter((a) => a.lay).length).toBeGreaterThan(5);
+  });
+  it('a crumpled card: the pieces that were on it have its folds, the others lie on them; turned over as well', async () => {
+    const W = (card.canvas.widthPx * 25.4) / card.canvas.dpi, H = (card.canvas.heightPx * 25.4) / card.canvas.dpi;
+    const sheet = makeSheet(W, H, 4, 1), N = sheet.mat.length / 2, n = sheet.bend.length / 4, z = new Float32Array(N);
+    for (let i = 0; i < N; i++) z[i] = Math.abs(((sheet.mat[i * 2] + 0.4 * sheet.mat[i * 2 + 1] + 500) % 24) - 12) * 0.35;
+    await startBake('cr_ridges', new Blob([encodeSheet({ ...sheet, z, off: new Float32Array(N * 2), peak: new Float32Array(n), rest: new Float32Array(n), core: { w: 1, h: 1, data: new Uint8Array(1) } }) as Uint8Array<ArrayBuffer>], { type: CREASE_MIME }));
+    for (const page of ['front', 'back'] as const) {
+      waiting = []; asked = [];
+      const { of, page: own } = await changed((p) => {
+        // (workers help with one that has many pieces)
+        for (let i = p.layers.length; i < 42; i++) {
+          const l = createShapeLayer(p, 'star', '#a04030');
+          Object.assign(l, { id: `more-${i}`, seed: i });
+          Object.assign(l.transform, { x: p.canvas.widthPx * (0.1 + 0.02 * i), y: p.canvas.heightPx * (0.15 + 0.018 * i), rotation: 11 * i, scale: 0.3 });
+          p.layers.push(l);
+        }
+        const at = Object.fromEntries(p.layers.filter((_, i) => i % 2).map((l) => [l.id, { x: l.transform.x, y: l.transform.y, rotation: l.transform.rotation, scale: l.transform.scale }]));
+        p.crease = { v: 1, sheets: ['cr_ridges'], relief: 1, page, at } as unknown as Project['crease'];
+      });
+      expect(same(built(sceneBeside(4, () => pretend()), (k) => k - 1, { eager: true, of }), own), page).toBe(true);
+      expect(asked.filter((a) => a.lay).length, page).toBeGreaterThan(8);
+    }
+  });
+});
+
+describe('how many work beside the page', () => {
+  it('two cores are left to the program; two at most on the battery, one where there is little memory', () => {
+    expect([1, 2, 4, 6, 16].map((c) => settlers(c, false))).toEqual([1, 1, 2, 4, 4]);
+    expect([1, 4, 16].map((c) => settlers(c, true))).toEqual([1, 2, 2]);
+    expect([4, 16].map((c) => settlers(c, false, true))).toEqual([1, 1]);
+    expect([makers(16, false), makers(16, false, true)]).toEqual([2, 1]);
+  });
+  it('little memory is what the browser says it is, not what it does not say', () => {
+    expect([0.5, 4, 8, 32].map((gb) => littleMemory(gb))).toEqual([true, true, false, false]);
+    expect(littleMemory()).toBe(false);
   });
 });
 

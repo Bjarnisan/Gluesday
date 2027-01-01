@@ -4,14 +4,18 @@
  * gets no more of the card than the heights under this one sheet.
  */
 import type { BuiltPiece } from '../../build/types';
+import type { CreasePart } from '../../crumple/heights';
 import type { Ring } from '../../geometry/polygon';
 import type { Layer } from '../../model/types';
 import type { Grid } from './heightfield';
-import type { Creases } from './photo';
+import type { Creases, FoldPart } from './photo';
+import type { PackedRim } from './rim';
 import type { Tri2D } from './triangulate';
 import type { Mesh3D, Solid3D } from './types';
 
 export interface Box { x0: number; y0: number; x1: number; y1: number }
+
+export interface Trimmed { clipped: Ring[]; key: string }
 
 /** A part of a lattice: its numbers from cell i, j on. */
 export interface Cut { of: Omit<Grid, 'z'>; i: number; j: number; w: number; h: number; ground: Float32Array; bare: Float32Array }
@@ -36,6 +40,11 @@ export interface LayAsk {
   land: Cut;
   /** Of the builder: build.ts. */
   hand: { photoKey: string; strips: { id: string; key: string; F: LayAsk['frame']; hu: number; hv: number }[]; rimmed: boolean; foiled: number | null; handling: number; cardMm: number };
+  /** The edge of a card with a shape, and how the outlines of this piece were trimmed there, one after the other (build.ts trim). */
+  rim: PackedRim | null;
+  /** On a crumpled card: its creases under this sheet, and whether the piece was on it then. */
+  crease: { key: string; creased: boolean; heights: CreasePart; folds: FoldPart } | null;
+  trims: Trimmed[];
   /** Its triangles, if it has been laid before. */
   tri: { value: Tri2D | null } | null;
   settled: Settled[];

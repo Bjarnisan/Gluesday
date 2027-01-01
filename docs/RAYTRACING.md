@@ -527,8 +527,10 @@ with the processor almost fully taken by other programs; they have not been repe
   one, with a pause every 16 ms (`breathe`; what is in hand is finished first, so a step should stay under 30; a frame is waited
   for only when none was drawn for a while). The sheets of the scene are laid by workers and the page together (`shape/sceneBeside.ts`): a worker gets
   the piece, its layer and the heights under it as plain data and lays it with the same builder (`three/scene3d/apart.ts`, `layApart`); which
-  sheets may be laid at the same time says `three/scene3d/abreast.ts`. Not for a card with a shape or creases: those the page lays, and workers only
-  settle them. What the tracer needs of each
+  sheets may be laid at the same time says `three/scene3d/abreast.ts`. The edge of a card with a shape goes along
+  (`rim.ts`, `packRim`), and so do the creases under the piece on a crumpled card, if it has 40 layers or more (`crumple/heights.ts`, `part`); the page
+  lays the sheets of a crumpled card that is wet, pinched or poked as well. Each worker has a memory of its own, some 120 MB: so the idle workers that
+  made the pieces are sent home first (`build/worker/pool.ts`, `goHome`), and a computer that says it has 4 GB or less gets one (`util/littleMemory.ts`). What the tracer needs of each
   sheet (`shape/sheetWork.ts`: its face, its cut side, what fire did to it) is made by workers and the page together, whoever is free, longest first
   (`shape/sheetsBeside.ts`, `shape/crew.ts`); the scene is the same to the last bit whoever made what. Before a picture is read back from the graphics card, `painted` waits until it is finished, and
   all films are read into one buffer: both used to stop the page for a second and more (waiting, and collecting garbage). To see what stops
