@@ -41,9 +41,9 @@ export const creaseReach = (much: number): number => 8 + 6 * clamp01(much);
 const ROUND_MM = 0.25;
 /**
  * A crease through a shut card, on the leaf that the hand did not press: its ridge is rounder, and fewer of its fibres broke. `high`: how high it stands
- * against the one it comes from. In the hollow of the other leaf it is pressed a little less deep; a leaf that has to go over the other's ridge cannot be lower.
+ * against the one it comes from: in the hollow of the other leaf it is pressed a little less deep.
  */
-export const SOFT = { roundMm: 0.5, fibres: 0.8, held: 0.07, high: { under: 0.88, over: 1 } } as const;
+export const SOFT = { roundMm: 0.5, fibres: 0.8, held: 0.07, high: 0.88 } as const;
 /** In a valley the fibres are pressed together, not broken: so much of the line is seen there. */
 const DIP_LINE = 0.3;
 
@@ -78,7 +78,7 @@ function folds(p: Pinch, ax: number, ay: number, bx: number, by: number): Fold[]
   const main: Fold = {
     ax, ay, ux: (bx - ax) / len, uy: (by - ay) / len, len, on: p.seen?.on ?? [0, 0],
     off: mess > 0 ? (u) => way * (amp * 3.5 * fbm2D(u / 26 + phase, 0.5, seed, 1, 1) + fine * 2 * fbm2D(u / 5 + phase, 7.5, seed ^ 5, 1, 1)) : () => 0,
-    slope: creaseSlope(p.much) * (soft ? SOFT.high[soft] : 1),
+    slope: creaseSlope(p.much) * (soft ? SOFT.high : 1),
     // (no sheet gives the same to both sides)
     left: creaseReach(p.much) * (0.8 + 0.15 * r()), right: creaseReach(p.much) * (1.1 + 0.25 * r()),
     seed, much: clamp01(p.much), mess, faint: 1, round: soft ? SOFT.roundMm : ROUND_MM, fibres: (soft ? SOFT.fibres : 1) * (p.seen?.dip ? DIP_LINE : 1), held: soft ? SOFT.held : 0, way,

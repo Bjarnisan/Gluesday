@@ -291,7 +291,7 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const joint = foldPush(b, page, move);
   return (ox, oy, over, onx, ony, nz, p, n) => {
     let h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
-    const near = joint ? joint.near(ox, oy) : 0, [mine, shared] = near ? joint!.at(ox, oy, near) : NO_JOINT;
+    const near = joint ? joint.near(ox, oy) : 0, [mine, shared, level] = near ? joint!.at(ox, oy, near) : NO_JOINT;
     h -= mine;
     if (mark) {
       // (the face only: the other rim of the board's cut edge belongs to the back)
@@ -339,30 +339,32 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
       tn[0] = front ? -nx : nx; tn[1] = ny; tn[2] = front ? -nz2 : nz2;
       move(front ? Wc - x : x, y, front ? -t - h : h, tn[0], tn[1], tn[2], p, n);
     }
-    if (shared) for (let i = 0; i < 3; i++) p[i] += shared * joint!.by[i];
+    if (shared || level) for (let i = 0; i < 3; i++) p[i] += shared * joint!.by[i] + level * joint!.out[i];
   };
 }
 
 /** Within so many mm of the fold a panel goes over from its own height to what it has in common with the other. */
-const JOINT_MM = 7, JOINT_EASE = 0.2, NO_JOINT: readonly [number, number] = [0, 0];
+const JOINT_MM = 7, JOINT_EASE = 0.2, NO_JOINT: readonly [number, number, number] = [0, 0, 0];
 /**
  * Where a crease goes through both leaves (dents.ts atFold) it meets itself at the fold: what is out on the one page is in on the page across it. Shut, that
  * is one and the same way, and the fold goes with it. Half open it is two, so along the fold both panels are moved by one and the same vector, the one that
  * gives either its height as nearly as both can have theirs (as the fold of a crumpled card, raytrace/shape/standing.ts pushed). Lying open there is none:
- * the fold stays straight, and the crease comes down to it from either side. Undefined: no crease there.
+ * the fold stays straight, and the crease comes down to it from either side. A crease that runs straight over the fold of the open card is out on both pages: lying
+ * open the fold goes with it, half open as far as both can, and shut it is pressed flat. Undefined: no crease there.
  */
-function foldPush(b: Book, page: PageId, move: Map3): { near: (x: number, y: number) => number; at: (x: number, y: number, near: number) => readonly [number, number]; by: V3 } | undefined {
+function foldPush(b: Book, page: PageId, move: Map3): { near: (x: number, y: number) => number; at: (x: number, y: number, near: number) => readonly [number, number, number]; by: V3; out: V3 } | undefined {
   const out = b.dents?.[page]?.atFold;
   if (!out) return undefined;
   const { Wc, Hc } = bookSize(b), way = page === 'inside-left' || page === 'inside-right' ? 1 : -1, q: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
   // (the swinging panel's normal, away from the round of the fold; the resting one's is straight up or down)
   move(Wc / 2, -Hc / 2, 0, 0, 0, way, q, n);
-  const apart = 1 - n[2] * way, share = ((page === 'front' || page === 'inside-left' ? 1 : -1) * apart) / (apart * apart + JOINT_EASE), [ex, ey] = OUTWARD[b.fold][page];
+  const together = 1 + n[2] * way, level = together / (together * together + JOINT_EASE * (1 - together / 2)), apart = 1 - n[2] * way, share = ((page === 'front' || page === 'inside-left' ? 1 : -1) * apart) / (apart * apart + JOINT_EASE), [ex, ey] = OUTWARD[b.fold][page];
   return {
     near: (x, y) => 1 - ease(runOut(b, page, x, y, b.crease) / JOINT_MM),
-    // (what is taken off its own height, and what is given along `by`)
-    at: (x, y, near) => { const s = runOut(b, page, x, y, b.crease), fx = x - s * ex, fy = y - s * ey; return [(s < -AT_FOLD_MM ? -near : near) * out.own(fx, fy), near * out.both(fx, fy)]; },
+    // (what is taken off its own height, what is given along `by`, and what along `out`)
+    at: (x, y, near) => { const s = runOut(b, page, x, y, b.crease), fx = x - s * ex, fy = y - s * ey, open = near * out.open(fx, fy); return [(s < -AT_FOLD_MM ? -near : near) * out.shut(fx, fy) + open, near * out.both(fx, fy), open]; },
     by: [share * n[0], share * n[1], share * (n[2] - way)],
+    out: [level * n[0], level * n[1], level * (n[2] + way)],
   };
 }
 
@@ -862,7 +864,7 @@ function heights(b: Book, page: PageId): Float32Array {
   const dent = b.dents?.[page], { Hc } = bookSize(b);
   if (dent) for (let a = 0; a < Math.min(out.length, Wc); a += 1) for (let along = 0; along <= Hc; along += 2) {
     const [x, y] = b.fold === 'side' ? [page === 'inside-left' ? b.W - a : a, -along] : [along, page === 'inside-left' ? a - b.H : -a];
-    out[a] = Math.max(out[a], dent.z(x, y));
+    out[a] = Math.max(out[a], dent.apart(x, y));
   }
   return out;
 }

@@ -39,7 +39,7 @@ export const BURN_MET = 1 as const;
 export const TAPE_CHARS = 1 as const;
 /** Creases of a crumpled card that throw shadows and catch the light (crumple/record.ts). */
 export const CREASE_LIT = 1 as const;
-/** A crease on a folding card that goes through both its leaves (model/foldCreases.ts). */
+/** A crease on a folding card that goes on beyond its fold (model/foldCreases.ts). */
 export const CREASE_ACROSS = 1 as const;
 /** A flattened-out piece from the desk: short ridges and uneven faces (build/crumpledPiece.ts). */
 export const FROM_DESK_FOLDS = 2 as const;

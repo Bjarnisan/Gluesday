@@ -1,4 +1,7 @@
-/** A crease that a folding card got while it was shut goes through both its leaves: where each page shows it, and that the leaves lie in each other and stay joined (CUT-227, Pinch.across). */
+/**
+ * A crease on a folding card goes on beyond its fold (CUT-227, Pinch.across): one put on the outside goes through both leaves of the shut card, one put on an inside
+ * page straight over the fold of the open one. Where each page shows it, that the leaves lie in each other, and that they stay joined.
+ */
 import { describe, expect, it } from 'vitest';
 import { olderLook, toNewestLook } from '../../project/newestLook';
 import { normalizeProject } from '../../project/zip';
@@ -25,6 +28,8 @@ function card(fold: FoldKind, page: PageId, across = true, skill = 0.5, folder =
 }
 const FOLDS = ['side', 'top'] as const;
 const every = FOLDS.flatMap((fold) => PAGE_IDS.map((page) => [fold, page] as const));
+/** Put on the outside: through the shut card. On an inside page: over the fold of the open one. */
+const outside = every.filter(([, page]) => page === 'front' || page === 'back'), within = every.filter(([, page]) => page !== 'front' && page !== 'back');
 /** A spot `s` mm from the fold, `v` of the way along it as the page `on` has it; and the same spot of the sheet as the page across has it, beyond its own edge. */
 function spot(fold: FoldKind, page: PageId, s: number, v: number, W: number, H: number): [number, number] {
   const e = HINGE_EDGE[fold][page];
@@ -35,9 +40,9 @@ const along = (fold: FoldKind, a: PageId, b: PageId): ((v: number) => number) =>
 const shapeOf = (p: Project, page: PageId) => cardPinches(pageProject(p, page))!;
 
 describe('the crease on the four pages', () => {
-  it.each(every)('%s fold, from the %s: on the page across the fold it is the mirror image about the fold, a valley, over its whole length', (fold, page) => {
+  it.each(outside)('%s fold, from the %s: on the page across the fold it is the mirror image about the fold, a valley, over its whole length', (fold, page) => {
     const { p, W, H } = card(fold, page), to = ACROSS[page], here = shapeOf(p, page), there = shapeOf(p, to), half = along(fold, page, to), far = fold === 'side' ? W : H;
-    const k = page === 'front' || page === 'back' ? SOFT.high.under : SOFT.high.over;
+    const k = SOFT.high;
     for (const s of [0, 1, 10, 30, far / 2, far - 20, far - 1, far]) {
       let high = 0, at = 0, low = 0, lowAt = 0;
       for (let v = 0.2; v < 0.9; v += 0.0005) {
@@ -53,7 +58,7 @@ describe('the crease on the four pages', () => {
     }
   });
 
-  it.each(every)('%s fold, from the %s: a ridge on the page that looks the same way when it is shut, a valley on the other faces of both leaves', (fold, page) => {
+  it.each(outside)('%s fold, from the %s: a ridge on the page that looks the same way when it is shut, a valley on the other faces of both leaves', (fold, page) => {
     const { p, W, H } = card(fold, page), twin = SAME_WAY[page], here = shapeOf(p, page), same = shapeOf(p, twin), back = shapeOf(p, OTHER_FACE[page]), far = shapeOf(p, OTHER_FACE[twin]);
     const a = along(fold, page, OTHER_FACE[page]), c = along(fold, page, ACROSS[page]);
     expect(OTHER_FACE[twin]).toBe(ACROSS[page]);
@@ -111,6 +116,48 @@ const sheetSpot = (fold: FoldKind, out: boolean, u: number, v: number, W: number
   const [page, x, y] = inside;
   return [OTHER_FACE[page], ...((fold === 'side' ? [W - x, y] : near ? [x, H - y] : [W - x, y]) as [number, number])];
 };
+describe('a crease put on an inside page, the card lying open', () => {
+  it.each(within.flatMap(([fold, page]) => [1, 0.5, 0].map((folder) => [fold, page, folder] as const)))('%s fold, from the %s, folded by a hand of %s: one straight line over the fold to the far edge, a ridge inside and a valley outside', (fold, page, folder) => {
+    const { p, W, H } = card(fold, page, true, 1, folder), along = fold === 'side' ? H : W, size = fold === 'side' ? W : H, shapes = Object.fromEntries(PAGE_IDS.map((q) => [q, shapeOf(p, q)])) as Record<PageId, ReturnType<typeof shapeOf>>;
+    const z = (out: boolean, u: number, v: number): number => { const [q, x, y] = sheetSpot(fold, out, u, v, W, H); return shapes[q].z(x, y); };
+    const ridge: [number, number, number][] = [];
+    for (const u of [-size, -size + 1, -size / 2, -10, -1, -0.01, 0.01, 1, 10, size / 2, size - 1, size]) {
+      let high = 0, at = 0;
+      for (let v = 0.02 * along; v < 0.98 * along; v += 0.05) {
+        const h = z(false, u, v);
+        expect(h).toBeGreaterThanOrEqual(0);
+        if (h > high) (high = h), (at = v);
+      }
+      for (const dv of [-3, 0, 2]) expect(z(true, u, at + dv), `${u}`).toBeCloseTo(-z(false, u, at + dv), 6);
+      ridge.push([u, at, high]);
+    }
+    const [a, b] = [ridge[0], ridge[ridge.length - 1]], tilt = (b[1] - a[1]) / (b[0] - a[0]);
+    expect(Math.abs(tilt)).toBeGreaterThan(0.1);
+    for (const [u, at, high] of ridge) {
+      expect(Math.abs(at - a[1] - tilt * (u - a[0])), `${u}`).toBeLessThan(0.15);
+      expect(high, `${u}`).toBeGreaterThan(0.97 * ridge[2][2]);
+    }
+  });
+
+  it('by a clumsy hand it goes over the fold without a step, and its broken fibres too', () => {
+    for (const fold of FOLDS) {
+      const { p, W, H } = card(fold, 'inside-left', true, 0), along = fold === 'side' ? H : W, at = (u: number, v: number, what: 'z' | 'line'): number => { const [q, x, y] = sheetSpot(fold, false, u, v, W, H); return shapeOf(p, q)[what](x, y); };
+      let most = 0;
+      for (let v = 0.2 * along; v < 0.8 * along; v += 0.5) most = Math.max(most, Math.abs(at(-0.001, v, 'z') - at(0.001, v, 'z')));
+      expect(most, fold).toBeLessThan(0.01);
+    }
+  });
+
+  it('one that does not come to the fold stays on its leaf', () => {
+    for (const fold of FOLDS) for (const page of ['inside-left', 'inside-right'] as const) {
+      const { p } = card(fold, page), at = switchPage(p, page), { widthPx: w, heightPx: h } = at.canvas, one = at.pinches!.list[0], q = switchPage({ ...at, pinches: { v: 1, list: [{ ...one, x: 0.3 * w, y: 0.4 * h, x2: 0.7 * w, y2: 0.6 * h }] } }, 'front');
+      expect(pageProject(q, ACROSS[page]).pinches).toBeUndefined();
+      expect(pageProject(q, SAME_WAY[page]).pinches).toBeUndefined();
+      expect(pageProject(q, OTHER_FACE[page]).pinches!.list).toHaveLength(1);
+    }
+  });
+});
+
 describe('a fold off the middle and askew', () => {
   it('a flat page shows the turn without a smudge, and rests on its valleys', () => {
     const { p, W, H } = card('side', 'front', true, 1, 0.5), b = card('side', 'front', true, 1, 1);
@@ -165,11 +212,13 @@ describe('the folded card', () => {
       }
       expect(gap, pose).toBeLessThan(0.02);
       // (lying open the fold stays straight, and the crease comes down to it from either side)
-      if (pose === 'open') expect(out, pose).toBeLessThan(0.1); else expect(out, pose).toBeGreaterThan(0.4);
+      // (one that runs straight over the fold of the open card goes over it at its full height, and is pressed flat there when the card is shut)
+      const level = page === 'inside-left' || page === 'inside-right';
+      if (pose === (level ? 'shut' : 'open')) expect(out, pose).toBeLessThan(level ? 0.35 : 0.1); else expect(out, pose).toBeGreaterThan(level && pose === 'open' ? 0.9 : 0.4);
     }
   });
 
-  it.each(hands)('%s fold, a crease on the %s, folded by a hand of %s: shut, the two leaves lie in each other, and the same way up', (fold, page, folder) => {
+  it.each(hands.filter(([, page]) => page === 'front' || page === 'back'))('%s fold, a crease on the %s, folded by a hand of %s: shut, the two leaves lie in each other, and the same way up', (fold, page, folder) => {
     const { p, W, H } = card(fold, page, true, 0.5, folder), b = book(p, fold), flat = book({ ...p, pinches: undefined, opening: { ...p.opening!, parked: {} } }, fold);
     const pose = { theta: 0, lag: 0, stand: 0, flip: 0 }, now = placedPages(b, pose), was = placedPages(flat, pose), q: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
     const up = (of: typeof now, from: typeof b, on: PageId, x: number, y: number): V3 => { of(on)(x, -y, from.dents?.[on]?.z(x, -y) ?? 0, 0, 0, 1, q, n); return [...q]; };
@@ -187,6 +236,8 @@ describe('the folded card', () => {
       most = Math.max(most, gap); least = Math.min(least, gap); moved = Math.max(moved, own);
       if (own > 0.5) tight = Math.max(tight, gap);
     }
+    // (and nothing of it holds the card open: it shuts as far as a card without)
+    expect(reachOf(p, b).shut).toBeCloseTo(reachOf(p, flat).shut, 6);
     expect(moved, 'the lower leaf goes with it').toBeGreaterThan(0.6);
     expect(least, 'neither goes into the other').toBeGreaterThan(-0.1);
     expect(tight, 'nor stands off it').toBeLessThan(0.45);
