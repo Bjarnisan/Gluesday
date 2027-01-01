@@ -877,7 +877,7 @@ Render tab's gallery tiles show "Preparing..." until their idle program is ready
 
 **What the start reads.** Two parts. `main.tsx` is small: the log, React and "How do you want to start?" (`quick/AskPage.tsx`), which a new browser shows first. `program.tsx` is all the rest, asked for with `import()`. Each is one file (`firstPlugin.ts`), and `index.html` names both. `start.ts` begins `main.tsx` where the question is to be seen (`quick/firstView.ts`), else `program.tsx`: at once, or one screen frame after the frame kept from the last start was put up. The two share a built file, so neither does anything until its `run` is called. The question stays on the page while the program is run behind it, and what needs the program (`quick/AskLast.tsx`) is added in a place kept free (NFR-207). The windows, the closed panes on the right, what leaves and arrives and the folded card's 3D view are parts that come
 `later` (`util/later.tsx`): fetched one after the other once the card stands there, or when they are opened. So is code the page runs only after a press or when a worker has failed (`laterCode`). Not React's `lazy`, which keeps back for
-0.3 s what has come once its empty place was shown. The quick card's program is there before React begins.
+0.3 s what has come once its empty place was shown. The quick card's program is there before React begins. None of it while a card that was said yes to is on its way (`project/onItsWay.ts`).
 `util/__tests__/later.test.tsx` follows every import from `main.tsx` and `program.tsx` and names the road by which something comes in again; `tests/budget/first.mjs` holds the built size. The build takes
 the comments out of the shaders' texts (`glslPlugin.ts`).
 

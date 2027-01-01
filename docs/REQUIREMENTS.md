@@ -12911,6 +12911,18 @@ Said on the review page about our 16 cards of the two blind tests.
   | ... longest stop behind it | 448 | 1803 | 364 |
   | ... the card after a press 3 s later | 583 | 547 | 603 |
 
+- **While a card that was said yes to is on its way, the page does nothing else** (`project/onItsWay.ts`). On the graphics card `cloud/lean-start-4` was quicker than main (0261c0cf) in three kinds of start (new browser, empty card 5915 to 5515 ms; new browser, ordinary card 8575 to 7680; second start, empty card 558 to 507) and 0.22 s slower in the fourth, a second start with an ordinary card: 1392 to 1612, all of it between the press and the card. Counted in the cloud container: nothing was done there that main has done before. It was the other way round. The empty card was there before the press, and what waits for the first picture began with the press: the closed panes were made (405 ms of the page's time), some fifty files were fetched and read, and the empty card was drawn for nobody (177 ms). In main the first picture comes when the real card is open already, and all that after it. Now it waits for the card, and goes on as before while the question stands. A question that is about to come goes before the picture of the empty card.
+- Times of that start with a graphics card imitated (`tocard.mjs --start restore` and `open`, `--busy warm`, `--press`; nine by turns, middle and range, ms; main is 15cb754f, before is `cloud/lean-start-4`). What cannot be seen there: how long the graphics card itself draws, and how long it takes to get a program from the browser's store.
+
+  | from the press to the card | main | before | now |
+  |---|---|---|---|
+  | "Restore", pressed at once | 1770 (1679 to 1844) | 1993 (1843 to 2123) | 1671 (1626 to 1800) |
+  | ... after 1 s | 1062 (974 to 1181) | 1036 (784 to 1146) | 946 (829 to 1052) |
+  | "Open it", pressed at once | 1912 (1677 to 2156) | 2013 (1858 to 2176) | 1684 (1567 to 1994) |
+  | ... after 1 s | 1021 (887 to 1094) | 1023 (936 to 1114) | 1006 (891 to 1154) |
+  | "Unsaved work found!" is there | 480 to 511 | 487 to 498 | 488 to 513 |
+  | "Open your last card?" is there | 562 to 565 | 540 to 550 | 542 to 554 |
+
 - The kept frame of a second start is painted 4 to 8 ms later than in main (half a screen frame), on a page 4 times slower at the same time.
 - An earlier figure for that, 372 against 944 ms, was of the script and not of the program: it ended the first start before a frame was kept, and then there was none to paint. `firstparts.mjs --again` waits for it now.
 - Less to read gains little. Tried in builds without it: taking out of the start the properties panel, the right-click menu, the reference library, the log viewer and the crash note (290 KB): 11 ms. Everything that cuts and builds pieces besides (520 KB more): 17 ms. At 4 times slower neither gained anything. Setting the look before React begins, so that the page is not styled twice: nothing at normal speed, 40 ms for the frame at 4 times slower, and the card 80 ms later. No file costs more than 3 ms to run once, but for the work the card needs anyway.
