@@ -17,12 +17,14 @@ const move = () => st().updateLayer(TOP, (l) => void (l.transform.x += 5), { coa
 const open = (id: string | null) => page.act(() => useMenuUi.getState().setOpenMenu(id));
 
 beforeAll(async () => {
+  // (a clock that goes on only when the test says so)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
   page = await mountCounted(async () => {
     const { MenuBar } = await import('../MenuBar');
     return <MenuBar />;
   });
 }, 30_000);
-afterAll(() => page.unmount());
+afterAll(() => (vi.useRealTimers(), page.unmount()));
 beforeEach(async () => {
   await open(null);
   await page.act(() => {
@@ -30,7 +32,7 @@ beforeEach(async () => {
     st().select([TOP]);
     move();
   });
-  await page.act(() => new Promise((ok) => setTimeout(ok, 200))); // (a menu on its way out has gone)
+  await page.act(() => vi.advanceTimersByTimeAsync(200)); // (a menu on its way out has gone)
   page.resetAsked();
   page.zero();
 });

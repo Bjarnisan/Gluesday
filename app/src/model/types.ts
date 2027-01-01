@@ -633,14 +633,14 @@ export interface CraftLayer extends LayerBase {
   cordSim?: 1;
   /** With cordSim: 1 = pressed flat under paper glued on over it, in 3D paper and photos (craftbox/underPaper.ts). Absent = as high there as beside it, as before. */
   underV?: 1;
-  /** With cordSim: 1 = in 3D paper a round body of twisted plies (three/scene3d/strand.ts). Absent = a raised picture with upright sides, as before. */
-  roundV?: 1;
+  /** With cordSim: 1 = in 3D paper a round body of twisted plies (three/scene3d/strand.ts). Absent = a raised picture with upright sides, as before. 2 (wool only) = its cut ends are full tufts, there and in photos, and its down lies along it. */
+  roundV?: 1 | 2;
   /** Pipe cleaner and tinsel: 2 = the twist's bundles stand clear of one another, and red or blue film flashes red or blue (craftbox/pipe.ts). Absent = as before. */
   pipeV?: 2;
   /** The fur of a pipe cleaner that stands (model/newMarks.ts PIPE_MARK): broad enough to be dense in a photo. Absent = the thin fur of before 31 Dec 2026. */
   furV?: 1;
-  /** Pipe cleaner and tinsel that lie on the card: 1 = in 3D paper a round body, its fur or film round the wire (three/scene3d/stem.ts). Absent = a raised picture with upright sides, as before. */
-  stemV?: 1;
+  /** Pipe cleaner and tinsel that lie on the card: 1 = in 3D paper a round body, its fur or film round the wire (three/scene3d/stem.ts). Absent = a raised picture with upright sides, as before. 2, tinsel: and in a photo too its strips go round what stands beside it, they do not lie on it (craftbox/aside.ts). */
+  stemV?: 1 | 2;
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
   sewV?: 2;
   /** Cotton wool: 2 = a dense wad with a rim of fine fibres, in all three views (craftbox/cotton.ts). Absent = the see-through tuft of before. */

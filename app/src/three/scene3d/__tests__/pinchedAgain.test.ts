@@ -18,12 +18,13 @@ beforeAll(async () => {
   E = await import('../../../engine/Engine');
 }, 90000);
 
-const crease = (more: Partial<Pinch> = {}): Pinch => ({ kind: 'crease', x: 60, y: 100, x2: 420, y2: 250, much: 0.5, skill: 1, n: 9, ...more });
+const crease = (more: Partial<Pinch> = {}): Pinch => ({ kind: 'crease', x: 30, y: 50, x2: 210, y2: 125, much: 0.5, skill: 1, n: 9, ...more });
 
 it.each([['3D paper', 1, 0], ['3D paper', 0.5, 0.35], ['photo', 1, 0], ['photo', 0.5, 0.35]] as const)('in %s at skill %s, handled %s', (view, skill, handling) => {
-  const made = createProject({ dpi: 100 }), p: Project = { ...made, id: 'pinched', pieceDefaults: { skill }, finish: { ...made.finish, handling } };
+  // (half as wide and high as a card is: where the triangles are does not go by its size)
+  const made = createProject({ dpi: 100 }), p: Project = { ...made, id: 'pinched', canvas: { ...made.canvas, widthPx: Math.round(made.canvas.widthPx / 2), heightPx: Math.round(made.canvas.heightPx / 2) }, pieceDefaults: { skill }, finish: { ...made.finish, handling } };
   const opts = view === 'photo' ? { photo: LIFE } : {}, B = new SceneBuilder(), seen = new Set<string>();
-  for (const list of [[crease()], [crease({ y2: 500 })], [crease({ y2: 500, much: 0.9 })], [crease({ y2: 500 }), crease({ x: 300, y: 20, x2: 310, y2: 600, n: 4 })], null]) {
+  for (const list of [[crease()], [crease({ y2: 250 })], [crease({ y2: 250, much: 0.9 })], [crease({ y2: 250 }), crease({ x: 150, y: 10, x2: 155, y2: 300, n: 4 })], null]) {
     const input = E.engine.renderInput({ ...p, ...(list ? { pinches: { v: 1, list } } : {}) }), now = B.build(input, opts).sheets[0], fresh = new SceneBuilder().build(input, opts).sheets[0];
     expect(now.mesh.index.length).toBe(fresh.mesh.index.length);
     expect(sameBits(now.mesh, fresh.mesh)).toBe(true);

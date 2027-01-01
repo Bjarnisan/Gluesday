@@ -128,7 +128,7 @@ describe.each(['side', 'top'] as const)('%s fold: every kind of thing on a turne
   it('nothing goes below the table standing up', () => {
     for (const page of PAGE_IDS) {
       const { scene } = posed(fold, page, 1.3, 1);
-      for (const s of [...scene.sheets, ...scene.solids]) for (let k = 2; k < s.mesh.position.length; k += 3) expect(s.mesh.position[k]).toBeGreaterThan(-1.5);
+      for (const s of [...scene.sheets, ...scene.solids]) for (let k = 2; k < s.mesh.position.length; k += 3) if (!(s.mesh.position[k] > -1.5)) expect(s.mesh.position[k], s.id).toBeGreaterThan(-1.5);
     }
   });
 });

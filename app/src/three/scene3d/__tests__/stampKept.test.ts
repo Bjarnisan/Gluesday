@@ -22,7 +22,10 @@ const glued = (id: string, type: string): Step => on(id, (l) => ({ ...l, look: {
 /** Six squares that lie over one another on a card that lets them stick out. */
 function card(): Project {
   setSeededRandom(1);
-  const p = createProject({ dpi: 100 }), { widthPx: W, heightPx: H } = p.canvas;
+  const p = createProject({ dpi: 100 });
+  // (half as wide and high as a card is: what is kept does not go by its size)
+  p.canvas = { ...p.canvas, widthPx: Math.round(p.canvas.widthPx / 2), heightPx: Math.round(p.canvas.heightPx / 2) };
+  const { widthPx: W, heightPx: H } = p.canvas;
   p.id = 'kept';
   p.background = { ...p.background, overEdge: 'out' };
   p.layers = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => {
@@ -62,11 +65,13 @@ describe('the cover of a kept top', () => {
     ];
     const B = new SceneBuilder();
     let p = card();
-    const states: Project[] = [];
+    const states: Project[] = [], anew = new Map<Project, Scene3D>();
     const check = async (what: string, q: Project, photo = false) => {
       for (const l of q.layers) await E.engine.builder.ensure(q, l);
       const input = E.engine.renderInput(q), opts = photo ? { photo: LIFE } : {};
-      const kept = B.build(input, opts), fresh = new SceneBuilder().build(input, opts);
+      // (what a new builder makes of the very same card on the way back was made on the way there)
+      const kept = B.build(input, opts), fresh = (!photo && anew.get(q)) || new SceneBuilder().build(input, opts);
+      if (!photo) anew.set(q, fresh);
       expect(differs(kept, fresh), what).toBeNull();
       return kept;
     };

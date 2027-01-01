@@ -4,6 +4,7 @@
  * coarse noise helper, tape-corners assemblies (groupRings) and the big-rect performance budget.
  */
 import { describe, expect, it } from 'vitest';
+import { counted } from '../../util/__tests__/workOf';
 import { GlueField, upsampleBilinear } from '../field';
 import { buildGlueMap, glueMapTimings, tapeAssembly, type GlueMapArgs } from '../glueMap';
 import { fbm2 } from '../noise';
@@ -183,22 +184,14 @@ describe('glue mess (round 2)', () => {
     expect(withGroup[(uy * a.width + ux) * 4]).toBeLessThan(255);
   });
 
-  it('big rect (2200 x 2100 px) builds within budget', () => {
+  it.each(['glue-stick', 'pva', 'glitter-glue', 'spray'] as GlueTypeId[])('big rect (2200 x 2100 px) builds within budget: %s', async (type) => {
     const W = 2200, H = 2100, pad = 14 * PPM;
     const ring: Ring = [[0, 0], [W - 2 * pad, 0], [W - 2 * pad, H - 2 * pad], [0, H - 2 * pad]];
-    const res: string[] = [];
-    for (const type of ['glue-stick', 'pva', 'glitter-glue', 'spray'] as GlueTypeId[]) {
-      let best = Infinity;
-      for (let rep = 0; rep < 3; rep++) {
-        const t0 = performance.now();
-        buildGlueMap({ cut: { rings: [ring], slits: [], creases: [], flaps: [] }, rectX: -pad, rectY: -pad, width: W, height: H, look: look(type, 0.6), paper, pxPerMm: PPM, seed: 3 + rep });
-        best = Math.min(best, performance.now() - t0);
-      }
-      res.push(`${type} ${best.toFixed(0)} ms (cells ${glueMapTimings.cells}, ${glueMapTimings.cellMm.toFixed(2)} mm)`);
-      // ~55-75 ms in plain node / a browser worker; generous here (vitest transform + busy machine)
-      expect(best).toBeLessThan(500);
-    }
-    console.log('big rect: ' + res.join(', '));
+    // (rounds of its loops for each pixel of the piece, not milliseconds: util/__tests__/workOf.ts. 4 to 7 of them took 55 to 75 ms)
+    await counted(() => import('../glueMap'), ({ buildGlueMap, glueMapTimings }, workOf) => {
+      const each = workOf(() => buildGlueMap({ cut: { rings: [ring], slits: [], creases: [], flaps: [] }, rectX: -pad, rectY: -pad, width: W, height: H, look: look(type, 0.6), paper, pxPerMm: PPM, seed: 3 })) / (W * H);
+      expect(each, `${type}: ${glueMapTimings.cells} cells of ${glueMapTimings.cellMm.toFixed(2)} mm`).toBeLessThan(10);
+    });
   });
 
   it('foam pads: a word shows about as much exposed foam as one piece of the same area (review)', () => {
@@ -250,25 +243,17 @@ describe('glue mess (round 2)', () => {
     expect(wide).toBeGreaterThan(0.45);
   });
 
-  it('spray brush strokes: the wide mist costs about as much as other strokes (review)', () => {
-    // a wavy 150 mm stroke, 25 mm wide; the first version scanned +-margin (~45 mm) per 0.8 mm segment
+  it('spray brush strokes: the wide mist costs about as much as other strokes (review)', async () => {
+    // a wavy 60 mm stroke, 25 mm wide; the first version scanned +-margin (~45 mm) per 0.8 mm segment
     const pts: [number, number][] = [];
-    for (let i = 0; i <= 40; i++) pts.push([(20 + (i / 40) * 150) * PPM, (60 + 12 * Math.sin((i / 40) * 6)) * PPM]);
+    for (let i = 0; i <= 40; i++) pts.push([(20 + (i / 40) * 60) * PPM, (60 + 12 * Math.sin((i / 40) * 6)) * PPM]);
     const st = { points: pts, widthMm: 25 };
-    const best = (type: GlueTypeId) => {
-      let b = Infinity;
-      for (let rep = 0; rep < 2; rep++) {
-        const t0 = performance.now();
-        buildStrokeMap(type, st, PPM, 5 + rep, 1);
-        b = Math.min(b, performance.now() - t0);
-      }
-      return b;
-    };
-    const tPva = best('pva');
-    const tSpray = best('spray');
-    console.log(`stroke maps 150 x 25 mm: spray ${tSpray.toFixed(0)} ms, pva ${tPva.toFixed(0)} ms`);
-    // ratio, not absolute time (the machine is shared): ~0.8 now, 6.6 before
-    expect(tSpray).toBeLessThan(tPva * 2.5);
+    // the ratio of the work the two are (rounds of loops, not milliseconds: util/__tests__/workOf.ts): 0.2 when written. In milliseconds it was ~0.8, and 6.6 before
+    await counted(() => import('../strokes'), ({ buildStrokeMap }, workOf) => {
+      const of = (type: GlueTypeId) => workOf(() => buildStrokeMap(type, st, PPM, 5, 1));
+      const pva = of('pva'), spray = of('spray');
+      expect(spray / pva).toBeLessThan(0.5);
+    });
   });
 
   it('spray mist has no seam along the line extending the stroke (review)', () => {

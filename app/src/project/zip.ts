@@ -899,13 +899,13 @@ function sanitizeCraft(l: CraftLayer): void {
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
   if (l.cordSim !== undefined && (l.craft !== 'yarn' || l.cordSim !== 1)) delete l.cordSim;
   if (l.underV !== undefined && (l.cordSim !== 1 || l.underV !== 1)) delete l.underV;
-  if (l.roundV !== undefined && (l.cordSim !== 1 || l.roundV !== 1)) delete l.roundV;
+  if (l.roundV !== undefined && (l.cordSim !== 1 || (l.roundV !== 1 && (l.roundV !== 2 || (l.yarn ?? 'wool') !== 'wool')))) delete l.roundV;
   if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;
   if (l.cottonV !== undefined && (l.craft !== 'cotton' || l.cottonV !== 2)) delete l.cottonV;
   if (l.bodyV !== undefined && ((l.craft !== 'eyes' && l.craft !== 'pompom' && (l.craft !== 'yarn' || l.yarn !== 'tinsel')) || (l.bodyV !== 1 && (l.craft !== 'eyes' || l.bodyV !== 2)))) delete l.bodyV;
   if (l.furV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.furV !== 1)) delete l.furV;
-  if (l.stemV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.stemV !== 1)) delete l.stemV;
+  if (l.stemV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || (l.stemV !== 1 && (l.yarn !== 'tinsel' || l.stemV !== 2)))) delete l.stemV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
   if (l.fitV !== undefined && (l.craft !== 'thread' || l.fitV !== 1)) delete l.fitV;
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)

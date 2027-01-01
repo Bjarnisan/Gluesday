@@ -20,6 +20,7 @@ import './surfaces.css';
 import './thumbFx.css';
 import { setClosing, useExit } from './useExit';
 import { useAnew } from './anew';
+import { useOwnValue } from './ownValue';
 import { DialogHostContext } from './useDialogHost';
 import { thumbFxOf, thumbFxProps, type ThumbFxKey } from './thumbFx';
 import { chipRadius, paperVars } from './paperCraft';
@@ -499,7 +500,8 @@ export function Slider(props: {
 }) {
   const fmt = props.format ?? ((v: number) => (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2)));
   const span = props.max - props.min;
-  const pct = span > 0 ? Math.min(1, Math.max(0, (props.value - props.min) / span)) : 0;
+  const [value, tell] = useOwnValue(props.value);
+  const pct = span > 0 ? Math.min(1, Math.max(0, (value - props.min) / span)) : 0;
   const markPct = props.mark !== undefined && span > 0 && props.mark > props.min && props.mark < props.max ? (props.mark - props.min) / span : null;
   const seed = useSeed(textOf(props.label) || undefined);
   const fx = props.mixed ? undefined : thumbFxOf(props.fx);
@@ -525,9 +527,9 @@ export function Slider(props: {
       <div className="pk-slider-top">
         <span className="pk-field-label">{props.label}</span>
         {props.typed && !props.disabled && !props.mixed ? (
-          <TypedValue key={anew} value={props.value} shown={fmt(props.value)} min={props.min} max={props.max} step={props.step} label={textOf(props.label) || 'Value'} onChange={(v) => { props.onChange(v); props.onCommit?.(v); }} />
+          <TypedValue key={anew} value={value} shown={fmt(value)} min={props.min} max={props.max} step={props.step} label={textOf(props.label) || 'Value'} onChange={(v) => { props.onChange(v); props.onCommit?.(v); }} />
         ) : (
-          <span className="pk-slider-value">{fmt(props.value)}</span>
+          <span className="pk-slider-value">{fmt(value)}</span>
         )}
       </div>
       <div className="pk-range" style={{ ['--pct' as string]: pct, ['--strip-r' as string]: chipRadius(seed, 1.6), ['--fill-r' as string]: chipRadius(seed + 1, 1.4), ...thumbFxProps(props.fx) } as React.CSSProperties}>
@@ -542,22 +544,22 @@ export function Slider(props: {
           min={props.min}
           max={props.max}
           step={props.step ?? span / 100}
-          value={props.value}
+          value={value}
           disabled={props.disabled}
           aria-label={props.ariaLabel ?? (textOf(props.label) || undefined)}
-          aria-valuetext={props.valueText?.(props.value) ?? spokenValue(fmt(props.value))}
-          onChange={(e) => props.onChange(parseFloat(e.target.value))}
+          aria-valuetext={props.valueText?.(value) ?? spokenValue(fmt(value))}
+          onChange={(e) => tell(parseFloat(e.target.value), e.target, props.onChange)}
           onKeyDown={(e) => {
             if (e.altKey || e.ctrlKey || e.metaKey) return;
-            const v = keyboardSliderValue(e.key, e.shiftKey, props.value, props.min, props.max, props.step ?? span / 100, props.defaultValue);
+            const v = keyboardSliderValue(e.key, e.shiftKey, value, props.min, props.max, props.step ?? span / 100, props.defaultValue);
             if (v === null) return;
             e.preventDefault();
-            if (v !== props.value) props.onChange(v);
+            if (v !== value) tell(v, e.currentTarget, props.onChange);
           }}
           onDoubleClick={
             props.defaultValue !== undefined
-              ? () => {
-                  if (props.defaultValue !== props.value) props.onChange(props.defaultValue as number);
+              ? (e) => {
+                  if (props.defaultValue !== value) tell(props.defaultValue as number, e.currentTarget, props.onChange);
                   props.onCommit?.(props.defaultValue as number);
                 }
               : undefined
@@ -701,14 +703,15 @@ export function TextInput(props: { value: string; onChange: (v: string) => void;
 export function TextArea(props: { value: string; onChange: (v: string) => void; rows?: number; placeholder?: string }) {
   const theme = useUiTheme();
   const seed = useSeed(props.placeholder || undefined);
+  const [value, tell] = useOwnValue(props.value);
   return (
     <textarea
       className="pk-input pk-textarea"
       rows={props.rows ?? 3}
-      value={props.value}
+      value={value}
       placeholder={props.placeholder}
       style={paperVars(seed, theme.edges.chipAmp * 0.6, 0)}
-      onChange={(e) => props.onChange(e.target.value)}
+      onChange={(e) => tell(e.target.value, e.target, props.onChange)}
     />
   );
 }

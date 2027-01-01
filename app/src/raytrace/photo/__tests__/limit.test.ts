@@ -15,8 +15,15 @@ import { seenOf } from '../places/shade';
 const W = 127, H = 178, MID: V3 = [W / 2, H / 2, 0.3], SHEET = { w: W, h: H, mid: MID };
 const COLOURS: V3[] = [[0.85, 0.85, 0.82], [0.03, 0.09, 0.5], [0.02, 0.02, 0.02], [0.8, 0.3, 0.4]];
 
+/** A photo's lamps are placed once, and everyone gets a list of them of their own: the guard puts another lamp in the place of one that is too near, and changes none. */
+const placed = new Map<string, ReturnType<typeof place>>();
+function shot(...a: Parameters<typeof place>): ReturnType<typeof place> {
+  const key = a.join(), s = placed.get(key) ?? place(...a);
+  placed.set(key, s);
+  return { ...s, lamps: { ...s.lamps, lamps: [...s.lamps.lamps] } };
+}
 /** The lamps of one photo of a card, as RayRenderer places them, and what the guard needs to know. */
-function shot(id: string, n: number, preset: string) {
+function place(id: string, n: number, preset: string) {
   const p = createProject();
   p.id = id;
   p.lighting = presetLighting(preset);
@@ -28,16 +35,29 @@ function shot(id: string, n: number, preset: string) {
 }
 
 describe('the light across a card', () => {
-  it('never leaves a side or a corner darker than is allowed, whatever the lamp, the bend and the colour', () => {
-    let past = 0, all = 0;
-    for (const preset of ['daylight-window', 'warm-evening', 'candlelight', 'cosy-fireside']) for (let i = 0; i < 6; i++) for (const n of [0, 1, 2]) for (const paper of COLOURS) {
+  const PRESETS = ['daylight-window', 'warm-evening', 'candlelight', 'cosy-fireside'];
+  /** How dark the darkest place is without the guard. Asked twice, worked out once. */
+  const known = new Map<string, number>();
+  const before = (preset: string, i: number, n: number, paper: V3): number => {
+    const key = [preset, i, n, ...paper].join(), s = shot('p_l' + i, n, preset), v = known.get(key) ?? darker(s.lamps, SHEET, s.haze, s.up, paper, s.taken(paper));
+    known.set(key, v);
+    return v;
+  };
+  it.each(PRESETS)('never leaves a side or a corner darker than is allowed, whatever the lamp, the bend and the colour: %s', (preset) => {
+    for (let i = 0; i < 6; i++) for (const n of [0, 1, 2]) for (const paper of COLOURS) {
+      before(preset, i, n, paper);
       const s = shot('p_l' + i, n, preset), bright = s.taken(paper);
-      if (darker(s.lamps, SHEET, s.haze, s.up, paper, bright) > MOST_DARKER) past++;
       within(s.lamps, SHEET, s.haze, s.up, paper, bright);
       expect(darker(s.lamps, SHEET, s.haze, s.up, paper, bright), `${preset} ${i} ${n}`).toBeLessThanOrEqual(leftOf(MOST_DARKER) + 1e-6);
+    }
+  });
+
+  it('has something to do, and is no rule for every photo', () => {
+    let past = 0, all = 0;
+    for (const preset of PRESETS) for (let i = 0; i < 6; i++) for (const n of [0, 1, 2]) for (const paper of COLOURS) {
+      if (before(preset, i, n, paper) > MOST_DARKER) past++;
       all++;
     }
-    // (it has something to do, and is no rule for every photo)
     expect(past).toBeGreaterThan(0);
     expect(past).toBeLessThan(0.6 * all);
   });
