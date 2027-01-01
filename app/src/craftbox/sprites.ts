@@ -12,6 +12,7 @@ import { STITCH_MM } from './stitches';
 import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
 import { kinked, paintPipe } from './pipe';
+import { comeToRest, type Rest } from './rest';
 import { paintTinsel } from './tinsel';
 import { handleSprite } from './handleSprite';
 import { pomSprite } from './pomSprite';
@@ -380,13 +381,38 @@ function resample(pathPx: [number, number][], ppm: number, step: number): [numbe
 
 /** Where yarn lies: the line of its middle, mm around its own origin, how high it stands off the card there, how thick it is (1: as thick as it says), and where
  *  glue came out beside it: at which point, in which direction, how much (0..1). */
-export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number; long?: number; lean?: number }[]; /** New white glue under it, dried clear (seep.ts); else the puddles of before. */ dried?: true; /** A thread: its last point is a cut end. */ fray?: boolean }
+export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number; long?: number; lean?: number }[]; /** New white glue under it, dried clear (seep.ts); else the puddles of before. */ dried?: true; /** A thread: its last point is a cut end. */ fray?: boolean; /** It has come to rest (rest.ts): its half width and half height at each point, 1: round. */ rest?: { wide: number[]; low: number[] } }
 
 /** The lines of a yarn (its bows are lines of their own), for who makes it another way (raytrace/shape/yarn.ts). `ppm`: px per mm of its path. */
 export function yarnLines(it: CraftSpec, ppm: number): YarnLine[] {
   const out: YarnLine[] = [];
   yarn(it, ppm, 1, out);
   return out;
+}
+
+/**
+ * Where a line of yarn goes over itself (`where`: points of the part above), the part below is in its shade close by: darkest against it, gone a width
+ * of the yarn further on. `r`: half its width, px, and mm. The view's own march through the relief would lay a hard-edged box there (its rays meet the
+ * part above or they do not); light that goes round through the fibres (wrap) is what softens that, as in wool.
+ */
+function underItself(cv: Canvas, where: readonly [number, number][], r: number, rMm: number): void {
+  const { w, h, top, a } = cv, was = top.slice(), near = new Uint8Array(w * h), FAR = Array.from({ length: 12 }, (_, k) => 0.08 + 0.165 * k), ways = Array.from({ length: 16 }, (_, k) => [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)]), room = 3.2 * r;
+  for (const [px, py] of where) for (let y = Math.max(0, Math.floor(py - room)); y < Math.min(h, py + room); y++) near.fill(1, y * w + Math.max(0, Math.floor(px - room)), y * w + Math.max(0, Math.min(w, Math.ceil(px + room))));
+  for (let i = 0; i < near.length; i++) {
+    if (!near[i] || a[i] < 0.3) continue;
+    const x = i % w, y = (i - x) / w;
+    let most = 0;
+    for (const far of FAR) for (const [cx, cy] of ways) {
+      const X = Math.round(x + cx * far * r), Y = Math.round(y + cy * far * r), k = Y * w + X;
+      if (X < 0 || Y < 0 || X >= w || Y >= h || a[k] < 0.9) continue;
+      most = Math.max(most, clamp((was[k] - was[i] - 0.5 * rMm) / rMm) * (1 - far / 2));
+    }
+    if (!most) continue;
+    const shade = most * most;
+    cv.occ[i] *= 1 - 0.35 * shade;
+    for (let j = 0; j < 3; j++) cv.col[3 * i + j] *= 1 - 0.36 * shade;
+    cv.wrap[i] = lerp(cv.wrap[i], 1, Math.min(1, 5 * most));
+  }
 }
 
 /** 'cord': a tight hard twist. 'wool': soft knitting yarn, plump loose plies in a haze of fine fibres. `lines`: only says where it lies. */
@@ -398,7 +424,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   const r = (it.sizeMm / 2) * ppm * (soft ? 1.18 : 1);
   const line = resample(path, ppm, 0.5);
   // how far the hand wandered off the drawn line
-  const laid = line.map((p, i) => {
+  const drawn = line.map((p, i) => {
     const q = line[Math.min(line.length - 1, i + 1)], o = line[Math.max(0, i - 1)];
     const dx = q[0] - o[0], dy = q[1] - o[1];
     const l = Math.hypot(dx, dy) || 1;
@@ -406,6 +432,14 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
     const w = (noise(s / 9, 0.3, it.seed) * 5 * slop * slop + noise(s / 3, 0.7, it.seed + 1) * 1.6 * slop * slop + noise(s / 5, 0.1, it.seed + 2) * (pipe ? 0 : soft ? 0.25 : 0.12)) * ppm;
     return [p[0] - (dy / l) * w, p[1] + (dx / l) * w] as [number, number];
   });
+  const drawnMm = (drawn.length - 1) * 0.5;
+  // stretches that never touched the glue stand off the card and throw their own shadow
+  const liftAs = (s: number) => slop * slop * it.sizeMm * 1.1 * Math.max(0, noise(s / 14, 2.2, it.seed + 4) * 1.6 - 0.45) + slop * it.sizeMm * 1.2 * smooth(drawnMm - 14, drawnMm, s) ** 2;
+  // (CraftLayer.cordSim: a bundle of strands, not a drawn line)
+  const rest = it.rests ? comeToRest(drawn.map(([x, y]) => [x / ppm, y / ppm]), 0.5, r / ppm, soft, drawn.map((_, i) => liftAs(i * 0.5)), it.held?.map((q) => q.map(([x, y]) => [x / ppm, y / ppm]))) : null;
+  const laid = rest ? rest.pts.map(([x, y]): [number, number] => [x * ppm, y * ppm]) : drawn, total = (laid.length - 1) * 0.5;
+  const restAt = (v: readonly number[], s: number): number => { const f = clamp(s * 2, 0, v.length - 1), i = Math.max(0, Math.min(v.length - 2, Math.floor(f))); return v[i] + ((v[i + 1] ?? v[i]) - v[i]) * (f - i); };
+  const liftAt = rest ? (s: number) => restAt(rest.lift, s) : liftAs;
   const xs = laid.map((p) => p[0]), ys = laid.map((p) => p[1]);
   const pad = Math.ceil(r * 3 + 5 * ppm + (slop <= 0.15 ? it.sizeMm * 3.4 * ppm : 0));
   const x0 = Math.floor(Math.min(...xs)) - pad, y0 = Math.floor(Math.min(...ys)) - pad;
@@ -416,9 +450,6 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   const cotton = !soft && it.cord === 2;
   const dyed = hexRgb(it.color), dim = cotton ? 1 - 0.3 * Math.max(0, Math.max(...dyed) - 0.6) : 1;
   const colour = dyed.map((c) => c * dim) as typeof dyed;
-  const total = (laid.length - 1) * 0.5;
-  // stretches that never touched the glue stand off the card and throw their own shadow
-  const liftAt = (s: number) => slop * slop * it.sizeMm * 1.1 * Math.max(0, noise(s / 14, 2.2, it.seed + 4) * 1.6 - 0.45) + slop * it.sizeMm * 1.2 * smooth(total - 14, total, s) ** 2;
   // glue first: a few dabs that squeezed out from under the strand
   const dabs = Math.round(slop * total * 0.045), squeezed: NonNullable<YarnLine['glue']> = [];
   // (new pieces: a thin line of glue under it that dried clear, seep.ts)
@@ -442,18 +473,18 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
     else (tinsel ? paintTinsel : paintPipe)(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt, crisp: it.pipeV === 2 });
     return cv.sprite(true);
   }
-  const zbuf = new Float32Array(cv.n).fill(-1);
+  const zbuf = new Float32Array(cv.n).fill(-1), whose = rest ? { s: new Float32Array(cv.n), d: new Float32Array(cv.n).fill(-1) } : null;
   const pitch = it.sizeMm * (soft ? 2.5 : 1.4); // one ply ridge per this many mm
   const slant = it.sizeMm * (soft ? 1.0 : 0.62);
-  const strand = (pts: [number, number][], ox: number, oy: number, total: number, liftOf: (s: number) => number, thin: number) => {
+  const strand = (pts: [number, number][], ox: number, oy: number, total: number, liftOf: (s: number) => number, thin: number, flat?: Rest | null) => {
   // (the bows are drawn in the picture, the line around the origin)
-  if (lines) return void lines.push({ pts: pts.map(([x, y]) => [(x - ox + x0) / ppm, (y - oy + y0) / ppm]), lift: pts.map((_, i) => liftOf(i * 0.5)), thin, ...(lines.length ? {} : { glue: squeezed, ...(dried ? { dried: true as const } : {}) }) });
+  if (lines) return void lines.push({ pts: pts.map(([x, y]) => [(x - ox + x0) / ppm, (y - oy + y0) / ppm]), lift: pts.map((_, i) => liftOf(i * 0.5)), thin, ...(flat ? { rest: { wide: flat.wide, low: flat.low } } : {}), ...(lines.length ? {} : { glue: squeezed, ...(dried ? { dried: true as const } : {}) }) });
   for (let s = 0; s < pts.length - 1; s++) {
     const ax = pts[s][0] - ox, ay = pts[s][1] - oy, bx = pts[s + 1][0] - ox, by = pts[s + 1][1] - oy;
     const dx = bx - ax, dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
     const tx = dx / len, ty = dy / len;
-    const R = r * 1.35;
+    const R = r * (flat ? 1.7 : 1.35);
     // a segment paints its own stretch (more where the line bends), not the whole round neighbourhood
     const spill = (a: number, b: number) => {
       if (a < 0 || b >= pts.length) return Infinity;
@@ -462,7 +493,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
       return (ux * tx + uy * ty) / l < 0.5 ? Infinity : ((R * Math.abs(ux * ty - uy * tx)) / l + 1.5) / len;
     };
     const before = spill(s - 1, s), after = spill(s + 1, s + 2);
-    const far = r * thin * 1.75;
+    const far = r * thin * (flat ? 2.1 : 1.75);
     for (let y = Math.max(0, Math.floor(Math.min(ay, by) - R)); y <= Math.min(cv.h - 1, Math.max(ay, by) + R); y++)
       for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - R)); x <= Math.min(cv.w - 1, Math.max(ax, bx) + R); x++) {
         const px = x + 0.5 - ax, py = y + 0.5 - ay;
@@ -475,7 +506,9 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         const sm = (s + t) * 0.5; // mm along the strand
         const side = px * ty - py * tx > 0 ? 1 : -1;
         const endThin = 0.7 + 0.3 * smooth(0, 3, Math.min(sm, total - sm));
-        const rr = r * (1 + (soft ? 0.14 * noise(sm / 2.6, 0.5, it.seed + 3) + 0.06 * noise(sm / 0.9, 1.5, it.seed + 13) : 0.1 * noise(sm / 1.7, 0.5, it.seed + 3))) * endThin * thin;
+        const rr = r * (1 + (soft ? 0.14 * noise(sm / 2.6, 0.5, it.seed + 3) + 0.06 * noise(sm / 0.9, 1.5, it.seed + 13) : 0.1 * noise(sm / 1.7, 0.5, it.seed + 3))) * endThin * thin * (flat ? restAt(flat.wide, sm) : 1);
+        // (its half height: as it is broader it is lower)
+        const hh = flat ? rr * restAt(flat.low, sm) ** 2 : rr;
         const v = (d * side) / rr;
         // the plies bulge past the round outline, so it scallops
         const ang = Math.asin(clamp(v, -1, 1));
@@ -504,10 +537,14 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         const q = clamp(d / reff);
         const round = Math.sqrt(1 - q * q);
         const lift = liftOf(sm);
-        const h = lift + (rr / ppm) * (0.85 + round * (0.75 + (four ? 0.07 * ply : (soft ? 0.18 : 0.35) * Math.pow(ridge, 0.5))));
+        const h = lift + (hh / ppm) * (0.85 + round * (0.75 + (four ? 0.07 * ply : (soft ? 0.18 : 0.35) * Math.pow(ridge, 0.5))));
         const z = h + cov * 0.001;
-        if (z <= zbuf[i] && cv.a[i] > 0.9) continue;
+        if (whose && whose.d[i] >= 0 && Math.abs(whose.s[i] - sm) < 3 * it.sizeMm) {
+          // (in a bend many places of it come over one spot: the nearest says how it looks there, or the plies break into patches)
+          if (q >= whose.d[i]) continue;
+        } else if (z <= zbuf[i] && cv.a[i] > 0.9) continue;
         zbuf[i] = z;
+        if (whose) { whose.s[i] = sm; whose.d[i] = q; }
         // (each ply round from light to dark, a soft fold between, and no two quite one lightness)
         const tone = four ? (0.71 + 0.29 * smooth(0, 0.95, ply)) * (1 + 0.11 * fibre) * (1 + 0.09 * noise((((Math.floor(turn) % 4) + 4) % 4) * 3.3 + sm / 11, 0.5, it.seed + 19)) : soft ? (0.84 + 0.2 * Math.pow(ridge, 0.6)) * (1 + 0.2 * fibre) : cotton ? (0.86 + 0.19 * Math.pow(ridge, 0.5)) * (1 + 0.26 * fibre) * (1 + 0.08 * plyOwn + 0.07 * noise(sm / 3.5, 7.5, it.seed + 27)) : (0.9 + 0.13 * Math.pow(ridge, 0.4)) * (1 + 0.24 * fibre);
         const prev = cv.a[i];
@@ -517,7 +554,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         for (let j = 0; j < 3; j++) cv.col[3 * i + j] = lerp(cv.col[3 * i + j], (four ? colour[j] ** 1.12 : colour[j]) * tone * body, k0);
         cv.a[i] = Math.max(prev, cov);
         cv.top[i] = h;
-        cv.bot[i] = lift + (rr / ppm) * (1 - round) * 0.5;
+        cv.bot[i] = lift + (hh / ppm) * (1 - round) * 0.5;
         cv.op[i] = Math.max(cv.op[i], cov);
         cv.occ[i] = four ? 0.76 + 0.24 * smooth(0, 0.9, ply) : soft ? 0.6 + 0.4 * Math.pow(ridge, 0.6) * (0.4 + 0.6 * round) : cotton ? 0.68 + 0.32 * Math.pow(ridge, 0.5) * (0.5 + 0.5 * round) : 0.66 + 0.34 * Math.pow(ridge, 0.5) * (0.5 + 0.5 * round);
         cv.gloss[i] = soft || cotton ? 0 : 0.06;
@@ -543,7 +580,8 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
       }
   }
   };
-  strand(laid, x0, y0, total, liftAt, 1);
+  strand(laid, x0, y0, total, liftAt, 1, rest);
+  if (rest) underItself(cv, laid.filter((_, i) => rest.lift[i] > 0.4 * it.sizeMm).map(([x, y]): [number, number] => [x - x0, y - y0]), r, r / ppm);
   // a master ties each end off in a small bow
   const bows = slop <= 0.15 && total > 25;
   if (bows)
