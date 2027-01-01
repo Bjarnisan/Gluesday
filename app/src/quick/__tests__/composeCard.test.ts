@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { LevelId } from '../../model/compositionRecipes';
 import { extent, overlapArea } from '../../model/compose';
 import { STOCK } from '../../model/occasions';
@@ -12,6 +12,12 @@ import { measurePuffy, puffyWidth } from '../letterWidths';
 import { motifRing } from '../motifs';
 import { splitWords } from '../noteText';
 import { QUICK_THEMES, themeById, tilesFor } from '../themes';
+
+// Hundreds of cards are laid out here on the same few shapes, and where a layout fits on a shape goes by the shape and the card alone.
+vi.mock('../onShape', async (orig) => {
+  const real = await orig<typeof import('../onShape')>(), { keptAnswers } = await import('../../util/__tests__/keptAnswers');
+  return { ...real, fitOn: keptAnswers(real.fitOn) };
+});
 
 const LEVELS: LevelId[] = ['daycare', 'kindergarten', 'weekend', 'master', 'god'];
 const IDS = QUICK_THEMES.map((t) => t.occasion.id);

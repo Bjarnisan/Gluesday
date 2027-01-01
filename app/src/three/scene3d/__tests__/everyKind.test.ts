@@ -131,6 +131,8 @@ describe('every kind of thing in 3D', () => {
         expect(z1 - card()).toBeLessThan(hi);
         // (new cotton wool is a wad with fibres, as a pom-pom is: no skin with a relief)
         if (id === 'craft-cotton') expect([q.pom!.wool, q.skin]).toEqual([true, undefined]);
+        // (and new yarn is round plies, strand.ts)
+        else if (id === 'craft-yarn') expect([q.strand!.part, q.skin]).toEqual(['body', undefined]);
         else expect(q.skin!.topZ).toBeGreaterThanOrEqual(z1 - 1e-3);
       });
     it('cotton wool of an older card is still a relief', () => {
@@ -140,6 +142,16 @@ describe('every kind of thing in 3D', () => {
       expect(z0).toBeGreaterThanOrEqual(card());
       expect(z1 - card()).toBeGreaterThan(2);
       expect(z1 - card()).toBeLessThan(10);
+      expect(q.skin!.topZ).toBeGreaterThanOrEqual(z1 - 1e-3);
+    });
+
+    it('yarn of an older card is still a relief', () => {
+      const q = body(buildScene3D(withLayer('craft-yarn', (l) => ({ ...l, layer: { ...l.layer, roundV: undefined } as typeof l.layer }))), 'craft-yarn'), m = closed(q.mesh), [z0, z1] = range(q.mesh.position, 2);
+      expect([m.open, q.strand]).toEqual([0, undefined]);
+      expect(m.volume).toBeGreaterThan(0);
+      expect(z0).toBeGreaterThanOrEqual(card());
+      expect(z1 - card()).toBeGreaterThan(1.8);
+      expect(z1 - card()).toBeLessThan(8);
       expect(q.skin!.topZ).toBeGreaterThanOrEqual(z1 - 1e-3);
     });
 

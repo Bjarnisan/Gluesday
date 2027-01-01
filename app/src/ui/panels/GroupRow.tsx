@@ -11,7 +11,7 @@ import { memo } from 'react';
 import { Icon } from '../kit';
 import { renameGroup, toggleGroupLocked, toggleGroupVisible } from '../../state/groupOps';
 import type { VisibleRow } from '../../state/groupUi';
-import { Cell, RowButton, RowName, samePlaced, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
+import { Cell, FarRow, RowButton, RowName, samePlaced, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
 import type { PickState, TreeKeyAction } from './treeKeys';
 import { useToolPrefs } from './toolPrefs';
 import { caretTitle, eyeAriaLabel, eyeTitle, groupRowTitle, lockAriaLabel, lockTitle, nickText, rowAriaLabel } from './treeWords';
@@ -28,6 +28,8 @@ export interface GroupRowProps {
   hiddenBy: string | null;
   lockedBy: string | null;
   handlers: TreeHandlers;
+  /** In or near sight (listWindow.ts); else only its name is drawn. */
+  whole: boolean;
 }
 
 /** The "n/m" paper nick: only some of the pieces inside are hidden (or locked), and the group itself is not. */
@@ -35,7 +37,28 @@ function nickFor(some: number, all: number, groupOn: boolean): string | undefine
   return !groupOn && some > 0 && some < all ? nickText(some, all) : undefined;
 }
 
+const labelOf = (row: VisibleRow): string =>
+  rowAriaLabel({
+    name: row.name,
+    kind: 'group',
+    pieces: row.pieces,
+    hidden: row.hidden,
+    locked: row.effectiveLocked,
+    someHidden: row.hiddenInside > 0,
+    someLocked: row.lockedInside > 0,
+  });
+
+const GROUP_THUMB = (
+  <span className="lp-thumb lp-thumb-group" aria-hidden>
+    <Icon name="group" size={28} />
+  </span>
+);
+
 export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
+  return props.whole ? <WholeGroupRow {...props} /> : <FarRow row={props.row} name={props.row.name} label={labelOf(props.row)} pick={props.pick} thumb={GROUP_THUMB} />;
+}, (a, b) => samePlaced(a.row, b.row) && (['pick', 'renaming', 'tabbable', 'drop', 'hiddenBy', 'lockedBy', 'handlers', 'whole'] as const).every((k) => a[k] === b[k]));
+
+function WholeGroupRow(props: GroupRowProps) {
   const { row, pick } = props;
   const open = !!row.expanded;
   const hiddenNick = nickFor(row.hiddenInside, row.pieces, row.hidden);
@@ -70,15 +93,7 @@ export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
       pick={pick}
       tabbable={props.tabbable}
       renaming={props.renaming}
-      ariaLabel={rowAriaLabel({
-        name: row.name,
-        kind: 'group',
-        pieces: row.pieces,
-        hidden: row.hidden,
-        locked: row.effectiveLocked,
-        someHidden: row.hiddenInside > 0,
-        someLocked: row.lockedInside > 0,
-      })}
+      ariaLabel={labelOf(row)}
       title={groupRowTitle(row.pieces)}
       drop={props.drop}
       handlers={props.handlers}
@@ -97,9 +112,7 @@ export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
           onClick={() => props.handlers.toggleOpen(row.id)}
         />
       </Cell>
-      <span className="lp-thumb lp-thumb-group" aria-hidden>
-        <Icon name="group" size={28} />
-      </span>
+      {GROUP_THUMB}
       <RowName
         id={row.id}
         text={row.name}
@@ -137,4 +150,4 @@ export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
       </span>
     </TreeRow>
   );
-}, (a, b) => samePlaced(a.row, b.row) && (['pick', 'renaming', 'tabbable', 'drop', 'hiddenBy', 'lockedBy', 'handlers'] as const).every((k) => a[k] === b[k]));
+}

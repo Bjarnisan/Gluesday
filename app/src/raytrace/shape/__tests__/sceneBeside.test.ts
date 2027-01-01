@@ -4,6 +4,8 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { everyKind } from '../../../harness/scenes/everyKind';
+import { createCraftLayer } from '../../../craftbox/model';
+import { paperOver } from '../../../craftbox/underPaper';
 import { encodeSheet } from '../../../crumple/format';
 import { startBake } from '../../../crumple/maps';
 import { CREASE_MIME } from '../../../crumple/record';
@@ -34,6 +36,8 @@ beforeAll(async () => {
   engine.builder.setWorkers(false);
   card = await everyKind(false);
   // (a heap: torn, folded, of foil, burnt, each over the edge of the one before; and some by themselves)
+  // (and a cord that one of them is glued on over)
+  card.layers.push(Object.assign(createCraftLayer('yarn', card.canvas.widthPx * 0.9, card.canvas.heightPx * 0.8, { yarn: 'cord' }), { id: 'cord', seed: 9 }));
   const tools = ['scissors', 'torn', 'folded', 'burned', 'knife', 'torn', 'scissors', 'pinking', 'scissors'] as const;
   tools.forEach((tool, i) => {
     const l = createShapeLayer(card, i & 1 ? 'heart' : 'star', '#2f7d4f');
@@ -46,6 +50,7 @@ beforeAll(async () => {
   });
   for (const l of card.layers) await engine.builder.ensure(card, l);
   input = engine.renderInput(card);
+  if (!paperOver(input.layers, input.layers.find((l) => l.layer.id === 'cord')!, card.canvas.dpi / 25.4)?.pieces.length) throw new Error('no paper over the cord');
   const other = structuredClone(card);
   other.layers.find((l) => l.id === 'heap-2')!.transform.x += 12;
   for (const l of other.layers) await engine.builder.ensure(other, l);

@@ -12,6 +12,7 @@
 import { log } from '../../diag/log';
 import type { Project } from '../../model/types';
 import { newId } from '../../util/random';
+import { finish } from '../../util/steps';
 import { normalizeProject, type LayerMemo } from '../zip';
 import { encodeHistorySides } from './diff';
 import { logWarnings, projectNeeds } from './file';
@@ -40,7 +41,7 @@ import {
   type TrimStep,
 } from './format';
 import { shiftHistoryClamped } from './nav';
-import { CARD_LAYER_KINDS, makePictureCheck, pinRawSnapshot, restoreHistory } from './restore';
+import { CARD_LAYER_KINDS, makePictureCheck, pinRawSnapshot, restoreHistorySteps } from './restore';
 import { planTrim } from './trim';
 
 const nowMs = (): number => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
@@ -166,6 +167,11 @@ export interface RecordHistoryRestored {
  * IndexedDB returns one): that restores as the raw value with no history and a problem.
  */
 export function restoreRecordHistory(rec: { project: Project; history?: unknown } | null | undefined, offset: number, deps: { isRegistered(id: string): boolean }): RecordHistoryRestored {
+  return finish(restoreRecordHistorySteps(rec, offset, deps));
+}
+
+/** The same with a pause after every undo step it reads (util/stepRunner.ts). */
+export function* restoreRecordHistorySteps(rec: { project: Project; history?: unknown } | null | undefined, offset: number, deps: { isRegistered(id: string): boolean }): Generator<void, RecordHistoryRestored> {
   const problems: string[] = [];
   let main: Project;
   const warnings: string[] = [];
@@ -193,7 +199,8 @@ export function restoreRecordHistory(rec: { project: Project; history?: unknown 
       check: makePictureCheck(projectNeeds, (id) => deps.isRegistered(id), brokenAtOpen),
       newStepId: () => newId('h_'),
     };
-    const restored = restoreHistory(rawProject, main, h.undo, h.redo, rdeps);
+    yield;
+    const restored = yield* restoreHistorySteps(rawProject, main, h.undo, h.redo, rdeps);
     problems.push(...restored.problems);
     logWarnings([...warnings, ...restored.warnings], 'autosave');
     const s = shiftHistoryClamped(restored.past, restored.future, main, offset);

@@ -362,7 +362,7 @@ export function askProjectName(title = 'Save card', initial?: string): Promise<s
     label: 'Name your card',
     initial: sanitizeProjectName(initial ?? st.savedName ?? st.project.name) || DEFAULT_PROJECT_NAME,
     confirmLabel: 'Save',
-    hint: 'Your saved card keeps everything: all photos (also the ones you took off the card), the mood board and the undo history. To give the card to somebody: Save or send ▸ The card itself.',
+    hint: 'Your saved card keeps everything: all photos (also the ones you took off the card) and the undo history. To give the card to somebody: Save or send ▸ The card itself.',
     existing: async () => (await listBackendProjects()).map((p) => p.name),
     validate: (v) => (sanitizeProjectName(v) ? null : 'Please type a name with some letters or numbers.'),
   }).then((v) => (v == null ? null : sanitizeProjectName(v) || null));
@@ -623,7 +623,8 @@ async function openInSteps(bytes: Uint8Array, opts: { savedName: string | null; 
   for (const x of hist.extraAssets) pictures.push([x.meta as unknown as AssetMeta, await pictureOf(x)]);
   const { whenRimsReady } = await import('../crumple/maps');
   const shifted = shiftHistoryClamped<Project>(hist.past, hist.future, up.project, offset ?? 0);
-  // (on the disk before the card is drawn: one that brings the browser down is told at the next start)
+  // (on the disk before the card is drawn: one that brings the browser down is told at the next start. Before the old card is let go: it
+  // keeps its pictures that long)
   await cardComing({ id: shifted.project.id, name: shifted.project.name, layers: shifted.project.layers.length, savedName: opts.savedName, fileName: opts.fileName ?? null, kind: 'open', offset: shifted.offset, past: shifted.past as HistoryEntryV2<Project>[], future: shifted.future });
   // (the card that goes was worked on while the new one was being read: that is kept too)
   if (hasUnautosavedChanges()) await checkpointBeforeOpening();

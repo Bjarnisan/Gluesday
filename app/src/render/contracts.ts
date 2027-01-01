@@ -217,6 +217,8 @@ export interface PassContext {
   tents?: TentShelf;
   /** True: the tape draws no shadow of its own (the 3D renderer: the strip in the scene casts the real one). */
   noTapeShadow?: boolean;
+  /** A film for a photo: clear tape is painted without what shows it past the card's edge (TAP-006; the tracer makes its own). */
+  noTapeEdge?: boolean;
   /**
    * For a renderer that mirrors lamps and room in tape and glue itself. 'none': they are painted without any mirror image. 'map': instead of
    * the colour, how they mirror (three/render/decals.ts Decal3D.skin). Absent: as the eye sees them.

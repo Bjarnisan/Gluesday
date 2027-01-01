@@ -56,15 +56,17 @@ function framings(k: Case, a: Case['angles'][number]): Framing[] {
 }
 
 describe('whoever takes the photo', () => {
-  it('is never in the picture and never before the lens, from any ready view or any framing, with any camera', () => {
+  // (card by card: each is a test with a time limit of its own)
+  it.each(cardsFor().map((k) => [k.name, k] as const))('is never in the picture and never before the lens, from any ready view or any framing, with any camera: %s', (_, k) => {
     let checked = 0;
-    for (const k of cardsFor()) for (const a of k.angles) for (const [n, f] of framings(k, a).entries()) {
+    for (const a of k.angles) for (const [n, f] of framings(k, a).entries()) {
       const shape = SHAPES[n % SHAPES.length], s = shotOf(k, a, n % 3, f, 520, shape);
       const got = inPicture(personOf(k, s.camera, s.size.height > s.size.width), s.camera);
       expect(got, `${k.name} ${a.id} ${shape} ${JSON.stringify(f)}`).toEqual({ seen: 0, lens: 0 });
       checked++;
     }
-    expect(checked).toBeGreaterThan(300);
+    // (six cards: more than 300 pictures)
+    expect(checked).toBeGreaterThan(50);
   });
 
   it('holds the phone wherever it is: the arm reaches, the elbow bends and stays over the table, whoever it is stands behind the phone', () => {
@@ -87,12 +89,13 @@ describe('whoever takes the photo', () => {
     console.log(`arm: at most ${longest.toFixed(0)} mm from shoulder to wrist of ${REACH.toFixed(0)}`);
   });
 
-  it('nothing of them goes into the card', () => {
-    for (const k of cardsFor()) for (const a of k.angles) for (const f of framings(k, a)) {
+  // (a card that stands has no flat place to look at)
+  it.each(cardsFor().filter((k) => !k.body).map((k) => [k.name, k] as const))('nothing of them goes into the card: %s', (_, k) => {
+    for (const a of k.angles) for (const f of framings(k, a)) {
       const s = shotOf(k, a, 0, f), p = personOf(k, s.camera, s.size.height > s.size.width);
       for (const m of meshOf(p, 12).put([], 0, 0, 0, 0)) for (let i = 0; i < m.positions.length; i += 3) {
-        const [x, y, z] = [m.positions[i], m.positions[i + 1], m.positions[i + 2]];
-        if (!k.body) expect(x > 0 && x < k.w && y > 0 && y < k.h && z < k.top + 12 && z > -4, `${k.name} ${a.id} ${JSON.stringify(f)}`).toBe(false);
+        const x = m.positions[i], y = m.positions[i + 1], z = m.positions[i + 2];
+        if (x > 0 && x < k.w && y > 0 && y < k.h && z < k.top + 12 && z > -4) expect.fail(`${k.name} ${a.id} ${JSON.stringify(f)}: ${x}, ${y}, ${z}`);
       }
     }
   });
@@ -142,22 +145,22 @@ describe('the shadow of whoever takes it', () => {
     expect(softOf(0.5).take).toBeLessThanOrEqual(0.22);
     expect(softOf(0.5, 0).take).toBeCloseTo(0.1, 5);
     expect(softOf(0.5, 1).take).toBeGreaterThanOrEqual(0.45);
-    for (const softness of [0, 0.5, 1]) for (const strength of [0, 0.5, 1]) {
-      const { edge, take } = softOf(softness, strength);
-      expect(take).toBeGreaterThanOrEqual(0.08);
-      expect(take).toBeLessThanOrEqual(0.55);
-      expect(edge).toBeGreaterThanOrEqual(5);
-      const day = taken(k.angles[0], true, 0.5, softness, strength).data!, lamp = taken(k.angles[0], true, 0.5, softness, strength, false).data!;
-      expect(day[5]).toBeCloseTo(take, 5);
-      expect(day[6]).toBeLessThan(day[4]);
-      expect(lamp[6]).toBeGreaterThan(lamp[4]);
-    }
-    expect(softOf(1).edge).toBeGreaterThan(softOf(0.5).edge);
-    expect(softOf(1).take).toBe(softOf(0.5).take);
     for (const [weak, strong] of [[0, 0.25], [0.25, 0.5], [0.5, 0.75], [0.75, 1]]) {
       expect(softOf(0.5, strong).take).toBeGreaterThan(softOf(0.5, weak).take);
       expect(softOf(0.5, strong).edge).toBe(softOf(0.5, weak).edge);
     }
+    expect(softOf(1).edge).toBeGreaterThan(softOf(0.5).edge);
+    expect(softOf(1).take).toBe(softOf(0.5).take);
+  });
+  it.each([0, 0.5, 1].flatMap((softness) => [0, 0.5, 1].map((strength) => [softness, strength])))('and so it is cast: softness %f, strength %f', (softness, strength) => {
+    const { edge, take } = softOf(softness, strength);
+    expect(take).toBeGreaterThanOrEqual(0.08);
+    expect(take).toBeLessThanOrEqual(0.55);
+    expect(edge).toBeGreaterThanOrEqual(5);
+    const day = taken(k.angles[0], true, 0.5, softness, strength).data!, lamp = taken(k.angles[0], true, 0.5, softness, strength, false).data!;
+    expect(day[5]).toBeCloseTo(take, 5);
+    expect(day[6]).toBeLessThan(day[4]);
+    expect(lamp[6]).toBeGreaterThan(lamp[4]);
   });
 
   // (the owner, 1 Jan: "some of the photos I sent has a double shadow of the phone")

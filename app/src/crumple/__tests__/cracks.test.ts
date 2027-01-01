@@ -54,8 +54,9 @@ describe('how print cracks along a crease', () => {
   it('where a sheet has very many folds only the worst still break: twice as many do not make twice the white', () => {
     const lots = (n: number): Torn[] => Array.from({ length: n }, (_, i) => crease(i % 3 ? 0.5 : 0.95, 1 + (38 * i) / n)), white = (n: number, area?: number): number => usually(lots(n), undefined, 0, area);
     expect(white(4, W * H)).toBeCloseTo(white(4), 6);
-    expect(white(32, W * H)).toBeLessThan(1.3 * white(16, W * H));
-    expect(white(32, W * H)).toBeLessThan(0.7 * white(32));
+    const many = white(32, W * H);
+    expect(many).toBeLessThan(1.3 * white(16, W * H));
+    expect(many).toBeLessThan(0.7 * white(32));
   });
   it('a sheet without a crease has no cracks', () => {
     expect([...cracksAlong([])]).toEqual([]);

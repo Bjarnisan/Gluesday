@@ -46,7 +46,7 @@ import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getAssetBlob } from '../assets/assetStore';
-import { allLayers, asBackSide } from '../model/pages';
+import { allLayers, asBackSide, creasesDrawn } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
@@ -323,6 +323,9 @@ export class Engine {
     return () => this.listeners.delete(fn);
   }
 
+  /** How far the rings of a build reach from its middle, build px, across and down. */
+  private readonly reaches = new WeakMap<BuiltLayer, [number, number]>();
+
   /**
    * `viewport: false` = an offscreen engine (the History hover preview): it never draws viewport frames (requestRender is a
    * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
@@ -346,6 +349,18 @@ export class Engine {
             }),
           ),
         );
+      }, (layer, dpi) => {
+        const built = this.builder.latest(layer.id);
+        if (!built) return null;
+        // (how far its rings reach in its own build px, once for each build)
+        let far = this.reaches.get(built);
+        if (!far) {
+          far = [0, 0];
+          for (const pc of built.pieces) for (const ring of pc.rings) for (const [x, y] of ring) far = [Math.max(far[0], Math.abs(x)), Math.max(far[1], Math.abs(y))];
+          this.reaches.set(built, far);
+        }
+        const [kx, ky] = layerScaleXY(layer.transform, built.buildScale);
+        return Math.hypot(far[0] * kx, far[1] * ky) * (25.4 / Math.max(1, dpi));
       });
     this.builder.onBuilt((id, built) => {
       const p = this.project, layer = !built.preview && p && this.renderer?.layerBuilt && allLayers(p).find((l) => l.id === id);
@@ -1117,19 +1132,20 @@ export class Engine {
     if (had.shown === built) return this.endSwap(had), built;
     if (had.next !== built) {
       this.endSwap(had);
-      const texels = built.pieces.reduce((n, p) => n + p.width * p.height, 0);
+      // (a letter that only moved is there already)
+      const there = new Set(had.shown?.pieces.map((p) => p.version)), texels = built.pieces.reduce((n, p) => n + (there.has(p.version) ? 0 : p.width * p.height), 0);
       if (texels > this.swapRoom) {
         const job = (had.job = runInSteps(this.renderer.piecesAhead(built, project.canvas.dpi / 25.4)));
         had.next = built;
         this.swaps++;
         for (const p of built.pieces) this.readied.add(p.version);
-        const there = (): void => {
+        const ready = (): void => {
           if (had.job !== job) return;
           had.there = true;
           this.requestRender();
         };
         // (a lost graphics card: it uploads when it is drawn)
-        void job.done.then(there, there);
+        void job.done.then(ready, ready);
         return had.shown ?? undefined;
       }
       this.swapRoom -= texels;
@@ -1231,6 +1247,30 @@ export class Engine {
       // (given up, or a lost graphics card: it uploads when it is drawn)
     })().then(over, over);
     return true;
+  }
+
+  /**
+   * The same for a picture drawn off screen (the small pages of a folded card, a step of the history), which draws all its pieces for the first time: their
+   * shadow maps are made by the workers and their textures one at a time. Ends at once where there is nothing to do ahead.
+   */
+  async piecesReady(): Promise<void> {
+    await this.modeSettled();
+    await this.whenIdle();
+    const p = this.project, r = this.renderer, mm = p && p.canvas.dpi / 25.4, stop = new AbortController();
+    if (!p || !mm || !r?.piecesAhead) return;
+    const { shadowsSoon } = await import('../burn/ask');
+    for (const l of p.layers) {
+      const built = this.builder.latest(l.id);
+      if (!built?.pieces.length) continue;
+      for (const q of built.pieces) this.readied.add(q.version);
+      try {
+        await shadowsSoon(built.pieces, mm, built.buildScale, { signal: stop.signal });
+        if (this.renderer !== r || this.project !== p) return;
+        await runInSteps(r.piecesAhead!(built, mm)).done;
+      } finally {
+        for (const q of built.pieces) this.readied.delete(q.version);
+      }
+    }
   }
 
   /**
@@ -1504,6 +1544,8 @@ export class Engine {
    * rectangle (the interface says so, ui/cardShape/words.ts). From a card that opens nothing sticks out: it could not be shut.
    */
   asDrawn(p: Project): Project {
+    // (creases that came through from the other pages)
+    p = creasesDrawn(p);
     // (holes poked through the card: every way of drawing it looks through them, holes/drawn.ts)
     // (last, the inside of a gold card: its holes go by the sheet's own paper, model/pages.ts)
     return asBackSide(withHoles(!this.shapes ? asRectangle(p) : p.opening ? asCut(p) : p));
@@ -2161,13 +2203,13 @@ export class Engine {
   }
 
   /** The same frame as exportPng, ready to use as a picture: no PNG is written and read back. */
-  async exportBitmap(scale: number, as?: Project, quality: ExportQuality = 'final'): Promise<ImageBitmap> {
-    return (await this.exportCanvas(scale, quality, as)).transferToImageBitmap();
+  async exportBitmap(scale: number, as?: Project, quality: ExportQuality = 'final', edit?: (input: RenderInput) => RenderInput): Promise<ImageBitmap> {
+    return (await this.exportCanvas(scale, quality, as, null, edit)).transferToImageBitmap();
   }
 
   /** Only the card's own rectangle out of that picture, whatever lies around it: what the fire, the spill and the hands work on. */
-  async exportCard(scale: number, as: Project, quality: ExportQuality = 'final'): Promise<ImageBitmap> {
-    const shot = await this.exportBitmap(scale, as, quality);
+  async exportCard(scale: number, as: Project, quality: ExportQuality = 'final', edit?: (input: RenderInput) => RenderInput): Promise<ImageBitmap> {
+    const shot = await this.exportBitmap(scale, as, quality, edit);
     const [x, y] = layoutOf(this.asDrawn(as)).frameRect;
     if (!x && !y) return shot;
     return createImageBitmap(shot, Math.round(-x * scale), Math.round(-y * scale), Math.round(as.canvas.widthPx * scale), Math.round(as.canvas.heightPx * scale));

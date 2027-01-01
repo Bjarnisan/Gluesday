@@ -1,5 +1,5 @@
 /** What a fold leaves for good: uneven along its length, never a hole, both panels still meet in it, and the opened card does not lie flat again. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PAGE_IDS, foldCard, pageProject, type FoldKind, type PageId } from '../../../model/pages';
 import { createProject } from '../../../model/factory';
 import type { Scene3D } from '../../../three/scene3d';
@@ -10,6 +10,17 @@ import type { V3 } from '../../scene';
 import { moreOpened, openedFibres } from '../creases';
 import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from '../foldMark';
 import { panel, stand, type FoldedCard, type Pages } from '../standing';
+
+// The same outlines come again and again here, folded another way: each is cut once, and how far every spot lies from it is worked out once.
+vi.mock('../../../cut/index', async (orig) => {
+  const real = await orig<typeof import('../../../cut/index')>(), { keptAnswers } = await import('../../../util/__tests__/keptAnswers');
+  return { ...real, cutPiece: keptAnswers(real.cutPiece) };
+});
+vi.mock('../../../geometry/edt', async (orig) => {
+  const real = await orig<typeof import('../../../geometry/edt')>(), { keptAnswers } = await import('../../../util/__tests__/keptAnswers'), { finish } = await import('../../../util/steps');
+  const known = keptAnswers((...a: Parameters<typeof real.sdfFromCoverageSteps>) => finish(real.sdfFromCoverageSteps(...a)), 30);
+  return { ...real, *sdfFromCoverageSteps(...a: Parameters<typeof real.sdfFromCoverageSteps>) { return known(...a); } };
+});
 
 const LAMP = Math.atan2(-0.4, -0.6), HC = 148, T = 0.3;
 function folded(fold: FoldKind, skill?: number, old = false) {
@@ -43,6 +54,21 @@ describe('the mark of a fold', () => {
     expect(spread(along.map((y) => m.inside(0, y, 0.5) - m.inside(1, y, 0.5)))).toBeGreaterThan(0.004);
     for (const y of along) { expect(m.valley(0, y, 0)).toBeCloseTo(0, 9); expect(m.inside(0, y, 0)).toBeCloseTo(m.inside(1, y, 0), 9); }
     expect(m.inside(0, -40, 5)).toBe(0);
+  });
+
+  it('the swellings beside it come up and go down softly: none begins with a step, which looked like small square blocks along the fold', () => {
+    for (const fold of ['side', 'top'] as const) for (const seed of [3, 1009, 77777]) {
+      const m = foldMark({ ...folded(fold, 0.5).shape, seed }, fold, HC, T);
+      let steep = 0, high = 0;
+      // (further out than any tuft or crack)
+      for (const side of [0, 1] as const) for (let y = 0; y > -HC; y -= 0.05) {
+        const z = m.inside(side, y, 0.95);
+        high = Math.max(high, z);
+        steep = Math.max(steep, Math.abs(m.inside(side, y - 0.05, 0.95) - z) / 0.05);
+      }
+      expect(high, `${fold} ${seed}`).toBeGreaterThan(0.02);
+      expect(steep, `${fold} ${seed}`).toBeLessThan(0.08);
+    }
   });
 
   it('cracks are short and never one width: torn fibres, no cut of a knife', () => {
@@ -137,8 +163,7 @@ describe('the mark of a fold', () => {
       const o = 4 * (j * m.width + i), [x, y] = onPaper(b, 'inside-right', ((i + 0.5) * b.W) / m.width, (-(j + 0.5) * b.H) / m.height), d = Math.abs(x - edgeX(y));
       if (d < 0.6) on = Math.max(on, m.data[o]);
       if (d > 1.3) off = Math.max(off, m.data[o]);
-      expect(m.data[o + 1]).toBeGreaterThan(100);
-      expect(m.data[o + 1]).toBeLessThan(230);
+      if (!(m.data[o + 1] > 100 && m.data[o + 1] < 230)) expect.fail(`${m.data[o + 1]} at ${i}, ${j}`);
     }
     expect(on).toBeGreaterThan(120);
     expect(off).toBe(0);

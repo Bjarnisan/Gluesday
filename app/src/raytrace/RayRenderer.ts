@@ -9,7 +9,7 @@
  * LIMITS: docs/RAYTRACING.md.
  */
 import { craftSpec } from '../craftbox/model';
-import { yarnLines } from '../craftbox/sprites';
+import { strandOf, type StrandOf } from '../craftbox/strandOf';
 import { SEAM_ID } from '../craftbox/seamLayer';
 import { seamSpec } from '../craftbox/sewn';
 import { holesOf, threadRuns } from './shape/stitches';
@@ -28,6 +28,7 @@ import { tapeReal } from '../glue/tapeSkill';
 import type { OpenDoor } from '../mech/left';
 import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
+import { resolveLook } from '../model/look';
 import { paperPbr } from '../three/material/params';
 import { openPage, PAGE_IDS, type PageId } from '../model/pages';
 import { getStyle } from '../model/styles';
@@ -510,21 +511,25 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** `where`: which sheet of the card it is, a page (else the one that is open) or one that stands on it. */
-  private adapt(scene: Scene3D, input: RenderInput, where: string = openPage(input.project)): Pick<AdapterOptions, 'seed' | 'dustSeed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeBurnt' | 'tapeTurn' | 'tapeFlakes' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors' | 'sheen'> {
+  private adapt(scene: Scene3D, input: RenderInput, where: string = openPage(input.project)): Pick<AdapterOptions, 'seed' | 'dustSeed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeBurnt' | 'tapeTurn' | 'tapeFlakes' | 'felt' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors' | 'sheen'> {
     const seed = hashSeed(input.project.id, 'raytrace');
-    return { seed, dustSeed: dustSeed(input.project, seed, where), dust: dustStrength(input.project), mirrors: input.project.mirroredAs === 1, sheen: input.project.sheenAs === 1, ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
-      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), tapeBurnt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.burn && l.tape === 'masking' && burnsAsPaper(l) ? [l.id] : []))), tapeFlakes: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.flakeV === 2 ? [l.id] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
-      yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
+    return { seed, dustSeed: dustSeed(input.project, seed, where), dust: dustStrength(input.project), mirrors: input.project.mirroredAs, sheen: input.project.sheenAs === 1, ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
+      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), tapeBurnt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.burn && l.tape === 'masking' && burnsAsPaper(l) ? [l.id] : []))), tapeFlakes: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.flakeV === 2 ? [l.id] : []))), felt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind !== 'tape' && l.kind !== 'glue' && resolveLook(input.project, l).paper.type === 'felt' ? [l.id] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
+      yarn: new Map(input.layers.flatMap((rl): [string, StrandOf & { holes?: () => ReturnType<typeof holesOf> }][] => {
+        const { layer: l, layerMatrix: m, built } = rl;
         const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, big = Math.abs(l.transform.scale);
-        // (sewn words and seams, by the very spec the other views draw. Burnt ones stay the picture: what the fire took is only in there. So does the back, with its knots and tape)
+        // (sewn words and seams, by the very spec the other views draw. Burnt ones stay the picture: what the fire took is only in there; but a tinsel stem knows it itself, craftbox/tinsel.ts. So does the back, with its knots and tape)
         // (a seam is a layer of its own here, craftbox/seamLayer.ts: its stitches go by the pieces it holds)
         const of = l.id.endsWith(SEAM_ID) ? input.layers.find((q) => q.layer.id + SEAM_ID === l.id) : undefined, held = of?.built?.pieces[0]?.look;
         const sewn = l.burn || l.reverse || of?.layer.burn || l.kind !== 'craft' || l.craft !== 'thread' ? null : !of ? craftSpec(input.project, l, by) : held?.glue.type === 'stitched' ? seamSpec(held, of.layer.seed, of.built!.pieces, px * by, false) : null;
         // (thread sewn before version 2 stays the picture it was)
         const thread = sewn?.v === 2 ? sewn : null;
-        if (!thread && (l.kind !== 'craft' || l.craft !== 'yarn' || l.handle || l.burn)) return [];
-        const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
-        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(!thread && spec.cord && { cotton: true as const }), ...(thread && { thread: hexLinear(spec.color) }), ...(thread?.fitV === 1 && { fit: true as const }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && (spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(!thread && spec.yarn === 'tinsel' && { tinsel: true as const }), ...(!thread && spec.pipeV === 2 && { crisp: true as const }), ...(!thread && spec.furV === 1 && { dense: true as const }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+        if (!thread) { const yarn = strandOf(input, rl); return yarn ? [[l.id, yarn]] : []; }
+        return [[l.id, {
+          lines: () => threadRuns(thread, px * by).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })),
+          look: { sizeMm: thread.sizeMm * big, soft: false, seed: thread.seed, thread: hexLinear(thread.color), ...(thread.fitV === 1 && { fit: true as const }), poor: Math.max(0, 1 - 2 * thread.skill) },
+          holes: () => holesOf(thread, px * by), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px],
+        }]];
       })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' && !l.laid?.film : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ...cardInkOf(input) };
   }
@@ -1026,7 +1031,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number], intensity: real.intensity * real.dir[2] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
     return {
-      input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),
+      input, light, camera: cam, noise: this.noise, noTapeEdge: true, fibreK: this.fibreStrength(project),
       env: room ? { tex: room.tex, floor: room.floor, m: light.rig!.envM } : undefined,
       gpu: (rl, piece) => {
         const t = this.cache.bare(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));

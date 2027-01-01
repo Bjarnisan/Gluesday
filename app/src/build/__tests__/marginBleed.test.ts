@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { counted } from '../../util/__tests__/workOf';
 import { bleedSubject } from '../marginBleed';
 
 const W = 120, H = 90, MM = 6;
@@ -45,10 +46,13 @@ it('nothing to go by: the picture stays as it was', () => {
   expect(s.at(5, 5)).toEqual([20, 40, 220, 77]);
 });
 
-it('is quick enough for a large piece', () => {
-  const w = 1600, h = 1600, mask = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.hypot(x - 800, y - 800) < 600) mask[y * w + x] = 255;
-  const t = performance.now();
-  bleedSubject(new Uint8ClampedArray(w * h * 4), mask, w, h, 12);
-  expect(performance.now() - t).toBeLessThan(3000);
+it('is quick enough for a large piece', async () => {
+  // (rounds of its loops for each place of the picture, not seconds: util/__tests__/workOf.ts. 43 when written, and no more of them in a larger picture)
+  await counted(() => import('../marginBleed'), (m, workOf) => {
+    for (const w of [400, 800]) {
+      const mask = new Uint8Array(w * w);
+      for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) if (Math.hypot(x - w / 2, y - w / 2) < 0.375 * w) mask[y * w + x] = 255;
+      expect(workOf(() => m.bleedSubject(new Uint8ClampedArray(w * w * 4), mask, w, w, 12)) / (w * w), `${w} px wide`).toBeLessThan(65);
+    }
+  });
 });

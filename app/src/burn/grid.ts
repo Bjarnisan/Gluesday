@@ -5,7 +5,7 @@
 import { decodeBurn, sampleBurn } from '../model/burn';
 import { isBehind } from '../model/candle';
 import { groupIndex } from '../model/groups';
-import { openPage, OTHER_FACE, otherFaceAxis, pageContent } from '../model/pages';
+import { openPage, OTHER_FACE, otherFaceAxis, pageContent, type PageId } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { mat3Apply, mat3Invert, mat3Mul, mat3Translate, type Mat3 } from '../render/glkit';
@@ -19,6 +19,7 @@ import { sticksOut } from '../model/cardShapes';
 import type { BuiltLayer } from '../build/types';
 import type { Layer, PaperType, Project, TapeLayer } from '../model/types';
 export { goneAt, scorchAt, type BurnResult } from './result';
+import { staysBurnt } from '../craftbox/model';
 import { marksSteps, type BurnResult, type MarksAsk, type MarksLayer } from './result';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { hashSeed } from '../util/random';
@@ -230,6 +231,7 @@ export function marksAsk(g: CardGrid, shapes: Shapes, sim: SimParts = g.sim): Ma
     else if (layer.kind === 'glue') Object.assign(one, { hot: layer.glue === 'hot-glue', strokes: layer.strokes.map((s) => ({ points: s.points, widthMm: s.widthMm })) });
     else {
       if (layer.kind === 'craft' && layer.craft === 'pins') one.pins = true;
+      if (staysBurnt(layer)) one.stays = true;
       if (layer.burn) one.burn = layer.burn;
       if (isBehind(layer)) one.behind = true;
       one.box = boxOf(layer, shapes);
@@ -277,11 +279,24 @@ export const cardGone = (sim: Sim): number => sim.cardGone();
 
 /** Writes a result into a draft of the project (one undo step: the caller's updateProject). */
 export function writeBurn(d: Project, r: BurnResult): void {
-  if (r.card) d.burn = r.card;
+  writeOn(d, r);
   if (r.back && d.opening) {
     const content = pageContent(d, r.back.page);
     d.opening.parked[r.back.page] = { ...content, burn: r.back.burn };
   }
+}
+
+/** The same on any page of a card that opens. */
+export function writeOnPage(d: Project, page: PageId, r: BurnResult): void {
+  if (!d.opening || page === openPage(d)) return writeOn(d, r);
+  if (!changesAnything(r)) return;
+  const content = { ...pageContent(d, page) };
+  writeOn(content, r);
+  d.opening.parked[page] = content;
+}
+
+function writeOn(d: Pick<Project, 'layers' | 'burn'>, r: BurnResult): void {
+  if (r.card) d.burn = r.card;
   const by = new Map(r.layers.map((c) => [c.id, c]));
   d.layers = d.layers.filter((l) => !by.get(l.id)?.remove);
   for (const l of d.layers) {

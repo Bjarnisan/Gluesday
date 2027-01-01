@@ -8,7 +8,7 @@ import type { PageId } from '../model/pages';
 import { mat3Apply, type Mat3 } from '../render/glkit';
 import { dropCrumbs, ragAt, ragShift, widened } from './rag';
 import { blackStripSteps, holeFarSteps, joinedGone, joinedScorch, lipMm } from './meet';
-import { singeSteps } from './edges';
+import { singeSteps, type OpenSides } from './edges';
 import { finishStrip, stripScorch, type Strip } from './tape';
 import { underChar } from './layered';
 import { HOLE_F, LEVELS, Sim, incombustible, type SimParts } from './sim';
@@ -146,6 +146,8 @@ export interface MarksLayer {
   strokes?: { points: [number, number][]; widthMm: number }[];
   /** Holes pricked in the card go where the card goes. */
   pins?: boolean;
+  /** Burnt right through something of it is still there (craftbox/model.ts staysBurnt): it stays as long as it lies on something. */
+  stays?: boolean;
   /** It lies behind the card. */
   behind?: boolean;
   /** The marks it had. */
@@ -175,7 +177,9 @@ export interface MarksAsk {
   /** CardGrid.out, as a list. */
   out?: Int32Array;
   /** "Burn the edges": they are singed first, by this hand (burn/edges.ts), and what hangs on nothing falls off. */
-  edges?: { skill: number; seed: number };
+  edges?: { skill: number; seed: number; open?: OpenSides };
+  /** The other face of this sheet has burnt already: its marks as they are seen from here. What is gone is gone on both, in the very same places. */
+  through?: BurnMap;
   /** The marks the card had. */
   burn?: BurnMap;
   /** A card made since Project.burnedAs. */
@@ -186,15 +190,15 @@ export interface MarksAsk {
   back?: { page: PageId; axis: 'x' | 'y'; burn?: BurnMap };
 }
 
-/** What the fire in `ask` changes on the card. `own`: its arrays may be written in (they are when edges are singed). */
-export function* marksSteps(ask: MarksAsk, own = false): Generator<void, MarksMade> {
+/** What the fire in `ask` changes on the card. `mine`: its arrays may be written in (they are when edges are singed). */
+export function* marksSteps(ask: MarksAsk, mine = false): Generator<void, MarksMade> {
   const { w, h, cellPx, cellMm, pxPerMm: k } = ask;
   let parts = ask.sim;
-  if (ask.edges && !own) parts = { ...parts, Tmax: parts.Tmax.slice(), c: parts.c.map((a) => a.slice()), f: parts.f.map((a) => a.slice()), had: parts.had.map((a) => a.slice()) };
+  if (ask.edges && !mine) parts = { ...parts, Tmax: parts.Tmax.slice(), c: parts.c.map((a) => a.slice()), f: parts.f.map((a) => a.slice()), had: parts.had.map((a) => a.slice()) };
   const sim = new Sim(w, h, cellMm, 0, parts);
   const g = { sim, cellMm, before: ask.before, joined: ask.joined, inMm: ask.inMm, skill: ask.skill, seed: ask.seed, out: ask.out && new Set(ask.out) };
   if (ask.edges) {
-    yield* singeSteps(g, ask.edges.skill, ask.edges.seed);
+    yield* singeSteps(g, ask.edges.skill, ask.edges.seed, ask.edges.open);
     yield;
     sim.crumble();
   }
@@ -263,7 +267,11 @@ export function* marksSteps(ask: MarksAsk, own = false): Generator<void, MarksMa
   const toMm2 = ((FINER * k) / cellPx) ** 2;
   // one cell wider than the card all round: a map is read as unburnt beyond its own edge, which would leave a thread of
   // paper along the card's edge where the fire took it all
-  const card = yield* mapOf(ask.burn, -cellPx, -cellPx, cellPx / FINER, FINER * (w + 2), FINER * (h + 2), (x, y) => seen(x, y, 0, () => 0, (i) => paper(i % w, Math.floor(i / w))), toMm2);
+  const own = (x: number, y: number): readonly [number, number, number] => seen(x, y, 0, () => 0, (i) => paper(i % w, Math.floor(i / w)));
+  const thru = ask.through && decodeBurn(ask.through);
+  const card = thru
+    ? yield* mapOf(ask.burn, thru.x0, thru.y0, thru.cell, thru.w, thru.h, (x, y) => { const v = own(x, y), gone = thru.gone[Math.round((y - thru.y0) / thru.cell - 0.5) * thru.w + Math.round((x - thru.x0) / thru.cell - 0.5)] / 255; return v === UNTOUCHED && !gone ? v : [v[0], gone, v[2]]; })
+    : yield* mapOf(ask.burn, -cellPx, -cellPx, cellPx / FINER, FINER * (w + 2), FINER * (h + 2), own, toMm2);
   if (card) out.card = card;
 
   // glued paper has its holes from the card under it (burn/meet.ts)
@@ -291,7 +299,9 @@ export function* marksSteps(ask: MarksAsk, own = false): Generator<void, MarksMa
       // (where it is glued on the card it is gone only where the card is)
       const lost = (i: number): boolean => (g.joined[l][i] ? g.before[l][i] <= 0 || far(((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx) <= lipAt(((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx) : sim.f[l][i] <= 0);
       const gone = cells.filter(lost).length / cells.length;
-      if (gone > 0.92) {
+      // (a charred lump or bare wires lie where they lay, as long as there is something under them)
+      const lies = layer.stays && cells.some((i) => sim.mat.some((m, q) => q < l && m[i] && (q || !g.joined[l][i]) && sim.f[q][i] >= HOLE_F));
+      if (gone > 0.92 && !lies) {
         out.layers.push({ id: layer.id, remove: true });
         continue;
       }
@@ -442,4 +452,23 @@ export function* marksSteps(ask: MarksAsk, own = false): Generator<void, MarksMa
   }
   const maps = [out.card, out.back?.burn, ...out.layers.map((c) => c.burn), under?.map].filter((m) => !!m);
   return { result: out, grids: maps.map((map) => ({ map, grid: decodeBurn(map) })), ...(under ? { under } : {}) };
+}
+
+/** "Burn the edges" of a card that folds: every page with its pieces, and how the sheet is turned over from an outer face to the inner one behind it. */
+export interface OpenAsk {
+  sheets: { axis: 'x' | 'y'; size: number; outer: { page: PageId; marks: MarksAsk }; inner: { page: PageId; marks: MarksAsk } }[];
+}
+export type OpenMade = { page: PageId; made: MarksMade }[];
+/** What that does to all four pages. The outer face of a sheet first; the inner one has its holes and its burnt edge where that has them. */
+export function* openSteps(ask: OpenAsk, mine = false): Generator<void, OpenMade> {
+  const out: OpenMade = [];
+  for (const { axis, size, outer, inner } of ask.sheets) {
+    const made = yield* marksSteps(outer.marks, mine), map = made.result.card ?? outer.marks.burn;
+    yield;
+    const through = map && mirrorBurn(map, size, axis);
+    yield;
+    out.push({ page: outer.page, made }, { page: inner.page, made: yield* marksSteps({ ...inner.marks, ...(through ? { through } : {}) }, mine) });
+    yield;
+  }
+  return out;
 }

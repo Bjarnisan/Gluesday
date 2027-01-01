@@ -28,6 +28,8 @@ export interface Poke {
   f?: 2;
   /** (f: 2) How many sheets the tool had gone through before this one; absent = none. */
   o?: number;
+  /** (f: 2, in tape) It lies on the strip right under it, if there is one. Absent = it took the dent of the lowest sheet, through that strip. */
+  onTape?: 1;
 }
 
 export interface Pokes {
@@ -54,7 +56,7 @@ export function normalizePokes(v: unknown): Pokes | undefined {
     if (!(q.d > 0) || q.d > MOST_MM || !POKE_TOOLS.includes(q.t as PokeTool)) continue;
     const m = Array.isArray(q.m) && q.m.length === 4 && q.m.every(finite) && Math.abs(q.m[0] * q.m[3] - q.m[1] * q.m[2]) > 1e-6 ? (q.m.slice() as Poke['m']) : undefined;
     if (q.m !== undefined && !m) continue;
-    list.push({ x: q.x, y: q.y, d: q.d, t: q.t as PokeTool, s: Math.min(1, Math.max(0, q.s)), n: q.n >>> 0, ...(m ? { m } : {}), ...(q.b === 1 ? { b: 1 as const } : {}), ...(q.f === 2 ? { f: 2 as const, ...(finite(q.o) && q.o >= 1 ? { o: Math.min(99, Math.floor(q.o)) } : {}) } : {}) });
+    list.push({ x: q.x, y: q.y, d: q.d, t: q.t as PokeTool, s: Math.min(1, Math.max(0, q.s)), n: q.n >>> 0, ...(m ? { m } : {}), ...(q.b === 1 ? { b: 1 as const } : {}), ...(q.f === 2 ? { f: 2 as const, ...(finite(q.o) && q.o >= 1 ? { o: Math.min(99, Math.floor(q.o)) } : {}), ...(q.onTape === 1 ? { onTape: 1 as const } : {}) } : {}) });
   }
   return list.length ? { v: 1, list } : undefined;
 }

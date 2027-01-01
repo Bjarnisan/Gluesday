@@ -27,19 +27,24 @@ import { mountCounted, textIn, type CountedPage } from '../../panels/__tests__/s
 
 const st = () => useStore.getState();
 let page: CountedPage;
-const wait = (ms: number) => page.act(() => new Promise((ok) => setTimeout(ok, ms)));
+// (a clock of its own, which goes on only when the test says so: on a busy computer a drag took so long that the card rested in the middle of it)
+const wait = (ms: number) => page.act(() => vi.advanceTimersByTimeAsync(ms));
 const ALL = ['DeskLayer', 'VersionLine', 'PageStrip', 'SiblingNote'];
 const drawn = () => ALL.filter((n) => page.drawn.get(n));
 const open = (p: Project) => page.act(() => st().setProject(p, { savedName: 'Crowded' }));
 const deskCanvas = () => page.find((p) => p['data-testid'] === 'desk-canvas')[0];
 
-/** Sixty steps of a drag, held open as one, and the rest after it. */
+/** Sixty steps of a drag, 8 ms apart and held open as one, and the rest after it. */
 async function drag(): Promise<void> {
-  for (let i = 0; i < 60; i++) await page.act(() => st().updateLayer(TOP, (l) => void (l.transform.x += 2), { label: 'Move', coalesce: 'm' }));
+  for (let i = 0; i < 60; i++) {
+    await page.act(() => st().updateLayer(TOP, (l) => void (l.transform.x += 2), { label: 'Move', coalesce: 'm' }));
+    await wait(8);
+  }
   await wait(320);
 }
 
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
   st().setProject(crowdedCard(), { savedName: 'Crowded' });
   const ring: [number, number][] = [[10, 10], [310, 10], [310, 310], [10, 310]];
   vi.spyOn(engine.builder, 'latest').mockReturnValue({ version: 'v', buildScale: 1, pieces: [{ key: 'p0', x: 0, y: 0, width: 320, height: 320, pad: 10, rings: [ring] }] } as never);
@@ -59,6 +64,7 @@ beforeAll(async () => {
   });
 }, 30_000);
 afterAll(async () => {
+  vi.useRealTimers();
   await page.unmount();
   vi.restoreAllMocks();
 });
@@ -67,6 +73,8 @@ beforeEach(async () => {
   await page.act(() => useSibling.setState({ fresh: [] }));
   await open({ ...crowdedCard(), editMode: 'dry-fit' });
   await page.act(() => st().removeLayers(['s60', 's61'])); // (two pieces thrown onto the desk)
+  // (they come there one picture after the card, desk/ui/follows.ts, which `act` shows when it ends; and then they fall)
+  await wait(40);
   await wait(320);
   page.zero();
   looked.asked = 0;
@@ -97,6 +105,7 @@ describe('what they show draws them', () => {
   it('the desk: another scrap, another light', async () => {
     const was = painted.n;
     await page.act(() => st().removeLayers(['s75']));
+    await wait(40); // (one picture after the card)
     expect(drawn()).toEqual(['DeskLayer']);
     expect(painted.n).toBeGreaterThan(was);
     page.zero();

@@ -141,7 +141,10 @@ describe('CuttingMat (R1-R9)', () => {
 
   it('the view tints have names; the AI chip says when preparing failed', async () => {
     const m = await readSrc('ui/ai/CuttingMat.tsx');
-    expect(m).toMatch(/aria-label=\{what\} aria-pressed=\{tint === t\}/);
+    expect(m).toMatch(/<SwatchButton [^\n]* label=\{what\} active=\{tint === t\}/);
+    // (the kit's paint sample says both: its name, and whether it is on)
+    const kit = await readSrc('ui/kit/index.tsx'), swatch = kit.slice(kit.indexOf('export function SwatchButton'), kit.indexOf('export function PrintButton'));
+    expect(swatch).toMatch(/aria-label=\{props\.label\}\s*aria-pressed=\{props\.active\}/);
     expect(m).toMatch(/state === 'online' && prep === 'error'[\s\S]{0,200}AI selection unavailable: select by hand/);
   });
 });

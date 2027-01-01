@@ -40,7 +40,7 @@ function parts(sel: string): string[] {
   return [...out, cur.trim()];
 }
 
-const CONTROLS = ['pk-btn', 'pk-iconbtn', 'pk-chip', 'pk-tab', 'pk-dialog-close', 'pk-color-btn', 'pk-color-cell', 'pk-psel-btn', 'pk-ticket', 'pk-input', 'pk-switch', 'pk-mode-opt', 'pk-status-chip', 'pk-projname-tag', 'pp-hold-btn', 'lp-row'];
+const CONTROLS = ['pk-btn', 'pk-iconbtn', 'pk-chip', 'pk-tab', 'pk-dialog-close', 'pk-color-btn', 'pk-color-cell', 'pk-print', 'pk-psel-btn', 'pk-ticket', 'pk-input', 'pk-switch', 'pk-mode-opt', 'pk-status-chip', 'pk-projname-tag', 'pp-hold-btn', 'lp-row'];
 /** Does this selector end on a control's own box (not a child of it, not its ::before)? */
 function onBox(sel: string): boolean {
   if (/::(before|after|placeholder)/.test(sel)) return false;

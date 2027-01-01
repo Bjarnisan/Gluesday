@@ -11,7 +11,7 @@ import type { CardOutline } from '../cut/cardOutline';
 import { beyondSteps, type Beyond } from '../render/burntShape';
 import { packMap, type PackedMap } from '../render/shadowMap';
 import { singePieceSteps, type ToSinge } from '../three/scene3d/singed';
-import { marksSteps, type MarksAsk, type MarksMade } from './result';
+import { marksSteps, openSteps, type MarksAsk, type MarksMade, type OpenAsk, type OpenMade } from './result';
 
 export type FireAsk =
   | { what: 'piece'; piece: ToBurn; opts: BurnOpts }
@@ -21,6 +21,8 @@ export type FireAsk =
   /** A strip of paper tape's (bakeStripSteps). */
   | { what: 'strip'; map: BurnMap; own: number[]; pxPerMm: number }
   | { what: 'marks'; marks: MarksAsk }
+  /** The open sides of a card that folds, on all of its pages (openSteps). */
+  | { what: 'open'; open: OpenAsk }
   /** What fire that took the card's edge means beyond it (render/burntShape.ts). */
   | { what: 'beyond'; map: BurnMap; outline: CardOutline }
   /** The brown along the rim of a piece that was cut out with a flame, in its picture for 3D paper (three/scene3d/singed.ts). */
@@ -34,6 +36,7 @@ export interface FireMade {
   card: CardBurn;
   strip: StripBurn;
   marks: MarksMade;
+  open: OpenMade;
   beyond: Beyond;
   shadow: PackedMap;
   singe: Uint8ClampedArray;
@@ -56,6 +59,8 @@ export function* fireSteps(ask: FireAsk, own = false): Generator<void, FireMade[
       return yield* bakeStripSteps(ask.map, ask.own, ask.pxPerMm);
     case 'marks':
       return yield* marksSteps(ask.marks, own);
+    case 'open':
+      return yield* openSteps(ask.open, own);
     case 'beyond':
       return yield* beyondSteps(ask.map, ask.outline);
     case 'singe':

@@ -14,6 +14,14 @@ const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2]
 const unit = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
+/**
+ * How thick the hairs of a white or pale pipe cleaner are, mm: by this the shader knows them (matter/body.ts). Its noise filter goes by which way things face, and each of these hairs
+ * faces its own way, so it took the grain in white fur for the fur and left it in, as dark specks. Hairs of a deep colour are really that uneven.
+ */
+export const PALE_FUR = 0.0123;
+/** ... and how pale that is: its darkest channel, linear. */
+export const isPale = (c: V3): boolean => Math.min(...c) > 0.35;
+
 export interface Buf { p: number[]; n: number[]; i: number[] }
 
 /**
@@ -29,7 +37,7 @@ function strip(b: Buf, a: V3, z: V3, w: number, w1: number, twist: number): void
 const buf = (): Buf => ({ p: [], n: [], i: [] });
 
 /** A round thing along a line of points; `r` at each of them. */
-function tube(b: Buf, line: readonly V3[], r: (k: number) => number, sides: number): void {
+export function tube(b: Buf, line: readonly V3[], r: (k: number) => number, sides: number): void {
   const first = b.p.length / 3;
   line.forEach((at, k) => {
     const way = unit(add(line[Math.min(line.length - 1, k + 1)], line[Math.max(0, k - 1)], -1));

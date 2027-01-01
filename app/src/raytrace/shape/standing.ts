@@ -23,7 +23,7 @@ import { SceneBuilder, type Mesh3D, type Scene3D, type Sheet3D, type SheetTear }
 import { PEELS_ID } from '../../three/scene3d/build';
 import { GAP_MM } from '../../three/scene3d/heightfield';
 import type { Folds } from '../../three/scene3d/photo';
-import { alongFold, asDrawn, behind, bookSize, DENT_MM, dentSlope, ease, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, putDown, slopeAt, type Book, type Move, type Map3, type V3 } from '../../ui/pages/card3d/book';
+import { alongFold, asDrawn, behind, bookSize, CLOSE_MM, DENT_MM, dentSlope, ease, GIVES, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, putDown, slopeAt, type Book, type Move, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, pageSize, reachOf } from '../../ui/pages/card3d/folded';
 import { pageDents } from '../../ui/pages/card3d/dents';
 import { foldShape } from '../../ui/pages/foldLine';
@@ -265,8 +265,8 @@ export function* foldedCard(project: Project, given: Pages<RenderInput>, light: 
 }
 
 // ------------------------------------------------------------------ the fold of a crumpled card
-/** The creases come so close to the fold (3D paper lets them run out over 20 mm, book.ts FOLD_MM), and the fold gives way this much. */
-const RUN_MM = 7, GIVES = 0.8;
+/** The creases come so close to the fold, and it gives way to them (GIVES), as on screen for a card with Project.creasedAs. */
+const RUN_MM = CLOSE_MM;
 
 /**
  * The card was folded first and crumpled later, so its fold is no longer straight: it goes where the creases that cross it push it. Along the

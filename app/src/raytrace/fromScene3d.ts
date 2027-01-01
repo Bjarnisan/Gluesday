@@ -10,7 +10,7 @@ import type { YarnLine } from '../craftbox/sprites';
 import { DRY_WHITE, SEEPED, SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
 import type { NeedleShape } from '../craftbox/holes';
 import { cordFibres, fibresReady, isHalo, laidLines, yarnFibres, yarnMeshesSteps, type yarnMeshes, type YarnLook } from './shape/yarn';
-import { givenWay, pipeMeshesSteps, pressUnder } from './shape/pipe';
+import { givenWay, isPale, PALE_FUR, pipeMeshesSteps, pressUnder } from './shape/pipe';
 import { tinselMeshes } from './shape/tinsel';
 import { bothSides, pileOf, pomMeshesSteps } from './shape/pom';
 import { PEELS_ID } from '../three/scene3d/ids';
@@ -39,6 +39,8 @@ import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edge
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSideSteps, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
+import { feltHairs, hairColour } from './matter/feltHairs';
+import { isFelt } from '../three/scene3d/feltRim';
 import { lifted, pressedSteps, type Rise, topOfSteps } from './shape/onGlue';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
@@ -60,8 +62,8 @@ export interface AdapterOptions {
   dust?: number;
   /** The number it goes by; absent: `seed`. */
   dustSeed?: number;
-  /** Photo: foil mirrors the room (matter/mirror.ts); absent: as on cards made before that. */
-  mirrors?: boolean;
+  /** Photo: foil mirrors the room (matter/mirror.ts); absent: as on cards made before that. 2: under clear tape too. */
+  mirrors?: 1 | 2;
   /** Photo: dark paper shows the sheen of its surface (cards with the mark sheenAs). */
   sheen?: boolean;
   /** How much the card was handled (shape/outline.ts wearOf). */
@@ -85,10 +87,12 @@ export interface AdapterOptions {
   tapeTurn?: ReadonlyMap<string, number>;
   /** Which strips of tape have the flakes of today (TapeLayer.flakeV). */
   tapeFlakes?: ReadonlySet<string>;
+  /** Pieces of felt: a photo gives them hairs (matter/feltHairs.ts). */
+  felt?: ReadonlySet<string>;
   /** Which layers are loose (poured) glitter. */
   glitter?: ReadonlySet<string>;
   /** Yarn by its layer: how it is made, and where on the card (canvas axes) a point of it lies, mm. For a photo. */
-  yarn?: ReadonlyMap<string, { lines: () => readonly YarnLine[]; look: YarnLook; to: (x: number, y: number) => [number, number]; holes?: () => readonly NeedleShape[] }>;
+  yarn?: ReadonlyMap<string, { lines: () => readonly YarnLine[]; look: YarnLook; to: (x: number, y: number) => [number, number]; holes?: () => readonly NeedleShape[]; /** Where paper glued on over it presses its hairs flat (canvas axes, mm). */ under?: (x: number, y: number) => boolean }>;
   /** Which layers are glued with a glue stick, or are strokes of one. */
   stick?: ReadonlySet<string>;
   /** The painted tape, glue and glitter by sheet id (films.ts). Without it tape is a plain strip, glue and glitter are left out. */
@@ -205,7 +209,7 @@ const UNDER = [0.12, 0.092, 0.07] as const;
 /** And what shows beside a thread that fills its hole (CraftLayer.fitV): paper bent down into it, in shade, not the dark under the card. */
 const PRESSED = [0.42, 0.39, 0.34] as const;
 /** holes: of a sewn thing, the clean needle holes (a careless hand's are real holes in the paper, shape/laced.ts), as shapes lying on what is sewn. */
-type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; holes?: Flat; fit?: true }>;
+type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; burnt?: RtMesh; holes?: Flat; fit?: true }>;
 type Flat = Pick<RtMesh, 'positions' | 'normals' | 'indices'>;
 
 /** A clean hole: a shallow bowl, its walls turned inward, so that the light finds an edge. */
@@ -228,9 +232,17 @@ function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) =>
   return { positions: Float32Array.from(p), normals: Float32Array.from(nor), indices: Uint32Array.from(ix) };
 }
 
+/**
+ * The outer hairs of a handle against the lamp: thin dyed nylon is clearer and paler at its tips, and its skin sends a little white on. As deep as the fur under them
+ * the rim on the lamp's side stayed as dark as the rest of it. By eye.
+ */
+const LIT_RIM = { through: 0.7, paler: 1.25, white: 0.025 };
+/** Share of the light on what lies under a clear dome that comes straight from above: with the dome's own steep foot it was a ring of dark hairlines. */
+const CLEAR_DOME = 0.9;
+
 /** What a pipe cleaner is of: its hairs further in and further out, or the deep strips of film and those that flash. */
 function pipeMatter(c: V3, tinsel: boolean, crisp = true): [RtMaterial, RtMaterial] {
-  if (!tinsel) return [{ color: c, texture: undefined, transmit: 0.22, thicknessMm: FIBRE_MM, roughness: 0.7, f0: 0, tooth: 0 }, { color: c, transmit: 0.38, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.004, tooth: 0 }];
+  if (!tinsel) return [{ color: c, texture: undefined, transmit: 0.22, thicknessMm: isPale(c) ? PALE_FUR : FIBRE_MM, roughness: 0.7, f0: 0, tooth: 0 }, { color: c, transmit: 0.38, thicknessMm: isPale(c) ? PALE_FUR : FIBRE_MM, roughness: 0.6, f0: 0.004, tooth: 0 }];
   // (the flashing strips: nearly white, with a breath of the dye)
   // (a deep dye keeps its colour in its flash too, as the everyday views paint it: half white, red film read pink. Its other
   // strips are the dye itself, not three quarters of it)
@@ -252,7 +264,7 @@ function* layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): Gene
     yield;
     const ground = yield* topOfSteps(below, down(s.mesh.position), 3 * y.look.sizeMm);
     yield;
-    made.set(s, { ...(y.look.pipe === undefined ? yield* yarnMeshesSteps(lines, y.look, asIs, ground, 0) : y.look.tinsel ? tinselMeshes(lines, y.look, y.look.pipe, ground, 0) : yield* pipeMeshesSteps(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
+    made.set(s, { ...(y.look.pipe === undefined ? yield* yarnMeshesSteps(lines, y.look, asIs, ground, 0, y.under) : y.look.tinsel ? tinselMeshes(lines, y.look, y.look.pipe, ground, 0) : yield* pipeMeshesSteps(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
     if (y.look.pipe !== undefined) for (const q of sc.solids.slice(0, n)) {
       const under = made.get(q);
       if (under?.look.pipe !== undefined) for (const m of [under.body, under.hairs]) pressUnder(m, lines, ground, y.look.sizeMm / 2);
@@ -404,7 +416,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (!isSoft(skin)) {
       const k = hardSkin(skin);
       const own: V3 = skin.metal === 'powder' ? [1.02, 1.045, 1.2] : [1, 1, 1]; // (grains hide a part of the room from each other, their white glints take off some of the colour, and they scatter more than half of the light: without that the gold is black in lamplight)
-        materials.push({ color: own, texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, ...(skin.metal ? { metal: skin.metal === 'powder' ? 0.42 : 0.92 } : {}), skin: { texture: tex(k.skin), relief: 'whole' } });
+        materials.push({ color: own, texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, ...(skin.metal ? { metal: skin.metal === 'powder' ? 0.42 : 0.92 } : {}), skin: { texture: tex(k.skin), ...(skin.clear && photo ? { relief: 'soft' as const, round: CLEAR_DOME } : { relief: 'whole' as const }) } });
       out.push({ ...mesh, indices: index, material: materials.length - 1 });
       return;
     }
@@ -445,6 +457,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       // (a pipe cleaner's bare wire: dull steel)
       if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push(pipeWire(!!yarn.look.tinsel)) - 1 });
+      // (soot on wire and on the last shreds of film: black, and dull)
+      if (yarn.burnt) out.push({ ...yarn.burnt, material: materials.push({ color: [0.022, 0.02, 0.019], transmit: 0, thicknessMm: 0.3, roughness: 0.55, f0: 0.05, tooth: 0 }) - 1 });
       if (yarn.holes?.indices.length) out.push({ ...yarn.holes, material: materials.push({ color: [...(yarn.fit ? PRESSED : UNDER)], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 }) - 1 });
       return;
     }
@@ -523,13 +537,20 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (where the cut side was made by the fire there is no break of the tool: the char is as it was)
     const whole = fire && edge?.broken ? yield* edgeOf(s, [sc.widthMm, sc.heightMm], true) : null;
     const side = edge?.side ?? ms[2], [plain] = fire ? byFire(side, fire, WALL_MM, row?.parted) : [side], burnt = fire ? byFire(whole?.side ?? side, fire, WALL_MM, row?.parted)[1] : null, left = (q: RtMesh): RtMesh => (fire ? singed(q, fire, row?.parted) : q);
-    if (plain.indices.length) out.push({ ...plain, material: wall, part: 'side' });
+    // (the cut side of felt is the same mat as its face, matter/pile.ts)
+    if (plain.indices.length) out.push({ ...plain, material: photo && isFelt(m.paper.id) ? front : wall, part: 'side' });
     const own = s.kind === 'card' ? marked : null, over = own && overSide(plain, own.film, own.at);
     if (over) out.push({ ...over, material: add({ color: [1, 1, 1], texture: tex(own.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: own.film.crop, shadow: false } }) });
     // (fire browns a sheet right through: under a rim that has curled up one sees its back. A page has its own marks there)
     const under = own && fire && !o.otherSide && overSide(byFire(ms[1], fire, THROUGH_MM)[1], own.film, own.at);
     if (under) out.push({ ...under, material: add({ color: [1, 1, 1], texture: tex(own.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: own.film.crop, shadow: false } }) });
     if (burnt?.indices.length) out.push({ ...burnt, material: char });
+    if (photo && o.felt?.has(s.layerId ?? '')) {
+      // (the few loose ones on top of the mat and out past its outline, of the dye the mat has: the mat itself is the material, matter/table.ts 'felted')
+      const hairs = feltHairs(skin, hashSeed(s.id));
+      // (by its core: a sheet with nothing printed on it is named by its paper's usual colour, red, whatever colour the piece was given)
+      if (hairs.indices.length) out.push({ ...hairs, material: add({ color: hairColour(v3(m.coreColor)), transmit: 0.5, thicknessMm: FIBRE_MM, roughness: 0.9, f0: 0.001, tooth: 0 }) });
+    }
     if (edge?.felt) out.push({ ...left(edge.felt), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });
     if (edge?.broken) out.push({ ...left(edge.broken), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });
     if (edge?.ripped) out.push({ ...left(edge.ripped), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color)) }) });
@@ -555,9 +576,19 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       const m = pipeMatter(tinsel ? c : pileOf(c, 1.7), tinsel, true)[part === 'hairs' ? 1 : 0];
       // (film as thick as a pom-pom's: with its two faces any closer it mirrored its own other side, and was black)
       // (they stand free: the lamp is behind half of those one sees, and shines through them)
-      if (!tinsel) m.transmit = part === 'hairs' ? 0.48 : 0.36;
+      if (!tinsel) m.transmit = part === 'hairs' ? (s.stem.lit ? LIT_RIM.through : 0.48) : 0.36;
+      if (s.stem.lit) m.color = m.color.map((v) => Math.min(0.93, v * LIT_RIM.paler + LIT_RIM.white)) as V3;
       if (wire) out.push({ positions: at, normals: down(s.mesh.normal), uvs: new Float32Array((at.length / 3) * 2), indices: s.mesh.index, material: materials.push(pipeWire(tinsel)) - 1 });
       else { const two = bothSides(at, s.mesh.index, tinsel ? 0.008 : 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: materials.push(m) - 1 }); }
+      continue;
+    }
+    if (s.strand) {
+      if (s.strand.part === 'hairs' && s.strand.soft) continue; // (small cards: only 3D paper's own look makes fibres of them)
+      // (the live view: the round strand of 3D paper, three/scene3d/strand.ts. In a photo it is made anew with all its fibres, layYarn)
+      const c = v3(s.color), hairs = s.strand.part === 'hairs', f = s.strand.cotton ? cordFibres(Math.max(...c)) : { ...yarnFibres(Math.max(...c), s.strand.soft), dim: 1 }, k = hairs ? f.dim : f.dim / f.mean, fold = (v: number): number => Math.abs((((v % 2) + 3) % 2) - 1);
+      const m = materials.push({ color: [c[0] * k, c[1] * k, c[2] * k], ...(hairs ? { transmit: 0.45 } : { texture: tex(f.tex), transmit: 0 }), thicknessMm: 0.3, roughness: 1, f0: 0.02, tooth: 0 }) - 1, at = down(s.mesh.position);
+      if (!hairs) out.push({ positions: at, normals: down(s.mesh.normal), uvs: s.mesh.uv!.map(fold), indices: s.mesh.index, material: m });
+      else { const two = bothSides(at, s.mesh.index, 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: m }); }
       continue;
     }
     if (s.pom) {

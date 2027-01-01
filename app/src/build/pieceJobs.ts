@@ -235,7 +235,7 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
   const wires = sources.map((s) => toWire(s, pool));
   const paperOf = (s: PieceSource) => getPaperType(s.look.paper.type);
 
-  const last: LastAsk | undefined = o.last && { worn: o.last.worn, pxPerMm: o.last.pxPerMm, shade: o.last.shade };
+  const last: LastAsk | undefined = o.last && { worn: o.last.worn, ...(o.last.pressed ? { pressed: true } : {}), pxPerMm: o.last.pxPerMm, shade: o.last.shade };
   const made = (reply: JobReply['reply'], src: PieceSource): BuiltPiece | null => {
     if (reply.type !== 'piece') throw new Error('piece worker: unexpected reply');
     if (!reply.piece) return null;

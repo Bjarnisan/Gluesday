@@ -44,8 +44,8 @@ export interface RtMaterial {
   tooth: number;
   /** 0..1: the sheen takes the colour of the material (foil). */
   metal?: number;
-  /** Photo: foil that mirrors the room (matter/mirror.ts). */
-  mirrors?: true;
+  /** Photo: foil that mirrors the room (matter/mirror.ts). 2: under clear tape too. */
+  mirrors?: 1 | 2;
   /** Photo: 0..1, the surface sheen of dark paper (materials.ts darkSheen). */
   sheen?: number;
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
@@ -227,6 +227,8 @@ export interface RtPaper {
   /** Undyed specks of a deep coloured sheet (three/material/params.ts). */
   specks?: number;
   fleckTint: V3;
+  /** Foil whose creases go with the piece (three/scene3d/build.ts lainAs); it has no flecks, and this lies in their place. */
+  lain?: V3;
   /** A paper with a structure of its own (three/material/paperTiles.ts: washi's strands, crepe's ridges, flecks): its id. Its relief is then `tooth`. */
   own?: PaperTypeId;
   /** And what keeps such a sheet at its own colour, whatever the strands and flecks add (paperTiles.ts tileTone). */

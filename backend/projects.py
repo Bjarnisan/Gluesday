@@ -26,6 +26,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from ai.config import PROJECTS_DIR
+from swap import swap_in
 
 log = logging.getLogger("ccc.projects")
 
@@ -198,7 +199,7 @@ def commit_upload(name: str, tmp: str, total: int) -> dict:
         if dest.exists():
             bdir.mkdir(exist_ok=True)
             shutil.copy2(dest, bdir / dest.name)
-        os.replace(tmp, dest)
+        swap_in(tmp, dest)
     except BaseException:
         abort_upload(tmp)
         raise

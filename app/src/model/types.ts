@@ -59,6 +59,7 @@ export type PaperTypeId =
   | 'parchment'
   | 'recycled'
   | 'crepe'
+  | 'felt'
   | 'washi'
   | 'laid'
   | 'linen'
@@ -174,10 +175,12 @@ export interface PaperParams {
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
   filmSkill?: number;
   /**
-   * Build-time only (never saved): a sticker of the newer look (StickerAttr.v 2), stuck with its own adhesive: how well it
+   * Build-time only (never saved): a sticker of the newer look (StickerAttr.v 2 and 3), stuck with its own adhesive: how well it
    * was rubbed down, 0..1 (1: no air under it). It does not curl or wear like paper.
    */
   vinyl?: number;
+  /** Build-time only (never saved): that sticker shines evenly in 3D paper (StickerAttr.v 3). */
+  evenSheen?: true;
 }
 
 export interface GlueParams {
@@ -264,8 +267,8 @@ export interface LayerBase {
   /** Pin holes through this piece, per pins layer that made them: flat x, y, radius in its own coordinates (craftbox/pins.ts). */
   punctures?: Record<string, number[]>;
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
-  /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). */
-  handV?: 1 | 2;
+  /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). 3: a knocked one of them is pressed blunt, not broken off. */
+  handV?: 1 | 2 | 3;
   drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
@@ -503,6 +506,8 @@ export interface TapeLayer extends LayerBase {
   laid?: { v: 1 | 2 | 3 | 4; skill: number };
   /** How the flakes of glitter tape are drawn in a photo (model/newMarks.ts TAPE_FLAKES). Absent = as before 31 Dec 2026. */
   flakeV?: 2;
+  /** Clear tape shows where it leaves the card (model/newMarks.ts TAPE_EDGE, TAP-006). Absent = as before 1 Jan 2027. */
+  edgeV?: 1;
   /** What it holds where it lies (model/tapeHold.ts), written when laid or moved. Absent = holds nothing. */
   holds?: TapeHolds;
   /** Paper tape burns like thin paper (burn/tape.ts); of other tape it says nothing. Absent = a strip made before that: fire makes it shorter and darker, as plastic. */
@@ -605,6 +610,8 @@ export interface PipeHandle {
   ends: 'twisted' | 'flat';
   /** The holes that were made for it (Poke.n), in the card and in what lies there: they go where it goes, and with it. */
   holes?: number[];
+  /** Made since: what is left of its twisted ends stands outwards. Absent = it stuck out wherever the last turn ended, often into the handle. */
+  endsV?: 1;
 }
 
 /** Where a card broke that is mended with gold, layer-local canvas px (craftbox/goldBreak.ts). */
@@ -624,14 +631,22 @@ export interface CraftLayer extends LayerBase {
   cordV?: 2;
   /** Cord and wool: 1 = it comes to rest as a bundle of strands does (craftbox/rest.ts). Absent = it follows the drawn line, as before. */
   cordSim?: 1;
+  /** With cordSim: 1 = pressed flat under paper glued on over it, in 3D paper and photos (craftbox/underPaper.ts). Absent = as high there as beside it, as before. */
+  underV?: 1;
+  /** With cordSim: 1 = in 3D paper a round body of twisted plies (three/scene3d/strand.ts). Absent = a raised picture with upright sides, as before. */
+  roundV?: 1;
   /** Pipe cleaner and tinsel: 2 = the twist's bundles stand clear of one another, and red or blue film flashes red or blue (craftbox/pipe.ts). Absent = as before. */
   pipeV?: 2;
   /** The fur of a pipe cleaner that stands (model/newMarks.ts PIPE_MARK): broad enough to be dense in a photo. Absent = the thin fur of before 31 Dec 2026. */
   furV?: 1;
+  /** Pipe cleaner and tinsel that lie on the card: 1 = in 3D paper a round body, its fur or film round the wire (three/scene3d/stem.ts). Absent = a raised picture with upright sides, as before. */
+  stemV?: 1;
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
   sewV?: 2;
   /** Cotton wool: 2 = a dense wad with a rim of fine fibres, in all three views (craftbox/cotton.ts). Absent = the see-through tuft of before. */
   cottonV?: 2;
+  /** Googly eyes: 1 = in 3D paper and photos each of the two lies on what is under it, 2 = and in photos they are a white card under a clear dome. Pom-pom: 1 = burnt it is a smaller, charred ball, in all three views (craftbox/pompom.ts singed). Tinsel stem: 1 = burnt, its bare wires are left, black and bent (craftbox/tinsel.ts burntStem). Absent = one stiff pair; a picture with a hole in it. */
+  bodyV?: 1 | 2;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
   /** With sewV 2: 1 = the needle hole fits its thread and two stitches share the hole at a corner (craftbox/thread.ts). Absent = as before. */
@@ -1311,23 +1326,28 @@ export interface Project {
   curledAs?: 1;
   /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. */
   rimmedAs?: 1;
-  /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. */
-  mirroredAs?: 1;
+  /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. 2: under clear tape too. */
+  mirroredAs?: 1 | 2;
   /** A card made since: the loose fibres one sees on its coloured paper are mostly of the sheet's own colour, half sunk in, of many lengths and unevenly strewn; some sheets have hardly any, smooth card none (model/pulp.ts looseOf, PAP-076). Absent = as before. */
   fibredAs?: 1;
-  /** Coloured paper and grey board as measured on real sheets (model/measuredPaper.ts, PAP-077): grain, flecks, the board's colour. */
-  measuredAs?: 1;
+  /** Coloured paper and grey board as measured on real sheets (model/measuredPaper.ts, PAP-077): grain, flecks, the board's colour. 2: only blue sheets have orange fibres. */
+  measuredAs?: 1 | 2;
   /** A card made since: of the pencil line round a template only short remains are left, running into the cut and out of it, in every view (cut/templateLine.ts, CUT-239). Absent = as before. */
   tracedAs?: 1;
-  /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). Absent = as before. */
-  foiledAs?: 1;
+  /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). 2: in a photo they belong to the piece and go with it, and its edge has the same bends there as in 3D paper (1: to the place on the table). Absent = as before. */
+  foiledAs?: 1 | 2;
   /**
    * A card made since it stands on both its legs: a tent whose fold is askew gives a little, so that all four corners are on the table, and an
    * unevenly cut foot that would touch on too narrow a line is pressed down (ui/pages/card3d/legs.ts, raytrace/shape/standing.ts). Absent = as it stood.
+   * 2: also one that stands on a foot narrower than itself (a heart), which was held up by its creases.
    */
-  leggedAs?: 1;
-  /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). Absent = as before. */
-  woodAs?: 1;
+  leggedAs?: 1 | 2;
+  /** A card made since, crumpled and folded: in 3D paper its creases run up to the fold and over it, as in photos (ui/pages/card3d/book.ts foldGives). Absent = they fade out over the last 20 mm. */
+  creasedAs?: 1;
+  /** The edge of a card with a shape, cut with pinking or deckle scissors: the blades are set in again in the last tooth, as on pieces (cut/seatedJoins.ts). Absent = as before. */
+  snippedAs?: 1;
+  /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). 1: the table is as new. 2: its surface is worn by years of use (photo/used.ts). Absent = as before. */
+  woodAs?: 1 | 2;
   /** A card made since, folded out of paper with a skin (foil, glitter card, gift wrap): inside it shows the plain back of that sheet, and its back page the same side as its front (model/pages.ts). Absent = every page has the skin. */
   backedAs?: 1;
   /** Dark paper has the grey sheen of its own surface in a photo (raytrace/materials.ts). Absent = as before 31 Dec 2026: nearly black. */

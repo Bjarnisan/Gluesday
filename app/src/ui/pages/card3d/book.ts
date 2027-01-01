@@ -12,16 +12,16 @@ import { finish } from '../../../util/steps';
 import { otherFaceAxis, SHEET, type FoldKind, type PageId } from '../../../model/pages';
 import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 import type { Rim } from '../../../three/scene3d/rim';
-import { marksId, nearFireOf, PEELS_ID } from '../../../three/scene3d/build';
+import { marksId, nearFireOf, PAGE_BEHIND_ID, PEELS_ID } from '../../../three/scene3d/build';
 import { distanceTo } from '../../../geometry/cutAway';
 import { charredSide } from '../../../three/material/charSide';
 import { burntLeft, exactlyOn, fireDistance } from '../../../three/scene3d/burntRim';
 import type { Ring } from '../../../geometry/polygon';
 import { FINE_MM } from '../../../three/scene3d/pinched';
 import { isGlueMesh, type GlueMesh } from '../../../three/scene3d/glueMesh';
-import type { PageDent } from './dents';
+import { ON_FOLD_MM as AT_FOLD_MM, type DentZ, type PageDent } from './dents';
 import type { LeafBend } from './leafBend';
-import { onItsLegs } from './legs';
+import { onItsLegs, type Foot } from './legs';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
 export interface Pose {
@@ -59,6 +59,8 @@ export interface Book {
   rests?: boolean;
   /** Its legs give so that all of its feet are on the table (Project.leggedAs, legs.ts): how unequal they are, mm. Only a card that opens upwards. */
   legs?: number;
+  /** ... and its foot, where that is narrower than the card (folded.ts footOf). */
+  foot?: Foot;
   /** A page that fire went through: its outline without what burnt away, page mm, y up (three/scene3d/build.ts burntRings). The
    *  burn tool writes a burn onto both faces of the board, so both pages of a panel have the hole. */
   burnt?: Partial<Record<PageId, Ring[]>>;
@@ -102,6 +104,8 @@ export interface Crumple {
   runMm: number;
   /** For a final picture: they run out towards the crease where it really is (it can lie some mm off the middle of the sheet), not the page's edge. */
   crease?: Crease;
+  /** On screen, a card with Project.creasedAs: its creases run up to the fold and over it, and the fold gives way to them (foldGives). */
+  through?: boolean;
   /** Only long bends: the usual grid will do, and what is glued on leans as the card does. */
   gentle?: boolean;
 }
@@ -133,6 +137,8 @@ const WIDER = 0.9;
  * outline and what lifts the turned panel (placer) all by the same measure: so no ridge ever goes under the table.
  */
 const FOLD_MM = 20;
+/** ... and where the fold gives way to them (foldGives; photos: raytrace/shape/standing.ts) they come so close to it, and it gives so much. */
+export const CLOSE_MM = 7, GIVES = 0.8;
 
 export const ease = (k: number): number => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
@@ -256,6 +262,63 @@ function swing(b: Book, pose: Pose): Map3 {
   };
 }
 
+/**
+ * How far either panel is pushed out at the fold by its own creases, mm, every STEP mm down it: [the swinging one (without what lifts it when it
+ * lies open), the resting one, out along its back]. Once for a card.
+ */
+const PUSH_STEP_MM = 0.5;
+const pushesOf = new WeakMap<Crumple, [Float32Array, Float32Array]>();
+function pushes(b: Book): [Float32Array, Float32Array] {
+  const c = b.crumple!;
+  let had = pushesOf.get(c);
+  if (!had) {
+    const { Hc } = bookSize(b), n = Math.ceil(Hc / PUSH_STEP_MM) + 1, one = panelSpan(b, 'front').edgeX, two = panelSpan(b, 'inside-right').edgeX, here = onPage(b, 'front'), there = onPage(b, 'inside-right');
+    const at = (k: number): number => -Math.min(Hc, k * PUSH_STEP_MM);
+    had = [Float32Array.from({ length: n }, (_, k) => c.ground.front(...here(one(at(k)), at(k)))), Float32Array.from({ length: n }, (_, k) => -c.ground['inside-right'](...there(two(at(k)), at(k))))];
+    pushesOf.set(c, had);
+  }
+  return had;
+}
+/**
+ * The creases of a crumpled card go on over its fold (Crumple.through): along the crease both panels are moved by one and the same way, so that each lies as
+ * high there as its own creases want it, as nearly as both can have their way; within CLOSE_MM of it a panel goes over from that to its own height. As a photo
+ * has it (raytrace/shape/standing.ts pushed). In the frame of the placers, before the card is stood up. `n` (a face's normal there) leans along.
+ */
+function foldGives(b: Book, page: PageId, theta: number, move: Map3, lay: Map3): Map3 | null {
+  if (!b.crumple?.through || b.fine) return null;
+  const { Wc, Hc } = bookSize(b), [front, right] = pushes(b), q: V3 = [0, 0, 0], a: V3 = [0, 0, 0];
+  // (out of the front; the resting panel's back looks straight down)
+  move(Wc / 2, -Hc / 2, 0, 0, 0, -1, q, a);
+  const dot = -a[2], EASY = 1.12, det = EASY * EASY - dot * dot, swung = (b.crumple.top * theta) / Math.PI, last = front.length - 1.001;
+  const push = (x: number, y: number, out: V3): boolean => {
+    const w = 1 - ease(runOut(b, page, x, y, b.crease) / CLOSE_MM);
+    if (w <= 0) return (out[0] = out[1] = out[2] = 0), false;
+    const at = Math.min(last, Math.max(0, -alongFold(b, page, x, y) / PUSH_STEP_MM)), i = Math.floor(at), k = at - i;
+    const u = front[i] + (front[i + 1] - front[i]) * k - swung, v = right[i] + (right[i + 1] - right[i]) * k;
+    const s = (w * GIVES * (EASY * u - dot * v)) / det, t = (w * GIVES * (EASY * v - dot * u)) / det;
+    out[0] = s * a[0]; out[1] = s * a[1]; out[2] = s * a[2] - t;
+    return true;
+  };
+  const g: V3 = [0, 0, 0], lo: V3 = [0, 0, 0], hi: V3 = [0, 0, 0], off: V3 = [0, 0, 0], way: V3 = [0, 0, 0], E = 0.4;
+  return (x, y, z, nx, ny, nz, p, n) => {
+    lay(x, y, z, nx, ny, nz, p, n);
+    if (!push(x, y, g)) return;
+    for (let i = 0; i < 3; i++) p[i] += g[i];
+    // the face leans with it: what the push grows by along the page is taken off the normal
+    const mx = n[0], my = n[1], mz = n[2];
+    for (let d = 0; d < 2; d++) {
+      const ex = 1 - d, ey = d;
+      push(x - E * ex, y - E * ey, lo);
+      push(x + E * ex, y + E * ey, hi);
+      const grow = ((hi[0] - lo[0]) * mx + (hi[1] - lo[1]) * my + (hi[2] - lo[2]) * mz) / (2 * E);
+      lay(x, y, z, ex, ey, 0, off, way);
+      for (let i = 0; i < 3; i++) n[i] -= grow * way[i];
+    }
+    const l = Math.sqrt(mx * mx + my * my + mz * mz) / (Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) || 1);
+    for (let i = 0; i < 3; i++) n[i] *= l;
+  };
+}
+
 /** How much of their bend the leaves have (leafBend.ts): only as far as the card stands, and nothing near shut, where they would meet. */
 const bentBy = (pose: Pose): number => pose.stand * ease(pose.theta / 0.7);
 /** Their bend at that pose; a tent's legs give besides (legs.ts). */
@@ -289,8 +352,11 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
   const amp = bentBy(pose), bend = bendOf(b, pose, amp), lean: [number, number] = [0, 0];
   // (the outside of a standing card's fold: the front is the leaf that turns)
   const crushed = page === 'front' && pose.stand > 0 ? b.crush : undefined;
-  return (ox, oy, over, onx, ony, nz, p, n) => {
+  const joint = foldPush(b, page, move);
+  const lay: Map3 = (ox, oy, over, onx, ony, nz, p, n) => {
     let h = rest ? over + rest * ease(runOut(b, page, ox, oy, b.crumple!.crease) / b.crumple!.runMm) : over;
+    const near = joint ? joint.near(ox, oy) : 0, [mine, shared, level] = near ? joint!.at(ox, oy, near) : NO_JOINT;
+    h -= mine;
     if (mark) {
       // (the face only: the other rim of the board's cut edge belongs to the back)
       const E = 0.02, face = inner && over > -0.5 * t;
@@ -337,6 +403,33 @@ function placer(b: Book, page: PageId, move: Map3, pose: Pose): Map3 {
       tn[0] = front ? -nx : nx; tn[1] = ny; tn[2] = front ? -nz2 : nz2;
       move(front ? Wc - x : x, y, front ? -t - h : h, tn[0], tn[1], tn[2], p, n);
     }
+    if (shared || level) for (let i = 0; i < 3; i++) p[i] += shared * joint!.by[i] + level * joint!.out[i];
+  };
+  return foldGives(b, page, pose.theta, move, lay) ?? lay;
+}
+
+/** Within so many mm of the fold a panel goes over from its own height to what it has in common with the other. */
+const JOINT_MM = 7, JOINT_EASE = 0.2, NO_JOINT: readonly [number, number, number] = [0, 0, 0];
+/**
+ * Where a crease goes through both leaves (dents.ts atFold) it meets itself at the fold: what is out on the one page is in on the page across it. Shut, that
+ * is one and the same way, and the fold goes with it. Half open it is two, so along the fold both panels are moved by one and the same vector, the one that
+ * gives either its height as nearly as both can have theirs (as the fold of a crumpled card, raytrace/shape/standing.ts pushed). Lying open there is none:
+ * the fold stays straight, and the crease comes down to it from either side. A crease that runs straight over the fold of the open card is out on both pages: lying
+ * open the fold goes with it, half open as far as both can, and shut it is pressed flat. Undefined: no crease there.
+ */
+function foldPush(b: Book, page: PageId, move: Map3): { near: (x: number, y: number) => number; at: (x: number, y: number, near: number) => readonly [number, number, number]; by: V3; out: V3 } | undefined {
+  const out = b.dents?.[page]?.atFold;
+  if (!out) return undefined;
+  const { Wc, Hc } = bookSize(b), way = page === 'inside-left' || page === 'inside-right' ? 1 : -1, q: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
+  // (the swinging panel's normal, away from the round of the fold; the resting one's is straight up or down)
+  move(Wc / 2, -Hc / 2, 0, 0, 0, way, q, n);
+  const together = 1 + n[2] * way, level = together / (together * together + JOINT_EASE * (1 - together / 2)), apart = 1 - n[2] * way, share = ((page === 'front' || page === 'inside-left' ? 1 : -1) * apart) / (apart * apart + JOINT_EASE), [ex, ey] = OUTWARD[b.fold][page];
+  return {
+    near: (x, y) => 1 - ease(runOut(b, page, x, y, b.crease) / JOINT_MM),
+    // (what is taken off its own height, what is given along `by`, and what along `out`)
+    at: (x, y, near) => { const s = runOut(b, page, x, y, b.crease), fx = x - s * ex, fy = y - s * ey, open = near * out.open(fx, fy); return [(s < -AT_FOLD_MM ? -near : near) * out.shut(fx, fy) + open, near * out.both(fx, fy), open]; },
+    by: [share * n[0], share * n[1], share * (n[2] - way)],
+    out: [level * n[0], level * n[1], level * (n[2] + way)],
   };
 }
 
@@ -420,7 +513,11 @@ function dentedLift(b: Book, page: PageId, lift: Lift): Lift {
   return dented;
 }
 /** How a face leans at a spot of a page that has a crease there: read close, the ridge is narrow. */
-export const dentSlope = (dent: (x: number, y: number) => number, x: number, y: number): [number, number] => [(dent(x + 0.2, y) - dent(x - 0.2, y)) / 0.4, (dent(x, y + 0.2) - dent(x, y - 0.2)) / 0.4];
+export const dentSlope = (dent: DentZ, x: number, y: number): [number, number] => {
+  // (on the fold a ridge becomes a valley, and the joint takes that step away, foldPush: there it leans as its own side does)
+  const z = dent.beside?.(x, y) ?? dent;
+  return [(z(x + 0.2, y) - z(x - 0.2, y)) / 0.4, (z(x, y + 0.2) - z(x, y - 0.2)) / 0.4];
+};
 /** Half the way over which a slope is read, mm. */
 const E = 0.6;
 export const slopeAt = (now: (x: number, y: number) => V3, x: number, y: number): [number, number] => [(now(x + E, y)[0] - now(x - E, y)[0]) / (2 * E), (now(x, y + E)[0] - now(x, y - E)[0]) / (2 * E)];
@@ -832,7 +929,7 @@ function heights(b: Book, page: PageId): Float32Array {
   const dent = b.dents?.[page], { Hc } = bookSize(b);
   if (dent) for (let a = 0; a < Math.min(out.length, Wc); a += 1) for (let along = 0; along <= Hc; along += 2) {
     const [x, y] = b.fold === 'side' ? [page === 'inside-left' ? b.W - a : a, -along] : [along, page === 'inside-left' ? a - b.H : -a];
-    out[a] = Math.max(out[a], dent.z(x, y));
+    out[a] = Math.max(out[a], dent.apart(x, y));
   }
   return out;
 }
@@ -1092,6 +1189,7 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     const lift = liftOf(b, page);
     // (each page's marks are a film of its own, painted from that page: three/render/flat.ts)
     for (const sheet of s.sheets.slice(1)) {
+      if (sheet.id === PAGE_BEHIND_ID) continue;
       // (burnt: the marks lie on the panel's own face, so they reach every bit of it, round the fold and up to the holes)
       const onFace = sheet.id === PEELS_ID ? marksOnPanel(b, page, sheet.mesh) : null;
       sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...(onFace ? keep(page, onFace, dentedLift(b, page, (_x, _y, z) => z)) : keep(page, sheet.id === PEELS_ID ? filmAlong(b, page, sheet.mesh) : sheet.mesh, lift)) });

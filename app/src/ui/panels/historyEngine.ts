@@ -27,6 +27,7 @@ export function createLivePreviewEngine(keep = true): PreviewEngine<Project, Ima
       eng.setProject(cutOut(project));
       const full = exportSize(eng.asDrawn(project), 1);
       const scale = Math.min(1, Math.max(0.02, width / Math.max(1, full.w)));
+      await eng.piecesReady();
       const blob = await eng.exportPng(scale, 'preview'); // (3D paper: fewer passes; the flat renderer draws the same)
       const bmp = await createImageBitmap(blob);
       eng.releaseGpu(); // textures of the pieces are freed after each render

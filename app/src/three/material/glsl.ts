@@ -13,6 +13,7 @@ import { FOLDS_AT_GLSL, FOLD_MARKS_GLSL } from '../../sheet/folds';
 import { ShaderChunk } from 'three';
 import { FOIL_PATCH_GLSL, FOIL_PATCH_MM } from './noise';
 import { FLOC_GLSL } from '../../sheet/flocs';
+import { FELT_LAW, FELT_PALE, FELT_PILE } from './feltTile';
 import { BITS_GLSL, OWN_TAPS_GLSL } from './paperTiles';
 import { CRUMPLE_CELLS, FACET_CELLS, FIBRE_TILE_MM, FORM_CELLS, TOOTH_CELLS } from './textures';
 import { MOMENT_RANGE, SLOPE_RANGE } from './noise';
@@ -107,6 +108,10 @@ ${FOLD_MARKS_GLSL}
 #endif
 #ifdef P_WAVE
 uniform vec2 pWave;        // tile mm, slope
+#endif
+#ifdef P_STUCK
+uniform vec2 pWave;        // a sticker that lies flat: its lean from side to side, tile mm, slope
+uniform vec2 pGrain;       // and the grain of the paper under it
 #endif
 #ifdef P_FLAKES
 uniform vec2 pFlake;       // size mm, tilt RMS
@@ -398,7 +403,10 @@ const FRAG_SURFACE = /* glsl */ `
     tM.b *= 1.0 - ochre;
     col *= darkBit( tM.b );
   #endif
-  #ifdef P_OWN
+  #if defined( P_MAT )
+    float mk = P_MAT * clamp( hT, -3.0, 3.0 );
+    col = pow( max( col, vec3( 1e-4 ) ), vec3( 1.0 - ${f(FELT_LAW.deeper)} * mk ) ) * exp( ( ${f(FELT_LAW.least)} + ${f(FELT_LAW.more)} * ( 1.0 - pLuma( col ) ) ) * mk );
+  #elif defined( P_OWN )
     col *= 1.0 + pForm.y * clamp( hT, -2.5, 2.5 );
   #endif
   col *= pShade.x * mix( vec3( 1.0 ), pFleckTint, min( tM.b * pInclude.y, 1.0 ) );
@@ -522,9 +530,14 @@ const FRAG_SURFACE = /* glsl */ `
   float NV = saturate( dot( normal, V ) );
   // strongly dyed sheets turn lighter and paler toward grazing view (Neuman & Edstrom 2010)
   float Y = pLuma( col );
+  #ifdef P_MAT
+    // (the loose fibres on a mat: the flatter one looks along it, the more of them, and they are paler; raytrace/matter/pile.ts)
+    col = mix( col, pow( max( col, vec3( 1e-4 ) ), vec3( ${f(FELT_PALE)} ) ), 1.0 - exp( - ${f(FELT_PILE)} / max( NV, 0.07 ) ) );
+  #else
   float gz = ( 1.0 - NV ) * ( 1.0 - NV ) * pInclude.z;
   col = mix( col, vec3( Y ), 0.45 * gz * ( 1.0 - Y ) );
   col *= 1.0 + gz * ( 0.12 + 0.55 * ( 1.0 - Y ) );
+  #endif
   col = min( col, vec3( 0.97 ) );
 
   // --- light through the sheet
@@ -621,6 +634,11 @@ const FRAG_SURFACE = /* glsl */ `
     pCoatA2 = pCoat.y * pCoat.y * pRest( tP, pSlope( tP ) );
     #ifdef P_WAVE
       sP += pSlope( texture2D( pToothTex, mm / pWave.x + pOffset.zw ) ) * pWave.y;
+    #endif
+    #ifdef P_STUCK
+      vec4 tG = texture2D( pToothTex, mm / pGrain.x + pOffset.xw );
+      sP += pSlope( texture2D( pToothTex, mm / pWave.x + pOffset.zw ) ) * pWave.y + pSlope( tG ) * pGrain.y;
+      pCoatA2 += pGrain.y * pGrain.y * pRest( tG, pSlope( tG ) );
     #endif
     pCoatN = normalize( normal - gX * sP.x - gY * sP.y );
     // mirror fraction of the coating: near zero looking straight down on magazine paper, large at grazing (Oittinen 1981)

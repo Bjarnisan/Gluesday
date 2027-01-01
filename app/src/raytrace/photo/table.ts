@@ -22,7 +22,7 @@ import { KRAFT } from './kraft';
 import { MAT, matUniforms } from './matLook';
 import { GREY_PAPER } from './places/greyPaper';
 import { VARNISHED } from './places/varnish';
-import { usedUniforms, WORN } from './used';
+import { usedUniforms, wornOn } from './used';
 import { LIVED_IN, wearUniforms } from './wear';
 import { WOOD } from './wood';
 
@@ -137,7 +137,7 @@ const program = (look: Look): [name: string, vs: string, fs: string] => [`raytra
 const FROM_LOGS: Partial<Record<Look, Look>> = { wood: 'boards', dark: 'oldBoards' };
 const looks = (project: Project): Look[] => {
   const all: Look[] = onMat(project) ? ['wood', 'mat'] : [BY_KIND[SURFACE_KIND[project.background.surface] ?? 1] ?? 'other'];
-  return project.woodAs === 1 ? all.map((l) => FROM_LOGS[l] ?? l) : all;
+  return project.woodAs ? all.map((l) => FROM_LOGS[l] ?? l) : all;
 };
 /** Name and sources of the programs that paint this card's table: seconds of work for some drivers, so they are asked for early. */
 export const tablePrograms = (project: Project): [name: string, vs: string, fs: string][] => looks(project).map(program);
@@ -160,7 +160,7 @@ export async function paintTable(kit: GLKit, noise: WebGLTexture, project: Proje
       if (look === 'other') p.i('u_kind', SURFACE_KIND[project.background.surface]);
       // (no cup ring on the boards of RND-232: it looked drawn)
       const logs = look === 'boards' || look === 'oldBoards';
-      if (logs || look === 'wood' || look === 'dark' || look === 'grey' || look === 'mat') for (const [name, ...value] of [['u_lived', logs ? WORN.on : LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...(logs && name === 'u_ring' ? [0, 0, 0, 0] : value));
+      if (logs || look === 'wood' || look === 'dark' || look === 'grey' || look === 'mat') for (const [name, ...value] of [['u_lived', logs ? wornOn(project) : LIVED_IN.on] as const, ...wearUniforms(project.id, w, h)]) p.f(name, ...(logs && name === 'u_ring' ? [0, 0, 0, 0] : value));
       if (logs) for (const [name, ...value] of usedUniforms(project.id, w, h)) p.f(name, ...value);
       if (look === 'wood') p.f('u_whole', fine ? 1 : 0);
       if (look === 'mat') for (const [name, ...value] of matUniforms(mat!)) p.f(name, ...value);

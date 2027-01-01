@@ -25,8 +25,8 @@ interface Made {
 /** By picture: a thing that is only moved keeps them. */
 const made = new WeakMap<Uint8Array, Made>();
 function of(s: Skin3D): Made {
-  let m = made.get(s.albedo);
-  if (!m) made.set(s.albedo, (m = { soft: new Map() }));
+  let m = made.get(s.surface);
+  if (!m) made.set(s.surface, (m = { soft: new Map() }));
   return m;
 }
 // (loose fibres have no hollows)

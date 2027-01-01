@@ -56,6 +56,8 @@ export interface PaperMaterialOptions {
   paper: PaperType;
   /** Offsets of the procedural detail, so two sheets never show the same patch. */
   seed: number;
+  /** Stuck down flat all over, as a sticker is: it has none of the waves of a loose print, and shines evenly. */
+  stuck?: true;
   /** Colour of the unprinted sheet, cut core and back; default: the paper type's. three.js Color values are linear. */
   sheetColor?: ColorRepresentation;
   coreColor?: ColorRepresentation;
@@ -120,6 +122,9 @@ export interface PaperMaterials {
 /** How much of the light that comes through a sheet its strands or flecks hold back. */
 const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 0.35, laid: 0.3 };
 
+/** How a sticker that is stuck down leans on the whole, and the grain of the paper that comes through its film: how wide, mm, and how steep. By eye, beside our photos. */
+const STUCK_LEAN = [85, 0.03] as const, STUCK_GRAIN = [0.32, 0.007] as const;
+
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
   const pale = side === 'front' ? paleness(own.r, own.g, own.b) : undefined;
@@ -128,7 +133,8 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const dyed = pale === undefined ? 0 : 1 - whiteness(pale);
   const t = paperTextures();
   // washi, crepe and recycled paper: their own strands, ridges and flecks
-  const ownTex = side === 'wall' ? null : ownTextures(o.paper.id, p.formMm);
+  // (the cut side of felt is the same mat as its face)
+  const mat = o.paper.id === 'felt', ownTex = side === 'wall' && !mat ? null : ownTextures(o.paper.id, p.formMm);
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
   const other = side === 'front' ? o.backAlbedo : side === 'back' ? o.albedo : null;
@@ -157,6 +163,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   };
   if (ownTex) {
     defines.P_OWN = (STRAND_BLOCKS[o.paper.id] ?? 0).toFixed(2);
+    if (mat) defines.P_MAT = (1.4 * felt).toFixed(3);
     if (warmSpecks(o.paper.id)) defines.P_WARM = '';
     if (drawnOnce(o.paper.id)) defines.P_ONCE = '';
     const c = new Color(color);
@@ -205,7 +212,12 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     uniforms.pFoldFrame = { value: new Vector4(f.centre[0], f.centre[1], Math.cos(f.grain), Math.sin(f.grain)) };
     uniforms.pFoldCore = { value: new Color(o.coreColor ?? o.paper.coreColor) };
   }
-  if (p.waveSlope > 0) {
+  if (p.waveSlope > 0 && o.stuck) {
+    // (a sticker lies flat all over: one slow lean from side to side, and the grain of the paper it is stuck to)
+    defines.P_STUCK = '';
+    uniforms.pWave = { value: new Vector2(tiles.tooth(STUCK_LEAN[0]), STUCK_LEAN[1]) };
+    uniforms.pGrain = { value: new Vector2(tiles.tooth(STUCK_GRAIN[0]), STUCK_GRAIN[1]) };
+  } else if (p.waveSlope > 0) {
     defines.P_WAVE = '';
     uniforms.pWave = { value: new Vector2(tiles.tooth(18), p.waveSlope) };
   }

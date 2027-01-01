@@ -1,6 +1,6 @@
 /**
- * Test bench for the project/IO area (save/open dialogs, autosave restore, references panel and
- * library) that does not depend on the rest of the app shell. Served by Vite at
+ * Test bench for the project/IO area (save/open dialogs, autosave restore, reference
+ * library and the pictures of the card) that does not depend on the rest of the app shell. Served by Vite at
  *   http://localhost:5173/tests/project/index.html[?theme=<ui theme>&panel=0]
  * Used by tests/project/roundtrip.mjs when the main app fails to load, and for screenshots.
  */
@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { useStore } from '../../src/state/store';
 import { useProjectLifecycle } from '../../src/project/lifecycle';
 import { OpenProjectDialog } from '../../src/ui/project/OpenProjectDialog';
-import { ReferencesPanel } from '../../src/ui/references/ReferencesPanel';
+import { AssetsPanel } from '../../src/ui/ai/AssetsPanel';
 import { Button } from '../../src/ui/kit';
 import { ThemeProvider } from '../../src/ui/theme/ThemeProvider';
 import { saveProject, saveProjectAsInteractive, downloadProjectFile } from '../../src/project/io';
@@ -45,7 +45,7 @@ function Bench() {
         </div>
         {params.get('panel') !== '0' && (
           <div className="rightpanel">
-            <ReferencesPanel />
+            <AssetsPanel />
           </div>
         )}
       </div>

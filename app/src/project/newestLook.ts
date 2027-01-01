@@ -9,6 +9,8 @@
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
+import { cardEdgeTool, snipped } from '../cut/cardOutline';
+import { makerSkill } from '../cut/cardTear';
 import { losesAtEdge, type PieceLines } from '../cut/overEdge';
 import { canStickOut, STAMP_HOLE_USUAL, sticksOut } from '../model/cardShapes';
 import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
@@ -52,11 +54,14 @@ export const MARKS: Record<string, true | string> = {
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Project.leggedAs': true,
+  'Project.creasedAs': true,
+  'Project.snippedAs': true,
   'Project.woodAs': true,
   'Project.backedAs': true,
   'Project.sheenAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
+  'Pinch.across': true,
   'CardShape.hole': true,
   'VhsCapture.stampFit': true,
   // pieces
@@ -71,12 +76,18 @@ export const MARKS: Record<string, true | string> = {
   'CraftLayer.sewV': true,
   'CraftLayer.cordV': true,
   'CraftLayer.cordSim': true,
+  'CraftLayer.underV': true,
+  'CraftLayer.roundV': true,
   'CraftLayer.pipeV': true,
   'CraftLayer.cottonV': true,
   'CraftLayer.furV': true,
+  'CraftLayer.bodyV': true,
+  'CraftLayer.stemV': true,
+  'PipeHandle.endsV': true,
   'CraftLayer.holeV': true,
   'CraftLayer.fitV': true,
   'TapeLayer.flakeV': true,
+  'TapeLayer.edgeV': true,
   'TapeLayer.charV': true,
   'TapeLayer.laid': true,
   'TapeLayer.laid.v': true,
@@ -102,6 +113,7 @@ export const MARKS: Record<string, true | string> = {
   'StoredStroke.wave': true,
   'Poke.f': true,
   'Poke.o': true,
+  'Poke.onTape': true,
   'BurnMap.met': true,
   'FromDesk.folds': true,
   // left as they are
@@ -184,11 +196,18 @@ const SAY = {
   tape: (n: number) => s(n, '1 strip of tape lies the way real tape does.', '# strips of tape lie the way real tape does.'),
   glue: (n: number) => s(n, '1 smear of glue looks more like real glue.', '# smears of glue look more like real glue.'),
   sewn: (n: number) => s(n, '1 sewn or yarn thing is drawn as thread and yarn really lie.', '# sewn or yarn things are drawn as thread and yarn really lie.'),
+  eyeDomes: (n: number) => s(n, 'In photos the clear domes of 1 pair of googly eyes are clean.', 'In photos the clear domes of # pairs of googly eyes are clean.'),
+  eyes: (n: number) => s(n, 'In 3D paper and photos each of the 2 googly eyes lies on what is under it.', 'In 3D paper and photos each of the googly eyes of # pairs lies on what is under it.'),
+  handleEnds: (n: number) => s(n, 'The twisted ends of 1 pipe cleaner handle stand outwards.', 'The twisted ends of # pipe cleaner handles stand outwards.'),
+  burntStem: (n: number) => s(n, 'Of 1 burnt tinsel stem the bare wires are left, black and bent.', 'Of # burnt tinsel stems the bare wires are left, black and bent.'),
+  burntBall: (n: number) => s(n, '1 burnt pom-pom is a charred ball, not a picture with a hole in it.', '# burnt pom-poms are charred balls, not pictures with a hole in them.'),
   cotton: (n: number) => s(n, '1 tuft of cotton wool is thick and soft, and nothing shows through it.', '# tufts of cotton wool are thick and soft, and nothing shows through them.'),
+  sheenOfSticker: (n: number) => s(n, 'In 3D paper 1 sticker shines evenly, not in patches.', 'In 3D paper # stickers shine evenly, not in patches.'),
   sticker: (n: number) => s(n, '1 sticker gets a smooth die-cut edge.', '# stickers get a smooth die-cut edge.'),
   press: (n: number) => s(n, '1 piece shows how hard it was pressed down.', '# pieces show how hard they were pressed down.'),
   glitter: (n: number) => s(n, 'The glitter shines brighter.', 'The glitter shines brighter (# layers).'),
   pens: (n: number) => s(n, '1 handwritten or drawn thing is drawn with today’s pens.', '# handwritten or drawn things are drawn with today’s pens.'),
+  tapeHoles: (n: number) => s(n, 'At 1 poked hole the upper strip of tape lies on the strip under it.', 'At # poked holes the upper strip of tape lies on the strip under it.'),
   holes: (n: number) => s(n, '1 poked hole is torn like real paper.', '# poked holes are torn like real paper.'),
   burnt: () => 'Burnt paper and Burned edges are eaten more unevenly.',
   flattened: (n: number) => s(n, '1 flattened-out piece has sharper creases.', '# flattened-out pieces have sharper creases.'),
@@ -199,14 +218,21 @@ const SAY = {
   pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
+  foldCreases: () => 'In 3D paper the creases of a crumpled card run right up to its fold and over it.',
+  snips: () => 'The cuts of the decorative scissors round the card go on from each other.',
+  creases: (n: number) => s(n, 'A crease goes on beyond the fold of the card.', '# creases go on beyond the fold of the card.'),
   backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
+  foilTape: () => 'Foil in photos of the card mirrors the room under clear tape too.',
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
+  strays: () => 'Coloured paper that is not blue has no stray orange fibres in photos.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
+  foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
+  woodWorn: () => 'The wooden table in photos of the card shows that it has been used for years.',
   sheen: () => 'Dark paper in photos of the card shows the grey sheen of its surface.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
@@ -240,8 +266,14 @@ function newHoles(d: Draft<Project>, note: Note): void {
   const under = new Map<number, ID[]>();
   for (const pile of [d.layers, ...Object.values(d.opening?.parked ?? {}).map((q) => q.layers)])
     for (const l of pile) for (const q of l.pokes?.list ?? []) under.set(q.n, [...(under.get(q.n) ?? []), l.id]);
-  const holes = (p: Pokes | undefined, o: (n: number) => number): void => {
+  const tapes = new Set(lists(d as Project).filter(({ layer }) => layer.kind === 'tape').map(({ layer }) => layer.id));
+  const holes = (p: Pokes | undefined, o: (n: number) => number, id?: ID): void => {
     for (const q of p?.list ?? []) {
+      if (id && tapes.has(id) && q.onTape !== N.HOLE_ON_TAPE) {
+        q.onTape = N.HOLE_ON_TAPE;
+        const all = under.get(q.n) ?? [];
+        if (q.f === N.HOLE_FORM && all.slice(0, all.indexOf(id)).some((v) => tapes.has(v))) note('tapeHoles', String(q.n));
+      }
       if (q.f === N.HOLE_FORM) continue;
       q.f = N.HOLE_FORM;
       const before = o(q.n);
@@ -253,7 +285,7 @@ function newHoles(d: Draft<Project>, note: Note): void {
     holes(l.pokes, (n) => {
       const all = under.get(n) ?? [];
       return all.length - 1 - all.indexOf(l.id);
-    });
+    }, l.id);
   holes(d.pokes, (n) => under.get(n)?.length ?? 0);
   for (const q of Object.values(d.opening?.parked ?? {})) holes(q.pokes, (n) => under.get(n)?.length ?? 0);
 }
@@ -279,8 +311,8 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     if (!l.written && (l.fontId === 'ransom' || l.fontId === 'headline')) note('clip');
   }
   if ((l.kind === 'image' || l.kind === 'text' || l.kind === 'shape') && l.sticker && l.sticker.v !== DEFAULT_STICKER.v) {
+    note(l.sticker.v === 2 ? 'sheenOfSticker' : 'sticker');
     l.sticker.v = DEFAULT_STICKER.v;
-    note('sticker');
   }
   const glue = l.look?.glue;
   if (glue && glue.pressing !== undefined && glue.pressingV !== N.PRESSING_V) {
@@ -293,7 +325,7 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   }
   if (l.kind === 'craft' && (l.craft === 'thread' || l.craft === 'yarn')) {
     const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'pipe' || l.yarn === 'tinsel' ? N.PIPE_MARK : N.REST_MARK) };
-    if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV' | 'fitV' | 'cordV' | 'cordSim' | 'pipeV' | 'furV'] !== v)) {
+    if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV' | 'fitV' | 'cordV' | 'cordSim' | 'underV' | 'roundV' | 'pipeV' | 'furV' | 'stemV'] !== v)) {
       Object.assign(l, want);
       note('sewn');
     }
@@ -301,6 +333,19 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   if (l.kind === 'craft' && l.craft === 'cotton' && l.cottonV !== N.COTTON_MARK.cottonV) {
     Object.assign(l, N.COTTON_MARK);
     note('cotton');
+  }
+  if (l.kind === 'craft' && l.craft === 'eyes' && l.bodyV !== N.EYES_MARK.bodyV) {
+    note(l.bodyV ? 'eyeDomes' : 'eyes');
+    Object.assign(l, N.EYES_MARK);
+  }
+  if (l.kind === 'craft' && (l.craft === 'pompom' || (l.craft === 'yarn' && l.yarn === 'tinsel')) && l.bodyV !== N.BODY_MARK.bodyV) {
+    Object.assign(l, N.BODY_MARK);
+    // (a ball or a stem that never burnt looks as it did)
+    if (l.burn && !l.handle) note(l.craft === 'pompom' ? 'burntBall' : 'burntStem');
+  }
+  if (l.kind === 'craft' && l.handle && l.handle.endsV !== N.ENDS_MARK.endsV) {
+    l.handle = { ...l.handle, ...N.ENDS_MARK };
+    if (l.handle.ends === 'twisted') note('handleEnds');
   }
   // a strip or a smear that a hand laid is laid as that hand lays one today. One without a record of a hand (a strip or smear the
   // program put there itself) stays the plain one it is today too. A strip of a moving part is as the maker of those lays it.
@@ -312,6 +357,11 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   if (l.kind === 'tape' && l.flakeV !== N.TAPE_FLAKES) {
     l.flakeV = N.TAPE_FLAKES;
     if (l.tape === 'glitter') note('tape');
+  }
+  // (every strip carries this one too; only clear tape looks different for it)
+  if (l.kind === 'tape' && l.edgeV !== N.TAPE_EDGE) {
+    l.edgeV = N.TAPE_EDGE;
+    if (l.tape === 'clear') note('tape');
   }
   // (nothing to be seen of it, and nothing said: it counts when the strip burns from now on. One that shrank before stays as short as it is)
   if (l.kind === 'tape' && l.charV !== NEW_PIECE_MARKS.charV) l.charV = NEW_PIECE_MARKS.charV;
@@ -419,18 +469,20 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       if (d.opening || lists(d as Project).some(({ layer }) => isPiece(layer))) note('rims', 'card');
     }
     if (d.mirroredAs !== NEW_CARD_MARKS.mirroredAs) {
+      const before = d.mirroredAs, tape = lists(d as Project).some(({ layer }) => layer.kind === 'tape');
       d.mirroredAs = NEW_CARD_MARKS.mirroredAs;
-      if (needsOfCard(d as Project).has('foil')) note('foil', 'card');
+      if ((!before || tape) && needsOfCard(d as Project).has('foil')) note(before ? 'foilTape' : 'foil', 'card');
     }
     if (d.fibredAs !== NEW_CARD_MARKS.fibredAs) {
       d.fibredAs = NEW_CARD_MARKS.fibredAs;
       note('fibres', 'card');
     }
     if (d.measuredAs !== NEW_CARD_MARKS.measuredAs) {
+      // (2: only what becomes of coloured paper)
+      const before = d.measuredAs, measured = (id: string): boolean => id === 'construction' || (!before && id === 'greyboard');
       d.measuredAs = NEW_CARD_MARKS.measuredAs;
-      const measured = (id: string): boolean => id === 'construction' || id === 'greyboard';
       const g = d.background;
-      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) note('sheets', 'card');
+      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) note(before ? 'strays' : 'sheets', 'card');
       // (a card of grey board keeps its colour in itself: the board's own goes along, a chosen one stays)
       if (g.paper.type === 'greyboard' && !g.paper.tint && g.color === getPaperType('greyboard').baseColor) g.color = MEASURED_GREY_BOARD;
     }
@@ -439,9 +491,23 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       note('pencil', 'card');
     }
     if (d.leggedAs !== NEW_CARD_MARKS.leggedAs) {
+      // (2: only for a foot narrower than the card)
+      if (d.opening && (!d.leggedAs || (d.opening.fold === 'top' && d.background.shape))) note('legs', 'card');
       d.leggedAs = NEW_CARD_MARKS.leggedAs;
-      if (d.opening) note('legs', 'card');
     }
+    if (d.snippedAs !== NEW_CARD_MARKS.snippedAs) {
+      d.snippedAs = NEW_CARD_MARKS.snippedAs;
+      if (d.background.shape && snipped(cardEdgeTool(d as Project)) && makerSkill(d as Project) < 1) note('snips', 'card');
+    }
+    if (d.creasedAs !== NEW_CARD_MARKS.creasedAs) {
+      d.creasedAs = NEW_CARD_MARKS.creasedAs;
+      if (d.opening && d.crease) note('foldCreases', 'card');
+    }
+    for (const q of [d.pinches, ...Object.values(d.opening?.parked ?? {}).map((c) => c.pinches)])
+      for (const one of q?.list ?? []) if (one.kind === 'crease' && one.across !== N.CREASE_ACROSS) {
+        one.across = N.CREASE_ACROSS;
+        if (d.opening) note('creases', String(one.n));
+      }
     if (d.backedAs !== NEW_CARD_MARKS.backedAs) {
       d.backedAs = NEW_CARD_MARKS.backedAs;
       if (d.opening && hasSkin(getPaperType(d.background.paper.type))) {
@@ -456,8 +522,8 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       }
     }
     if (d.foiledAs !== NEW_CARD_MARKS.foiledAs) {
+      if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) note(d.foiledAs ? 'foilGoes' : 'foilEdge', 'card');
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
-      if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) note('foilEdge', 'card');
     }
     const w = d.advent && (d.advent.written ??= {});
     if (w && (w.e !== N.WRITTEN_EDGE || w.flow !== N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE)) {
@@ -465,8 +531,8 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       note('pens', 'advent');
     }
     if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
+      if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note(d.woodAs ? 'woodWorn' : 'wood', 'card');
       d.woodAs = NEW_CARD_MARKS.woodAs;
-      if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note('wood', 'card');
     }
     if (d.sheenAs !== NEW_CARD_MARKS.sheenAs) {
       d.sheenAs = NEW_CARD_MARKS.sheenAs;

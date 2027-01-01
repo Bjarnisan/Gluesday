@@ -15,7 +15,7 @@ import { useStore } from '../../../state/store';
 import { setGroupClosed } from '../../../state/groupUi';
 import { setPieceDefault } from '../../../state/pieceDefaults';
 import { beginDrag, endDrag } from '../../../project/history/coalesce';
-import { mountCounted, type CountedPage } from './standInPage';
+import { mountCounted, textIn, type CountedPage } from './standInPage';
 import { BESIDE, crowdedCard, PER_GROUP, TOP } from './crowdedCard';
 
 const st = () => useStore.getState();
@@ -26,6 +26,8 @@ const count = (fn: () => void): Promise<void> => page.count(fn);
 const row = (id: string) => page.rows.filter((r) => r === id).length;
 
 beforeAll(async () => {
+  // (a clock that goes on only when the test says so)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
   st().setProject(crowdedCard(), { savedName: 'Crowded' });
   page = await mountCounted(async () => {
     const { LayersPanel } = await import('../LayersPanel');
@@ -39,13 +41,13 @@ beforeAll(async () => {
   });
 }, 30_000);
 
-afterAll(() => page.unmount());
+afterAll(() => (vi.useRealTimers(), page.unmount()));
 
 beforeEach(async () => {
   await act(() => {
     st().setProject(crowdedCard(), { savedName: 'Crowded' });
     st().select([TOP]);
-    return new Promise((ok) => setTimeout(ok, 40));
+    return vi.advanceTimersByTimeAsync(40);
   });
   page.resetAsked();
 });
@@ -55,6 +57,22 @@ describe('a crowded card: what is drawn anew in the list and the panel', () => {
     expect(st().project.layers).toHaveLength(150);
     await count(() => st().setProject({ ...crowdedCard(), id: 'p_other', canvas: { ...st().project.canvas, dpi: 301 } }));
     expect(new Set(page.rows).size).toBe(150);
+  });
+
+  it('of 150 rows only those in and near sight are drawn whole, the others as their name alone', async () => {
+    await count(() => st().setProject({ ...crowdedCard(), id: 'p_whole', canvas: { ...st().project.canvas, dpi: 302 } }));
+    expect(page.drawn.get('WholeLayerRow')! + (page.drawn.get('WholeGroupRow') ?? 0)).toBeLessThanOrEqual(24);
+    expect(page.drawn.get('FarRow')).toBeGreaterThan(120);
+    // (every name is on the page all the same: it can be searched for)
+    const names = page.find((p) => p.className === 'lp-far').map(textIn);
+    for (const l of st().project.layers.slice(0, 100)) expect(names).toContain(l.name);
+  });
+
+  it('a pick far down: its row and those about it are whole, so that the list can roll there', async () => {
+    await count(() => st().select(['s20']));
+    const whole = page.find((p) => typeof p.className === 'string' && p.className.startsWith('lp-row') && !!p['data-node-id']).map((n) => page.propsOf(n)['data-node-id']);
+    for (const id of ['s18', 's19', 's20', 's21', 's22']) expect(whole).toContain(id);
+    expect(whole.length).toBeLessThanOrEqual(34);
   });
 
   it('a pick: the two rows that look different, once each', async () => {
@@ -136,13 +154,24 @@ describe('a crowded card: what is drawn anew in the list and the panel', () => {
       const nodes = page.find((q) => 'data-node-id' in q) as unknown as { getAttribute(k: string): string | null }[];
       return new Map(nodes.map((n) => [n.getAttribute('data-node-id')!, [n.getAttribute('aria-posinset'), n.getAttribute('aria-setsize')]]));
     };
+    // (the last row drawn whole is pushed out of sight, and comes back: that one is drawn, as a slip and as itself)
+    const far = (): unknown[] => page.find((p) => p.className === 'lp-far').map((n) => page.propsOf(n)['data-node-id']);
+    const before = far();
     await count(() => st().addLayer({ ...(st().project.layers.find((l) => l.id === TOP) as Layer), id: 'one more' } as Layer, { select: false }));
-    expect(page.rows).toEqual(['one more']);
+    const pushed = far().filter((id) => !before.includes(id));
+    expect(pushed.length).toBeLessThanOrEqual(1);
+    expect([...page.rows].sort()).toEqual(['one more', ...pushed].sort());
     const told = places(), rows = listViewOf(st().project).rows;
     expect(rows.length).toBeGreaterThan(150);
     for (const r of rows) expect(told.get(r.id), r.id).toEqual([`${r.posInSet}`, `${r.setSize}`]);
-    await count(() => st().undo());
-    expect(page.rows).toEqual([]);
+    zero();
+    await act(async () => {
+      st().undo();
+      // (what was pushed comes back when the one that left has gone)
+      await new Promise((ok) => setTimeout(ok, 400));
+    });
+    expect(page.rows).toEqual(pushed);
+    expect(far()).toEqual(before);
     for (const r of listViewOf(st().project).rows) expect(places().get(r.id), r.id).toEqual([`${r.posInSet}`, `${r.setSize}`]);
   });
 
@@ -150,7 +179,7 @@ describe('a crowded card: what is drawn anew in the list and the panel', () => {
     zero();
     await act(async () => {
       setGroupClosed('g1', true);
-      await new Promise((ok) => setTimeout(ok, 400));
+      await vi.advanceTimersByTimeAsync(400);
     });
     expect(page.rows).toEqual(['g1']);
     expect(page.drawn.get('LayersPanel')).toBeLessThanOrEqual(3);

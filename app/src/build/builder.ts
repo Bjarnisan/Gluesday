@@ -26,18 +26,19 @@
 import { AssetMissing } from '../assets/assetStore';
 import { handSkill } from '../model/tasks';
 import type { BuiltLayer, BuiltPiece, FillSpec, PieceSource, SourceContext } from './types';
-import type { Layer, Project } from '../model/types';
+import type { Layer, Project, TextLayer } from '../model/types';
 import { resolveLook } from '../model/look';
 import { makerOf } from '../model/maker';
 import { sheetColour } from '../model/pulp';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
-import { layerWornChance } from '../model/wornCorners';
+import { layerWornChance, pressedCorners } from '../model/wornCorners';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
 import { joinGrain } from './oneGrain';
 import { buildDrawn } from './drawn';
 import { buildWritten, writtenKey } from './written';
-import { letteringSources } from '../fonts/lettering';
+import { layWord, type LaidWord } from '../fonts/lettering';
+import { cutWord, lettersGoAlone, newLetters, sameHand, wordMoved, type CutWord } from './movedLetters';
 import { shapeSources } from './shapes';
 import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
@@ -48,7 +49,7 @@ import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { sourceSign } from './sourceSign';
 import { keptBeside } from './beside';
-import { getPiecePool, registerImageBlob } from './worker/pool';
+import { getPiecePool, registerImageBlob, type PieceWorkerPool } from './worker/pool';
 import type { WornParts } from './cornerPiece';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 
@@ -111,7 +112,7 @@ export function buildKey(project: Project, layer: Layer): string {
   // (project.id: which sheets it was cut from, model/sheetShade.ts)
   // (worn corners: by the hand and the piece's wrinkles; 0 for every piece made before they were)
   const worn = layerWornChance(project, layer, look);
-  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, project.id, ...climb, ...(written ? [written] : []), ...(worn ? [`worn ${worn}`] : [])]);
+  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, project.id, ...climb, ...(written ? [written] : []), ...(worn ? [`worn ${worn}${pressedCorners(layer) ? ' pressed' : ''}`] : [])]);
 }
 
 /** The key of the cut alone: the cut reads none of what is put on the pieces afterwards. */
@@ -272,6 +273,8 @@ export class LayerBuilder {
   private cuts: PastBuilds;
   /** The letters of every text layer's last full build: a change to one of them does not cut the others again. */
   private letters = new Map<string, Letters>();
+  /** The same letters as they lie on the card, for a first look at a word that only moved apart (movedLetters.ts). */
+  private words = new Map<string, CutWord>();
   private states = new Map<string, LayerState>();
   private listeners = new Set<Listener>();
   private statusListeners = new Set<(s: BuilderStatus) => void>();
@@ -625,6 +628,7 @@ export class LayerBuilder {
       this.done.delete(id);
     }
     for (const id of [...this.letters.keys()]) if (!layerIds.has(id)) this.letters.delete(id);
+    for (const id of [...this.words.keys()]) if (!layerIds.has(id)) this.words.delete(id);
     for (const id of [...this.line]) if (!layerIds.has(id)) this.line.delete(id);
     for (const [id, st] of [...this.states]) {
       if (layerIds.has(id)) continue;
@@ -655,6 +659,7 @@ export class LayerBuilder {
     this.past.clear();
     this.cuts.clear();
     this.letters.clear();
+    this.words.clear();
     this.emitStatus();
   }
 
@@ -753,7 +758,7 @@ export class LayerBuilder {
     const fresh = !d && w.layer.kind === 'craft';
     if (!this.quickLooks) return;
     // (no quick look where the cut is kept: it would cut anew, and do the steps on this thread twice)
-    if ((fresh || (d && heavy && !d.preview && !(isPieceLayer(w.layer) && this.cutFor(id, cutKeyOf(w.project, w.layer))))) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
+    if ((fresh || (d && (heavy || this.words.has(id)) && !d.preview && !(isPieceLayer(w.layer) && this.cutFor(id, cutKeyOf(w.project, w.layer))))) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
       const run = st.running;
       queueMicrotask(() => {
         if (this.states.get(id) !== st || st.running !== run || st.side || this.pendingCount() > (fresh ? 4 : 1)) return;
@@ -845,6 +850,7 @@ export class LayerBuilder {
     const t1 = nowMs();
     const style = getStyle(project.styleId);
     const look = resolveLook(project, layer, style);
+    const mat = this.useWorkers && look.paper.type === 'felt' ? feltSoon() : null;
     const full = buildScaleFor(layer);
     const post = layer.kind === 'craft' && layer.craft === 'post';
     const factor = !preview ? (post ? POST_FACTOR : layer.kind === 'craft' && layer.mend ? mendFactor(project.canvas.widthPx * full, project.canvas.heightPx * full, pxPerMm(project.canvas.dpi) * full) : 1) : layer.kind === 'craft' ? CRAFT_PREVIEW_FACTOR : PREVIEW_FACTOR;
@@ -858,7 +864,8 @@ export class LayerBuilder {
       const { sprite, path } = await buildCraft(spec, canvasPxPerMm * buildScale, factor, this.useWorkers ? getPiecePool() : null, signal, preview ? 1 : 0);
       Object.assign(timing, { path, piecesMs: nowMs() - t, totalMs: nowMs() - t0 });
       let craft = sprite;
-      if (layer.burn) {
+      // (a ball and a tinsel stem have the fire in them already: craftSpec)
+      if (layer.burn && !spec.fire) {
         const { burnSpriteSoon } = await import('../burn/ask');
         const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
         craft = await burnSpriteSoon(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn' || layer.craft === 'thread' || layer.craft === 'pins' || layer.craft === 'pompom', byWorkers);
@@ -878,7 +885,12 @@ export class LayerBuilder {
     /** What the workers made of the last step (below) already. */
     const corners = new Map<BuiltPiece, WornParts | null>();
     let pieces: BuiltPiece[], fresh = cut;
+    let laid: LaidWord | null = null;
     const { pool } = byWorkers;
+    if (preview && lettersGoAlone(layer, look)) {
+      const moved = await this.movedWord(id, project, layer, key, { ...ctx, buildScale: full }, worn, byWorkers, timing);
+      if (moved) return Object.assign(timing, { totalMs: nowMs() - t0 }), moved;
+    }
     let t2 = nowMs();
     const stats: BuildPiecesStats = { path: 'kept', workerMs: 0 };
     if (cut) {
@@ -887,7 +899,10 @@ export class LayerBuilder {
     } else {
       let sources: PieceSource[] = [];
       if (layer.kind === 'image') sources = await imageSources(layer, ctx);
-      else if (layer.kind === 'text' && !layer.written) sources = await letteringSources(layer, ctx);
+      else if (layer.kind === 'text' && !layer.written) {
+        laid = await layWord(layer, ctx);
+        sources = await sliced(laid.sources(), signal, SOON);
+      }
       else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
       // the colour of the sheet each piece was cut from (a die-cut sticker is printed in a factory: it keeps its own)
       if (!('sticker' in layer && layer.sticker)) for (const s of sources) s.fill = onItsSheet(project, s);
@@ -914,7 +929,7 @@ export class LayerBuilder {
       t2 = nowMs();
       timing.sourcesMs = t2 - t1;
       const group = sources.some((s) => s.look.glue.type === 'tape-corners');
-      const last = straight ? { worn, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, shade: { pxPerMm: canvasPxPerMm, buildScale } } : null;
+      const last = straight ? { worn, pressed: pressedCorners(layer), pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, shade: { pxPerMm: canvasPxPerMm, buildScale } } : null;
       // (letters whose glue goes by the letters beside them are cut together)
       const word = layer.kind === 'text' && !preview && !group && sources.length > 1 && new Set(sources.map((s) => s.key)).size === sources.length;
       const how = JSON.stringify([canvasPxPerMm, last]), signs = word ? sources.map((s) => sourceSign(s, how)) : null, had = signs ? this.letters.get(id) : undefined;
@@ -992,7 +1007,7 @@ export class LayerBuilder {
     // a corner now and then crushed or bent (build/cornerPiece.ts): last, so that what lay on the piece before goes with it
     if (worn) {
       const { cornerSteps, withCorners } = await import('./cornerPiece');
-      const steps = cornerSteps(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn });
+      const steps = cornerSteps(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn, pressed: pressedCorners(layer) });
       pieces = pieces.every((p) => corners.has(p)) ? pieces.map((p) => withCorners(p, corners.get(p)!)) : this.inSlices || layer.burn ? await sliced(steps, signal) : finish(steps);
     }
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
@@ -1006,9 +1021,16 @@ export class LayerBuilder {
     if (seam && poked) seam = (await import('./pokePiece')).pokeSprite(seam, poked);
     }
     const t3 = nowMs();
+    await mat;
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
     const of = this.states.get(id);
     if (of && !preview && stats.workerMs) of.work = stats.workerMs;
+    if (!preview && !signal.aborted) {
+      const word = laid && lettersGoAlone(layer, look) ? cutWord(buildKey(project, sameHand(layer)), laid.places, laid.cap, pieces) : null;
+      if (word) this.words.set(id, word);
+      // (the same cut with something else put on it: its letters are as they were)
+      else if (!cut) this.words.delete(id);
+    }
     // (seen from behind there is no piece, only its thread)
     // (the map of a shadow is good only for the fields it was made from; kept past that, it held those too: 400 MB on a full card that burnt)
     pieces = pieces.map((p) => { if (!p.shade || p.shade.of === p.fields) return p; const { shade: _, ...rest } = p; return rest; });
@@ -1017,7 +1039,43 @@ export class LayerBuilder {
     else if (fresh && !signal.aborted) this.cuts.put(id, cutKey, fresh);
     return made;
   }
+
+  /** A first look at a word whose letters were all cut before, or nearly all: those where they stand now, and the few new ones cut. null: it needs more than that. */
+  private async movedWord(id: string, project: Project, layer: TextLayer, key: string, ctx: SourceContext, worn: number, by: { signal: AbortSignal; pool: PieceWorkerPool | null; priority: number }, timing: BuildTiming): Promise<BuiltLayer | null> {
+    const word = this.words.get(id);
+    if (!word || word.of !== buildKey(project, sameHand(layer))) return null;
+    const { places, cap, sources } = await layWord(layer, ctx), fresh = newLetters(word, places, cap);
+    if (by.signal.aborted) throw new BuildCancelledError();
+    if (!fresh) return null;
+    const t = nowMs(), corners = new Map<BuiltPiece, WornParts | null>(), stats: BuildPiecesStats = { path: 'kept', workerMs: 0 }, pxmm = ctx.pxPerMm;
+    if (fresh.length) {
+      const grain = layerCutGrain(layer), src = finish(sources(new Set(fresh.map((p) => p.index))));
+      for (const s of src) Object.assign(s, { fill: onItsSheet(project, s), layerId: layer.id, ...(grain !== undefined ? { grainAngle: grain } : {}) });
+      const grains = grain === undefined && resolveLook(project, layer).paper.oneGrain ? joinGrain(src) : null;
+      const made = await buildPieces(src, { pxPerMm: pxmm, group: false, ...by, last: { worn, pxPerMm: pxmm, shade: { pxPerMm: pxmm, buildScale: ctx.buildScale }, corners } }, stats);
+      const { withCorners } = await import('./cornerPiece');
+      const cut = cutWord(word.of, fresh, cap, made.map((p) => {
+        const c = corners.get(p), q = c === undefined ? p : withCorners(p, c);
+        if (grain !== undefined || grains) q.grainAngle = grain ?? grains!.get(p.key);
+        return q;
+      }));
+      if (by.signal.aborted) throw new BuildCancelledError();
+      if (!cut) return null;
+      // (the next key finds them there; the whole word takes their place when it is cut)
+      for (const [sign, l] of cut.letters) word.letters.set(sign, l);
+    }
+    Object.assign(timing, { path: stats.path, piecesMs: nowMs() - t, workerMs: stats.workerMs, pieces: fresh.length });
+    return { layerId: layer.id, ...wordMoved(word, places, cap, ctx.buildScale), version: `${layer.id}:${hashString(key)}:mv`, preview: true };
+  }
 }
+
+/** The mat of felt (three/material/feltTile.ts) takes a second or two to work out, once: beside the page, and no piece of it is shown before. */
+let felted: Promise<void> | null = null;
+const feltSoon = (): Promise<void> =>
+  (felted ??= import('../raytrace/photo/heavy').then((m) => m.tilesSoon(['felt'])).catch((e: unknown) => {
+    // (the page then makes it itself, when it is first drawn)
+    console.warn('[builder] the mat of felt', e);
+  }));
 
 /**
  * Picture fills come from asset bitmaps (getAssetBitmap is cached per asset, so the fill's image

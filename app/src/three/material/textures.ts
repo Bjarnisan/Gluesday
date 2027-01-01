@@ -13,7 +13,8 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, Repe
 import type { Texture } from 'three';
 import type { PaperTypeId } from '../../model/types';
 import { flocField } from '../../sheet/flocs';
-import { formTile, paperTile, reliefTile } from './paperTiles';
+import { getPaperSurface } from '../../model/papers';
+import { formTile, paperTile, reliefTile, standardTile, type PaperTile } from './paperTiles';
 import { FACET_CELLS, addNoise, blur, crumpleHeight, facetData, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
 
 export const FIBRE_TILE_MM = 12.288;
@@ -96,6 +97,13 @@ function withClouds(data: Uint8Array<ArrayBuffer>, n: number): Uint8Array<ArrayB
   return data;
 }
 
+/** The tile of a paper with all its textures: for a worker, so that a page that gets it has nothing left to work out (felt). */
+export function readyTile(id: PaperTypeId): PaperTile | null {
+  const t = paperTile(id);
+  if (t && !t.ready && id === 'felt') t.ready = { relief: reliefTile(t), form: withClouds(formTile(t, getPaperSurface(id).formMm), t.n), standard: standardTile(t) };
+  return t;
+}
+
 let shared: PaperTextures | null = null;
 const own = new Map<PaperTypeId, OwnTextures>();
 
@@ -109,7 +117,7 @@ export function ownTextures(id: PaperTypeId, flocMm: number): OwnTextures | null
   const t = paperTile(id);
   if (!t) return null;
   let o = own.get(id);
-  if (!o) own.set(id, (o = { mm: t.mm, tooth: tex(reliefTile(t), t.n, `paper-${id}-relief`), form: tex(withClouds(formTile(t, flocMm), t.n), t.n, `paper-${id}-form`) }));
+  if (!o) own.set(id, (o = { mm: t.mm, tooth: tex(reliefTile(t), t.n, `paper-${id}-relief`), form: tex(t.ready?.form ?? withClouds(formTile(t, flocMm), t.n), t.n, `paper-${id}-form`) }));
   return o;
 }
 let facets: Texture | null = null;

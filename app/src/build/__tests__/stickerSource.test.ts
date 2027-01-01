@@ -2,7 +2,9 @@
 import { cutPiece } from '../../cut';
 import { circleRing, lookFor, maskFromRings, MM, source } from '../../cut/__tests__/fixtures';
 import { distToPolyline, hasSelfIntersections, signedArea } from '../../geometry';
+import { getPaperType } from '../../model/papers';
 import { DEFAULT_STICKER } from '../../model/sticker';
+import { createPaperMaterials } from '../../three/material';
 import { applySticker, stickerSupersample, STICKER_BACKING_COLOR } from '../stickerSource';
 
 const R = 12 * MM;
@@ -35,6 +37,19 @@ describe('applySticker (GLU-128 build integration)', () => {
     // the same line at Daycare and God-like: no hand
     expect(outlines[0]).toEqual(outlines[2]);
     expect(outlines[1]).toEqual(outlines[2]);
+  });
+
+  it('shines evenly in 3D paper from version 3 on: it lies flat, and has none of the waves of a loose print', () => {
+    const of = (v: 2 | 3 | undefined) => applySticker(discSource(0.5, true), { ...DEFAULT_STICKER, v }, MM).look.paper;
+    expect([of(3).evenSheen, of(2).evenSheen, of(undefined).evenSheen]).toEqual([true, undefined, undefined]);
+    // (nothing else about it changes)
+    const { evenSheen: _, ...rest } = of(3);
+    expect(rest).toEqual(of(2));
+    const made = (stuck?: true) => createPaperMaterials({ paper: getPaperType('glossy-photo'), seed: 7, ...(stuck ? { stuck } : {}) }).front, now = made(true), was = made();
+    expect(['P_WAVE', 'P_STUCK'].map((k) => [k in was.defines!, k in now.defines!])).toEqual([[true, false], [false, true]]);
+    const [waves, lean] = [was, now].map((m) => m.userData.paperUniforms.pWave.value as { x: number; y: number });
+    expect(lean.x).toBeGreaterThan(4 * waves.x);
+    expect(lean.y).toBeLessThan(0.4 * waves.y);
   });
 
   it('traces the mask when the source has no exact outline, and prints the backing colour over the border', () => {

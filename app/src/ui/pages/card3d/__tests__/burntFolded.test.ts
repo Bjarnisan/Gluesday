@@ -3,7 +3,7 @@
  * pages (the burn tool writes the burn mirrored onto the page on the other side, burn/grid.ts), and each page's marks are
  * a film of its own.
  */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { emptyGrid, encodeBurn, mirrorBurn } from '../../../../model/burn';
 import { createProject } from '../../../../model/factory';
 import { OPENING_VERSION, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../../../model/pages';
@@ -14,7 +14,7 @@ import { CHAR_FACE_MM, charredSide, CHAR_SIDE } from '../../../../three/material
 import { paperMaterialsForSheet } from '../../../../three/material/fromSheet';
 import { buildScene3D, type Scene3D, type Sheet3D } from '../../../../three/scene3d';
 import { BURNT_LEFT } from '../../../../three/scene3d/burntRim';
-import { pageOfMarks, PEELS_ID } from '../../../../three/scene3d/build';
+import { PAGE_BEHIND_ID, pageOfMarks, PEELS_ID } from '../../../../three/scene3d/build';
 import { poseBook } from '../book';
 import { bookFrom } from '../folded';
 
@@ -325,4 +325,25 @@ describe('a hole burnt in a card, in 3D paper: every side of the paper within 0.
     const scene = opened(burnt(fold, 'front', undefined, 'p_burnside').p, fold);
     for (const page of ['front', BEHIND[fold].front] as const) charred(scene.sheets.find((s) => s.id === LEAF[page])!, `${fold}: ${page}`);
   });
+});
+
+describe('the page behind, as it is seen through the hole of a shut card (scene3d pageBehind)', () => {
+  it('stays behind when the card is opened or stood up: through its hole one looks at what is really there, in a photo too', () => {
+    vi.stubGlobal('OffscreenCanvas', class {
+      getContext() {
+        return { drawImage: () => {}, getImageData: (_x: number, _y: number, width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(4 * width * height) }) };
+      }
+    });
+    try {
+      const { p } = burnt('side', 'front'), of = Object.fromEntries(PAGE_IDS.map((page) => [page, pageProject(p, page)])) as Record<PageId, Project>;
+      const pages = Object.fromEntries(PAGE_IDS.map((page) => [page, buildScene3D({ ...renderInput(of[page]), ...(page === 'front' ? { underImage: { width: 4, height: 6 } as ImageBitmap } : {}) }, { flat: true })])) as Record<PageId, Scene3D>;
+      expect(pages.front.sheets.map((s) => s.id)).toContain(PAGE_BEHIND_ID);
+      for (const pose of [{ theta: Math.PI, lag: 0, stand: 0, flip: 0 }, { theta: 1.9, lag: 0, stand: 1, flip: 0 }])
+        expect(poseBook(bookFrom(of, 'side', pages, null), pose, `behind|${pose.stand}`).scene.sheets.map((s) => s.id).sort()).toEqual(['card', 'card#peels|front', 'card#peels|inside-left', 'card-back', 'card-front', 'card-inside-left']);
+      // (a photo is made of the four pages as cards of their own, which know of no page behind)
+      for (const page of PAGE_IDS) expect(renderInput(of[page]).underImage ?? null).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 60_000);
 });

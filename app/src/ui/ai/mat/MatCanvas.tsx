@@ -12,6 +12,7 @@ import { shrunkBitmap } from './shrink';
 import { drawCuttingMat } from './matBackground';
 import { wheelPixels, wheelZoomFactor } from '../../viewport/wheelZoom';
 import { cursorVar } from '../../craft/cursors';
+import { bringIn, moveMark, placeOf } from './keyMark';
 
 export type MatTool = 'ai' | 'brush' | 'eraser' | 'lasso' | 'wand' | 'pan';
 export type TintId = 'blue' | 'magenta' | 'yellow' | 'dim';
@@ -54,6 +55,8 @@ interface Props {
   onZoom?(zoomPercent: number): void;
   /** The mouse rests over the photo with the AI tool (working px), or left it (null). */
   onHover?(p: { x: number; y: number } | null): void;
+  /** The keyboard is on the photo, moving a mark over it (keyMark.ts), or has left it. */
+  onKeys?(on: boolean): void;
   /** What a click there would select (a small mask: drawn as a light outline). */
   hoverMask?: { width: number; height: number; data: Uint8Array } | null;
 }
@@ -89,6 +92,18 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
   const drag = useRef<Drag | null>(null);
   const hover = useRef<Pt | null>(null);
   const spaceDown = useRef(false);
+  /** Where the mark of the arrow keys is, working px; null: nobody points with the keyboard. */
+  const mark = useRef<Pt | null>(null);
+  const [marked, setMarked] = useState(false), [said, setSaid] = useState('');
+  const sayTimer = useRef<ReturnType<typeof setTimeout> | 0>(0);
+  /** Says where the mark has come to rest, and whether that is selected: also when the selection there has changed. */
+  const sayPlace = () => {
+    clearTimeout(sayTimer.current || undefined);
+    sayTimer.current = setTimeout(() => {
+      const at = mark.current, { doc: d } = propsRef.current;
+      if (at) setSaid(placeOf(at, d.W, d.H, d.mask.data[Math.floor(at[1]) * d.W + Math.floor(at[0])] >= 128));
+    }, 350);
+  };
   const needs = useRef(true);
   const raf = useRef(0);
   const antsPhase = useRef(0);
@@ -210,6 +225,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
       if (r) {
         paintOverlay(r);
         scheduleContours(r === 'all' ? 30 : 120);
+        if (mark.current) sayPlace();
       }
       needs.current = true;
     });
@@ -595,6 +611,8 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
       g.setLineDash([]);
     }
 
+    if (mark.current) drawMark(g, mark.current[0], mark.current[1], px);
+
     // brush cursor
     if ((p.tool === 'brush' || p.tool === 'eraser') && hover.current && !spaceDown.current) {
       const [hx, hy] = hover.current;
@@ -644,6 +662,13 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
         }
         e.preventDefault();
       }
+      // an arrow key on a button, or on nothing: to the photo. What has a use for it keeps it (a slider, a row of choices, a list, a field)
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && !drag.current && !e.defaultPrevented && e.target !== el && moveMark([0, 0], e.key, false, 1, 9, 9) && reaches(e.target, el)) {
+        el.focus({ preventScroll: true });
+        startMark.current();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
       if (e.key === 'Escape' && drag.current && drag.current.kind === 'lasso') {
         drag.current = null;
         needs.current = true;
@@ -673,6 +698,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
     const p = propsRef.current;
     const d = p.doc;
     if (drag.current) return;
+    if (mark.current) setMark(null);
     (e.target as Element).setPointerCapture(e.pointerId);
     const [sx, sy] = local(e);
     const [wx, wy] = toWork(e);
@@ -784,6 +810,64 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
     }
   };
 
+  // --- pointing with the keyboard: a mark that the arrow keys move, and Enter does there what a click would
+  const setMark = (at: Pt | null) => {
+    if (!mark.current !== !at) {
+      setMarked(!!at);
+      propsRef.current.onKeys?.(!!at);
+    }
+    mark.current = at;
+    needs.current = true;
+    clearTimeout(sayTimer.current || undefined);
+    const p = propsRef.current;
+    if (p.tool === 'ai') p.onHover?.(at && { x: at[0], y: at[1] });
+    if (p.tool === 'brush' || p.tool === 'eraser') hover.current = at;
+    if (!at) return setSaid('');
+    // (the mat moves along where the mark would come under a panel or off the sheet)
+    const v = view.current, ins = p.insets ?? { left: 0, right: 0, top: 0, bottom: 0 };
+    const dx = bringIn(v.ox + at[0] * v.zoom, size.current.w, ins.left, ins.right), dy = bringIn(v.oy + at[1] * v.zoom, size.current.h, ins.top, ins.bottom);
+    if (dx || dy) {
+      autoFit.current = false;
+      view.current = { ...v, ox: v.ox + dx, oy: v.oy + dy };
+    }
+    sayPlace();
+  };
+  useEffect(() => () => clearTimeout(sayTimer.current || undefined), []);
+  // (another photo: its middle again)
+  useEffect(() => { if (mark.current) setMark([doc.W / 2, doc.H / 2]); }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pressAt = ([x, y]: Pt, mods: Mods) => {
+    const p = propsRef.current;
+    if (p.tool === 'ai') p.onAiPoint({ x, y, label: mods.alt ? 0 : 1 }, mods);
+    else if (p.tool === 'wand') p.onWand(x, y, mods);
+    else if (p.tool === 'brush' || p.tool === 'eraser') {
+      const add = (p.tool === 'brush') !== mods.alt;
+      p.doc.checkpoint(add ? 'Brush' : 'Erase');
+      p.doc.session = null;
+      const r = paintLine(p.doc.mask, x, y, x, y, p.brushRadius, add);
+      if (r) p.doc.changed(r);
+      else p.doc.dropCheckpoint();
+      scheduleContours(0);
+      p.onStroke();
+    }
+  };
+  const startMark = useRef(() => {});
+  startMark.current = () => setMark(mark.current ?? (hover.current && inside(doc, ...hover.current) ? hover.current : [doc.W / 2, doc.H / 2]));
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const { doc: d } = propsRef.current, at = mark.current ?? hover.current ?? [d.W / 2, d.H / 2];
+    if (e.key === 'Enter') {
+      if (drag.current) return;
+      if (mark.current) pressAt(mark.current, modsOf(e));
+      else setMark(at);
+    } else {
+      // (Alt and an arrow is the browser's way back; Ctrl is left alone)
+      const to = e.altKey || e.ctrlKey || e.metaKey ? null : moveMark(at, e.key, e.shiftKey, view.current.zoom, d.W, d.H);
+      if (!to) return;
+      setMark(to);
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   const hoverPx = useMemo(() => (props.hoverMask ? props.hoverMask.data.reduce((n, v) => n + (v > 127 ? 1 : 0), 0) : null), [props.hoverMask]);
   const onLeave = () => {
     hover.current = null;
@@ -798,7 +882,13 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
       <canvas
         ref={cvRef}
         className="cm-mat-canvas"
-        style={{ cursor: cursorVar(props.aiBusy && props.tool === 'ai' ? 'progress' : cursor) }}
+        style={{ cursor: cursorVar(props.aiBusy && props.tool === 'ai' ? 'progress' : cursor), outline: marked ? '2px dashed var(--ui-focus)' : 'none', outlineOffset: -5 }}
+        // (no stop of its own for Tab: the arrow keys come here from any button of the mat)
+        tabIndex={-1}
+        role="application"
+        aria-label="The photo. Arrow keys move a mark over it, with Shift in leaps. Enter does what a click there would do"
+        onKeyDown={onKeyDown}
+        onBlur={() => setMark(null)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -807,9 +897,19 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
         onContextMenu={(e) => e.preventDefault()}
         data-testid="mat-canvas"
       />
+      <span className="lv-sr-only cm-mark-said" role="status">
+        {said}
+      </span>
     </div>
   );
 });
+
+/** Is an arrow key pressed there free for the photo? */
+function reaches(t: EventTarget | null, photo: HTMLElement): boolean {
+  if (!(t instanceof HTMLElement)) return false;
+  const sheet = photo.closest('[role="dialog"]');
+  return (t === document.body || !!sheet?.contains(t)) && !t.closest('input, textarea, select, [contenteditable="true"], [role="radio"], [role="combobox"], [role="listbox"], [role="slider"], [role="tab"]');
+}
 
 function cursorFor(tool: MatTool): string {
   switch (tool) {
@@ -862,6 +962,28 @@ function itemMark(data: Uint8Array, W: number, H: number): { path: Path2D; x: nu
   }
   itemMarks.set(data, mk);
   return mk;
+}
+
+/** The mark of the arrow keys: a ring with four short hands, white on dark, so that it shows on any photo. Its middle is open: one sees what it points at. */
+function drawMark(g: CanvasRenderingContext2D, x: number, y: number, px: number) {
+  g.save();
+  g.lineCap = 'round';
+  for (const [wide, colour] of [[5, 'rgba(20, 20, 20, 0.85)'], [2, '#fff']] as const) {
+    g.lineWidth = wide * px;
+    g.strokeStyle = colour;
+    g.beginPath();
+    g.arc(x, y, 9 * px, 0, Math.PI * 2);
+    for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      g.moveTo(x + 12 * u * px, y + 12 * v * px);
+      g.lineTo(x + 19 * u * px, y + 19 * v * px);
+    }
+    g.stroke();
+  }
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(x, y, 1.6 * px, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
 }
 
 function drawPin(g: CanvasRenderingContext2D, x: number, y: number, label: 0 | 1, px: number) {

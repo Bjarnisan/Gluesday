@@ -61,15 +61,18 @@ import { foldShadows, ridgesOf } from '../foldShadows';
 import { paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import { KeptFew } from './keptFew';
 import { bendRadiusMm, CELL_MM, clearOf, covered, type Covered, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, latticeUnder, NONE, supportUnder, type Grid } from './heightfield';
-import { askHotGlue, dropHotGlue, glueSolidsSteps, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
+import { askHotGlue, dropHotGlue, glueSolidsSteps, hotGlueNear, NEAR_CELL_MM, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
 
 import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
+import { roundStrand } from './strand';
+import { bendOver, lowUnder, paperOver, RUBBED, RUBBED_BEND } from '../../craftbox/underPaper';
 import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
-import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, marksOver, thinSteps, type Curl, type PlanKept } from './burntSheet';
+import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, holdingEdge, marksOver, thinSteps, type Curl, type PlanKept } from './burntSheet';
+import { addFuzz, FELT_RIM_MM, feltRound, isFelt } from './feltRim';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Ask, Beside, Creases, Folds, Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -99,6 +102,8 @@ const FILM_MM = 0.02;
 export { edgeFire };
 export { PEELS_ID };
 /** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
+/** What one sees through a hole in one page of a shut card (pageBehind): the next page. A folded card in its pose has its real pages, and not this. */
+export const PAGE_BEHIND_ID = 'page-behind';
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
 /** (the builder runs on every change of the card; these take some ms a piece) */
 const HURT = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof knocked> }>(), BEND = new WeakMap<BuiltPiece, { key: string; value: Lies['bend'] }>(), CRINKLED = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof foilOutline> }>(),
@@ -262,6 +267,8 @@ interface SheetSpec {
   thicker?: number;
   /** It rests on what lies this far beyond its edge too (torn ends of tape reach there), mm. */
   over?: number;
+  /** Felt: its upper rim is round, this far in, mm. */
+  round?: number;
   /** The sheet ends at its raster (pieces). */
   raster: boolean;
   /** Width (mm) of the slanted rim a blade leaves: the core shows there. */
@@ -633,8 +640,8 @@ export class SceneBuilder {
 
   /** What a build has in hand while it lays one sheet down. */
   private hand() {
-    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, handling, trims, hotNear, hotRest } = this;
-    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, handling, trims, hotNear, hotRest };
+    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, handling, trims, hotNear, hotRest, overStrand } = this;
+    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, handling, trims, hotNear, hotRest, overStrand };
   }
   /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
   private *pause(): Generator<void, void> {
@@ -667,6 +674,7 @@ export class SceneBuilder {
     const cardThick = project.background.paper.thicknessMm ?? cardPaper.thicknessMm;
     this.rimmed = !!project.rimmedAs;
     this.foiled = project.foiledAs ? hashSeed(project.id, 'raytrace') : null;
+    this.foilGoes = project.foiledAs === 2;
     this.handling = effectiveDefault(project, 'skill') > 0.97 ? 0 : (project.finish.handling ?? 0);
     // (a card that was crumpled: the real creased sheet, and everything on it follows)
     const own = opts.photo?.bow(project, W, H), lies = own && opts.flat ? { ...own, key: 'flat', z: () => 0 } : own, kept = (this.kept = opts.photo && !opts.flat ? yield* this.inParts(opts.photo.kept(project, W, H)) : null);
@@ -677,7 +685,8 @@ export class SceneBuilder {
     // (one sheet in every render mode: sheet/card.ts; crumpled, or never handled: none)
     // (the creases are not in it: the meshes make them finer than it could)
     const sheet = lies || opts.flat ? null : cardSheet(project, false, false);
-    const dents = (this.marks = opts.flat ? null : cardPinches(project));
+    // (a page on its own has no fold to be seen: its creases run straight on to its edge)
+    const dents = (this.marks = opts.flat ? null : cardPinches(project, undefined, true));
     // (a page of a folding card: the book bends it, so here only its picture gets the broken fibres and its sheets fine triangles)
     this.dented = opts.flat ? opts.dented : undefined;
     this.painted = this.dented ? cardPinches(project) : this.marks;
@@ -690,7 +699,8 @@ export class SceneBuilder {
     const wrinkled = !crease && !opts.flat ? this.cardFolds(project, W, H, 0) : undefined, lift = wrinkled && cornerLift(wrinkled, W, H);
     const lies0 = kept ? (x: number, y: number) => lain(x, y) + kept.z(x, y) : crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
     const slow = lift ? (x: number, y: number) => lies0(x, y) + lift(x, y) : lies0;
-    const bow = dents ? (x: number, y: number) => slow(x, y) + dents.z(x, -y) : slow;
+    // (a sheet with a crease of its back on it rests on its valleys: nothing of it goes down into the table)
+    const bow = dents ? (x: number, y: number) => slow(x, y) + dents.z(x, -y) + dents.deep : slow;
     this.lies += wrinkled ? `|lift ${wrinkled.slope.toFixed(4)} ${wrinkled.at.join()}` : '';
     this.lies += dents ? `|pinched ${hashSeed(JSON.stringify(project.pinches))}` : '';
     this.lies += own0 ? `|${swell!.key}` : '';
@@ -769,6 +779,7 @@ export class SceneBuilder {
     const placed: { x0: number; y0: number; x1: number; y1: number; version: string }[] = [];
     this.hotNear = [];
     this.hotRest = [];
+    this.overStrand = new Set();
     this.lain = [];
     this.lainAs = [];
     this.opens = new Map();
@@ -844,10 +855,12 @@ export class SceneBuilder {
           // (a button is not cut in two: beside a card with a shape it is not there, unless it may stick out)
           if (rim && !out && rim.inside(F.e, F.f) < 0) continue;
           const cx = F.e, cy = F.f, far = Math.hypot(Math.max(-s.x0, s.x0 + s.w) * F.sx, Math.max(-s.y0, s.y0 + s.h) * F.sy);
+          const over = paperOver(input.layers, rl, ppm), yarn = rl.layer;
+          for (const q of over?.pieces ?? []) this.overStrand.add(q);
           const site: CraftSite = {
             layer: rl.layer, sprite: s, spriteVersion: rl.built.version, at: [F.a * F.sx, F.b * F.sx, -F.c * F.sy, -F.d * F.sy, F.e, F.f],
-            ground: groundAt, photo: !!photo, onBall: solids.some((q) => q.pom && !q.stem), skill: craftSkill(project, rl.layer), cotton: cottonLook(project, rl.layer), ...(rl.layer.handle ? { handle: handleLook(project, rl.layer) } : {}),
-            version: String(hashSeed(cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version), ...(posted ? films.map((f) => f.version) : []))),
+            ground: groundAt, photo: !!photo, onBall: solids.some((q) => q.pom && !q.stem), skill: craftSkill(project, rl.layer), pxPerMm: ppm, cotton: cottonLook(project, rl.layer), ...(rl.layer.handle ? { handle: handleLook(project, rl.layer) } : {}), ...(over ? { low: (X, Y) => lowUnder(yarn, over.at(X, Y)) } : {}), ...(photo ? {} : roundStrand(input, rl, inCard, crease ? () => 0 : bow)),
+            version: String(hashSeed(...(over ? [over.key] : []), cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version), ...(posted ? films.map((f) => f.version) : []))),
           };
           const made = yield* this.inParts(craftSolidsSteps(site));
           if (made.length) {
@@ -876,13 +889,17 @@ export class SceneBuilder {
         /** One sheet, once all that it lies on is there. `about`: done when all before it that its box touches is there as well (abreast.ts). */
         const layOne = function* (this: SceneBuilder, spec: SheetSpec, box: Made['box'], about?: Ask<null>): Generator<void, Made | null> {
           const placedAbout = function* (): Generator<void, void> { while (about && !about.done) { opts.beside!.waits = about; yield; } };
-          const underOf = (): string[] => [...placed, ...laid()].filter((p) => p.x0 < box.x1 && box.x0 < p.x1 && p.y0 < box.y1 && box.y0 < p.y1).map((p) => p.version);
+          // (a sheet reads the ground less than two cells beyond its box, and one beside it lies up to two beyond its own: latticeUnder. Long fibres and pads look further)
+          const reach = (): number => 4 * ground.cell + (!photo && (hairs || raise >= RAISED_MM) ? FRINGE_MM : 0);
+          const underOf = (far = reach()): string[] => [...placed, ...laid()].filter((p) => p.x0 < box.x1 + far && box.x0 < p.x1 + far && p.y0 < box.y1 + far && box.y0 < p.y1 + far).map((p) => p.version);
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
           const hairs = piece && (piece.look.cut.tool === 'torn' || spec.ripped) && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
           // (a film takes the heights under it along: what is laid on it later need not wait until it is made. As a rule the page is done with them before,
           // as it goes on with the first that can; this does not leave it to that)
           const land = abreast && spec.kind === 'film' ? copyUnder(landOf(box), box) : landOf(box);
-          const named = (...near: string[]): string => [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...near, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...land.special, ...(spec.out ? ['out'] : []), ...(spec.rims ? ['rims'] : []), ...(this.dented ? [this.dented.key] : []), ...(swell?.on(rl.layer.id) ? [swell.key] : [])].join('|'), keyOf = (): string => named(...underOf());
+          // (hot glue that reaches it holds a sheet flat from as far as 40 mm: said as it is asked now, before others are laid)
+          const held = heldBy(spec, box);
+          const named = (...near: string[]): string => [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...near, ...(held ? [held] : []), ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...land.special, ...(spec.out ? ['out'] : []), ...(spec.rims ? ['rims'] : []), ...(this.dented ? [this.dented.key] : []), ...(swell?.on(rl.layer.id) ? [swell.key] : [])].join('|'), keyOf = (): string => named(...underOf());
           let hit = this.meshes.get(spec.id);
           // (what it is called goes by all about it. A film knows that in its first step. One that was laid before must know whether it still lies there; a new one is laid meanwhile)
           const first = !!about && !hit && spec.kind !== 'film';
@@ -890,11 +907,14 @@ export class SceneBuilder {
           let key = first ? '' : keyOf();
           // (something near it is another, which mostly changes nothing under this very sheet: then it lies as it lay. In a photo a sheet asks the others for more)
           const rest = photo ? undefined : named();
-          // (long fibres sink down beside the sheet, pads stand on what is under it, covered or not)
-          const beside = rest !== undefined && (hairs || raise >= RAISED_MM) ? ` ${groundName(supportUnder(land.ground, box.x0 - FRINGE_MM, box.y0 - FRINGE_MM, box.x1 + FRINGE_MM, box.y1 + FRINGE_MM, () => true).z)}` : '';
-          const on = hit?.cover && groundName(supportUnder(land.ground, box.x0, box.y0, box.x1, box.y1, hit.cover).z) + beside;
-          // (all about it is called as it was and still it lies on another ground: the edge of a sheet beside it reaches under its rim, half a cell past its outline. That one is
-          // not among those below, whose boxes touch this one)
+          // (long fibres sink down beside the sheet, pads stand on what is under it, covered or not: as far as its own fibres go, and a pad may stick out a little: a piece that is moved further off leaves it as it lies)
+          const beside = (m: Mesh3D): string => {
+            if (rest === undefined || !(hairs || raise >= RAISED_MM) || !m.index.length) return '';
+            const [x0, y0, x1, y1] = boxOf(m), out = raise >= RAISED_MM ? 0.5 : 0;
+            return ` ${groundName(supportUnder(land.ground, x0 - out, y0 - out, x1 + out, y1 + out, () => true).z)}`;
+          };
+          const on = hit?.cover && groundName(supportUnder(land.ground, box.x0, box.y0, box.x1, box.y1, hit.cover).z) + beside(hit.value.mesh);
+          // (all about it is called as it was and still it lies on another ground: the edge of a sheet beside it reaches under its rim, half a cell past its outline)
           const sunk = !!hit?.cover && hit.key === key && hit.on !== on;
           if (hit?.cover && hit.key !== key && hit.rest === rest && hit.on === on) this.meshes.set(spec.id, (hit = { ...hit, key, version: hit.version ?? String(hashSeed(hit.key)) }));
           if (!hit || hit.key !== key || sunk) {
@@ -912,7 +932,7 @@ export class SceneBuilder {
             const value = made ?? { mesh: EMPTY_MESH, top: null }, was = hit;
             // (laid down anew because something changed near it, and the same to the bit: the very same mesh, top and name, so that what is
             // worked out from them (thinned, the cover of its top, what lies on it) is found again. The new key, that it is not laid down again)
-            const lying = note?.cover && { rest, on: note.on + beside, cover: note.cover };
+            const lying = note?.cover && { rest, on: note.on + beside(value.mesh), cover: note.cover };
             hit = was && sameBits(was.value, value) ? { key, value: was.value, version: was.version ?? String(hashSeed(was.key)), creases, ...lying } : { key, value, creases, ...lying, ...(sunk ? { version: String(hashSeed(`${key} ${lying && lying.on}`)) } : {}) };
             this.meshes.set(spec.id, hit);
           }
@@ -921,7 +941,7 @@ export class SceneBuilder {
           yield* this.pause();
           if (spec.kind !== 'film') stampAll(top, coverOf(spec, 0.5 * ground.cell), knownOf(top));
           const version = hit.version ?? String(hashSeed(key));
-          const material = piece && !spec.decal ? yield* this.inParts(pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0, !this.photo)) : filmMaterial(rl, spec);
+          const material = piece && !spec.decal ? yield* this.inParts(pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0, !this.photo, this.foilGoes)) : filmMaterial(rl, spec);
           const sheet: Sheet3D = {
             id: spec.id, layerId: rl.layer.id, kind: spec.kind, mesh, meshVersion: version,
             materialVersion: [piece?.version ?? '', spec.decal ? spec.decal.rect : '', material.faceColor, material.thicknessMm, material.backUp, material.lip ?? 0, ...(material.foil ? [material.foil] : []), material.trace ? Object.values(material.trace) : ''].join('|'), material, piece,
@@ -967,7 +987,7 @@ export class SceneBuilder {
         if (own.length) inks.push(...inkOn(rl, piece, m, ppm, own, sheets.lastIndexOf(own[own.length - 1]) + 1));
       }
     }
-    if (solids.some((s) => s.pom && !s.stem)) yield* this.inParts(pressPomsSteps(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i]))));
+    if (solids.some((s) => s.pom && (!s.stem || s.stem.flat))) yield* this.inParts(pressPomsSteps(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i]))));
     for (const s of solids) topMm = Math.max(topMm, highest(s.mesh.position));
     for (const map of [this.tris, this.meshes, this.plans] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 
@@ -1015,14 +1035,20 @@ export class SceneBuilder {
       if (!edge || !s.mesh.index.length) continue;
       // (its lift is worked out the first time it is asked: a sheet whose thinned mesh is kept never asks (thinned), and most burnt pieces
       // stay as they were when another piece is moved. What is glued on is read now, as it is now)
-      const card = s.kind === 'card', key = `edge ${s.meshVersion}`, on = card ? [...gluedOn({ sheets, solids })] : [], mesh = s.mesh;
-      let made: Curl | null = null;
-      const lift: Curl = { key, at: (x, y) => (made ??= edgeLift(edge, boxOf(mesh), card ? RIM_LIFT.card : RIM_LIFT.piece, key, on)).at(x, y) };
-      // (what fire did to a piece is in the piece: the same one, in the same place, burns the same)
-      let plan = s.piece ? this.plans.get(s.id) : undefined;
-      if (s.piece && plan?.of !== s.materialVersion) this.plans.set(s.id, (plan = { of: s.materialVersion }));
+      const card = s.kind === 'card', holds = card ? holdingEdge(edge, { sheets, solids }) : null, key = ['edge', s.meshVersion, ...(holds?.names ?? [])].join(' '), mesh = s.mesh;
+      // (what fire did to a piece is in the piece: the same one, in the same place, burns the same. And a card's edge goes by its outline, as its mesh does:
+      // it is cut up as before when only what holds it down is another)
+      const fire = s.piece ? s.materialVersion : s.meshVersion;
+      let plan = this.plans.get(s.id);
+      if (plan?.of !== fire) this.plans.set(s.id, (plan = { of: fire }));
+      let made: Required<Curl> | null = null;
+      const lifted = (): Required<Curl> => (made ??= edgeLift(edge, boxOf(mesh), card ? RIM_LIFT.card : RIM_LIFT.piece, key, holds ? gluedOn(holds) : [], plan)), lift: Curl = { key, at: (x, y) => lifted().at(x, y), ...(card ? { lattice: () => lifted().lattice() } : {}) };
       s.mesh = yield* this.inParts(thinSteps(s.mesh, edge, s.material.thicknessMm, lift, BENT_MM, 0, plan));
-      if (card) for (const f of sheets) if (f.kind === 'film' && f.mesh.index.length) f.mesh = yield* this.inParts(thinSteps(f.mesh, edge, 0, lift, BENT_MM));
+      if (card) for (const f of sheets) if (f.kind === 'film' && f.mesh.index.length) {
+        let own = this.plans.get(f.id);
+        if (own?.of !== fire) this.plans.set(f.id, (own = { of: fire }));
+        f.mesh = yield* this.inParts(thinSteps(f.mesh, edge, 0, lift, BENT_MM, 0, own));
+      }
       s.meshVersion += `~${hashSeed(lift.key)}`;
       // (the shadow maps end at topMm: what stands above it casts nothing)
       for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
@@ -1170,7 +1196,7 @@ export class SceneBuilder {
         this.meshes.set(id, hit);
       }
       if (!hit.value.mesh.index.length) continue;
-      const material = finish(pieceMaterial(rl, piece, spec, F, input.project.finish.handling ?? 0));
+      const material = finish(pieceMaterial(rl, piece, spec, F, input.project.finish.handling ?? 0, false, this.foilGoes));
       out.push({ id, layerId: rl.layer.id, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: [piece.version, material.faceColor, material.thicknessMm, ...(material.folds ? [material.folds.slope, !!material.folds.marked] : [])].join('|'), material, piece, castsShadow: true });
       yield* this.pause();
     }
@@ -1185,7 +1211,7 @@ export class SceneBuilder {
     const { underImage: image, project } = input;
     // (there is one only when a hole goes through; in a photo the card is laid whole here and punched afterwards, holes/whole.ts)
     if (!image) return null;
-    const bg = project.background, paper = getPaperType(bg.paper.type), id = 'page-behind', thick = 0.01, { rim } = this;
+    const bg = project.background, paper = getPaperType(bg.paper.type), id = PAGE_BEHIND_ID, thick = 0.01, { rim } = this;
     const spec: SheetSpec = {
       id, layerId: null, kind: 'paper', piece: null, frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
       rings: rim?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]], outlineKey: `behind|${W}|${H}${rim ? `|${rim.key}` : ''}`, spacing: 3,
@@ -1261,6 +1287,7 @@ export class SceneBuilder {
   /** What bends the sheet by itself: a photo's dents, and its creases. The card's dents are not in `spec`. */
   private keptOf(spec: SheetSpec, own: boolean) {
     const base = !own ? null : spec.kind === 'card' ? this.kept : spec.life?.kept;
+    if (base && spec.piece && this.overStrand.has(spec.piece)) return withMarks({ ...base, key: `${base.key}|rubbed`, z: (u: number, v: number) => RUBBED_BEND * base.z(u, v) }, spec.marks);
     return withMarks(base, spec.marks);
   }
 
@@ -1274,7 +1301,7 @@ export class SceneBuilder {
   /** The same triangles = the same string. */
   private triKey(spec: SheetSpec): string {
     const { folds, photo } = this, F = spec.frame;
-    return `${spec.outlineKey}${this.dented ? `|${this.dented.key}` : ''}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
+    return `${spec.outlineKey}${spec.round ? `|round ${spec.round}` : ''}${this.dented ? `|${this.dented.key}` : ''}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
   }
   private *triFor(spec: SheetSpec): Generator<void, Tri2D | null> {
     // (a final picture has finer ones of the same outline)
@@ -1289,12 +1316,14 @@ export class SceneBuilder {
     const close = bent ? { mm: Math.min(edged?.mm ?? FINE_MM, FINE_MM), at: edged ? (u: number, v: number) => edged.at(u, v) || bent(u, v) : bent } : edged;
     const clean = cleanRings(spec.rings, OUTLINE_EPS_MM);
     yield* this.pause();
-    const value = yield* this.inParts(triangulateSteps(clean, spec.spacing, spec.edge, foil ? (foil.bare ? 0 : FOIL_RIM_MM) : this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close));
+    const value = yield* this.inParts(triangulateSteps(clean, spec.spacing, spec.edge, spec.round ? spec.round : foil ? (foil.bare ? 0 : FOIL_RIM_MM) : this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close, spec.round ? FELT_RIM_MM / 3 : 0));
     this.tris.set(spec.id, { key, value });
     return value;
   }
 
   /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. `hairs`: how many long fibres stand out of its tear, 1 = as many as in real paper. */
+  /** Paper that was pressed down over a cord or a strand of wool (craftbox/underPaper.ts). */
+  private overStrand = new Set<BuiltPiece>();
   /** Per hot-glue layer laid so far: is there hot glue within `reach` mm of a place (world mm)? */
   private hotNear: ((X: number, Y: number, reach: number) => boolean)[] = [];
   /** ... and where a piece pressed onto such glue came to rest (glueMesh.ts rest), with the ground the pieces are laid on. */
@@ -1326,11 +1355,11 @@ export class SceneBuilder {
     // (what has functions in it that a worker cannot be given: creases on a card that has other heights as well, a bit of foil folded over)
     const { crease, folds } = this;
     if (!beside?.lay || !photo || !trims || (crease && !folds?.piece) || this.dented || spec.foil?.bare || !photo.key.startsWith(LIFE.key)) return null;
-    const { strips, rimmed, foiled, handling, cardMm, size, rim } = this, key = this.triKey(spec), had = this.tris.get(spec.id), tri = had?.key === key ? { value: had.value } : null;
+    const { strips, rimmed, foiled, foilGoes, handling, cardMm, size, rim } = this, key = this.triKey(spec), had = this.tris.get(spec.id), tri = had?.key === key ? { value: had.value } : null;
     const bytes = piece.fields.byteLength + (piece.glue?.byteLength ?? 0) + (piece.worn?.byteLength ?? 0);
     const ask = beside.lay(() => ({
       id: spec.id, piece: bareOf(piece), layer: rl.layer, elevationMm: rl.elevationMm, frame: spec.frame, size, out, rings: spec.rings, outlineKey: spec.outlineKey, raise, box, land: cutOut(land.ground, land.z, box),
-      hand: { photoKey: photo.key, strips, rimmed, foiled, handling, cardMm }, rim: rim && packRim(rim), trims, tri,
+      hand: { photoKey: photo.key, strips, rimmed, foiled, foilGoes, handling, cardMm, overStrand: this.overStrand.has(piece) }, rim: rim && packRim(rim), trims, tri,
       crease: crease && { key: crease.key, creased: crease.creased(rl.layer), ...folds!.piece!(box.x0 - 1, -box.y1 - 1, box.x1 + 1, -box.y0 + 1) },
     }), spec.id, bytes);
     while (!ask.done) { beside.waits = ask; yield; }
@@ -1342,7 +1371,7 @@ export class SceneBuilder {
   /** For a worker: one sheet, from what apart() tells of it. `beside`: what was settled before, and takes what settles now. */
   *layApart(a: LayAsk, beside: Beside): Generator<void, Omit<LayGot, 'settled'>> {
     const { hand, piece } = a;
-    Object.assign(this, { photo: { ...LIFE, key: hand.photoKey }, beside, strips: hand.strips, rimmed: hand.rimmed, foiled: hand.foiled, handling: hand.handling, cardMm: hand.cardMm, size: a.size, rim: a.rim && unpackRim(a.rim), trimmed: a.trims.slice(), papers: true });
+    Object.assign(this, { photo: { ...LIFE, key: hand.photoKey }, beside, strips: hand.strips, rimmed: hand.rimmed, foiled: hand.foiled, foilGoes: hand.foilGoes, handling: hand.handling, cardMm: hand.cardMm, overStrand: new Set(hand.overStrand ? [piece] : []), size: a.size, rim: a.rim && unpackRim(a.rim), trimmed: a.trims.slice(), papers: true });
     if (a.crease) {
       const { key, creased, heights, folds } = a.crease, at = heightIn(heights), fold = foldIn(folds);
       this.crease = { key, at, creased: () => creased };
@@ -1400,8 +1429,8 @@ export class SceneBuilder {
     }
     const flat: Grid = bent ? { ...support, z: less(support.z, bent) } : support;
     // (photo: paper gives way as paper does. A crumpled card has done all its bending, and tape is no paper)
-    const paper = this.photo && spec.piece && !raised && !creased && !this.crease ? { thicknessMm: spec.thickness(100), seed: spec.waveSeed, beside: this.beside, held: (X: number, Y: number) => { const [u, v] = toSheet(F, X, Y); return Math.max(spec.life?.held?.(u, v) ?? 1, spec.free ? 1 - spec.free(u, v) : 0); } } : null;
-    const b = paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5));
+    const paper = this.photo && spec.piece && !raised && !creased && !this.crease ? { thicknessMm: spec.thickness(100), seed: spec.waveSeed, beside: this.beside, ...(this.overStrand.has(spec.piece) ? { rubbed: RUBBED } : {}), held: (X: number, Y: number) => { const [u, v] = toSheet(F, X, Y); return Math.max(spec.life?.held?.(u, v) ?? 1, spec.free ? 1 - spec.free(u, v) : 0); } } : null;
+    const b = paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : spec.piece && this.overStrand.has(spec.piece) ? Math.min(bendOver(spec.stiffness), bendRadiusMm(spec.stiffness)) : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5));
     if (bent && !same) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
@@ -1487,6 +1516,8 @@ export class SceneBuilder {
     let mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined, kinks));
     if (hairs > 0) mesh = addFringe(mesh, tri, fringeOf(spec.piece!.paper.id)!, hashSeed(spec.piece!.seed, spec.id, 'fringe'), hairs, (X, Y) => sampleGrid(ground, X, Y),
       spec.rippedAt && ((X, Y) => spec.rippedAt!(...toSheet(F, X, Y))));
+    // (a photo has finer ones, raytrace/matter/feltHairs.ts)
+    if (spec.round && !this.photo) mesh = yield* this.inParts(addFuzz(mesh, tri, hashSeed(spec.piece?.seed ?? 0, spec.id, 'fuzz')));
     if (same && bent) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };
@@ -1661,6 +1692,8 @@ export class SceneBuilder {
   private rimmed = false;
   /** Project.foiledAs of the card being built: the seed of its photo's fine patterns (RtScene.seed). */
   private foiled: number | null = null;
+  /** ... and its 2: the creases go with the piece, and both views have the same at its edge. */
+  private foilGoes = false;
 
   /** The sheets of a piece: itself, then its folded-over flaps. */
   private *specs(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number, over0 = false): Generator<void, SheetSpec[]> {
@@ -1680,7 +1713,9 @@ export class SceneBuilder {
     // (not a sticker's film, and not a tear: a blade's rim)
     const rims = !!this.photo && this.rimmed && !foil && !torn && !ripped && look.paper.vinyl === undefined && !look.paper.clearFilm, squeezed = hashSeed(piece.seed, piece.key, 'rim');
     const bladed = this.photo && !foil ? (d: number, u?: number, v?: number) => thick * this.photo!.rim(look.cut.skill, d, rims && u !== undefined ? [u, v!, squeezed] : undefined) : () => thick;
-    const thickness = ripped
+    // (a mat of fibres has no sharp rim: cut, it springs back round)
+    const round = isFelt(paper.id) && !torn && !ripped;
+    const thickness = round ? (d: number) => thick * feltRound(d) : ripped
       ? rippedThickness(bladed, tear ? (_, u, v) => thick * tear.share(u, v) : (d) => thinned(d), (u, v) => fieldAt(piece, 1, u / F.sx, -v / F.sy))
       : tear ? (_: number, u?: number, v?: number) => (u === undefined ? thick : thick * tear.share(u, v!)) : torn ? thinned : bladed;
     const mm = Math.sqrt(F.sx * F.sy);
@@ -1709,7 +1744,7 @@ export class SceneBuilder {
       bevel: torn || foil ? 0 : Math.min(0.1, 0.45 * thick),
       // (and from drawV 7 that slant is wide here and gone there: model/rimWander.ts, on the same places as in Standard)
       rim: wander ? (u: number, v: number) => rimShare(u + spot[0], spot[1] - v, wander) : undefined,
-      ...(rims ? { rims: true } : {}),
+      ...(rims ? { rims: true } : {}), ...(round ? { round: FELT_RIM_MM } : {}),
     };
     const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing, ripped, rippedAt: ripped ? (u: number, v: number) => fieldAt(piece, 1, u / F.sx, -v / F.sy) < -0.5 : undefined, ...(over0 ? { out: true } : {}) };
     // the card's edge trims what hangs over it
@@ -1808,13 +1843,15 @@ export class SceneBuilder {
 
   /** The creases of a piece of foil as this view draws them, at sheet mm. */
   private reliefOf(rl: RenderLayer, piece: BuiltPiece, F: Frame, grain: number): FoilRelief {
-    const seed = hashSeed(rl.layer.id, piece.key), { look, paper } = piece, p = paperPbr(paper, 'front', { wrinkle: this.photo ? undefined : look.paper.wrinkle });
-    if (!this.photo) {
+    const seed = hashSeed(rl.layer.id, piece.key), { look, paper } = piece, p = paperPbr(paper, 'front', { wrinkle: this.photo || this.foilGoes ? undefined : look.paper.wrinkle });
+    if (!this.photo && !this.foilGoes) {
       const c = Math.cos(grain), s = Math.sin(grain), h = facetFoil(seed, FACET_CELLS * p.crumpleMm, p.crumpleSlope);
       return { key: `facets ${seed} ${grain} ${p.crumpleSlope}`, height: (u, v) => FACET_SHARE * h(u * c + v * s, -u * s + v * c), slow: () => 0.25 };
     }
-    // (a photo's creases lie on the card, not on the piece: they are asked for where it lies, y down)
-    const scene = this.foiled!, made = photoFoil(scene, fleckOf(seed), p.crumpleSlope * FOIL_CRUMPLE);
+    const scene = this.foilGoes ? 0 : this.foiled!, made = photoFoil(scene, fleckOf(seed), p.crumpleSlope * FOIL_CRUMPLE);
+    // (the same creases in both views, where they are on the piece, y down: SheetMaterial.lain takes those of a photo's face there too)
+    if (this.foilGoes) return { key: `own creases ${seed} ${p.crumpleSlope}`, height: (u, v) => made.height(u, -v), slow: (u, v) => made.slow(u, -v) };
+    // (on a card of before, a photo's creases lie on the card, not on the piece: they are asked for where it lies, y down)
     const at = <T,>(f: (x: number, y: number) => T) => (u: number, v: number): T => f(F.a * u + F.c * v + F.e, -(F.b * u + F.d * v + F.f));
     return { key: `creases ${scene} ${seed} ${p.crumpleSlope} ${[F.a, F.b, F.c, F.d, F.e, F.f]}`, height: at(made.height), slow: at(made.slow) };
   }
@@ -1845,7 +1882,7 @@ export class SceneBuilder {
       const open = this.openOf(spec.rings);
       if (open.length) {
         const rings = cutAway(open, spec.rings);
-        return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}|${this.lain.length}` } : null;
+        return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}|${hashSeed(open.map((r) => r.join()).join(';'))}` } : null;
       }
     }
     const left = rim && !out ? yield* this.inParts(rim.cut(spec.rings)) : null, own = spec.edge;
@@ -2054,6 +2091,14 @@ function onCard(xy: ArrayLike<number>, F: Frame): Float32Array {
   return out;
 }
 
+/** How hot glue near a sheet holds it (SheetSpec.free), for its name: that is one answer for each cell of hotGlueNear(). Empty: it lies free. */
+function heldBy(s: SheetSpec, b: Box): string {
+  if (!s.free) return '';
+  const C = NEAR_CELL_MM, all: number[] = [];
+  for (let j = Math.floor(b.y0 / C) - 1; j <= Math.floor(b.y1 / C) + 1; j++) for (let i = Math.floor(b.x0 / C) - 1; i <= Math.floor(b.x1 / C) + 1; i++) all.push(s.free(...toSheet(s.frame, (i + 0.5) * C, (j + 0.5) * C)));
+  return all.some((k) => k < 1) ? `held ${hashSeed(all.join())}` : '';
+}
+
 /** No fibre that stands out of a tear reaches further (fringe.ts), mm. */
 const FRINGE_MM = 6;
 /** Told of a sheet as it is laid, for the next time: the cells it covers, and what was under them (groundName). */
@@ -2197,7 +2242,12 @@ function* singedCard(W: number, H: number, edge: (x: number, y: number) => numbe
   return { width: w, height: h, data } as Picture;
 }
 
-function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame, handling: number, paint = false): Generator<void, SheetMaterial> {
+/** How a piece lies, as a photo's shader takes it (matter/body.ts foilOwn): its turn and 10, or 20 where it is mirrored, and where its own corner is, mm, y down. */
+export const lainAs = (F: Pick<Frame, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>): [number, number, number] => {
+  const turn = Math.atan2(-F.b, F.a);
+  return [(F.a * F.d - F.b * F.c < 0 ? 20 : 10) + (turn < 0 ? turn + 2 * Math.PI : turn), F.e, -F.f];
+};
+function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame, handling: number, paint = false, goes = false): Generator<void, SheetMaterial> {
   const { look, paper } = piece;
   const lay = rl.layer;
   const print = resolvePrintMode(look.paper, paper);
@@ -2239,6 +2289,7 @@ function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: 
     folds: sheetFolds(paper.id, look.paper, paperSpot(lay.id, piece.key), piece.width * F.sx, piece.height * F.sy, [(piece.width * F.sx) / 2, -(piece.height * F.sy) / 2], spec.grain, F),
     ...burnt,
     ...foil,
+    ...(goes && !paint && paper.id === 'foil' ? { lain: lainAs(F) } : {}),
     ...(burnt && look.cut.eaten ? { freshEdge: true } : {}),
   };
   if (piece.byFire && spec.kind === 'paper') {

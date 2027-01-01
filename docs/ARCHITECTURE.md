@@ -270,7 +270,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 finish and the table it lies on), `lighting` (main light, plus
 the optional light rig `lighting.rig`), `finish` (the capture `finish.capture`, paper texture and handling marks),
 `layers` (bottom to top), `assets` (metadata only; the bytes live in `app/src/assets/assetStore.ts` and in the saved
-zip) and `referenceAssetIds` (the card's mood board).
+zip) and `referenceAssetIds` (pictures kept from the reference library).
 
 **Layers** have seven kinds: `image` (a photo or generated picture plus its mask), `text` (cut-out lettering, or
 writing and drawing), `shape` (paper shapes), `tape`, `glue` (brush strokes), `glitter` and `craft`. Every layer has a transform, an elevation, a seed and `look` overrides.
@@ -959,7 +959,7 @@ conditional lane W9 for displays above the budget at dpr 2.
 
 ### 7.5 The Render tab
 
-The right panel has five tabs: Layers, Style, **Render**, Assets and Refs (`app/src/ui/panels/RightPanel.tsx`). The
+The right panel has five tabs: Layers, Style, **Render** (it says Light), Assets and History (`app/src/ui/panels/RightPanel.tsx`). The
 Render tab (`app/src/ui/panels/scene/ScenePanel.tsx`) is where the card is photographed. Its sections:
 
 - **Presets**, and "Style's scene" to reset everything to the style;
@@ -1069,6 +1069,8 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - The fire goes out by itself when 42 % of the card shows as a hole (counted where the picture cuts it, `HOLE_F`);
   "Burn the edges" keeps to the same limit. In a development build `window.gluesdayBurnSpeed` runs the fire that many
   times faster (to try the stop).
+- **"Burn the edges" of a folded card** burns its three open sides on all four pages, as if it was held shut (`burn/edges.ts` OpenSides): one job beside the page
+  (`burn/result.ts` openSteps), the outer face of each sheet first, whose holes the inner face then has (`MarksAsk.through`), and one undo step.
 - **With other things**: creases are left out where the card is gone (`render/shaders/crease.ts`), and the ball of
   "Crumple the card" is see-through there (`crumple/show/holes.ts`). By candlelight a hole is as open as a window
   without tissue and brown paper lets less through (`candle/pass.ts`). A moving part takes its holes with it
@@ -1308,10 +1310,10 @@ lazily and parked in RAM when idle, so the browser's WebGL keeps room. In the ap
 - **Research notes**: `references/research/RENDERING.md`, `RENDER_REALISM.md`, `PAPER_MECHANICS.md`, `LOCAL_AI.md`.
 - **Backend**: `backend/references.py` lists the folders (folders starting with `_` or `.` are skipped), caches and
   gzips the listing, and makes resized previews on demand under `references/_thumbs/` (git-ignored, safe to delete).
-- **In the app**: the Refs tab (`app/src/ui/references/ReferencesPanel.tsx`) and the full-screen Reference library
-  (`ReferenceLibrary.tsx`, data in `library.ts`, notes rendered by `Markdown.tsx`), with capture badges
-  (`CaptureBadge.tsx`) and a remembered "Real photos only" switch (`RealOnlyToggle.tsx`). Pictures can be added to
-  the card's mood board (`app/src/project/moodboard.ts`: saved in the card as `reference` assets, long side at most
+- **In the app**: the full-screen Reference library, from Help and About
+  (`app/src/ui/references/ReferenceLibrary.tsx`, data in `library.ts`, notes rendered by `Markdown.tsx`), with capture badges
+  (`CaptureBadge.tsx`) and a remembered "Real photos only" switch (`RealOnlyToggle.tsx`). Pictures can be kept
+  with the card (`app/src/project/moodboard.ts`; they lie in the Assets tab: saved in the card as `reference` assets, long side at most
   2400 px).
 - **Static gallery**: `references/index.html`, built by `scripts/build-reference-gallery.mjs` (badges, filters such as
   "Real photos and scans only" and "Calibration set"), for review without running the app.

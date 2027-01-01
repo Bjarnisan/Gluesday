@@ -117,7 +117,7 @@ export class FlatPainter {
       if (!e || e.base !== key || (e.early && !this.waiting())) {
         const again = e?.base === key, ready = this.spare.get(s.id);
         if (e) this.drop(e);
-        if (ready?.base === key && !ready.early) this.spare.delete(s.id), (e = ready);
+        if (!again && ready?.base === key && !ready.early) this.spare.delete(s.id), (e = ready);
         else e = this.film1(s, ask, again);
         this.made.set(s.id, e);
       }
@@ -149,7 +149,8 @@ export class FlatPainter {
   private film1(s: Sheet3D, { rl, from, input, ppm, key }: NonNullable<ReturnType<FlatPainter['asked']>>, again = false): Film {
     const made = rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, from, ppm);
     this.painted++;
-    return { ...made, ppm, base: key, key: again ? `${key}|again` : key, early: this.waiting() };
+    // (painted again it has a name of its own, each time: by that the sheet takes up the new texture instead of the one just thrown away)
+    return { ...made, ppm, base: key, key: again ? `${key}|again ${this.painted}` : key, early: this.waiting() };
   }
   /** Films of a card that is on its way, painted one a step while the one before is in the picture: sync() finds them. As sharp as the last ones were. */
   private spare = new Map<string, Film>();
