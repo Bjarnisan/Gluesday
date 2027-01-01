@@ -36,7 +36,7 @@
  */
 import type { AssetMeta, ID, Project } from '../model/types';
 import { useStore, withStepIds } from '../state/store';
-import { clearAssets, getAssetBlob, getAssetMeta, hasAsset, registerAsset } from '../assets/assetStore';
+import { clearAssets, getAssetBlob, getAssetMeta, registerAsset } from '../assets/assetStore';
 import { cleanStoredBlob } from '../assets/cleanImage';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
 import { normalizeProject, referencedAssetIds } from './zip';
@@ -45,8 +45,9 @@ import { letGo, openingNow, workAhead } from './openAhead';
 import { canvasTooLarge, tooHeavy } from './limits';
 import { allLayers } from '../model/pages';
 import type { AutosaveHistoryV1, RecoverySummary } from './history/format';
-import { encodeRecordHistory, restoreRecordHistory, summarizeRecordHistory } from './history/record';
+import { encodeRecordHistory, restoreRecordHistorySteps, summarizeRecordHistory } from './history/record';
 import { confirmBox, showRestoreNote, toast } from '../ui/project/overlays';
+import { runInSteps, URGENT } from '../util/stepRunner';
 import { formatTs, log } from '../diag/log';
 import { aliveSessionIds, currentSessionId, previousCrash, updateSession } from '../diag/session';
 
@@ -937,11 +938,19 @@ export async function restoreRecoveryNow(which: 'recovery' | 'recovery-prev' = '
       if (b?.blob) blobs.push([rec.project.assets?.[id] ?? b.meta, await cleanStoredBlob(b.blob).catch(() => b.blob)]);
       else missing.push(rec.project.assets?.[id]?.name ?? id);
     }
+    // like a normal open: normalizeProject validates and fills defaults, so a malformed autosave cannot break the
+    // editor (DOC-024); the steps are restored the same way (a step whose picture is gone is cut). With pauses, and before
+    // anything is changed: until the card is there as a whole, the one on the screen stays as it is, its pictures too
+    const there = new Set(blobs.map(([m]) => m.id));
+    const back = (await runInSteps(restoreRecordHistorySteps(rec, opts.offset ?? 0, { isRegistered: (id) => there.has(id) }), { urgency: URGENT }).done)!;
+    // (what was done on that one meanwhile is kept as before: as this window's last card, which becomes the earlier copy)
+    if (hasUnautosavedChanges()) {
+      restoring = false;
+      await autosaveNow(true);
+      restoring = true;
+    }
     clearAssets();
     for (const [m, b] of blobs) registerAsset(m, b);
-    // like a normal open: normalizeProject validates and fills defaults, so a malformed autosave cannot break the
-    // editor (DOC-024); the steps are restored the same way, after the pictures (a step whose picture is gone is cut)
-    const back = restoreRecordHistory(rec, opts.offset ?? 0, { isRegistered: (id) => hasAsset(id) });
     useStore.getState().installHistory(back.project, { past: back.past, future: back.future }, { savedName: rec.savedName, left: back.left, kind: 'restore', offset: back.offset });
     useStore.setState({ dirty: true });
     const now = Date.now();
