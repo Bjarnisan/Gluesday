@@ -30,7 +30,7 @@ const drag = () => {
 const order = (): string => st().project.layers.map((l) => l.id).join(' ');
 /** Two pieces near the top of the list that are in no group, the upper one first. */
 const two = (): [string, string] => {
-  const free = st().project.layers.filter((l) => !l.groupId).map((l) => l.id).reverse();
+  const free = st().project.layers.map((l) => l.id).filter((id) => !st().project.groups?.parent[id]).reverse();
   return [free[0], free[2]];
 };
 const anew = (): Promise<void> =>

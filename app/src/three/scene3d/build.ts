@@ -1037,16 +1037,20 @@ export class SceneBuilder {
       if (!edge || !s.mesh.index.length) continue;
       // (its lift is worked out the first time it is asked: a sheet whose thinned mesh is kept never asks (thinned), and most burnt pieces
       // stay as they were when another piece is moved. What is glued on is read now, as it is now)
-      const card = s.kind === 'card', holds = card ? holdingEdge(edge, { sheets, solids }) : [], key = ['edge', s.meshVersion, ...holds].join(' '), on = card ? [...gluedOn({ sheets, solids })] : [], mesh = s.mesh;
-      let made: Curl | null = null;
-      const lift: Curl = { key, at: (x, y) => (made ??= edgeLift(edge, boxOf(mesh), card ? RIM_LIFT.card : RIM_LIFT.piece, key, on)).at(x, y) };
+      const card = s.kind === 'card', holds = card ? holdingEdge(edge, { sheets, solids }) : null, key = ['edge', s.meshVersion, ...(holds?.names ?? [])].join(' '), mesh = s.mesh;
       // (what fire did to a piece is in the piece: the same one, in the same place, burns the same. And a card's edge goes by its outline, as its mesh does:
       // it is cut up as before when only what holds it down is another)
       const fire = s.piece ? s.materialVersion : s.meshVersion;
       let plan = this.plans.get(s.id);
       if (plan?.of !== fire) this.plans.set(s.id, (plan = { of: fire }));
+      let made: Required<Curl> | null = null;
+      const lifted = (): Required<Curl> => (made ??= edgeLift(edge, boxOf(mesh), card ? RIM_LIFT.card : RIM_LIFT.piece, key, holds ? gluedOn(holds) : [], plan)), lift: Curl = { key, at: (x, y) => lifted().at(x, y), ...(card ? { lattice: () => lifted().lattice() } : {}) };
       s.mesh = yield* this.inParts(thinSteps(s.mesh, edge, s.material.thicknessMm, lift, BENT_MM, 0, plan));
-      if (card) for (const f of sheets) if (f.kind === 'film' && f.mesh.index.length) f.mesh = yield* this.inParts(thinSteps(f.mesh, edge, 0, lift, BENT_MM));
+      if (card) for (const f of sheets) if (f.kind === 'film' && f.mesh.index.length) {
+        let own = this.plans.get(f.id);
+        if (own?.of !== fire) this.plans.set(f.id, (own = { of: fire }));
+        f.mesh = yield* this.inParts(thinSteps(f.mesh, edge, 0, lift, BENT_MM, 0, own));
+      }
       s.meshVersion += `~${hashSeed(lift.key)}`;
       // (the shadow maps end at topMm: what stands above it casts nothing)
       for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
