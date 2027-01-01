@@ -98,7 +98,7 @@ const labelOf = (l: Layer, row: VisibleRow): string => rowAriaLabel({ name: name
 
 const LayerRow = memo(function LayerRow(props: RowProps) {
   const { layer, row, pick } = props;
-  return props.whole ? <WholeLayerRow {...props} /> : <FarRow row={row} name={nameOf(layer)} label={labelOf(layer, row)} pick={pick} />;
+  return props.whole ? <WholeLayerRow {...props} /> : <FarRow row={row} name={nameOf(layer)} label={labelOf(layer, row)} pick={pick} thumb={<LayerThumb layer={layer} dpi={props.dpi} far faint={row.hidden} />} />;
 }, rowPropsEqual);
 
 function WholeLayerRow(props: RowProps) {

@@ -74,4 +74,16 @@ describe('the rows that are whole', () => {
     expect(blockHeight(1)).toBe(ROW_PX - ROW_GAP_PX);
     expect(blockHeight(16)).toBe(16 * ROW_PX - ROW_GAP_PX);
   });
+
+  it('a row far from sight has nothing that the browser paints in a step of its own: a strip that comes into sight would be missing longer', async () => {
+    const tree = (await readSrc('ui/panels/layersTree.css')).replace(/\/\*[\s\S]*?\*\//g, ''), far = [...tree.matchAll(/([^{}]*\.lp-far[^{}]*)\{([^}]*)\}/g)];
+    expect(far.length).toBeGreaterThan(4);
+    for (const [, sel, rule] of far) {
+      for (const [, name, value] of rule.matchAll(/(?:^|;)\s*([a-z-]+)\s*:\s*([^;]+)/g)) {
+        expect(['overflow', 'transform', 'filter', 'clip-path', 'mix-blend-mode', 'mask'], `${sel.trim()}: ${name}`).not.toContain(name);
+        if (name === 'opacity') expect(+value, sel).toBe(1);
+        if (name === 'position') expect(value.trim(), sel).toBe('static');
+      }
+    }
+  });
 });
