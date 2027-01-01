@@ -892,8 +892,12 @@ export class SceneBuilder {
           const rest = photo ? undefined : named();
           // (long fibres sink down beside the sheet, pads stand on what is under it, covered or not)
           const beside = rest !== undefined && (hairs || raise >= RAISED_MM) ? ` ${groundName(supportUnder(land.ground, box.x0 - FRINGE_MM, box.y0 - FRINGE_MM, box.x1 + FRINGE_MM, box.y1 + FRINGE_MM, () => true).z)}` : '';
-          if (hit?.cover && hit.key !== key && hit.rest === rest && hit.on === groundName(supportUnder(land.ground, box.x0, box.y0, box.x1, box.y1, hit.cover).z) + beside) this.meshes.set(spec.id, (hit = { ...hit, key, version: hit.version ?? String(hashSeed(hit.key)) }));
-          if (!hit || hit.key !== key) {
+          const on = hit?.cover && groundName(supportUnder(land.ground, box.x0, box.y0, box.x1, box.y1, hit.cover).z) + beside;
+          // (all about it is called as it was and still it lies on another ground: the edge of a sheet beside it reaches under its rim, half a cell past its outline. That one is
+          // not among those below, whose boxes touch this one)
+          const sunk = !!hit?.cover && hit.key === key && hit.on !== on;
+          if (hit?.cover && hit.key !== key && hit.rest === rest && hit.on === on) this.meshes.set(spec.id, (hit = { ...hit, key, version: hit.version ?? String(hashSeed(hit.key)) }));
+          if (!hit || hit.key !== key || sunk) {
             const note: Laid | undefined = photo ? undefined : {}, swelling = spec.decal ? null : swell?.on(rl.layer.id), plain = piece && !swelling && !spec.decal && !spec.marks && asCut.has(spec) && !(specs.some((q) => q.kind === 'paper' && !q.decal && this.liesOnHot(q)));
             const apart = plain ? yield* this.apart(spec, rl, piece, raise, land, box, out, trims) : null;
             const made = apart ? apart.laid : yield* this.layDown(spec, raise, land, box, !!crease?.creased(rl.layer), hairs, swelling, note), creases = apart ? apart.creases : spec.life?.kept?.creases ?? null;
@@ -909,7 +913,7 @@ export class SceneBuilder {
             // (laid down anew because something changed near it, and the same to the bit: the very same mesh, top and name, so that what is
             // worked out from them (thinned, the cover of its top, what lies on it) is found again. The new key, that it is not laid down again)
             const lying = note?.cover && { rest, on: note.on + beside, cover: note.cover };
-            hit = was && sameBits(was.value, value) ? { key, value: was.value, version: was.version ?? String(hashSeed(was.key)), creases, ...lying } : { key, value, creases, ...lying };
+            hit = was && sameBits(was.value, value) ? { key, value: was.value, version: was.version ?? String(hashSeed(was.key)), creases, ...lying } : { key, value, creases, ...lying, ...(sunk ? { version: String(hashSeed(`${key} ${lying && lying.on}`)) } : {}) };
             this.meshes.set(spec.id, hit);
           }
           const { mesh, top } = hit.value;

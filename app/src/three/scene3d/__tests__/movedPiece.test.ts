@@ -92,3 +92,27 @@ it('a page that is turned away and back again is there: nothing of it is laid an
   await show({ ...card(), id: 'another' });
   expect((one as unknown as { others: Map<string, unknown> }).others.size).toBe(0);
 });
+
+it('a piece whose very rim lies on the edge of the one beside it is laid anew when that one comes to lie lower, though their boxes do not touch', async () => {
+  engine.builder.setWorkers(false);
+  const p = card(), { widthPx: W, heightPx: H } = p.canvas, mm = 90 / 25.4;
+  const rect = (id: string, x: number, y: number, w: number, h: number, type: PaperTypeId): ShapeLayer => {
+    const l = p.layers[1] as ShapeLayer;
+    return { ...l, id, seed: 7, width: w, height: h, elevationMm: 0, transform: { ...l.transform, x, y, rotation: 0 }, look: { ...l.look, cut: { ...l.look.cut, tool: 'knife' }, paper: { ...l.look.paper, type } } };
+  };
+  const show = async (q: Project, b: SceneBuilder): Promise<Scene3D> => { for (const l of q.layers) await engine.builder.ensure(q, l); return b.build(engine.renderInput(q)); };
+  const r = (() => { let a = 5; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })(), hits: string[] = [];
+  let laid = 0;
+  for (let n = 0; n < 62; n++) {
+    const gap = 0.02 + 0.5 * r(), ph = 0.4 * r(), turn = n % 2 ? 0 : (r() - 0.5) * 0.02, y = 0.5 * H + 0.4 * mm * r();
+    const w = 0.3 * W, X = 0.3 * W + ph * mm, board = rect('board', X, y, 0.298 * W, 0.28 * H, 'cardstock'), beside = rect('beside', X, y, w, 0.3 * H, 'kraft'), piece0 = rect('piece', X + w + (gap + 0.17) * mm, y, w, 0.3 * H, n % 3 ? 'tissue' : 'cardstock'), piece = { ...piece0, transform: { ...piece0.transform, rotation: turn } };
+    const first = { ...p, layers: [board, beside, piece] }, then = { ...p, layers: [{ ...board, transform: { ...board.transform, y: 0.12 * H } }, beside, piece] }, one = new SceneBuilder();
+    await show(first, one);
+    const now = await show(then, one), d = differs(now, await show(then, new SceneBuilder()));
+    laid += one.stats.meshed;
+    if (d.length) hits.push(`HIT ${n} gap ${gap.toFixed(3)} phase ${ph.toFixed(3)} turn ${turn.toFixed(4)} y ${(y - 0.5 * H).toFixed(3)}: ${d.join()}`);
+  }
+  // (6 of these 62 lay as they had lain)
+  expect(hits).toEqual([]);
+  expect(laid).toBeLessThan(6 * 62);
+});
