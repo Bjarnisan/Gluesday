@@ -78,6 +78,9 @@ function unholed(m: BurnMap): BurnMap {
   return u;
 }
 
+/** Names and sources of what mixes the films: made before the first card that needs them is shown. */
+export const FLAT_PROGRAMS = [['three-flat', VS, FS], ['three-peels', VS, PEEL_FS]] as const;
+
 type Film = Decal3D & { fbo: WebGLFramebuffer; early?: boolean; base: string; ppm: number };
 export class FlatPainter {
   private made = new Map<string, Film>();

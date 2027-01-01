@@ -84,6 +84,9 @@ const MOST_COMING = 4;
 /** Where the picture of another card or page would be wrong even for a moment. */
 const pageOf = (p: Project): string => `${p.id}|${p.opening ? openPage(p) : ''}|${p.canvas.widthPx}|${p.canvas.heightPx}`;
 
+/** Name and sources: for who has it made before the first picture of a burnt card (ThreeRenderer.dress). */
+export const BURN_CARD = ['render-burn-card', VS, FS] as const;
+
 export class BurnCardPass {
   private baked: Baked | null = null;
   private under: RenderTarget | null = null;
@@ -186,7 +189,7 @@ export class BurnCardPass {
     if (!b) return;
     if (o.inside) this.picture(o.inside);
     const len = Math.hypot(o.light[0], o.light[1]) || 1;
-    const p = this.kit.program('render-burn-card', VS, FS);
+    const p = this.kit.program(...BURN_CARD);
     p.use()
       .tex('u_mul', b.mul)
       .tex('u_addT', b.add)

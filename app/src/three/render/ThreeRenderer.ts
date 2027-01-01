@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { IDLE, SLICE_MS, SOON, runInSteps, yieldToMain, type StepJob } from '../../util/stepRunner';
 import { createGluePass } from '../../glue/gluePass';
 import { tapePrograms } from '../../raytrace/photo/programs';
+import { BURN_CARD } from '../../render/burnCard';
 import { foreseeMarks } from '../../render/peelBake';
 import { warmPaperTextures } from '../material/textures';
 import type { EngineRenderer, ExportQuality, OrbitShot, OrbitView, PixelImage, RenderModeHost, RenderProgress, ScenePose } from '../../engine/renderModes';
@@ -41,7 +42,7 @@ import { hashSeed } from '../../util/random';
 import { unpark } from './solidLook';
 import { DecalPainter, type DecalSource } from './decals';
 import { HoleShade } from './holeShade';
-import { FlatPainter } from './flat';
+import { FLAT_PROGRAMS, FlatPainter } from './flat';
 import { Table } from './table';
 import { fadeAt, ROUND_IT, WorkDesk } from './workDesk';
 import { deskLightFor, surfaceForView } from '../../render/deskPass';
@@ -501,12 +502,12 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     if (from) {
       // (the films first, each in the light of this card: pictures of the one before come in between)
       const { paper } = input.project.background, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm, { lastFilms } = this;
-      const k = input.project.canvas.dpi / 25.4, fires = input.layers.map(({ layer }) => (layer.kind === 'tape' ? this.glue.tapeReady?.(layer, k) : null)).filter(Boolean);
-      if (fires.length) {
-        await Promise.all(fires);
-        if (!wanted() || this.gone || gl.isContextLost()) return;
-        at = performance.now();
-      }
+      // (what only such a card needs: what fire left on tape, and the programs that draw it. Each was compiled where it was first drawn with, the page
+      // waiting for it: seconds for one of the tapes, where the driver goes through Direct3D)
+      const { project, layers } = input, k = project.canvas.dpi / 25.4, programs = [...tapePrograms(project), ...FLAT_PROGRAMS, ...(project.burn ? [BURN_CARD] : [])];
+      await Promise.all([...programs.map((p) => this.kit.programAsync(p[0], p[1], p[2]).catch(() => undefined)), ...layers.map(({ layer }) => (layer.kind === 'tape' ? this.glue.tapeReady?.(layer, k) : null))]);
+      if (!wanted() || this.gone || gl.isContextLost()) return;
+      at = performance.now();
       const source = (): DecalSource => { const { light, cam } = this.sceneLight(input, thick); return this.filmSource(input, input, light, cam, this.roomIn(light), lastFilms!.seen); };
       if (lastFilms) for (const _ of this.decals.ahead(built, source, lastFilms.pxPerMm)) if (!(await turn())) return;
       this.glue.trim?.();
@@ -1191,7 +1192,9 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       void job.done.then(async (built) => {
         if (this.again !== next || this.gone) return;
         if (!built) return void (this.again = null);
-        if (!this.pose) await this.dress(input, built, () => this.again === next, old!.built);
+        // (not beside a card that is on its way: that one is next, and there is one set of things made ready)
+        const wanted = (): boolean => this.again === next && !this.anew;
+        if (!this.pose && wanted()) await this.dress(input, built, wanted, old!.built);
         if (this.again !== next || this.gone) return;
         next.built = off.note(built);
         this.invalidate();

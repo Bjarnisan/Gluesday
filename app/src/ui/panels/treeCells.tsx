@@ -92,6 +92,28 @@ export interface TreeRowProps {
   children: ReactNode;
 }
 
+/**
+ * The same row but for its place among the others. A piece more or less gives every row beside it another "n of 154": nothing that is seen, so no row is
+ * drawn for it, and the list writes those two itself (tellPlaces).
+ */
+export function samePlaced(a: VisibleRow, b: VisibleRow): boolean {
+  if (a === b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof VisibleRow>;
+  keys.delete('posInSet');
+  keys.delete('setSize');
+  for (const k of keys) if (a[k] !== b[k]) return false;
+  return true;
+}
+/** Each row's place for a screen reader, where it is another than it was drawn with. */
+export function tellPlaces(list: HTMLElement | null, rows: readonly VisibleRow[]): void {
+  const by = new Map(rows.map((r) => [r.id, r]));
+  for (const el of Array.from(list?.children ?? [])) {
+    const r = by.get(el.getAttribute('data-node-id') ?? '');
+    if (!r) continue;
+    for (const [name, v] of [['aria-posinset', `${r.posInSet}`], ['aria-setsize', `${r.setSize}`]] as const) if (el.getAttribute(name) !== v) el.setAttribute(name, v);
+  }
+}
+
 export function TreeRow(props: TreeRowProps) {
   const { row, handlers } = props;
   const mouse = useByMouse();

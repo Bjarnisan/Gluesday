@@ -23,7 +23,7 @@ import { GroupRow } from './GroupRow';
 import { LayerThumb } from './LayerThumb';
 import { DUPLICATE_HINT, duplicateSelection, editLayers, KIND_LABEL, restackSelection } from './layerOps';
 import { dropPlan, dropZone, type DropPlan, type DropZone } from './dropPlan';
-import { Cell, RowButton, RowName, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
+import { Cell, RowButton, RowName, samePlaced, tellPlaces, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
 import {
   ancestorsToReveal,
   firstChildId,
@@ -76,7 +76,7 @@ interface RowProps {
 
 const rowPropsEqual = (a: RowProps, b: RowProps) =>
   sameForRow(a.layer, b.layer) &&
-  a.row === b.row &&
+  samePlaced(a.row, b.row) &&
   a.facts === b.facts &&
   a.dpi === b.dpi &&
   a.pick === b.pick &&
@@ -273,6 +273,7 @@ export function LayersPanel() {
   const tabId = useMemo(() => tabStopId(struct, rows, selection), [struct, rows, selection]);
 
   // ---- focus ----
+  useLayoutEffect(() => tellPlaces(listRef.current, rows), [rows]);
   const rowEl = (id: ID): HTMLElement | null => (listRef.current?.querySelector(`[data-node-id="${CSS.escape(id)}"]`) as HTMLElement | null) ?? null;
   const focusRow = (id: ID | null): void => {
     if (id) rowEl(id)?.focus();

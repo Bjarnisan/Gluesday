@@ -11,7 +11,7 @@ import { memo } from 'react';
 import { Icon } from '../kit';
 import { renameGroup, toggleGroupLocked, toggleGroupVisible } from '../../state/groupOps';
 import type { VisibleRow } from '../../state/groupUi';
-import { Cell, RowButton, RowName, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
+import { Cell, RowButton, RowName, samePlaced, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
 import type { PickState, TreeKeyAction } from './treeKeys';
 import { useToolPrefs } from './toolPrefs';
 import { caretTitle, eyeAriaLabel, eyeTitle, groupRowTitle, lockAriaLabel, lockTitle, nickText, rowAriaLabel } from './treeWords';
@@ -137,4 +137,4 @@ export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
       </span>
     </TreeRow>
   );
-});
+}, (a, b) => samePlaced(a.row, b.row) && (['pick', 'renaming', 'tabbable', 'drop', 'hiddenBy', 'lockedBy', 'handlers'] as const).every((k) => a[k] === b[k]));
