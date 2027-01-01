@@ -55,7 +55,7 @@ describe('a round strand', () => {
 
   it('its faces look outwards, its normals are whole, and nothing of it is down in the card', async () => {
     const s = await shown([strand('a', across(20, 6, 84, 3), { yarn: 'cord' }), strand('b', across(42, 6, 84, 3), { yarn: 'wool' })]), t = s.sheets[0].material.thicknessMm;
-    for (const [id, sides] of [['a', 8], ['b', 9]] as const) {
+    for (const [id, sides] of [['a', 8], ['b', 8]] as const) {
       const { position: P, normal: N, index: I } = body(s, id).mesh;
       let wrong = 0;
       for (let k = 0; k < I.length; k += 3) {
@@ -94,6 +94,19 @@ describe('a round strand', () => {
     for (let k = 1; k < shade.length; k += 2) if (shade[k] < 0.5) gone++; else if (shade[k] === 1) whole++;
     expect(gone).toBeGreaterThan(40);
     expect(whole).toBeGreaterThan(0.85 * (shade.length / 2));
+  }, 60_000);
+
+  it('a cut end of wool is full: wool in the middle of it, and its plies close together', async () => {
+    const s = await shown([strand('a', across(31), { yarn: 'wool' })]), { position: p } = body(s, 'a').mesh, t = s.sheets[0].material.thicknessMm;
+    let x1 = -Infinity;
+    for (let k = 0; k < p.length; k += 3) x1 = Math.max(x1, p[k]);
+    // (looked at from the end: every spot within a good half of its thickness has wool behind it)
+    const near: [number, number][] = [];
+    for (let k = 0; k < p.length; k += 3) if (p[k] > x1 - 2.4) near.push([p[k + 1], p[k + 2]]);
+    const y = near.reduce((n, q) => n + q[0], 0) / near.length, z = near.reduce((n, q) => n + q[1], 0) / near.length;
+    expect(z).toBeGreaterThan(t);
+    expect(near.filter((q) => Math.hypot(q[0] - y, q[1] - z) < 0.45).length).toBeGreaterThan(8);
+    expect(Math.max(...near.map((q) => Math.hypot(q[0] - y, q[1] - z)))).toBeLessThan(1.35 * 3.2 / 2 + 0.5);
   }, 60_000);
 
   it('under glued paper it is lower and broader, and no hair of it stands up there', async () => {

@@ -16,7 +16,7 @@ import type { Solid3D } from './types';
  * No strand has more faces than this, its hairs included: with three of them a card stays below 30,000. One that is longer than LONG_MM has more by its
  * length, up to a third: its rings may be a little further apart than on a short one, but not further than its plies turn.
  */
-export const MOST_FACES = 9800;
+export const MOST_FACES = 9740;
 const LONG_MM = 110;
 export const mostFaces = (mm: number): number => MOST_FACES * Math.min(1.33, Math.max(1, mm / LONG_MM));
 /**
@@ -30,12 +30,13 @@ const CLOSE_MM = 0.2, APART = { cord: 0.09, wool: 0.13 } as const;
  * Hairs on a mm of it and at each end of a ply; into how many parts they bend, and half their width, mm. Of cord they are single ones, wider than a real one, or none
  * would be seen. Of wool each is a wisp: a small card on which render/strandLook.ts leaves a handful of fine curled fibres standing.
  */
-const HAIRS = { wool: { mm: 1.6, end: 30, parts: 2, wide: 0.24, long: [0.9, 2.4] }, cord: { mm: 0.4, end: 11, parts: 3, wide: 0.018, long: [0.5, 1.7] } } as const, MOST_HAIRS = { wool: 200, cord: 260 } as const, MOST_ENDS = { wool: 240, cord: 80 } as const;
+const HAIRS = { wool: { mm: 1.6, end: 36, parts: 2, wide: 0.24, long: [0.9, 2.4] }, cord: { mm: 0.4, end: 11, parts: 3, wide: 0.018, long: [0.5, 1.7] } } as const, MOST_HAIRS = { wool: 200, cord: 260 } as const, MOST_ENDS = { wool: 288, cord: 80 } as const;
 /**
- * The down of wool: bands that stand along each ply, at these angles to straight out (radians) and so far off it (share of half the strand), on which
- * render/strandLook.ts leaves short fine fibres standing, close together. From the front one looks at their edge; at the rim they are its soft outline.
+ * The down of wool: bands along each ply, at these angles to straight out (radians) and about so far off it (share of half the strand), on which render/strandLook.ts
+ * leaves short fine fibres that lie along the strand, in some places more and longer ones than in others. From the front one looks at their edge; at the rim they are
+ * its soft outline. A fringe of the same hangs from its lower flanks, where its plies meet the card: from and to so far out from its middle, and below it.
  */
-const DOWN = { at: [-1, -0.35, 0.35, 1], high: 0.42, mm: 0.9, share: 0.26 } as const;
+const DOWN = { at: [-0.7, 0, 0.7], high: 0.4, mm: 0.8, share: 0.24, fringe: [[0.7, 0.5], [1.02, 0.86]] } as const;
 /** So much of a ply the picture of fibres covers, mm (raytrace/shape/yarn.ts FIBRES_MM). */
 const FIBRES_MM = 12;
 
@@ -48,7 +49,7 @@ export interface StrandPart {
   cotton: boolean;
   /**
    * Per point: how much light comes there between the plies and over the card, about 0..1, and how far it is from a
-   * cut end, 1: far. Of hairs of wool: how light they are, and the number of the wisp, in 250 parts, or less than nothing: that of a band of down.
+   * cut end, 1: far. Of hairs of wool: how light they are, and the number of the wisp, in 250 parts (from 2 on: one of a tuft), or less than nothing: that of a band of down.
    */
   shade: Float32Array;
 }
@@ -72,17 +73,17 @@ export function* strandSolids(o: StrandSite): Generator<void, Solid3D[]> {
   const twists: Twist[] = [];
   // (finer than a photo takes it: a ring may lie anywhere on it, and they come out evenly apart. A very long one keeps to fewer)
   const length = lines.reduce((a, l) => a + l.pts.length, 0) * 0.5, apart = length > 160 ? 0.3 : 0.15;
-  for (const l of lines) { twists.push(twistOf(l, look, make, to, o.ground, rnd, apart)); yield; }
+  for (const l of lines) { const t = twistOf(l, look, make, to, o.ground, rnd, apart); if (look.soft && make.Y.plies > 2) closed(t, make.Y.mid); twists.push(t); yield; }
   const whole = twists.reduce((a, t) => a + t.long, 0), kind = HAIRS[look.soft ? 'wool' : 'cord'], { Y } = make;
   const many = Math.min(MOST_HAIRS[look.soft ? 'wool' : 'cord'], Math.round(whole * kind.mm)), brush = Math.max(1, Math.min(kind.end, Math.round(MOST_ENDS[look.soft ? 'wool' : 'cord'] / (2 * twists.length * Y.plies)))), ends = 2 * twists.length * Y.plies * brush, sides = SIDES[look.soft ? 'wool' : 'cord'][whole < SHORT_MM ? 1 : 0], tufts = twists.filter((t) => t.long >= FREE_MM).length, most = mostFaces(whole);
-  const downMm = Math.max(DOWN.mm, (2 * DOWN.at.length * Y.plies * whole) / (DOWN.share * most)), down = look.soft ? 2 * DOWN.at.length * Y.plies * (whole / downMm + twists.length) : 0;
-  const left = most - down - 2 * kind.parts * (many + ends) - (4 * twists.length + (look.soft ? 16 * tufts : 0)) * Y.plies * (sides + 1);
+  const downMm = Math.max(DOWN.mm, ((2 * DOWN.at.length * Y.plies + 4) * whole) / (DOWN.share * most)), down = look.soft ? (2 * DOWN.at.length * Y.plies + 4) * (whole / downMm + twists.length) : 0;
+  const left = most - down - 2 * kind.parts * (many + ends) - (4 * twists.length + (look.soft ? 16 * tufts : 0)) * Y.plies * (sides + 1) - (look.soft ? 2 * twists.length * HEART.faces : 0);
   const far = Math.max(CLOSE_MM, APART[look.soft ? 'wool' : 'cord'] * look.sizeMm, (whole * 2 * (sides + 1) * Y.plies) / Math.max(1500, left));
   const own = mulberry32(look.seed ^ 0x51ed);
   for (const t of twists) {
     const thick = thickOf(t, make, own);
     yield* plies(body, t, o, make, far, sides, thick, own);
-    if (look.soft) { downOn(hairs, t, o, downMm, thick); yield; }
+    if (look.soft) { heartOn(body, t, o, make); downOn(hairs, t, o, downMm, thick); yield; }
     yield* strew(hairs, t, o, make, kind, Math.round((many * t.long) / Math.max(1, whole)), brush, thick, own);
   }
   // (all of it was made for a card that lies flat: now it goes along with the card as that is bent, and is the same strand on either)
@@ -149,7 +150,7 @@ function* plies(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeOf
         // (loose wool has no hard sides: its light goes half by the whole strand)
         const face = soft ? unit(add(out, unit(add(v, ax.at[i], -1)), 0.7 * Math.max(0, Math.cos(a)))) : out;
         const leans = unit(add(face, along, -slope));
-        b.p.push(v[0], -v[1], z); b.n.push(leans[0], -leans[1], leans[2]); b.t.push((a - turned) / Math.PI, s / FIBRES_MM + 0.37 * q); b.s.push(light * tone(s, a), Math.min(1, 0.3 + Math.min(s, t.long - s) / (0.5 * ax.r[i])));
+        b.p.push(v[0], -v[1], z); b.n.push(leans[0], -leans[1], leans[2]); b.t.push((a - turned) / Math.PI, s / FIBRES_MM + 0.37 * q); b.s.push(light * tone(s, a), Math.min(1, 0.3 + Math.min(s, t.long - s) / ((soft ? 0.8 : 0.5) * ax.r[i])));
       }
       if (!r) continue;
       // (k = sides: the broad one, back to the first corner)
@@ -171,27 +172,77 @@ function* plies(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeOf
 /** Dye and light are never even in wool: a ply is a little lighter or darker than the next, and than itself some mm further on or round its side. */
 function toneOf(long: number, soft: boolean, rnd: () => number): (s: number, a: number) => number {
   if (!soft) return () => 1;
-  const own = 1 + 0.2 * (rnd() - 0.5), [far, near] = [5.5, 1.9].map((mm) => { const v = Array.from({ length: Math.ceil(long / mm) + 3 }, () => 2 * rnd() - 1); return (s: number): number => { const f = s / mm, i = Math.floor(f), t = f - i, u = t * t * (3 - 2 * t); return v[i] * (1 - u) + v[i + 1] * u; }; });
+  const own = 1 + 0.2 * (rnd() - 0.5), [far, near] = [5.5, 1.9].map((mm) => slowly(long, mm, rnd));
   return (s, a) => own + 0.15 * far(s) + 0.11 * near(s) * Math.cos(a) + 0.05 * Math.sin(1.7 * a + 2 * far(s));
 }
 
-/** The down along its plies: DOWN. */
-function downOn(b: Buf, t: Twist, o: StrandSite, mm: number, thick: (q: number, i: number) => number): void {
-  const { ax, mids } = t, n = ax.at.length, rings = ringsOf(t, mm);
-  for (const [q, mid] of mids.entries()) for (const [e, a] of DOWN.at.entries()) {
-    const number = -(1 + q * DOWN.at.length + e);
-    let open = false;
-    for (const i of rings) {
-      // (under paper it is pressed flat and not seen)
-      if (o.strand.under?.(ax.at[i][0], ax.at[i][1])) { open = false; continue; }
-      const along = unit(add(mid[Math.min(n - 1, i + 1)], mid[Math.max(0, i - 1)], -1)), away = add(mid[i], ax.at[i], -1), e1 = unit(add(away, along, -dot(away, along))), out = add(mul(e1, Math.cos(a)), cross(along, e1), Math.sin(a)), R = thick(q, i), high = DOWN.high * ax.r[i] * Math.min(1, 0.25 + (0.5 * Math.min(ax.s[i], t.long - ax.s[i])) / ax.r[i]), first = b.p.length / 3, lit = unit(add(out, [0, 0, 0.7]));
-      for (const v of [0, 1]) {
-        const at = pressedAt(ax, i, add(mid[i], out, 0.94 * R + v * high));
-        b.p.push(at[0], -at[1], Math.max(at[2], o.ground(at[0], at[1]) + 0.01 + 0.02 * v)); b.n.push(lit[0], -lit[1], lit[2]); b.t.push(ax.s[i], v); b.s.push(0.72 + 0.28 * v, number);
+/** A cut end of wool is a full tuft: its plies go apart only a little, and come together again at its very end. */
+function closed({ ax, mids, coming }: Twist, mid: number): void {
+  for (const m of mids) for (let i = 0; i < m.length; i++) {
+    const end = coming(ax.s[i]);
+    if (end <= 0) continue;
+    const off = add(m[i], ax.at[i], -1), apart = Math.hypot(...off) / (mid * ax.r[i]);
+    m[i] = add(ax.at[i], off, ((1 + 0.3 * (apart - 1)) * (1 - 0.22 * end)) / apart);
+  }
+}
+
+/** ... and between them, where one looks in from the end, is wool as well: a soft heart that comes to a point there. */
+const HEART = { sides: 7, from: 2, rings: [0.5, 0.62, 0.6, 0.42, 0.12], faces: 66 } as const;
+function heartOn(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeOf>): void {
+  const { ax } = t, n = ax.at.length, per = (n - 1) / Math.max(0.1, t.long), last = HEART.rings.length - 1;
+  if (Y.plies < 3 || t.long < 5 * ax.r[0]) return;
+  for (const [end, back] of [[0, 1], [n - 1, -1]] as const) {
+    const first = b.p.length / 3, far = HEART.from * ax.r[end];
+    for (let k = 0; k <= last; k++) {
+      // (the last ring a little beyond its plies)
+      const out = (k * far) / (last - 0.5), i = Math.min(n - 1, Math.max(0, end + back * Math.round(Math.max(0, far - out) * per))), at = add(ax.at[i], ax.long[i], -back * Math.max(0, out - far));
+      for (let q = 0; q < HEART.sides; q++) {
+        const a = (q * 2 * Math.PI) / HEART.sides, d = add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a)), v = pressedAt(ax, i, add(at, d, HEART.rings[k] * ax.r[i])), face = unit(add(d, ax.long[i], (-back * k) / last));
+        b.p.push(v[0], -v[1], Math.max(o.ground(v[0], v[1]) + 0.005, v[2])); b.n.push(face[0], -face[1], face[2]); b.t.push((3 * q) / HEART.sides, ax.s[i] / FIBRES_MM + 0.05 * k); b.s.push(0.5 + 0.35 * (k / last), k === last ? 0.25 : 1);
+        if (k) { const c = first + k * HEART.sides + q, e = first + k * HEART.sides + ((q + 1) % HEART.sides), u = c - HEART.sides, w = e - HEART.sides; if (back > 0) b.i.push(u, w, e, u, e, c); else b.i.push(u, e, w, u, c, e); }
       }
+    }
+    // (a closed body, also where it starts)
+    for (const [ring, out] of [[0, -back], [last, back]] as const) { const f = first + ring * HEART.sides; for (let q = 1; q < HEART.sides - 1; q++) if (out > 0) b.i.push(f, f + q, f + q + 1); else b.i.push(f, f + q + 1, f + q); }
+  }
+}
+
+/** Slowly changing, -1..1, along `long` mm. */
+function slowly(long: number, mm: number, rnd: () => number): (s: number) => number {
+  const v = Array.from({ length: Math.ceil(long / mm) + 3 }, () => 2 * rnd() - 1);
+  return (s) => { const f = Math.max(0, s) / mm, i = Math.min(v.length - 2, Math.floor(f)), t = f - i, u = t * t * (3 - 2 * t); return v[i] * (1 - u) + v[i + 1] * u; };
+}
+
+/** The down along its plies, and the fringe where it lies: DOWN. */
+function downOn(b: Buf, t: Twist, o: StrandSite, mm: number, thick: (q: number, i: number) => number): void {
+  const { ax, mids } = t, n = ax.at.length, rings = ringsOf(t, mm), rnd = mulberry32(o.strand.look.seed ^ 0x2d0b), flat = rings.map((i) => !!o.strand.under?.(ax.at[i][0], ax.at[i][1]));
+  const near = (i: number): number => Math.min(1, 0.25 + (0.5 * Math.min(ax.s[i], t.long - ax.s[i])) / ax.r[i]);
+  /** A band: for a ring, where it starts, where it ends, and how it is lit. */
+  const band = (number: number, at: (i: number) => [V3, V3, V3]): void => {
+    let open = false;
+    for (const [k, i] of rings.entries()) {
+      // (under paper it is pressed flat and not seen)
+      if (flat[k]) { open = false; continue; }
+      const [root, tip, out] = at(i), first = b.p.length / 3, lit = unit(add(out, [0, 0, 0.7]));
+      for (const [v, p] of [root, tip].entries()) { b.p.push(p[0], -p[1], Math.max(p[2], o.ground(p[0], p[1]) + 0.01 + 0.02 * v)); b.n.push(lit[0], -lit[1], lit[2]); b.t.push(ax.s[i], v); b.s.push(0.72 + 0.28 * v, -number); }
       if (open) b.i.push(first - 2, first, first + 1, first - 2, first + 1, first - 1);
       open = true;
     }
+  };
+  for (const [q, mid] of mids.entries()) for (const [e, a] of DOWN.at.entries()) {
+    const high = slowly(t.long, 4.5, rnd), leans = slowly(t.long, 3, rnd);
+    band(1 + q * DOWN.at.length + e, (i) => {
+      const along = unit(add(mid[Math.min(n - 1, i + 1)], mid[Math.max(0, i - 1)], -1)), away = add(mid[i], ax.at[i], -1), e1 = unit(add(away, along, -dot(away, along))), e2 = cross(along, e1), to = (v: number): V3 => add(mul(e1, Math.cos(v)), e2, Math.sin(v)), out = to(a), root = add(mid[i], out, 0.94 * thick(q, i));
+      // (it leans to a side as well, one way here and the other there)
+      return [pressedAt(ax, i, root), pressedAt(ax, i, add(root, to(a + 0.9 * leans(ax.s[i])), DOWN.high * ax.r[i] * near(i) * (1 + 0.5 * high(ax.s[i])))), out];
+    });
+  }
+  for (const side of [-1, 1]) {
+    const far = slowly(t.long, 3.5, rnd);
+    band(90 + side, (i) => {
+      const out = mul(ax.side[i], side), put = ([w, z]: readonly [number, number] | readonly number[], more = 0): V3 => pressedAt(ax, i, add(add(ax.at[i], out, (w + more) * ax.r[i]), ax.up[i], -z * ax.r[i]));
+      return [put(DOWN.fringe[0]), put(DOWN.fringe[1], 0.16 * far(ax.s[i]) - 0.3 * (1 - near(i))), unit(add(out, [0, 0, 1]))];
+    });
   }
 }
 
@@ -218,7 +269,7 @@ function* strew(b: Buf, t: Twist, o: StrandSite, { Y, cord }: ReturnType<typeof 
     if (flat) { for (const q of [b.p, b.n]) q.length = 3 * first; for (const q of [b.t, b.s]) q.length = 2 * first; b.i.length = faces; }
   };
   // (a wisp, turned so far about itself)
-  const wisp = (i: number, from: V3, way0: V3, up: V3, long: number, turn: number, wide: number): void => {
+  const wisp = (i: number, from: V3, way0: V3, up: V3, long: number, turn: number, wide: number, tuft = false): void => {
     const lit = unit(add(up, [0, 0, 1])), first = b.p.length / 3, seed = rnd(), bow: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], step = long / kind.parts;
     let at = from, way = way0, flat = false;
     const put: [V3, V3][] = [];
@@ -232,7 +283,7 @@ function* strew(b: Buf, t: Twist, o: StrandSite, { Y, cord }: ReturnType<typeof 
     put.forEach(([c, side], k) => {
       for (const e of [-1, 1]) {
         const x = c[0] + e * wide * side[0], y = c[1] + e * wide * side[1];
-        b.p.push(x, -y, Math.max(c[2] + e * wide * side[2], o.ground(x, y) + 0.02)); b.n.push(lit[0], -lit[1], lit[2]); b.t.push(0.5 + 0.5 * e, k / kind.parts); b.s.push(0.8 + 0.3 * seed, Math.round(250 * seed) / 250);
+        b.p.push(x, -y, Math.max(c[2] + e * wide * side[2], o.ground(x, y) + 0.02)); b.n.push(lit[0], -lit[1], lit[2]); b.t.push(0.5 + 0.5 * e, k / kind.parts); b.s.push(0.8 + 0.3 * seed, Math.round(250 * seed) / 250 + (tuft ? 2 : 0));
       }
       if (k) { const q = first + 2 * k; b.i.push(q - 2, q - 1, q + 1, q - 2, q + 1, q); }
     });
@@ -244,13 +295,16 @@ function* strew(b: Buf, t: Twist, o: StrandSite, { Y, cord }: ReturnType<typeof 
     if (cord) { hair(i, pressedAt(ax, i, add(ax.at[i], up, 0.88 * ax.r[i])), unit(add(add(mul(ax.long[i], rnd() < 0.5 ? -1 : 1), up, 0.4 * rnd()), cross(ax.long[i], up), rnd() - 0.5)), up, long(), 0.4 + 0.8 * rnd()); continue; }
     // (of wool: on a ply, most of them along it)
     const q = Math.floor(rnd() * mids.length), mid = mids[q], along = unit(add(mid[Math.min(n - 1, i + 1)], mid[Math.max(0, i - 1)], -1)), away = unit(add(mid[i], ax.at[i], -1)), aside = cross(along, away), b2 = 1.9 * (rnd() - 0.5), out = unit(add(mul(away, Math.cos(b2)), aside, Math.sin(b2)));
-    wisp(i, pressedAt(ax, i, add(mid[i], out, 0.97 * thick(q, i))), unit(add(add(mul(along, rnd() < 0.5 ? -1 : 1), out, 0.3 + 0.9 * rnd()), cross(along, out), 1.2 * (rnd() - 0.5))), out, long(), Math.PI * rnd(), kind.wide * (0.8 + 0.5 * rnd()));
+    wisp(i, pressedAt(ax, i, add(mid[i], out, 0.97 * thick(q, i))), unit(add(add(mul(along, rnd() < 0.5 ? -1 : 1), out, 0.12 + 0.6 * rnd() ** 2), cross(along, out), 0.9 * (rnd() - 0.5))), out, long(), Math.PI * rnd(), kind.wide * (0.8 + 0.5 * rnd()));
   }
   for (const [i, back] of [[0, -1], [n - 1, 1]] as const) for (const mid of mids) for (let k = 0; k < brush; k++) {
-    const a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a))), size = o.strand.look.sizeMm, per = (n - 1) / Math.max(0.1, t.long), back_ = Math.floor((cord ? 1.2 : 0.55 * size) * rnd() * per), j = Math.min(n - 1, Math.max(0, i - back * back_));
+    const a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a))), size = o.strand.look.sizeMm, per = (n - 1) / Math.max(0.1, t.long), back_ = Math.floor((cord ? 1.2 * rnd() : 0.5 * size * rnd() ** 2) * per), j = Math.min(n - 1, Math.max(0, i - back * back_));
     if (cord) hair(j, add(mid[j], up, 0.7 * Y.ply * ax.r[i] * Math.sqrt(rnd())), unit(add(mul(ax.long[i], back), up, 0.55 * rnd())), up, 0.4 * size * (0.9 + 1.4 * rnd()), 0.3 * rnd());
-    // (wool fans out: its tuft is as broad as the strand was, and runs to nothing)
-    else wisp(j, add(mid[j], up, 0.9 * thick(mids.indexOf(mid), j) * Math.sqrt(rnd())), unit(add(mul(ax.long[i], back), up, 0.7 * rnd())), up, size * (0.28 + 0.34 * rnd()), Math.PI * rnd(), 1.3 * kind.wide);
+    // (wool fans out a little: its tuft is as broad as the strand was, full to the middle, and runs to nothing)
+    else {
+      const heart = k % 4 === 0, from = heart ? add(ax.at[j], up, 0.5 * ax.r[i] * Math.sqrt(rnd())) : add(mid[j], up, 0.9 * thick(mids.indexOf(mid), j) * Math.sqrt(rnd()));
+      wisp(j, from, unit(add(mul(ax.long[i], back), up, (heart ? 0.3 : 0.85) * rnd())), up, size * (0.22 + 0.34 * rnd()), Math.PI * rnd(), 1.3 * kind.wide, true);
+    }
   }
   yield;
 }
