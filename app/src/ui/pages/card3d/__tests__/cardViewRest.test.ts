@@ -19,6 +19,7 @@ vi.mock('../../../../engine/Engine', async (real) => {
   return {
     engine: {
       renderInputs: async (projects: Project[]) => projects.map((p) => engine.renderInput(p)),
+      poseSoon: async () => undefined, // (made at the first picture then)
       setScenePose: (p: ScenePose | null) => void ((fake.pose = p), (fake.asked = true)),
       setInteracting: (on: boolean) => void (on || (fake.asked = true)),
       requestRender: () => void (fake.asked = true),

@@ -8,6 +8,7 @@
  * height, Hc its page width, and the pages keep their own upright.
  */
 import { fbm2D } from '../../../geometry/noise';
+import { finish } from '../../../util/steps';
 import { otherFaceAxis, SHEET, type FoldKind, type PageId } from '../../../model/pages';
 import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 import type { Rim } from '../../../three/scene3d/rim';
@@ -856,13 +857,17 @@ const restOf = new WeakMap<Float32Array, { rest: string; dent: Lift['dent']; mes
 
 const slabs = new WeakMap<Book, { id: string; page: PageId; mesh: Mesh3D }[]>();
 function panels(b: Book): { id: string; page: PageId; mesh: Mesh3D }[] {
-  let made = slabs.get(b);
-  if (made) return made;
+  return slabs.get(b) ?? finish(panelsSteps(b));
+}
+/** The four leaves of the card, one a step: poseBook finds them made. */
+export function* panelsSteps(b: Book): Generator<void, { id: string; page: PageId; mesh: Mesh3D }[]> {
   // (each page's own height runs outwards: from half the board out to its face)
-  made = (['inside-right', 'back', 'inside-left', 'front'] as const).map((page) => {
+  const made: { id: string; page: PageId; mesh: Mesh3D }[] = [];
+  for (const page of ['inside-right', 'back', 'inside-left', 'front'] as const) {
     const { edgeX, outerX } = panelSpan(b, page);
-    return { id: LEAF_OF[page], page, mesh: ((b.rims || b.burnt?.[page] || b.dents?.[page]) && cutSlab(b, page, -b.t / 2, 0)) || slab(b, page, -b.t / 2, 0, edgeX, outerX) };
-  });
+    made.push({ id: LEAF_OF[page], page, mesh: ((b.rims || b.burnt?.[page] || b.dents?.[page]) && cutSlab(b, page, -b.t / 2, 0)) || slab(b, page, -b.t / 2, 0, edgeX, outerX) });
+    yield;
+  }
   slabs.set(b, made);
   return made;
 }
