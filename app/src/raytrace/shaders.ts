@@ -40,7 +40,7 @@ export const MATERIAL_FLOATS = 72;
 export const MAX_LIGHTS = 8;
 /** The hand of whoever takes a photo, as its shade is worked out (photo/person/cast.ts): so many capsules, in so many fours of numbers. */
 export const HAND_CAPSULES = 40;
-export const HAND_VEC4S = 5 + 2 * HAND_CAPSULES;
+export const HAND_VEC4S = 7 + 2 * HAND_CAPSULES;
 
 const COMMON = /* wgsl */ `
 struct Params {
@@ -408,14 +408,12 @@ ${photo('    if (met.w > 0.0) { L *= handShade(met.xyz); }\n')}    if (!(L.x + L
 /**
  * The shade of whoever takes the photo (photo/person/cast.ts, the same sums): 1 where nothing is between `p` and their soft light, less where hand or phone is.
  * scn.hand: (way to the light, half its width as a tangent), (the share of each colour that is gone, how many capsules), the phone (middle, corner radius;
- * side, half width; side, half height), then two fours a capsule (end, radius).
+ * side, half width; side, half height), the same two as the first two for a second light (nothing where there is one), then two fours a capsule (end, radius).
  */
 const HAND_WGSL = /* wgsl */ `
-fn handShade(p: vec3f) -> vec3f {
-  let count = u32(scn.hand[1].w);
-  if (count == 0u) { return vec3f(1.0); }
-  let u = rand2(); let r = scn.hand[0].w * sqrt(u.x); let a = 6.2831853 * u.y;
-  let d = normalize(scn.hand[0].xyz + basis(scn.hand[0].xyz) * vec3f(r * cos(a), r * sin(a), 0.0));
+fn handHit(p: vec3f, light: vec4f, u: vec2f, count: u32) -> bool {
+  let r = light.w * sqrt(u.x); let a = 6.2831853 * u.y;
+  let d = normalize(light.xyz + basis(light.xyz) * vec3f(r * cos(a), r * sin(a), 0.0));
   var hit = false;
   let c = scn.hand[2]; let x = scn.hand[3]; let y = scn.hand[4];
   let n = cross(x.xyz, y.xyz); let down = dot(d, n);
@@ -426,14 +424,22 @@ fn handShade(p: vec3f) -> vec3f {
   }
   for (var i = 0u; i < ${HAND_CAPSULES}u; i++) {
     if (i >= count || hit) { break; }
-    let from_ = scn.hand[5u + 2u * i]; let to = scn.hand[6u + 2u * i];
+    let from_ = scn.hand[7u + 2u * i]; let to = scn.hand[8u + 2u * i];
     let along = to.xyz - from_.xyz; let w = p - from_.xyz;
     let B = dot(along, d); let D = dot(d, w);
     let s = clamp((dot(along, w) - B * D) / max(1e-6, dot(along, along) - B * B), 0.0, 1.0); let t = max(0.0, s * B - D);
     let q = w + d * t - along * s; let rad = mix(from_.w, to.w, s);
     hit = t > 0.0 && dot(q, q) < rad * rad;
   }
-  return select(vec3f(1.0), 1.0 - scn.hand[1].xyz, hit);
+  return hit;
+}
+fn handShade(p: vec3f) -> vec3f {
+  let count = u32(scn.hand[1].w);
+  if (count == 0u) { return vec3f(1.0); }
+  let u = rand2();
+  var left = select(vec3f(1.0), 1.0 - scn.hand[1].xyz, handHit(p, scn.hand[0], u, count));
+  if (scn.hand[6].y > 0.0 && handHit(p, scn.hand[5], u, count)) { left *= 1.0 - scn.hand[6].xyz; }
+  return left;
 }
 `;
 

@@ -1,6 +1,6 @@
 /** Whoever takes the photo: wherever the camera goes they hold it, their arms reach, nothing of them is in the picture or before the lens, and their shadow lies where it is asked to. */
 import { describe, expect, it } from 'vitest';
-import type { RtCamera, V3 } from '../../scene';
+import type { RtLight, RtCamera, V3 } from '../../scene';
 import { wrongWith, LIMITS, limited, UNFRAMED, type Framing } from '../framing';
 import { lying } from '../places/shadow';
 import { cast, handOf, hidden, softOf } from '../person/cast';
@@ -137,12 +137,15 @@ describe('the shadow of whoever takes it', () => {
     expect(taken(a, true, 1).covered).toBeGreaterThan(taken(a, true, 0.15).covered + 0.08);
   });
 
-  // (the owner, 31 Dec: "I only want a faint shadow option as a harsh shadow doesn't make sense")
-  it('is faint at every setting and there to see, soft at the edge, cooler by day and warmer by a lamp', () => {
+  // (the owner, 31 Dec: "I only want a faint shadow option as a harsh shadow doesn't make sense"; 1 Jan: "Make sure the max is higher than what you show here")
+  it('is faint as it comes and stronger only when asked for, there to see, soft at the edge, cooler by day and warmer by a lamp', () => {
+    expect(softOf(0.5).take).toBeLessThanOrEqual(0.22);
+    expect(softOf(0.5, 0).take).toBeCloseTo(0.1, 5);
+    expect(softOf(0.5, 1).take).toBeGreaterThanOrEqual(0.45);
     for (const softness of [0, 0.5, 1]) for (const strength of [0, 0.5, 1]) {
       const { edge, take } = softOf(softness, strength);
       expect(take).toBeGreaterThanOrEqual(0.08);
-      expect(take).toBeLessThanOrEqual(0.32);
+      expect(take).toBeLessThanOrEqual(0.55);
       expect(edge).toBeGreaterThanOrEqual(5);
       const day = taken(k.angles[0], true, 0.5, softness, strength).data!, lamp = taken(k.angles[0], true, 0.5, softness, strength, false).data!;
       expect(day[5]).toBeCloseTo(take, 5);
@@ -155,6 +158,28 @@ describe('the shadow of whoever takes it', () => {
       expect(softOf(0.5, strong).take).toBeGreaterThan(softOf(0.5, weak).take);
       expect(softOf(0.5, strong).edge).toBe(softOf(0.5, weak).edge);
     }
+  });
+
+  // (the owner, 1 Jan: "some of the photos I sent has a double shadow of the phone")
+  it('is two by lamp light where a second lamp matters, the second weaker, and one by day', () => {
+    const s = shotOf(k, k.angles[0], 0, UNFRAMED, 520, 'upright'), who = sized(personOf(k, s.camera, true), s.camera.eye, sizeFor(0.5));
+    const lamp = (x: number, y: number, bright: number, colour: V3): RtLight => {
+      const center: V3 = [mid[0] + x, mid[1] + y, 900], d = Math.hypot(x, y, 900);
+      return { center, u: [100, 0, 0], v: [0, 100, 0], dir: [-x / d, -y / d, -900 / d], radiance: colour.map((c) => c * bright) as V3 } as RtLight;
+    };
+    const main = lamp(-600, 300, 1, [1, 0.8, 0.6]), other = lamp(700, -100, 0.4, [0.8, 0.9, 1]), faint = lamp(700, -100, 0.05, [1, 1, 1]);
+    const taken2 = (lamps: RtLight[], byDay: boolean) => cast(face, 0.5, who, s.camera, 0.5, 0.5, byDay, lamps);
+    const two = taken2([main, other], false), d = two.data!;
+    expect(two.second).toBeGreaterThan(0.03);
+    expect(two.second).toBeLessThan(softOf(0.5).take / 2);
+    expect(d[5] + d[25]).toBeLessThan(0.3);
+    expect(d[25]).toBeLessThan(d[5]);
+    const apart = (Math.acos(d[0] * d[20] + d[1] * d[21] + d[2] * d[22]) * 180) / Math.PI;
+    expect(apart).toBeGreaterThan(7);
+    expect(apart).toBeLessThan(19);
+    expect(taken2([main, other], true).second).toBe(0);
+    expect(taken2([main], false).second).toBe(0);
+    expect(taken2([main, faint], false).second).toBe(0);
   });
 
   it('is in the way of the light only where hand and phone are', () => {
