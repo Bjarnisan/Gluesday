@@ -35,6 +35,7 @@ This comes back more often than anything else, on nearly every material.
 | "The edge of the burn is to predictable and should be more uneven like real burnt paper, but a lot better. It should also curl as well" (23 Dec) | An even black ring, and flat | Unevenness mostly in long waves, black wide on one side and thin on the other, an edge that lifts | Better; holes through two layers made again, waiting for a verdict |
 | "It's too evenly see though. it should be effected by the roughness of the paper under" (clear sticker, 22 Dec) | One strength all over | Clear where it touches, pale where it does not | Good |
 | "I think the tables need some scratches or something to not be too perfect" (wooden tables made after real wood, 31 Dec) | The grain was right, but the top looked as if nobody had ever used it | A thing that is used shows it: a few scratches in all directions, a dull patch, a dent. On the table, not on the card (3.8 is about cards) | Being made |
+| "Those scratches look artificial. It’s more about where and tear. Having the surface be roughened a bit from years of use" (used tables, 1 Jan) | "Scratches" was taken word for word: separate lines strewn over the wood, each one seen | Use changes a surface before it marks it: duller where hands and plates have been, a little rough, worn most in the middle and at the front edge. A mark of its own is rare. Heavy use (a cutting board) is the far end, not the aim | Being made again |
 
 **Rule.** Put unevenness in at three sizes: long waves, middle bumps and fine teeth. Long waves matter most and are forgotten most. Then vary from one to the
 next. If two of the same thing can be laid on top of each other, it is wrong.
@@ -543,6 +544,8 @@ the relatives in the same round.
 - **A check that asks for time runs alone** (31 Dec): the start of the program and a drag went red beside other work and green by themselves. The other way round: a check started inside another job tested nothing and said nothing.
 - **The same cut in the same browser, whatever the chip** (31 Dec, measured): Edge on ARM cuts bit for bit as on an ordinary computer. The differences are between browsers and Node, not between computers.
 - **When two versions differ, compare the old one with itself first, and start everything anew each time** (1 Jan). A card "differed" in the new version in two runs of three. It differed from itself as well: a page seen through a hole is drawn in its own time, and the comparison did not wait for it.
+- **Light and shade belong to a point in the room, not to a distance along a ray** (1 Jan). Behind clear glue a ray begins anew, and the glue went grey in the shade of a hand that was nowhere near it. Keep the place.
+- **Two small bright crumbs on a table are two eyes** (1 Jan, our own eye). What lies about beside the card is duller than the card, and never a pair.
 
 ### 5.3 From a note to a fix
 
@@ -584,3 +587,4 @@ the relatives in the same round.
 | 25 Dec 2026, late | Gold: height and colour (2.4, 3.7), clear glue across an edge (3.5) |
 | 31 Dec 2026 | Tests of old looks, comparisons that test nothing, errors that stay (5.2) |
 | 31 Dec 2026, late | Coloured paper and crumpling (3.3), phone pictures (3.1), wood (3.10), used tables (2.1), speed and tests (5.2) |
+| 1 Jan 2027 | Wear is a surface, not scratches (2.1), shade by place, crumbs (5.2) |
