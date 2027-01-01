@@ -1024,7 +1024,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number], intensity: real.intensity * real.dir[2] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
     return {
-      input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),
+      input, light, camera: cam, noise: this.noise, noTapeEdge: true, fibreK: this.fibreStrength(project),
       env: room ? { tex: room.tex, floor: room.floor, m: light.rig!.envM } : undefined,
       gpu: (rl, piece) => {
         const t = this.cache.bare(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));

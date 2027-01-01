@@ -12,7 +12,7 @@ import type {
   TapeLayer,
   TextLayer,
 } from './types';
-import { TAPE_FLAKES } from './newMarks';
+import { TAPE_EDGE, TAPE_FLAKES } from './newMarks';
 import { canvasFromPreset, canvasFromSize } from './units';
 import { getStyle, letteringPalette } from './styles';
 import { LEGACY_STYLE_LIGHTING } from './sceneData';
@@ -344,6 +344,7 @@ export function createTapeLayer(p: Project, x: number, y: number, rotation = 0):
     color: '#f2ead0',
     pattern: 0,
     flakeV: TAPE_FLAKES,
+    edgeV: TAPE_EDGE,
   };
 }
 
