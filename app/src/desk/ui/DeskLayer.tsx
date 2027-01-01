@@ -21,6 +21,8 @@ import { glideLanding } from '../../ui/viewport/viewActions';
 import { onTaken, useHands } from '../../hands/settings';
 import { lazyHands, roomOf, whose } from '../../hands/who';
 import { onLanded, withoutFlying } from '../flying';
+import { useOneLater } from '../../util/oneLater';
+import { deskMayFollow } from './follows';
 import { deskScene } from '../scene';
 import { getPileUp, handFollows, onPileUp, startDesk } from '../session';
 import type { Desk, DeskPainter, DeskScene, DeskView } from '../types';
@@ -134,7 +136,9 @@ export function DeskLayer() {
   // The card as far as the desk goes (sameForDesk): the same object while pieces only move, so a drag draws nothing here. What a picture of
   // the desk is made with is read from the store when it is made (viewNow).
   const live = useRef(useStore.getState().project);
-  const card = useStore((s) => (sameForDesk(live.current, s.project) ? live.current : (live.current = s.project)));
+  const asked = useStore((s) => (sameForDesk(live.current, s.project) ? live.current : (live.current = s.project)));
+  // (the card goes first: follows.ts; not while a hand has hold of a scrap)
+  const { value: card } = useOneLater(asked, (was, now) => !held.current && deskMayFollow(was, now));
   const { zoom, panX, panY } = useShownView();
   const renderOn = useStore((s) => s.ui.renderOn);
   const tilted = useRenderMode(seesTilted);

@@ -67,6 +67,8 @@ beforeEach(async () => {
   await page.act(() => useSibling.setState({ fresh: [] }));
   await open({ ...crowdedCard(), editMode: 'dry-fit' });
   await page.act(() => st().removeLayers(['s60', 's61'])); // (two pieces thrown onto the desk)
+  // (they come there one picture after the card, desk/ui/follows.ts, which `act` shows when it ends; and then they fall)
+  await wait(40);
   await wait(320);
   page.zero();
   looked.asked = 0;
@@ -97,6 +99,7 @@ describe('what they show draws them', () => {
   it('the desk: another scrap, another light', async () => {
     const was = painted.n;
     await page.act(() => st().removeLayers(['s75']));
+    await wait(40); // (one picture after the card)
     expect(drawn()).toEqual(['DeskLayer']);
     expect(painted.n).toBeGreaterThan(was);
     page.zero();
