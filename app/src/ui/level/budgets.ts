@@ -39,7 +39,6 @@ export const TARGETS: readonly BudgetTarget[] = [
   { surface: 'tabs', name: 'Tabs', simple: 6, unit: 'interactive', note: 'Was 5; raised by the owner on 21 Dec 2026 for the History tab (tabs never hide, UI-84)' },
   { surface: 'style', name: 'Style tab', simple: 7, allToday: 10, unit: 'settings' },
   { surface: 'assets', name: 'Assets', simple: 7, unit: 'settings' },
-  { surface: 'refs', name: 'Refs', simple: 4, unit: 'settings' },
   { surface: 'render', name: 'Render tab', simple: 12, allToday: 43, unit: 'settings', note: 'Ceiling stays 12; 14 after the capture waves B and C ship' },
   // toolbar flyouts: 3 each
   { surface: 'flyout:shape', name: 'Shape flyout', simple: 3, unit: 'interactive' },

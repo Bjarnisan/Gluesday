@@ -80,23 +80,29 @@ function underside(meshes: readonly { position: Float32Array; index: Uint32Array
   return any ? z : null;
 }
 
-/** What is glued on a ball lies in among its strips and presses them down: none comes up through it. The ones it touches are made anew, in place. */
+/** pressPomsSteps() at once. */
 export const pressPoms = (...a: Parameters<typeof pressPomsSteps>): void => finish(pressPomsSteps(...a));
-/** pressPoms() in small parts, one thing at a time. */
+
+/** By the mesh of fur as it was made: what lay on it, and what became of it. */
+const pressed = new WeakMap<object, { version: string; over: object[]; to: Pick<Solid3D, 'mesh' | 'meshVersion'> | null }>();
+
+/** What is glued on a ball, or on a pipe cleaner that lies, lies in among its strips and presses them down: none comes up through it. The ones it touches are made anew, in place; in small parts, and kept while the same things lie on them. */
 export function* pressPomsSteps(sheets: readonly Sheet3D[], solids: Solid3D[], from: ReadonlyMap<string, number>): Generator<void, void> {
   for (const [n, s] of solids.entries()) {
-    if (!s.pom || s.stem || (s.pom.part === 'inside' && !s.pom.wool)) continue;
-    yield;
+    if (!s.pom || (s.stem && !s.stem.flat) || (s.pom.part === 'inside' && !s.pom.wool)) continue;
     const p = s.mesh.position, own = from.get(s.layerId ?? '') ?? 0;
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
     const later = (q: { layerId: string | null }): boolean => (from.get(q.layerId ?? '') ?? -1) > own;
-    const over = [...sheets.filter((q) => later(q) && q.kind !== 'film'), ...solids.filter((q) => later(q) && !q.stem && q.skin?.part !== 'fuzz' && !(q.pom && q.pom.part !== 'inside'))].filter((q) => {
+    const over = [...sheets.filter((q) => later(q) && q.kind !== 'film'), ...solids.filter((q) => later(q) && (!q.stem || (q.stem.flat && !!q.pom)) && q.strand?.part !== 'hairs' && q.skin?.part !== 'fuzz' && !(q.pom && q.pom.part !== 'inside'))].filter((q) => {
       const v = q.mesh.position;
       for (let i = 0; i < v.length; i += 3) if (v[i] > x0 && v[i] < x1 && v[i + 1] > y0 && v[i + 1] < y1) return true;
       return false;
     });
     if (!over.length) continue;
+    const had = pressed.get(s.mesh);
+    if (had && had.version === s.meshVersion && had.over.length === over.length && had.over.every((m, k) => m === over[k].mesh)) { if (had.to) solids[n] = { ...s, ...had.to }; continue; }
+    yield;
     const w = Math.ceil((x1 - x0) / CELL) + 1, h = Math.ceil((y1 - y0) / CELL) + 1, z = underside(over.map((q) => q.mesh), x0, y0, w, h);
     if (!z) continue;
     yield;
@@ -107,6 +113,7 @@ export function* pressPomsSteps(sheets: readonly Sheet3D[], solids: Solid3D[], f
     if (s.pom.wool) for (let i = 0; i < p.length; i += 3) { const top = under(p[i], p[i + 1]) - AIR; if (p[i + 2] > top) (position[i + 2] = top), (touched = true); }
     // (its outer end goes down until all of the bit is below: what is further in is held by the ball)
     else for (let i = 0; i < index.length; i += 3) for (const [a, b] of [[index[i], index[i + 2]], [index[i + 1], index[i + 2]], [index[i], index[i + 1]]]) {
+      if (i % 9000 === 0 && a === index[i] && b === index[i + 1]) yield;
       const [lo, hi] = s.pom!.shade[2 * a + 1] <= s.pom!.shade[2 * b + 1] ? [3 * a, 3 * b] : [3 * b, 3 * a];
       for (let k = 0; k <= 4; k++) {
         const u = k / 4, top = under(position[lo] + u * (position[hi] - position[lo]), position[lo + 1] + u * (position[hi + 1] - position[lo + 1])) - AIR;
@@ -116,6 +123,8 @@ export function* pressPomsSteps(sheets: readonly Sheet3D[], solids: Solid3D[], f
         position[hi + 2] = Math.min(position[hi + 2], k ? Math.max(top - 2, position[lo + 2] + (top - position[lo + 2]) / u) : top);
       }
     }
-    if (touched) solids[n] = { ...s, mesh: { ...s.mesh, position }, meshVersion: `${s.meshVersion}|under ${over.map((q) => q.meshVersion).join()}` };
+    const to = touched ? { mesh: { ...s.mesh, position }, meshVersion: `${s.meshVersion}|under ${over.map((q) => q.meshVersion).join()}` } : null;
+    pressed.set(s.mesh, { version: s.meshVersion, over: over.map((q) => q.mesh), to });
+    if (to) solids[n] = { ...s, ...to };
   }
 }

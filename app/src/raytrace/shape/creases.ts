@@ -7,13 +7,13 @@
  */
 import { CHIPS, FAINT_MM, nearBits } from '../../crumple/cracks';
 import { NO_CRACK_MM, paleMm, type CreaseMap } from '../../crumple/bake';
-import { creaseHeights } from '../../crumple/heights';
+import { creaseHeights, texelsUnder } from '../../crumple/heights';
 import { creaseMap } from '../../crumple/maps';
 import { creaseView } from '../../crumple/record';
 import { getPaperType } from '../../model/papers';
 import type { Project } from '../../model/types';
 import { toSrgb } from '../../three/render/mixing';
-import type { Folds } from '../../three/scene3d/photo';
+import type { FoldPart, Folds } from '../../three/scene3d/photo';
 import { fbm2D } from '../../geometry/noise';
 import { mulberry32 } from '../../util/random';
 import { fineOf, refolded, type FoldLines } from './facets';
@@ -191,14 +191,37 @@ export function* foldsOf(p: Project): Generator<void, Folds | null> {
   const { fx, fy } = p.crease ? creaseView(p.crease, p.opening?.open, p.opening?.fold) : { fx: false, fy: false };
   const all = [...sharp.values()];
   const cracks = yield* cracksOf(all.map((q) => q.map), W, fx, fy);
+  const whole: FoldPart = { W, H, fx, fy, maps: all.map(({ map: m, folds }) => ({ width: m.width, height: m.height, i0: 0, j0: 0, w: m.width, h: m.height, on: folds })) };
+  const { part } = heights;
   return {
     ...heights,
     cracks,
-    sharp: (x, y) => {
-      const u = fx ? 1 - x / W : x / W, v = fy ? 1 - y / H : y / H;
-      if (!(u >= 0 && v >= 0 && u < 1 && v < 1)) return false;
-      for (const { map: m, folds } of all) if (folds[Math.floor(v * m.height) * m.width + Math.floor(u * m.width)]) return true;
-      return false;
-    },
+    sharp: foldIn(whole),
+    ...(part && {
+      piece: (x0, y0, x1, y1) => ({
+        heights: part(x0, y0, x1, y1),
+        folds: {
+          ...whole,
+          maps: whole.maps.map((m) => {
+            const { i0, j0, w, h } = texelsUnder(m.width, m.height, whole, x0, y0, x1, y1), on = new Uint8Array(w * h);
+            for (let j = 0; j < h; j++) on.set(m.on.subarray((j0 + j) * m.width + i0, (j0 + j) * m.width + i0 + w), j * w);
+            return { ...m, i0, j0, w, h, on };
+          }),
+        },
+      }),
+    }),
+  };
+}
+
+/** Is there a fold at this place of the card (mm, y down)? In a part of it: as far as the part goes. */
+export function foldIn({ W, H, fx, fy, maps }: FoldPart): (x: number, y: number) => boolean {
+  return (x, y) => {
+    const u = fx ? 1 - x / W : x / W, v = fy ? 1 - y / H : y / H;
+    if (!(u >= 0 && v >= 0 && u < 1 && v < 1)) return false;
+    for (const m of maps) {
+      const i = Math.floor(u * m.width) - m.i0, j = Math.floor(v * m.height) - m.j0;
+      if (i >= 0 && j >= 0 && i < m.w && j < m.h && m.on[j * m.w + i]) return true;
+    }
+    return false;
   };
 }

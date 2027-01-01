@@ -75,7 +75,7 @@ const RULES: ReadonlyArray<readonly [HistoryKind, RegExp]> = [
   ['cut', /^(cut out|re-cut|new wobble|change cut|reset cut|skill\b)/],
   ['delete', /^(delete|remove)\b|^lift the tape/],
   ['add', /^(add|new)\b/],
-  ['import', /^(import|picture as card background|fit photo|unpin reference)/],
+  ['import', /^(import|picture as card background|fit photo|unpin reference|keep reference picture)/],
   ['order', /^(reorder|bring|send|height)\b/],
   ['resize', /^(scale|stretch|resize|letter size|tape (length|width))\b/],
   ['move', /^(move|nudge)\b/],

@@ -3440,6 +3440,8 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: raytrace/shape/yarn.ts `CORD`, `cordFibres`; craftbox/sprites.ts `yarn` (`cotton`). Missing: 3D paper shows the cord as a smooth round tube with its plies only painted.
 - 1 Jan, owner to the picture of old and new: "Yes, lay them like this" (mark `CraftLayer.cordSim`, `model/newMarks.ts` REST_MARK; older cards after Update card): cord and wool come to rest as a bundle of strands does, `craftbox/rest.ts`. What a real one does and ours did before: twisted plies (all views), plies that come undone at a cut end (photo; a brush of fibres in Standard and 3D paper), lying over other pieces and other yarn, a little flat on the card (photo), no kink (photo only, by a smoothing of its own). What it did not, and does with the mark: goes over itself in a bow where it crosses itself (the two parts lay in each other in every view), makes no kink in Standard and 3D paper either (one line for all three views now), is broad and low in a tight bend and where two parts press on each other, and is pressed flat under a strip of tape. Two legs in a narrow valley lie side by side, soft wool without a knob at the turn; the part below a crossing is in a soft shade that is gone a width further on; in a photo the twist goes by the way along the risen line. Look, twist, fur and ends are as they were; yarn without the mark is the same to the byte. About 0.03 s for a cord across a card, in the piece's worker; nothing is stored, the line and the seed give it. Not there: flat under a piece of paper glued on top (only tape), the lower part is not pushed aside, plies that open in a bend. Tests: `craftbox/__tests__/rest.test.ts`.
 - Under paper that was glued on over them cord and wool are pressed flat in 3D paper and photos (mark `CraftLayer.underV`, part of REST_MARK; older cards after Update card): to 55 % of their height for cord and 42 % for wool, a quarter to a third broader in a photo, coming up again over 6.5 mm at the paper's edge, most of it outside. In a photo nothing of it comes through the paper: no ply (before, at the edge, some did), and no hair, nor the brush of a cut end: one that starts or ends under the paper was pressed flat with it and is left out. Where a strand crosses itself under the paper the crossing is lower too. The paper, rubbed down beside it, comes down to the card within some 3 to 5 mm, a soft ridge, and domes up less of its own. Paper on foam pads, held by bits of tape or not glued presses on nothing. Standard, where the paper is drawn flat over it, is as it was. The numbers are by eye. `craftbox/underPaper.ts`; `craftbox/__tests__/underPaper.test.ts`.
+- In 3D paper cord and wool are round strands (mark `CraftLayer.roundV`, part of REST_MARK; older cards after Update card, because a saved card changes its look): plies twisted round each other, round underneath with shade under their sides, on the same line and with the same twist, plies and loose ends as in a photo (`raytrace/shape/yarn.ts` twistOf), a few hairs on cord; wool is matt, with fibres winding over its plies, a tone that changes along and across them, short down all round and cut ends that come apart in tufts. Before, a raised picture with upright sides: seen from the side it had stripes and shreds at its foot. At most about 9,800 faces a strand, three below 30,000 (the owner's side allowed this for the wool, 1 Jan 2027); one longer than 11 cm, or with bows at its ends, up to a third more. Lying over the fold, standing, leaving the card, under paper (lower and broader, no hairs there) and dragged it works as any body. A strand that was burnt, painted over or poked stays the raised picture, as what was done to it is only in there. `three/scene3d/strand.ts`, `three/render/strandLook.ts`, `craftbox/strandOf.ts`; `three/scene3d/__tests__/strand.test.ts`.
+- In 3D paper a pipe cleaner or tinsel stem that lies on the card is a round body (mark `CraftLayer.stemV`, part of PIPE_MARK; older cards after Update card): tufts of fine hairs round a slim dull inside, or kinked strips of film that flash round two twisted wires, bare wire at the ends, on the line of its picture and a photo (`three/scene3d/stem.ts`, made by what makes a handle, `handle.ts` liveOnSteps). Paper glued on over it presses its fur down. About 6,000 (fur) and 8,700 (film) faces for 7.5 cm; from 26 cm on no more blades but broader ones. Burnt, painted over or poked it stays the raised picture, where burnt tinsel keeps its wires; handles and photos are as they were.
 
 **RND-198 · In a photo a silver foil by a window is not one white patch** - *Partly met* · deduced
 
@@ -8937,6 +8939,16 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - A card that folds (23 Dec): a burn goes through the board, onto the page on its other face, mirrored across the fold. For a card that lifts open that page is now the inside top, as on the printed sheet and the 3D card (it was the inside bottom), and a hole in its front shows the inside bottom (`burn/grid.ts`, `burn/underPage.ts`). In 3D paper, lying open, standing and shut, both pages of a panel have the hole (`ui/pages/card3d/folded.ts`, `book.ts`, from `three/scene3d/build.ts` burntRings), and each page's marks are a film of its own painted from that page (`three/render/flat.ts`): before, the panels had no holes, the marks of all pages shared one film painted from the open page, the inside showed a black and white band round unburnt paper and the front no burn. Tests: `ui/pages/card3d/__tests__/burntFolded.test.ts` (hole through both pages and the other panel whole, front and back agree, a film of each page's own; all failed first) and two in `burn.test.ts` (failed first). Pictures before and after: `docs/research/burnt-folded/`. A photo of a standing burnt card has the holes too; it still paints the marks of every page from the open one (raytrace/films.ts gives no pages).
 - Opened or stood up in 3D paper, a burnt card has open holes, with the scorch marks round them (cured 1 Jan). Two faults before: the picture of the next page, which Standard shows through a hole of the shut card, was carried along as a pale sheet (`three/scene3d/build.ts` PAGE_BEHIND_ID, left out by `ui/pages/card3d/book.ts`); and since burns are painted by a worker the marks of two pages could change places, so they lay mirrored beside their holes (`three/render/flat.ts`, `render/burnCard.ts` `former`). Photos had neither. `card3d/__tests__/burntFolded.test.ts`, `three/render/__tests__/filmAgain.test.ts`.
 
+**DOC-310 · "Burn the edges" of a folded card burns its three open sides** — *Partly met* (owner, 1 Jan 2027: "The three open sides, both halves") · user
+
+- The card is burnt as if it was held shut to the flame: the three open sides of both halves, on all four pages, and nothing along the fold. Before, all four sides of the page one was on burnt, so the front came loose from the back. Towards the fold the bites get smaller and the brown fainter (nothing within 1.5 mm, all of it from 24 to 32 mm on), so nothing ends with a line and nothing splits the fold.
+- The two halves are burnt alike, for they lie on each other: the one nearer the flame (the front) loses about half a millimetre more. What is gone is gone on both faces of a sheet in the very same places; the inner face is browned a little less than half as far in.
+- Pieces burn with their page where they reach its open edges. All of it is one undo step, from whichever page it is asked, and the same whichever that is. A second time the fire goes on from the burnt edge, until the limit of 42 % is reached. (On a flat card a second time does nothing, as before.)
+- A flat card burns to the bit as before; what was burnt before is not touched. New burns only, so no mark.
+- Evidence: `burn/edges.ts` (OpenSides, shutAt, burntBack), `burn/result.ts` openSteps, `burn/actions.ts` burnTheOpenSides, `burn/grid.ts` writeOnPage. Test: `burn/__tests__/openSides.test.ts`.
+- Stops of the page (`tests/burn/stops.mjs --only folded`, two large pieces on every page, no real graphics card): the longest piece of our own work about 90 ms; 130 to 180 ms where the page waits for the software graphics to hand over the picture of the next page. With a real graphics card: not measured.
+- Left: which half is nearer the flame is always the front; words about moving parts that the fire stopped are given for the open page only.
+
 **DOC-280 · Spill cocoa on the card, as a real part of it** — *Partly met* · user
 
 - The owner saw the experiment and answered "Yes, as a real part of the card": the stain is saved and is there in pictures, films and what you send; the wet cocoa and the towel are made better.
@@ -10043,12 +10055,12 @@ Reference photos (real vs rendered, where they live, kept in projects), research
 - Evidence: `backend/references.py`; `backend/tests/references_test.py`; `app/src/ui/references/ReferenceLibrary.tsx`; `app/src/ui/references/RealOnlyToggle.tsx`.
 - Note: Also recorded as: "The backend reference API skips '_' folders and serves resized thumbnails via ?w=."
 
-**REF-22 · Refs tab label** — *Met* · deduced
+**REF-22 · No References tab in the panel on the right** — *Met* · stated (owner, 1 Jan: "Can you remove the references tab from the program?")
 
-- The in-app references tab is labelled 'Refs'.
-- Source: Deduced from work log 5 §7 (design decisions): Short tab label decision.
-- Check: Screenshot of the right panel tabs.
-- Evidence: `app/src/ui/panels/RightPanel.tsx:124` (label 'Refs').
+- The panel on the right has the tabs Layers, Style, Light, Assets and History. The reference library itself stays, from Help and from About.
+- Pictures that a card had pinned there stay saved with it and lie in the Assets tab, as do pictures kept from the library ("Keep with this card").
+- Before: the tab was there and labelled 'Refs'.
+- Check: `app/src/ui/panels/__tests__/noRefsTab.test.tsx`.
 
 **REF-23 · Ask the user for calibration photos** — *Met* · deduced
 
@@ -12883,6 +12895,15 @@ Said on the review page about our 16 cards of the two blind tests.
 - Evidence: `app/src/ui/panels/listWindow.ts`, `app/src/ui/panels/listLater.ts`, `mayReach` in `app/src/model/peelMarks.ts`, `app/src/ui/panels/LayersPanel.tsx`, `FarRow` in `app/src/ui/panels/treeCells.tsx`; tests `app/src/ui/panels/__tests__/listWindow.test.ts`, `app/src/ui/panels/__tests__/listLater.test.tsx`, `app/src/ui/panels/__tests__/pageWork.test.tsx`.
 - Tried and not taken: `content-visibility` on every row (turning a page 115, undo 66; rows empty by the wheel in 17 pictures of 146; a screen reader is told of 10 rows of 156); rows out of sight away from the page (as quick, but 89 of 465 pictures with a hole by the bar, and nothing to search for).
 
+**NFR-208 · What a hand does to one piece is seen at once, and never stops the page** — *Partly met* (at a quarter of the speed ten keys in a second still stop it; the skill of lettering is seen after 200 ms; not looked at on a graphics card, not timed on the ARM computer) · deduced
+
+- Typing into a lettering piece, its sliders, the size and the colours of a photo, a colour, a name, hiding, turning: no stop of the page over 50 ms, and a key never waits for the letters to be cut. What is seen first is made from what is there; the piece as it stands at the end is the one it always was, to the bit.
+- Source: Owner, 27 Dec: "It needs to be smooth and quick to work on the card".
+- Check: `node tests/perf/onepiece.mjs --build`, a card of 40 and one of 150 pieces, no graphics card, before to after, ms, the middle of three runs by turns. Longest stop on 150 pieces: typing 60 to 35, letter height 48 to 32, skill of the letters 80 to 43, skill of a photo 68 to 33, colour of a photo 121 to 30; renaming, hiding, turning, size and picking a colour 20 to 33, as before. From the key to the first picture that shows it: typing 199 to 74, letter height 207 to 37; longest without a new picture while the hand goes on: typing 290 to 117, letter height 625 to 76. At a quarter of the speed: colour of a photo 582 to 134, skill of the letters 410 to 177, ten keys in a second 1194 to 1150 (the browser's painting and React, no one part of it large).
+- Check: `node tests/ui/photocolour.mjs`: a photo changed in the worker is the page's, byte for byte.
+- Evidence: `app/src/build/movedLetters.ts` (the letters there are, where they belong now, and only the new one cut for the first look), `app/src/color/adjustAside.ts` (a photo's colours in a worker), `app/src/desk/ui/follows.ts` with `app/src/util/oneLater.ts` (the desk one picture after the card); tests `app/src/build/__tests__/movedLetters.test.ts`, `app/src/desk/__tests__/paintSteps.test.ts`, `follows.test.ts`, `app/src/fx/__tests__/soundBites.test.ts`, `app/src/ui/viewport/__tests__/fitKept.test.ts`.
+- Weak: a letter put in the middle of a word whose colours go round gives those behind it another colour: they are cut for the first look too, and with more than six new letters at once it is the coarse look at all of them, as before.
+
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
 - The card is shown as soon as what it is drawn with is there. The table, the kinds of tape and two kinds of glue are waited for only by a card that has them. What is laid before its program is there is kept, shows up by itself, and the corner of the card view says so ("The tape is not ready yet. What you stick on now shows up in a moment.").
@@ -13384,3 +13405,40 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Owner, 1 Jan, 10:23, to the worn surface (second round): good. On since then for new cards (`woodAs: 2`, `used.ts wornOn`); cards with `woodAs: 1` were made in between and keep their table as new until they are updated.
 - Not met yet: no new blind test; the birch is smoother than the real top (less fine texture, weaker figure), and a lamp close by washes its far corner out.
 - Evidence: cards 02 (standing), 09 and 14 of the blind test before and after, by day and lamp, 3000 px. White card paper in the finished photo within 1 of 255 levels on the pale table and within 2 on the dark one; painting the tables takes the same time (about 1 s of a 90 s photo).
+
+## Rows from team/installer, 1 Jan: setup program and updates
+
+**NFR-212 · Gluesday says when there is a newer version** - *Met* (not tried against GitHub itself: there is no release yet) - stated (owner: "Can you make an installer and auto checking for updates?")
+
+- The helper asks the latest release of the one repository at most once in 24 hours, in a thread of its own, 6 s at most, some seconds after the card stands there; nothing waits for it. It sends a plain User-Agent "Gluesday" and nothing about the user or the computer. No release, no network or an odd answer: nothing is said, one line in `server.log`.
+- The page: a notice by the version line, "Version 1.1 is ready" with Update and Later; after Later a quiet line, for that version. Help > Look for new versions (on by default) and Look now; menus do not follow the level, so both are there at Simple too. Versions are compared as numbers; an older or equal one is never offered. A copy from Git is told to double-click update.bat.
+- Check: `backend/tests/updates_test.py`, `app/src/ui/update/__tests__/updates.test.tsx`.
+
+**NFR-213 · An update takes only the release's own setup file** - *Met* (the files are not signed: whoever can publish in the GitHub account can offer a setup) - deduced
+
+- https only, files of this repository's releases only, redirects only to GitHub's file hosts, never more than the size `latest.json` names, into a temporary folder; started only when the SHA-256 fits, else deleted and said. Both routes are behind the guard (NFR-042).
+- Check: `backend/tests/updates_test.py`.
+
+**NFR-214 · An update loses no card and comes back by itself** - *Met* - deduced
+
+- Update saves the open card first (a card never saved is asked a name) and writes the autosave; if that fails, nothing is updated. The page says what happens and loads again when the new helper answers.
+- Check: `app/src/ui/update/__tests__/updates.test.tsx`, `scripts/installer/e2e.ps1`.
+- A file that a virus scanner or the search index holds for a moment is tried again for about 1.5 s (`backend/swap.py`): the note of a newer version, and every save of a card. Before, such a save failed at once, and a newer version was told a day late.
+
+**NFR-215 · One setup file installs Gluesday, without administrator and without anything else** - *Partly met* (x64 tried with the real Python 3.14.11 and packages, in test folders only: nothing was installed for real; the ARM64 setup is built and its file headers read, but it was never started; not signed) - stated (same words)
+
+- `Gluesday-Setup-x64.exe` / `-arm64.exe`: window and `/quiet /dir= /nostart`; start menu, optional desktop shortcut, row under Installed apps with Remove; cards in Documents\Gluesday; cards of a Git copy are offered and copied, never moved or written over. Removing never removes cards and says where they are. Over an older version: only the helper of that folder is stopped, the new files take the old ones' place at the end, and any failure leaves the old version whole. The AI part is not in it.
+- From the double-click to the page being answered: 1.2 to 1.6 s, as `start.bat` of a copy from Git on the same computer; now and then a start of the installed copy took 6 to 9 s (cause not found).
+- Check: `scripts/installer/e2e.ps1` (install, save, update, broken and damaged setup, file in use, remove).
+
+**NFR-216 · A release is made from its tag and carries nothing of the builder's computer** - *Partly met* (the way on GitHub was not run before the first tag) - deduced
+
+- `scripts/installer/build.ps1`: parts checked against SHA-256s in the repository, no download, version from `app/package.json`, licences of all that is carried in `LICENSES.txt`, stops when the payload holds the Windows user name or the source folder.
+- `.github/workflows/release.yml`: a tag `v1.2.0` builds both setup files on GitHub from that commit, tries each from install to removal on a computer of its own kind (x64, ARM), and only then makes the release. What comes from outside is pinned to commits and SHA-256s; only the last job may write.
+- Check: `scripts/installer/README.md`; `e2e.ps1 -BuildOnly` and `-Built`.
+
+**NFR-217 · Gluesday has a licence: AGPL version 3, its name kept apart** - *Met* - stated (owner, 1 Jan: "Yes, add AGPL with the term about the name")
+
+- `LICENSE` is the official text word for word. `NOTICE.md` has the additional terms under its section 7: no right to the name or logo "Gluesday" (e), changed versions marked as different (c). The owner can still give it under other terms; code of somebody else needs their written yes for that first.
+- The About window says whose it is, the licence, no warranty and where the source is. The setup carries `LICENSES.txt` with the licence and those of all it holds; the sample photos (four under Unsplash's own licence, read by tests only) stay out of it.
+- Check: `app/src/ui/dialogs/__tests__/dialogsText.test.tsx`; `scripts/installer/build.ps1`.

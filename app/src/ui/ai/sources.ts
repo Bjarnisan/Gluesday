@@ -118,10 +118,10 @@ export function pickImageFiles(multiple = true): Promise<File[]> {
   });
 }
 
-/** Source + generated pictures of the project (newest first). */
+/** The pictures of the project (newest first): imported, made with AI, kept from the reference library (or pinned in an earlier version). */
 export function pictureAssets(project: Project): AssetMeta[] {
   return Object.values(project.assets)
-    .filter((a) => a.kind === 'source' || a.kind === 'generated')
+    .filter((a) => a.kind === 'source' || a.kind === 'generated' || a.kind === 'reference')
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 

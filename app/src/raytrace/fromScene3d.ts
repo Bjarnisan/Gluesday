@@ -34,7 +34,7 @@ import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
 import { dustSteps } from './matter/dust';
 import { finish } from '../util/steps';
-import { barePaper, withoutBand } from './shape/bare';
+import { barePaper, withoutBandSteps } from './shape/bare';
 import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edgeMarksSteps, offWhite, overSide, singed, thinBurntSteps, toEdges, unmarked, type InMarks } from './shape/charred';
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSideSteps, rimOf, withoutPaintedHairs } from './shape/film';
@@ -503,7 +503,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const ms = sheetMeshes(s);
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     // (where the card's own skin was torn off there is no picture and no coating)
-    const [skin, bare] = photo ? withoutBand(s, ms[0], sc.widthMm, sc.heightMm) : [ms[0], null];
+    const [skin, bare] = photo ? yield* withoutBandSteps(s, ms[0], sc.widthMm, sc.heightMm) : [ms[0], null];
     // (no sheen on char: it is as dull as soot)
     const fire = photo ? m.charred : undefined, char = fire ? add({ ...look.wall, transmit: 0, color: CHAR, matter: undefined, roughness: 1, f0: 0 }) : -1;
     for (const [face, is] of [[{ ...skin, uvs }, front], [{ ...ms[1], uvs }, back]] as const) {
@@ -560,6 +560,15 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       if (!tinsel) m.transmit = part === 'hairs' ? 0.48 : 0.36;
       if (wire) out.push({ positions: at, normals: down(s.mesh.normal), uvs: new Float32Array((at.length / 3) * 2), indices: s.mesh.index, material: materials.push(pipeWire(tinsel)) - 1 });
       else { const two = bothSides(at, s.mesh.index, tinsel ? 0.008 : 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: materials.push(m) - 1 }); }
+      continue;
+    }
+    if (s.strand) {
+      if (s.strand.part === 'hairs' && s.strand.soft) continue; // (small cards: only 3D paper's own look makes fibres of them)
+      // (the live view: the round strand of 3D paper, three/scene3d/strand.ts. In a photo it is made anew with all its fibres, layYarn)
+      const c = v3(s.color), hairs = s.strand.part === 'hairs', f = s.strand.cotton ? cordFibres(Math.max(...c)) : { ...yarnFibres(Math.max(...c), s.strand.soft), dim: 1 }, k = hairs ? f.dim : f.dim / f.mean, fold = (v: number): number => Math.abs((((v % 2) + 3) % 2) - 1);
+      const m = materials.push({ color: [c[0] * k, c[1] * k, c[2] * k], ...(hairs ? { transmit: 0.45 } : { texture: tex(f.tex), transmit: 0 }), thicknessMm: 0.3, roughness: 1, f0: 0.02, tooth: 0 }) - 1, at = down(s.mesh.position);
+      if (!hairs) out.push({ positions: at, normals: down(s.mesh.normal), uvs: s.mesh.uv!.map(fold), indices: s.mesh.index, material: m });
+      else { const two = bothSides(at, s.mesh.index, 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: m }); }
       continue;
     }
     if (s.pom) {

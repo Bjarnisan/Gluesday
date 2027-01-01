@@ -1004,7 +1004,7 @@ async function gateG20(browser) {
 }
 
 // ------------------------------------------------------------------------------------------------ the panels
-const TABS = { layers: 'Layers', style: 'Style', scene: 'Light', assets: 'Assets', references: 'Refs' };
+const TABS = { layers: 'Layers', style: 'Style', scene: 'Light', assets: 'Assets' };
 /** Opens a tab of the right panel. */
 async function openTab(page, tab) {
   await page.locator('.rp-tabs').getByRole('tab', { name: TABS[tab] }).click();
@@ -1068,10 +1068,9 @@ const STATES = [
   ['style', 'Style tab', (p) => openTab(p, 'style')],
   ['render', 'Render tab', (p) => openTab(p, 'scene')],
   ['assets', 'Assets tab', (p) => openTab(p, 'assets')],
-  ['refs', 'Refs tab', (p) => openTab(p, 'references')],
 ];
 /** The row ceilings of level/budgets.ts (levelCoverage.test.tsx is the gate on that list; this is the same number live). */
-const CEILING = { 'props:image': 12, 'props:text': 14, 'props:shape': 8, 'props:tape': 6, 'props:glue': 4, 'props:multi': 10, style: 7, render: 12, assets: 7, refs: 4 };
+const CEILING = { 'props:image': 12, 'props:text': 14, 'props:shape': 8, 'props:tape': 6, 'props:glue': 4, 'props:multi': 10, style: 7, render: 12, assets: 7 };
 /** Settings of the shown panel without the Layers list above it. */
 const propsOnly = (p) => p.settings.filter((s) => s.scope !== 'layers:tree');
 
@@ -1258,7 +1257,7 @@ async function gateG10b(browser) {
         return { top: Math.round(r.top), bottom: Math.round(r.bottom), limit: Math.round(Math.min(box.bottom, window.innerHeight)) };
       });
     for (const [id, name, go] of STATES) {
-      if (id === 'refs' || id === 'assets') continue;
+      if (id === 'assets') continue;
       await go(page, ids);
       const f = await firstSeen();
       check(G, `${name} at 1024x700: the first control is on screen without scrolling`, !!f && f.top < f.limit - 20, JSON.stringify(f));

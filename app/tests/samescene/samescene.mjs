@@ -18,40 +18,40 @@ let bad = 0, all = 0;
 const lane = async () => {
   for (let name; (name = left.shift()); ) {
     // (pages of its own for every card: a page keeps what it made, and four of them with the packed card on top filled 16 GB)
-    const pages = await Promise.all(sides.map((s) => s.page()));
-    await compare(name, pages);
-    await Promise.all(pages.map((p) => p.context().close()));
+    // (and of a large card one side after the other, for the same reason: with their workers two are more than that by now)
+    const one = async (s) => { const page = await s.page(); try { return await made(name, page); } finally { await page.context().close(); } }, t0 = Date.now();
+    const [was, is] = CARDS[name].large ? [await one(sides[0]), await one(sides[1])] : await Promise.all(sides.map(one));
+    compare(name, was, is, Date.now() - t0);
   }
 };
-const compare = async (name, pages) => {
-  const t0 = Date.now();
-  const [was, is] = await Promise.all(pages.map(async (page) => {
-    await makeCard(page, name);
-    return page.evaluate(async (move) => {
-      const out = {}, note = async (k, v) => { out[k] = await K.hash(v); };
-      K.anew();
-      const layers = K.layers(), id = layers.includes(move) ? move : layers[Math.floor(layers.length / 2)];
-      const see = async (when) => {
-        await note(`3D paper${when}`, await K.live());
-        const p = await K.photoBeside();
-        await note(`photo${when}`, p.scene);
-        const rt = await K.raysBeside(p);
-        await note(`photo${when}: sheets for the tracer`, rt);
-        await note(`photo${when}: tree`, K.tree(rt));
-      };
-      await see('');
-      const l = await K.live(), rt = K.rays({ input: K.engine.renderInput(window.__store.getState().project), scene: l }, undefined, 'live');
-      await note('ray traced view: sheets for the tracer', rt);
-      await note('ray traced view: tree', K.tree(rt));
-      await K.move(id, 31, 17);
-      await see(', moved');
-      return { out, layers: layers.length };
-    }, CARDS[name].move);
-  }));
+const made = async (name, page) => {
+  await makeCard(page, name);
+  return page.evaluate(async (move) => {
+    const out = {}, note = async (k, v) => { out[k] = await K.hash(v); };
+    K.anew();
+    const layers = K.layers(), id = layers.includes(move) ? move : layers[Math.floor(layers.length / 2)];
+    const see = async (when) => {
+      await note(`3D paper${when}`, await K.live());
+      const p = await K.photoBeside();
+      await note(`photo${when}`, p.scene);
+      const rt = await K.raysBeside(p);
+      await note(`photo${when}: sheets for the tracer`, rt);
+      await note(`photo${when}: tree`, K.tree(rt));
+    };
+    await see('');
+    const l = await K.live(), rt = K.rays({ input: K.engine.renderInput(window.__store.getState().project), scene: l }, undefined, 'live');
+    await note('ray traced view: sheets for the tracer', rt);
+    await note('ray traced view: tree', K.tree(rt));
+    await K.move(id, 31, 17);
+    await see(', moved');
+    return { out, layers: layers.length };
+  }, CARDS[name].move);
+};
+const compare = (name, was, is, ms) => {
   const differ = Object.keys(was.out).filter((k) => was.out[k] !== is.out[k]);
   all += Object.keys(was.out).length;
   bad += differ.length;
-  console.log(`${differ.length ? 'DIFFERS' : 'same   '} ${name} (${was.layers} layers, ${((Date.now() - t0) / 1000).toFixed(0)} s)${differ.map((k) => '\n          ' + k).join('')}`);
+  console.log(`${differ.length ? 'DIFFERS' : 'same   '} ${name} (${was.layers} layers, ${(ms / 1000).toFixed(0)} s)${differ.map((k) => '\n          ' + k).join('')}`);
 };
 await Promise.all(Array.from({ length: Number(arg('lanes', 2)) }, lane));
 console.log(`${all} scenes, sheets and trees of ${names.length} cards compared with ${old.sha}: ${bad} differ`);

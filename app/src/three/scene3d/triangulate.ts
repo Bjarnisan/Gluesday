@@ -228,14 +228,12 @@ class Mesher {
       if (next === -1) break;
       t = next;
     }
-    for (t = 0; t < v.length / 3; t++) {
-      const [a, b, c] = [v[3 * t], v[3 * t + 1], v[3 * t + 2]];
-      if (
-        orient(xy[2 * a], xy[2 * a + 1], xy[2 * b], xy[2 * b + 1], x, y) >= 0 &&
-        orient(xy[2 * b], xy[2 * b + 1], xy[2 * c], xy[2 * c + 1], x, y) >= 0 &&
-        orient(xy[2 * c], xy[2 * c + 1], xy[2 * a], xy[2 * a + 1], x, y) >= 0
-      )
-        return t;
+    // (the way led over the outline: all of them, one after the other. On a torn card that is thousands for each of the first points, so no list is made for it)
+    for (let k = 0; k < v.length; k += 3) {
+      const a = 2 * v[k], b = 2 * v[k + 1], c = 2 * v[k + 2], ax = xy[a], ay = xy[a + 1], bx = xy[b], by = xy[b + 1];
+      if (!(orient(ax, ay, bx, by, x, y) >= 0)) continue;
+      const cx = xy[c], cy = xy[c + 1];
+      if (orient(bx, by, cx, cy, x, y) >= 0 && orient(cx, cy, ax, ay, x, y) >= 0) return k / 3;
     }
     return -1;
   }
@@ -325,6 +323,7 @@ export function* triangulateSteps(rings: readonly Ring[], spacing: number, inner
     for (const t of Earcut.triangulate(flat, holes, 2)) tris.push(base + t);
     for (const c of flat) xy.push(c);
   }
+  yield;
   const m = new Mesher(xy, tris);
   if (!m.v.length) return null;
   m.splitOutline(Math.min(spacing, rim ? 2.5 * rim : Infinity, fine ? 2 * fine.mm : Infinity));
@@ -340,6 +339,7 @@ export function* triangulateSteps(rings: readonly Ring[], spacing: number, inner
       if (l > 0.3 && inner(x, y) > 0.55 * rim) m.insert(x, y);
     }
   }
+  yield;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const r of rings) for (const [x, y] of r) {
     x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
@@ -349,17 +349,19 @@ export function* triangulateSteps(rings: readonly Ring[], spacing: number, inner
     const step = fine.mm, n = Math.ceil((x1 - x0) / step);
     yield;
     for (let y = y0 + step * 0.4, r = 0, seen = 0, laid = 0; y < y1; y += step * 0.866, r++) for (let i = 0; i < n; i++) {
-      if (++seen % 20000 === 0) yield;
+      if (++seen % 6000 === 0) yield;
       const k = r % 2 ? n - 1 - i : i, x = x0 + step * (k + (r % 2 ? 0.27 : 0.77)), yy = y + (x - x0) * 0.013;
       if (!(fine.at(x, yy) && inner(x, yy) > 0.4 * step)) continue;
       m.insert(x, yy);
-      if (++laid % 4000 === 0) yield;
+      // (the first ones are looked for among the long thin triangles of the outline, and take longest)
+      if (++laid % (laid < 200 ? 10 : 100) === 0) yield;
     }
   }
   if (fine) yield;
   const dy = spacing * 0.866;
   let row = 0;
   for (let y = y0 + dy * 0.5; y < y1; y += dy, row++) {
+    if (row % 12 === 11) yield;
     // (slanted a little, so no lattice point falls on a straight horizontal or vertical cut's diagonal)
     for (let x = x0 + spacing * (row % 2 ? 0.27 : 0.77); x < x1; x += spacing) {
       const yy = y + (x - x0) * 0.013;

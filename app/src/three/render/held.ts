@@ -78,6 +78,9 @@ export function movedSince(was: RenderInput, now: RenderInput, whole?: Set<strin
   return moved;
 }
 
+/** The same card, of the same size: what was drawn of the one can stand in for the other for a moment. */
+export const sameSheet = (was: RenderInput, now: RenderInput): boolean => was.project.id === now.project.id && was.project.canvas === now.project.canvas;
+
 /** What of a card, besides its layers, the scene is built from. */
 const OF_THE_CARD = ['background', 'burn', 'crease', 'spill', 'pinches', 'opening', 'styleId', 'pieceDefaults', 'lighting', 'finish'] as const satisfies readonly (keyof Project)[];
 /**
@@ -86,7 +89,7 @@ const OF_THE_CARD = ['background', 'burn', 'crease', 'spill', 'pinches', 'openin
  * is shown as soon as it can be, as ever: somebody is typing, or looks at the very piece.
  */
 export function muchChanged(was: RenderInput, now: RenderInput): boolean {
-  if (was.project.id !== now.project.id || was.project.canvas !== now.project.canvas) return false;
+  if (!sameSheet(was, now)) return false;
   if (OF_THE_CARD.some((k) => was.project[k] !== now.project[k])) return true;
   // (a layer whose pieces are not cut yet is not in the picture's list: five that were pasted would come as five changes of one)
   const layers = new Map(was.project.layers.map((l) => [l.id, l])), built = new Map(was.layers.map((rl) => [rl.layer.id, rl.built])), comes = new Map(now.layers.map((rl) => [rl.layer.id, rl.built]));

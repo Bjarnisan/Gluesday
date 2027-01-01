@@ -427,6 +427,7 @@ function makeBlockFont(id: string, spec: SkelSpec, pinked = false): FontImpl {
   };
   return {
     id,
+    apart: true,
     spaceWidth: 0.42,
     opticalGap: 0.1,
     glyph,
@@ -554,6 +555,7 @@ function makeKinderFont(spec: SkelSpec): FontImpl {
   };
   return {
     id: 'kinder-wobble',
+    apart: true,
     spaceWidth: 0.45,
     opticalGap: 0.14,
     jitter: { rot: 1.4, baseline: 1.6, size: 1.6, min: 0.25 },
@@ -811,6 +813,7 @@ function miniTear(ring: Ring, pxPerMm: number, skill: Research, seed: number, st
 function makeTornFont(spec: SkelSpec): FontImpl {
   return {
     id: 'torn-strip',
+    apart: true,
     spaceWidth: 0.45,
     opticalGap: 0.12,
     jitter: { rot: 0.8, min: 0.1 },
@@ -1176,6 +1179,7 @@ function drawCreases(c: OffscreenCanvasRenderingContext2D, ring: Ring, folds: [V
 function makeRibbonFont(spec: SkelSpec): FontImpl {
   return {
     id: 'folded-ribbon',
+    apart: true,
     spaceWidth: 0.45,
     opticalGap: 0.12,
     glyph: plainGlyph(spec),
@@ -1329,6 +1333,7 @@ function rotateVec(v: Vec2, a: number): Vec2 {
 function makeOrigamiFont(spec: SkelSpec): FontImpl {
   return {
     id: 'origami-facet',
+    apart: true,
     spaceWidth: 0.45,
     opticalGap: 0.1,
     glyph: (ch, env) => cutGlyph(spec)(ch, env),

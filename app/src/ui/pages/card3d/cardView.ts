@@ -9,6 +9,7 @@ import type { Project } from '../../../model/types';
 import type { LightInfo, RenderInput } from '../../../render/contracts';
 import { getPaperType } from '../../../model/papers';
 import { lazyHands } from '../../../hands/who';
+import { deskReady } from '../../../desk/ready';
 import { useRenderMode } from '../../../state/renderMode';
 import { useStore } from '../../../state/store';
 import { follow, SceneBuilder, type Following, type Mesh3D, type Scene3D } from '../../../three/scene3d';
@@ -18,7 +19,7 @@ import { panelSheet } from '../../../sheet/card';
 import type { OrbitView, ScenePose } from '../../../engine/renderModes';
 import type { Eye as SeenFrom } from './project';
 import { showPage } from '../pageOps';
-import { edgeIn, faceMid, panelsSteps, poseBook, type Book, type Pose, type Turn, type V3 } from './book';
+import { bareBook, edgeIn, faceMid, flatSteps, panelsSteps, poseBook, type Book, type Pose, type Turn, type V3 } from './book';
 import { pageDents, type PageDent } from './dents';
 import { bookFrom, nominalTarget, pageSize, opened, reachOf, STANDS, type CardPose } from './folded';
 import { seenBy, useCardView } from './cardSeen';
@@ -111,6 +112,7 @@ const poseOf = (v: Live): Pose => {
   return { theta, lag: v.stand > 0.02 ? 0 : trail(v.swing), stand: smooth(v.stand), flip: smooth(v.flip), still };
 };
 
+const pagesOf = (made: NonNullable<Live['made']>): Scene3D[] => Object.values(made.book.pages);
 /** Nothing is on its way any more for these pages: each keeps the scene it has. */
 function still(made: Live['made'] | undefined): void {
   for (const f of Object.values(made?.pages ?? {})) f.stop();
@@ -159,10 +161,11 @@ function* stoodSteps(v: Pick<Live, 'project' | 'inputs'>, pages: Record<PageId, 
   const front = v.inputs.front.project, fold = v.project.opening!.fold, of = Object.fromEntries(PAGE_IDS.map((page) => [page, v.inputs[page].project])) as Record<PageId, Project>;
   const book = bookFrom(of, fold, pages, panelSheet(front)), { shut, wide } = reachOf(v.project, book);
   yield* panelsSteps(book);
+  yield* flatSteps(book);
 
   // standing, the front is turned towards the lamp (a little aside, so that it has a shaded side)
   const theta = opened({ shut, wide }, nominalTarget('standing', fold));
-  const up = poseBook(book, { theta, lag: 0, stand: 1, flip: 0 }, 'measure');
+  const up = poseBook(bareBook(book), { theta, lag: 0, stand: 1, flip: 0 }, 'measure');
   const face = up.scene.sheets.find((s) => s.id === 'card-front')!.mesh.normal;
   const mid = 3 * faceMid(book);
   const faces = Math.atan2(face[mid + 1], face[mid]);
@@ -326,6 +329,8 @@ function eyeFrom(to: Eye | null): void {
   v.eye = { from: o ? { yaw: o.yawDeg, tilt: o.tiltDeg, zoom: o.zoom } : FLAT, to, k: 0 };
 }
 
+/** What lies on the table is waited for no longer than this before the card is looked at, ms. */
+const DESK_WAIT_MS = 2500;
 const FOLDING = 'Folding the card up…', FAILED = 'The card could not be folded up. Please try again.';
 
 /** The card could not be made: back to the flat page, and the status line says so. */
@@ -361,7 +366,8 @@ export async function showCard(pose: CardPose): Promise<void> {
         if (useStore.getState().project === project) {
           // (the pages are laid and bent beside the picture: the flat card stays in it meanwhile)
           const pages = { project, inputs, builders };
-          made = await engine.poseSoon((open, input, light) => makeSteps(pages, open, input, light));
+          // (and what lies on the table, which the straight view shows till then. Not waited for for ever: a print may never come)
+          [made] = await Promise.all([engine.poseSoon((open, input, light) => makeSteps(pages, open, input, light), pagesOf), Promise.race([deskReady(), new Promise((r) => setTimeout(r, DESK_WAIT_MS))])]);
           if (mine !== token) return still(made);
         }
         const now = useStore.getState().project;
@@ -472,7 +478,7 @@ function watch(): void {
       if (mine !== token || live !== v) return;
       // (until all of it is there the picture is of the card from before: `late`. Its glue stays as it is: the pages to come ask for the same layers' glue)
       still(v.made);
-      const made = await engine.poseSoon((open, input, light) => makeSteps({ project, inputs, builders: v.builders }, open, input, light));
+      const made = await engine.poseSoon((open, input, light) => makeSteps({ project, inputs, builders: v.builders }, open, input, light), pagesOf);
       if (mine !== token || live !== v) return still(made);
       v.project = project;
       v.inputs = inputs;

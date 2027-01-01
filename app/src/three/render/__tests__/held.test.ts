@@ -1,5 +1,5 @@
 /** A piece in the hand (3D paper): what is drawn in each picture from the press to the change-over after letting go. */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RenderInput } from '../../../render/contracts';
 import type { Project } from '../../../model/types';
 
@@ -21,7 +21,7 @@ function hand() {
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const r: any = Object.assign(Object.create(ThreeRenderer.prototype), {
         host: { interacting: () => state.holding }, builder, hands: new SceneBuilder(), wholeMs: 0, behind: new WeakSet(), again: null, held: null, pose: undefined,
-        want: { passes: 64, spread: true }, filing: false, gone: false, pending: null, invalidate: () => {},
+        want: { passes: 64, spread: true }, filing: false, gone: false, pending: null, invalidate: () => {}, sheets: { dropSpare: () => {} }, flats: { dropSpare: () => {} }, dressNow: async () => {},
         putOff: () => ({ later: undefined, note: (s: unknown) => s }),
         scene: { key: keyOf(first), built, scene: built, epoch: 0, from: first },
       });
@@ -170,6 +170,25 @@ describe('a piece in the hand', () => {
     expect(h.r.held.job).toBeNull();
   }, 60000);
 
+  it('changes over all the same when making it ready goes wrong, and never while it is being made ready', async () => {
+    const said = vi.spyOn(console, 'warn').mockImplementation(() => {}), h = (await HAND())();
+    let go!: () => void;
+    h.r.dressNow = () => new Promise((_, no) => (go = () => no(new Error('no graphics card'))));
+    h.picture(start);
+    h.state.holding = true;
+    h.picture(movedBy(start, 40));
+    h.state.holding = false;
+    const end = movedBy(start, 40), { job } = h.picture(end);
+    await job!.done;
+    await new Promise((done) => setTimeout(done, 5));
+    expect(h.picture(end).held, 'built, and not ready yet').toBe(true);
+    go();
+    await new Promise((done) => setTimeout(done, 5));
+    expect(h.picture(end).held).toBe(false);
+    expect(said).toHaveBeenCalledOnce();
+    said.mockRestore();
+  }, 60000);
+
   it('pressed again while the card is built: that build is dropped, and the hand goes on from the same card', async () => {
     const h = (await HAND())();
     const rest = h.picture(start);
@@ -200,6 +219,8 @@ describe('a piece in the hand', () => {
     expect(h.r.heldScene(end, keyAt(), undefined, null)).not.toBeNull();
     expect(h.r.held.job.job).toBe(job);
     expect(await job.done).toBeTruthy();
+    // (made ready for its first picture)
+    await new Promise((done) => setTimeout(done, 5));
     expect(h.r.heldScene(end, keyAt(), undefined, null)).toBeNull();
     // (shown with the count it was built with: rebuilt() sees that only the glue is newer, and builds once more behind the picture)
     expect(h.r.held).toBeNull();

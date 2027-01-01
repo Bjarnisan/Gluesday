@@ -46,6 +46,23 @@ describe('sheets laid side by side', () => {
     expect(at(log, 'name over')).toBeLessThan(at(log, 'name film'));
     expect(log.slice(-2)).toEqual(['take film', 'take over']);
   });
+  it('work that lies on nothing is done while the page would only wait, and all() does not wait for it; end() does', () => {
+    const log: string[] = [], ask: Ask<null> = { done: false, got: null }, beside = { waits: null, rest: () => ({ done: true, got: null }), keep() {} } as Beside;
+    let now = 'page';
+    const a = new Abreast<string, string>(beside, (s) => { const was = now; now = s; return was; }, (id) => log.push(`take ${id}`));
+    a.apart('card', (function* () { for (let i = 0; i < 5; i++) { log.push(`card ${i} ${now}`); yield; } })());
+    for (const _ of a.add({ box: box(0, 0, 9, 9), place: placeOf(square(0, 0, 9, 9)) }, 'sheet', function* () { while (!ask.done) { beside.waits = ask; yield; } return 'sheet'; }));
+    const all = a.all();
+    for (let i = 0; i < 2; i++) all.next();
+    expect(log.length).toBeGreaterThan(0);
+    ask.done = true;
+    while (!all.next().done);
+    expect(log.at(-1)).toBe('take sheet');
+    expect(log).not.toContain('card 4 card');
+    for (const _ of a.end());
+    expect(log.filter((l) => l.startsWith('card'))).toEqual([0, 1, 2, 3, 4].map((i) => `card ${i} card`));
+    expect(now).toBe('page');
+  });
   it('the place of an outline holds all of it and what is next to it, with its holes free; `over` reaches further', () => {
     const ring: Ring[] = [square(0, 0, 40, 40)[0], square(10, 10, 30, 30)[0]], p = placeOf(ring), dot = (x: number, y: number, over = 0) => placeOf(square(x, y, x + 0.5, y + 0.5), over);
     for (const [x, y] of [[0, 0], [5, 20], [39.4, 39.4], [-1.2, 20], [31, 31], [20, 9]]) expect(touch(p, dot(x, y)), `${x} ${y}`).toBe(true);

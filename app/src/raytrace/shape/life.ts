@@ -222,7 +222,7 @@ export const LIFE: PhotoShape = {
     const s = lies(project), wear = s ? wearOf(project) : 0, tip = bentTip(project.id, W, H, wear);
     // (what stands out of the back of a poked hole holds the card up there: holes/whole.ts)
     const up = liftsIn(project), own = s ? (x: number, y: number): number => s.z(x, -y) + tip(x, -y) + restsUp(wear) : (): number => 0;
-    return { key: `${s?.key ?? 'flat'}|${wear}${up ? `|${up.key}` : ''}`, z: up ? (x, y) => own(x, y) + up.z(x, -y) : own, outline: cardOutline(project.id, W, H, wear, project.background.edge !== 'burned') };
+    return { key: `${s?.key ?? 'flat'}|${wear}${up ? `|${up.key}` : ''}`, z: up ? (x, y) => own(x, y) + up.z(x, -y) : own, outline: cardOutline(project.id, W, H, wear, project.background.edge !== 'burned'), level: !s && !up };
   },
   *kept(project, W, H) {
     const wear = wearOf(project), bg = project.background.paper, thick = bg.thicknessMm ?? getPaperType(bg.type).thicknessMm;
@@ -240,7 +240,8 @@ export const LIFE: PhotoShape = {
       for (let k = 0; k < g.z.length; k++) g.z[k] *= Math.min(1.2, wear) / DEEP;
       slow = { key, z: g };
     }
-    const { z } = slow, by = smoothed((x, y) => sampleGrid(z, x, y), -2, -H - 2, W + 2, 2, 0.5 * SLOW_STEP);
+    yield;
+    const { z } = slow!, by = smoothed((x, y) => sampleGrid(z, x, y), -2, -H - 2, W + 2, 2, 0.5 * SLOW_STEP);
     return { key, z: dents?.z ?? (() => 0), slow: by, near: dents?.near ?? (() => false), mm: 0.3, creases: dents?.creases ?? null };
   },
   folds: foldsOf,

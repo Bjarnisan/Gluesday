@@ -5,7 +5,7 @@
 import type { BuiltPiece } from '../../build/types';
 import type { Ring } from '../../geometry/polygon';
 import type { PieceLook, Project, TapeLayer } from '../../model/types';
-import type { CreaseHeights } from '../../crumple/heights';
+import type { CreaseHeights, CreasePart } from '../../crumple/heights';
 import type { Plate } from '../../raytrace/shape/plate';
 import type { LayAsk, LayGot } from './apart';
 import type { Grid } from './heightfield';
@@ -20,9 +20,14 @@ export interface Tear {
   fineMm: number;
 }
 
+/** Where a crumpled card has a fold, one picture per time it was crumpled, or a part of each from texel i0, j0 on. */
+export interface FoldPart { W: number; H: number; fx: boolean; fy: boolean; maps: { width: number; height: number; i0: number; j0: number; w: number; h: number; on: Uint8Array }[] }
+
 /** A crumpled card, and where it has a fold (card mm, y down). */
 export interface Folds extends CreaseHeights {
   sharp(x: number, y: number): boolean;
+  /** Both under one box as plain data, for a worker (crumple/heights.ts heightIn, raytrace/shape/creases.ts foldIn). */
+  piece?(x0: number, y0: number, x1: number, y1: number): { heights: CreasePart; folds: FoldPart };
   /** Where print broke in a fold, over the card (RGBA8, colour times coverage); null: nowhere. */
   cracks: { width: number; height: number; data: Uint8Array } | null;
 }
@@ -86,7 +91,7 @@ export interface Ask<T = Float32Array> {
   done: boolean;
   got: T | null;
 }
-/** Settling sheets beside the page (raytrace/shape/beside.ts). */
+/** Laying and settling sheets beside the page (raytrace/shape/sceneBeside.ts). */
 export interface Beside {
   rest(p: Plate, rounds: readonly number[]): Ask;
   /** Worked out on the spot after all: to be known the next time. */
@@ -109,7 +114,7 @@ export interface PhotoShape {
   /** Lattice of the ground, mm. */
   cellMm: number;
   /** The card's own height over the table at world x, y, what it depends on, and the card's outline (mm, y up). */
-  bow(project: Project, W: number, H: number): { key: string; z(x: number, y: number): number; outline: [number, number][] };
+  bow(project: Project, W: number, H: number): { key: string; z(x: number, y: number): number; outline: [number, number][]; /** It has none: z is 0 everywhere. */ level: boolean };
   /** What the card itself has kept, in small parts; null: made by the best hands, or never handled. */
   kept(project: Project, W: number, H: number): Generator<void, Kept | null>;
   /** The heights of a crumpled card, in small parts; null without creases. The mesh is `foldMm` fine at a fold. */

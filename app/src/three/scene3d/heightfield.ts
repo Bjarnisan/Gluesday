@@ -239,11 +239,11 @@ export function latticeUnder(g: Omit<Grid, 'z'>, x0: number, y0: number, x1: num
   const j1 = Math.min(g.h - 1, Math.ceil((y1 - g.y0) / g.cell) + 1);
   return { x0: g.x0 + i0 * g.cell, y0: g.y0 + j0 * g.cell, w: Math.max(2, i1 - i0 + 1), h: Math.max(2, j1 - j0 + 1), cell: g.cell, i0, j0 };
 }
-/** The part of `g` under a box, with NONE wherever `covers` says there is no paper. */
-export function supportUnder(g: Grid, x0: number, y0: number, x1: number, y1: number, covers: (x: number, y: number) => boolean): Grid {
-  const { i0, j0, ...at } = latticeUnder(g, x0, y0, x1, y1), { w, h } = at, z = new Float32Array(w * h).fill(NONE);
+/** The part of `g` under a box, with NONE wherever `covers` says there is no paper (asked for each cell, or a list of them: 1 is paper). */
+export function supportUnder(g: Grid, x0: number, y0: number, x1: number, y1: number, covers: ((x: number, y: number) => boolean) | Uint8Array): Grid {
+  const there = typeof covers === 'function' ? covers : null, list = there ? null : (covers as Uint8Array), { i0, j0, ...at } = latticeUnder(g, x0, y0, x1, y1), { w, h } = at, z = new Float32Array(w * h).fill(NONE);
   for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) if (covers(at.x0 + i * g.cell, at.y0 + j * g.cell)) z[j * w + i] = g.z[Math.min(g.h - 1, j0 + j) * g.w + Math.min(g.w - 1, i0 + i)];
+    for (let i = 0; i < w; i++) if (list ? list[j * w + i] : there!(at.x0 + i * g.cell, at.y0 + j * g.cell)) z[j * w + i] = g.z[Math.min(g.h - 1, j0 + j) * g.w + Math.min(g.w - 1, i0 + i)];
   return { ...at, z };
 }
 

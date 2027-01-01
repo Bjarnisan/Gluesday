@@ -3,13 +3,22 @@
  * work, and settle those that the page has to lay itself. One crew (crew.ts) for both. What settled is kept as ever (settled.ts), whoever settled it.
  */
 import type { LayAsk, LayGot } from '../../three/scene3d/apart';
-import type { Ask } from '../../three/scene3d/photo';
+import type { Ask, Beside } from '../../three/scene3d/photo';
+import { layWorkers } from '../../glue/hotSim/cache';
 import { battery } from '../../util/battery';
+import { littleMemory } from '../../util/littleMemory';
 import { memoryOf, ownCopy } from '../memory';
-import { settlers, type Workers } from './beside';
 import { crew, type Turn } from './crew';
 import type { Plate } from './plate';
 import { keep, known, signOf } from './settled';
+
+export interface Workers extends Beside {
+  /** Until something has come back (at once, when it `waits` for nothing). */
+  there(): Promise<void>;
+  close(): void;
+}
+/** How many: as many as lay the hot glue (two cores are left to the program), on the battery two at most, and one where there is little memory. */
+export const settlers = (cores: number, onBattery: boolean, little = false): number => Math.min(little ? 1 : onBattery ? 2 : 4, layWorkers(cores));
 
 export type SceneJob = { lay: LayAsk } | { p: Plate; rounds: readonly number[] };
 export type SceneGot = LayGot | Float32Array;
@@ -19,7 +28,7 @@ const LIMITS = { jobs: 1, bytes: 24e6, greets: true, from: 5 };
 /** What was settled for a sheet when it was laid last, by its id: sent along, so that a sheet that is laid anew on the same ground does not settle again. */
 const signs = new Map<string, string[]>();
 
-export function sceneBeside(count = settlers((globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator?.hardwareConcurrency ?? 4, battery().on()), make = (i: number): Worker => new Worker(new URL('./lay.worker.ts', import.meta.url), { type: 'module', name: `photo-lay-${i}` })): Workers {
+export function sceneBeside(count = settlers((globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator?.hardwareConcurrency ?? 4, battery().on(), littleMemory()), make = (i: number): Worker => new Worker(new URL('./lay.worker.ts', import.meta.url), { type: 'module', name: `photo-lay-${i}` })): Workers {
   const c = crew<SceneJob, SceneGot>(count, make, LIMITS), turns = new WeakMap<object, Turn<SceneGot>>();
   const sent = (job: SceneJob): { job: SceneJob; give: ArrayBuffer[] } => { const own = ownCopy(job); return { job: own, give: memoryOf(own) }; };
   return {
