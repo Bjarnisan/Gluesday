@@ -24,7 +24,7 @@ import { GroupRow } from './GroupRow';
 import { LayerThumb } from './LayerThumb';
 import { DUPLICATE_HINT, duplicateSelection, editLayers, KIND_LABEL, restackSelection } from './layerOps';
 import { dropPlan, dropZone, type DropPlan, type DropZone } from './dropPlan';
-import { Cell, FarRow, RowButton, RowName, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
+import { Cell, FarRow, RowButton, RowName, samePlaced, tellPlaces, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
 import {
   ancestorsToReveal,
   firstChildId,
@@ -80,7 +80,7 @@ interface RowProps {
 
 const rowPropsEqual = (a: RowProps, b: RowProps) =>
   sameForRow(a.layer, b.layer) &&
-  a.row === b.row &&
+  samePlaced(a.row, b.row) &&
   a.facts === b.facts &&
   a.dpi === b.dpi &&
   a.pick === b.pick &&
@@ -98,7 +98,7 @@ const labelOf = (l: Layer, row: VisibleRow): string => rowAriaLabel({ name: name
 
 const LayerRow = memo(function LayerRow(props: RowProps) {
   const { layer, row, pick } = props;
-  return props.whole ? <WholeLayerRow {...props} /> : <FarRow row={row} name={nameOf(layer)} label={labelOf(layer, row)} pick={pick} />;
+  return props.whole ? <WholeLayerRow {...props} /> : <FarRow row={row} name={nameOf(layer)} label={labelOf(layer, row)} pick={pick} thumb={<LayerThumb layer={layer} dpi={props.dpi} far faint={row.hidden} />} />;
 }, rowPropsEqual);
 
 function WholeLayerRow(props: RowProps) {
@@ -304,6 +304,7 @@ export function LayersPanel() {
   const parts = partsOf(shownRows.length, span, pins);
 
   // ---- focus ----
+  useLayoutEffect(() => tellPlaces(listRef.current, rows), [rows]);
   const rowEl = (id: ID): HTMLElement | null => (listRef.current?.querySelector(`[data-node-id="${CSS.escape(id)}"]`) as HTMLElement | null) ?? null;
   const isFar = (el: HTMLElement): boolean => el.classList.contains('lp-far');
   const focusRow = (id: ID | null): void => {

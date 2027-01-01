@@ -2195,13 +2195,13 @@ export class Engine {
   }
 
   /** The same frame as exportPng, ready to use as a picture: no PNG is written and read back. */
-  async exportBitmap(scale: number, as?: Project, quality: ExportQuality = 'final'): Promise<ImageBitmap> {
-    return (await this.exportCanvas(scale, quality, as)).transferToImageBitmap();
+  async exportBitmap(scale: number, as?: Project, quality: ExportQuality = 'final', edit?: (input: RenderInput) => RenderInput): Promise<ImageBitmap> {
+    return (await this.exportCanvas(scale, quality, as, null, edit)).transferToImageBitmap();
   }
 
   /** Only the card's own rectangle out of that picture, whatever lies around it: what the fire, the spill and the hands work on. */
-  async exportCard(scale: number, as: Project, quality: ExportQuality = 'final'): Promise<ImageBitmap> {
-    const shot = await this.exportBitmap(scale, as, quality);
+  async exportCard(scale: number, as: Project, quality: ExportQuality = 'final', edit?: (input: RenderInput) => RenderInput): Promise<ImageBitmap> {
+    const shot = await this.exportBitmap(scale, as, quality, edit);
     const [x, y] = layoutOf(this.asDrawn(as)).frameRect;
     if (!x && !y) return shot;
     return createImageBitmap(shot, Math.round(-x * scale), Math.round(-y * scale), Math.round(as.canvas.widthPx * scale), Math.round(as.canvas.heightPx * scale));

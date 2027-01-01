@@ -11,7 +11,7 @@
 import { useGpuAgain } from '../ui/useGpuAgain';
 import { watchGpu } from '../gpu/loss';
 import { useEffect, useRef, useState } from 'react';
-import { engine, type Engine } from '../engine/Engine';
+import { engine, layerMatrix, type Engine } from '../engine/Engine';
 import type { OffscreenEngine } from '../engine/offscreen';
 import { useStore } from '../state/store';
 import { pxPerMm } from '../model/units';
@@ -24,6 +24,7 @@ import { cardGrid, commit, skillNow } from './actions';
 import { cardGone, type CardGrid } from './grid';
 import { follow, handOf, shake } from './hand';
 import { MOST, type SimState } from './sim';
+import { remainsOf } from './remains';
 import { LiveView } from './view';
 import { matchHeld, Overlay } from './overlay';
 import { putAwayMatch } from './session';
@@ -53,6 +54,12 @@ async function underPicture(p: Project, widthPx: number, by: Engine): Promise<Im
   const { widthPx: W, heightPx: H } = p.canvas;
   const scale = Math.min(1, widthPx / W);
   return by.exportCard(scale, asRectangle({ ...p, finish: table ? p.finish : plain(p), layers: [], burn: allGone(W, H) }));
+}
+
+/** What is there still of each level when it has burnt away (remains.ts). */
+async function remainsIn(grid: CardGrid, widthPx: number, by: Engine): Promise<(ImageBitmap | null)[]> {
+  const p = asStraight(grid.project), scale = Math.min(1, widthPx / p.canvas.widthPx), finish = plain(p);
+  return remainsOf(p, grid.level, scale, (layers, edit) => by.exportCard(scale, { ...p, finish, layers }, 'final', edit), (l) => layerMatrix(l, undefined));
 }
 
 interface Fire {
@@ -137,8 +144,9 @@ export default function BurnLayer() {
         const by = await camera(grid.project);
         const levels = await picturesOf(grid, width, by);
         const under = await underPicture(grid.project, width, by);
+        const stays = await remainsIn(grid, width, by);
         if (gone || mine !== generation || fire) return;
-        view.setCard(grid, levels, under);
+        view.setCard(grid, levels, under, stays);
         repaint = true;
         states = new WeakMap([[grid.project, grid.sim.snapshot()]]);
         ready = grid;

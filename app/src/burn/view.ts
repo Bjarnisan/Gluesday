@@ -22,7 +22,7 @@ precision highp float;
 precision highp sampler2DArray;
 out vec4 o;
 // (arrays by level and textureLod throughout: the driver compiles this in a fraction of the time)
-uniform sampler2DArray cards, fields;
+uniform sampler2DArray cards, fields, ash;
 uniform sampler2D under, have, g, noise, rag, joins;
 uniform vec2 u_card;       // card size, mm
 uniform vec2 u_grid;       // size the grid covers, mm
@@ -31,7 +31,7 @@ uniform float u_ppm;       // canvas px per mm
 uniform float u_height;    // canvas height, px
 uniform vec3 u_flame;      // mm x, mm y, 0..1 lit
 uniform float u_time, u_calm;
-uniform int u_levels;
+uniform int u_levels, u_stays;  // u_stays: a bit for each level that leaves something (remains.ts), which is in ash
 const vec2 LIGHT = vec2(-0.57,-0.82);
 
 // value noise from a texture of random numbers (quicker to compile and to run than hashing)
@@ -136,12 +136,26 @@ void main(){
     emit = mix(vec3(1.0,0.22,0.02), vec3(1.0,0.75,0.3), smoothstep(0.55,1.0,ev))*ev*1.3;
   }
 
+  // a ball that drew together or the wires of a stem lie there still, where the rest of it has burnt away
+  for (int l=u_levels-1;l>=1;l--) {
+    bool own = has(l,m) > 0.5;
+    if (own && !burnt(l,m)) break;
+    if (((u_stays >> l) & 1) == 0) continue;
+    vec4 a = textureLod(ash, vec3(m/u_card, float(l)), 0.0);
+    // (a wire may have bent out of where the stem lay: seen as soon as that burns beside it)
+    if (a.a < 0.004 || (!own && S(l,m).g > 3.5)) continue;
+    float glow = clamp(S(l,m).b*1.6, 0.0, 1.0)*smoothstep(0.46,0.72, fbm(m*2.1 + vec2(0.0, u_time*0.35*(1.0-u_calm))));
+    col = a.rgb + col*(1.0-a.a); there = a.a + there*(1.0-a.a);
+    emit = emit*(1.0-a.a) + a.a*glow*vec3(1.1,0.35,0.06);
+    break;
+  }
+
   // (the flame's warm light on card and desk alike is the overlay's: burn/overlay.ts)
   col = min(col + emit*there, vec3(there));
   o = vec4(col, there);
 }`;
 
-const UNITS = ['cards', 'fields', 'under', 'have', 'g', 'joins', 'rag', 'noise'] as const;
+const UNITS = ['cards', 'fields', 'under', 'have', 'g', 'joins', 'rag', 'ash', 'noise'] as const;
 
 export class LiveView {
   readonly canvas = document.createElement('canvas');
@@ -153,6 +167,7 @@ export class LiveView {
   private lip = new Float32Array(0);
   private grid: CardGrid | null = null;
   private levels = 1;
+  private stays = 0;
   /** Holes per level when their distance field was last made. */
   private holes: number[] = [];
 
@@ -176,7 +191,7 @@ export class LiveView {
     gl.useProgram(this.prog);
     UNITS.forEach((name, unit) => {
       const t = gl.createTexture()!;
-      const kind = unit < 2 ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+      const kind = unit < 2 || name === 'ash' ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(kind, t);
       for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(kind, p, v);
@@ -202,8 +217,9 @@ export class LiveView {
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
   }
 
-  /** @param levels pictures of the card up to each stacking level (card first); `under`: what lies under the card. */
-  setCard(grid: CardGrid, levels: ImageBitmap[], under: ImageBitmap): void {
+  /** @param levels pictures of the card up to each stacking level (card first); `under`: what lies under the card; `stays`: by level, what is there still when
+   *  all of that has burnt (remains.ts). */
+  setCard(grid: CardGrid, levels: ImageBitmap[], under: ImageBitmap, stays: readonly (ImageBitmap | null)[] = []): void {
     const gl = this.gl;
     const { sim } = grid;
     this.grid = grid;
@@ -213,6 +229,12 @@ export class LiveView {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.textures[0]);
     gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, levels[0].width, levels[0].height, levels.length, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     levels.forEach((b, l) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, b.width, b.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, b));
+    this.stays = stays.reduce((bits, b, l) => (b && l < levels.length ? bits | (1 << l) : bits), 0);
+    const ash = UNITS.indexOf('ash'), some = !!this.stays;
+    gl.activeTexture(gl.TEXTURE0 + ash);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.textures[ash]);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, some ? levels[0].width : 1, some ? levels[0].height : 1, some ? levels.length : 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    stays.forEach((b, l) => b && l < levels.length && gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, b.width, b.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, b));
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.textures[2]);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, under);
@@ -302,6 +324,7 @@ export class LiveView {
     gl.uniform1f(at('u_time'), o.time);
     gl.uniform1f(at('u_calm'), o.calm ? 1 : 0);
     gl.uniform1i(at('u_levels'), this.levels);
+    gl.uniform1i(at('u_stays'), this.stays);
     gl.viewport(0, 0, o.width, o.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);

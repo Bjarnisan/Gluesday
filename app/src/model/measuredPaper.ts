@@ -20,18 +20,27 @@ const SHEETS: readonly { at: Rgb; f: Flecks }[] = [
   { at: [0.91, 0.37, 0], f: { perCm2: 11, paler: 0.22, darker: 0.2, share: 0.97, orange: 0, rough: 1.2 } },          // yellow-orange
 ];
 
-/** The flecks of a sheet of this colour: the measured sheets, each by how near its colour is (nearest counts by far the most). */
-export function flecksOf(colour: Rgb): Flecks {
+/**
+ * Fibres of another colour are in a sheet or they are not. With less than the first share of the blue sheet in a colour it has none of them, from the second on all
+ * that are due. Shared out like the rest, every colour got a few: about one fleck in two hundred on black was a bright orange fibre, two pale dots on a whole black sheet.
+ */
+const OTHER_FIBRE = [0.12, 0.5] as const;
+/** The flecks of a sheet of this colour: the measured sheets, each by how near its colour is (nearest counts by far the most). `strays`: the orange fibres as cards with measuredAs 1 have them. */
+export function flecksOf(colour: Rgb, strays = false): Flecks {
   const out: Flecks = { perCm2: 0, paler: 0, darker: 0, share: 0, orange: 0, rough: 0 };
-  let sum = 0;
+  let sum = 0, other = 0;
   for (const s of SHEETS) {
     // (in roots, near to how the eye spaces them: dark colours would else all be one)
     const d = s.at.reduce((n, v, i) => n + (Math.sqrt(Math.max(0, v)) - Math.sqrt(Math.max(0, colour[i]))) ** 2, 0);
     const w = 1 / (d * d + 1e-6);
     sum += w;
+    if (s.f.orange) other += w;
     for (const k of Object.keys(out) as (keyof Flecks)[]) out[k] += w * s.f[k];
   }
   for (const k of Object.keys(out) as (keyof Flecks)[]) out[k] /= sum;
+  if (strays) return out;
+  const t = Math.min(1, Math.max(0, (other / sum - OTHER_FIBRE[0]) / (OTHER_FIBRE[1] - OTHER_FIBRE[0])));
+  out.orange *= t * t * (3 - 2 * t);
   return out;
 }
 

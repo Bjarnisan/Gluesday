@@ -52,7 +52,7 @@ beforeEach(() => {
   drawn = [];
   r = Object.assign(Object.create(Three.prototype, { ready: { value: true } }), {
     host: { interacting: () => state.holding, building: () => state.building, requestRender: () => void drawn.push('again') }, builder, again: null, anew: null, held: null, lack: () => {}, sceneLight: () => ({ light: undefined }), sceneAsk: (i: RenderInput) => ({ input: i, key: keyOf(i), swell: null }), pose: undefined, want: { passes: 64, spread: true }, filing: false, gone: false, pending: null,
-    invalidate: () => {}, sheets: { dropSpare: () => {} }, flats: { dropSpare: () => {} }, dress: async () => {}, putOff: () => ({ later: undefined, note: (s: unknown) => s }),
+    invalidate: () => {}, sheets: { dropSpare: () => {} }, flats: { dropSpare: () => {} }, decals: { dropSpare: () => {} }, dress: async () => {}, putOff: () => ({ later: undefined, note: (s: unknown) => s }),
     scene: { key: keyOf(first), built: whole, scene: whole, epoch: 0, shapes: 0, from: first, raw: first },
   });
 });

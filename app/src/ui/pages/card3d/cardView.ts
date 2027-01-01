@@ -78,9 +78,11 @@ interface Live {
 }
 
 /** The page that is open as a flat card has it (the book bends it): made again when it has changed (its hot glue comes with `open`). */
-interface Flat { builder: SceneBuilder; of: string; scene: Scene3D | null; dented?: PageDent }
+interface Flat { builder: SceneBuilder; of: string; scene: Scene3D | null; dented?: PageDent; /** of a page that is not in the picture yet (provider.ready) */ next?: { of: string; scene: Scene3D }; /** whose turn the builder is: who finds another's here stops */ turn?: object }
 function* flattenedSteps(f: Flat, open: Scene3D, input: RenderInput, light: LightInfo): Generator<void, Scene3D> {
+  if (f.next?.of === open.version) Object.assign(f, f.next);
   if (!f.scene || f.of !== open.version) {
+    f.turn = {};
     const scene = yield* f.builder.buildSteps(input, { light, flat: true, dented: f.dented, later: () => {} });
     Object.assign(f, { of: open.version, scene });
   }
@@ -198,6 +200,18 @@ const provider = (v: Live): ScenePose => ({
   get layers() {
     const shown = openPage(v.project);
     return PAGE_IDS.filter((p) => p !== shown).flatMap((p) => v.inputs[p].layers);
+  },
+  *ready(scene, input, light) {
+    const { made } = v;
+    if (!made || !(made.book.crumple?.gentle || made.book.dents) || made.flat.of === scene.version) return;
+    // (the picture goes on asking for the page as it is; if it has to make it meanwhile, this is given up)
+    const { flat } = made, mine = (flat.turn = {}), steps = flat.builder.buildSteps(input, { light, flat: true, dented: flat.dented, later: () => {} });
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return void (flat.next = { of: scene.version, scene: r.value });
+      yield;
+      if (flat.turn !== mine) return void steps.return(undefined as never);
+    }
   },
   apply(scene, input, light) {
     if (!v.made || v.made.lightKey !== lightKeyOf(light) || (v.project.crease && !v.made.book.crumple)) unmake(v), (v.made = finish(makeSteps(v, scene, input, light)));

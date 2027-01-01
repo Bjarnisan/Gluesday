@@ -1045,6 +1045,12 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - **One changed thing in 3D paper** goes the same way (`anew.one`), with two differences: what is on its way is finished and shown before the next is begun (typing, a slider), and a
   hand that takes hold of a piece has it finished at once. `SceneBuilder` lays only those sheets anew whose ground differs (`Cached.rest`, `on`: all else in the key, and the cells under
   the sheet by name, as `layDown` noted them); a burnt edge is cut up by the plan kept from the last time (`burntSheet.ts` `CutPlan`).
+- **Made ready before a card is shown** (`ThreeRenderer.dressNow`, in slices): the films of tape and glue (`DecalPainter.ahead`, `FlatPainter.ahead`), what fire left on tape and the programs only
+  such a card needs (`filmsReady`), the looks and shapes of sheets, films and glue (`SheetSet.ahead`), and where each kept sum differs (`changedAhead`). three deletes a program with its last material:
+  `programShelf.ts` keeps one emptied material of each, up to 96. Hot glue that comes while an open card is made ready does not throw it away: it is shown, and built again with that in steps.
+- **Nothing keeps an earlier card**: a key that is kept names its objects and does not hold them (`Renderer.ts` `named`), a sum keeps of its card only what it compares (`sumMask.ts` `seenOf`), a
+  finished job is let go. The small pictures of the pages and of the history use the builds of the card on screen and it uses theirs (`LayerBuilder.borrowFrom`): same key, same build.
+  `tests/perf/changes3d.mjs --memory yes` tells what the page holds after each change, `--heap <change>` who holds it.
 - **A strip picture in 3D** has its scene built in steps when nothing else waits (`ThreeRenderer.readyFile`), its hot glue awaited from the workers (`follow.ts`), which is what a file
   presses itself. **The table in the look from the side** (`desk/ui/useTiltedDesk.ts`) is painted in steps, one painting at a time; `desk/ready.ts` has it made before the look begins.
 - **The torn edge of a card** is made beside the page for every view: `build/cardEdgeSoon.ts` asks a piece worker for the outline and its distances, and what calls `cardOutline` or `cardEdgeField`

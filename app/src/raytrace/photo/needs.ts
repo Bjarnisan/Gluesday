@@ -23,6 +23,7 @@ export const NEEDS = [
   'coat', // glossy papers
   'dots', // printed as dots
   'wool', // cotton wool
+  'pile', // felt
   'solid', // see-through bodies no matter is known for: threads of hot glue
   'leaf', // a card that does not lie flat: its pages have axes of their own
 ] as const;
@@ -55,6 +56,7 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
     if (m.paper?.lain) out.add('lain');
     if (m.coat) out.add('coat');
     if (m.print?.kind === 'screen') out.add('dots');
+    if (m.matter === 'felted') out.add('pile');
     if (m.leaf) out.add('leaf');
   }
   return out;
@@ -66,6 +68,7 @@ export const missing = (has: ReadonlySet<Need>, materials: readonly RtMaterial[]
 /** By paper, print, glue layer and tape, as the project file calls them. */
 const WORDS: Partial<Record<string, Need[]>> = {
   foil: ['foil'], glitter: ['chips'], 'glossy-photo': ['coat'], 'matte-photo': ['coat'], magazine: ['coat', 'dots'], newspaper: ['dots'], wrapping: ['coat', 'dots'], vellum: ['coat'],
+  felt: ['pile'],
   halftone: ['dots'], newsprint: ['dots'], riso: ['dots'],
   pva: ['clear'], 'hot-glue': ['clear'], 'glitter-glue': ['clear', 'chips'],
   masking: ['clear', 'crepe'], washi: ['clear', 'crepe'],

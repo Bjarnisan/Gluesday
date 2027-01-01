@@ -2,7 +2,7 @@
  * Small thumbnail of a layer: the built pieces' printed albedo, masked by the cut (fields.R > 0).
  * Redrawn only when the layer's build version changes. OWNER: panels/viewport agent.
  */
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { engine } from '../../engine/Engine';
 import type { BuiltLayer } from '../../build/types';
 import type { GlueLayer, GlueTypeId, Layer } from '../../model/types';
@@ -10,14 +10,17 @@ import { ShapeGlyph } from './shapeIcons';
 import { tapeSwatch } from './swatches';
 import { Icon } from '../kit';
 import { GlitterThumb } from '../../glitter/ui/glitterThumb';
+import { farThumb } from './farThumbs';
 
 const SIZE = 40;
 
 /** Cache of rendered thumbs by build version (cheap to re-mount rows). */
 const cache = new Map<string, HTMLCanvasElement>();
 
+const keyOf = (built: BuiltLayer, dpr: number, wide: boolean): string => `${built.version}@${dpr}${wide ? 'w' : ''}`;
+
 function drawBuilt(built: BuiltLayer, dpr: number, wide: boolean): HTMLCanvasElement {
-  const key = `${built.version}@${dpr}${wide ? 'w' : ''}`;
+  const key = keyOf(built, dpr, wide);
   const hit = cache.get(key);
   if (hit) return hit;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -121,8 +124,38 @@ function drawStretched(g: CanvasRenderingContext2D, src: HTMLCanvasElement, aspe
   g.restore();
 }
 
-/** `tint`: a flat shape of glitter paper is coloured here, as its built picture is the pale sheet under the flakes. */
-function PieceThumb(props: { layerId: string; wide?: boolean; aspect?: number; tint?: string }) {
+interface PieceThumbProps {
+  layerId: string;
+  wide?: boolean;
+  aspect?: number;
+  /** A flat shape of glitter paper is coloured here, as its built picture is the pale sheet under the flakes. */
+  tint?: string;
+  /** The piece is hidden: faint (in a row far from sight; a whole row does that itself). */
+  faint?: boolean;
+}
+
+/** Draws the piece as it is cut now; `bare`: only the empty picture, where it is not at hand and would take a while. True: it is there. */
+function drawPiece(c: HTMLCanvasElement, props: PieceThumbProps, bare: boolean): boolean {
+  const built = engine.builder.latest(props.layerId), dpr = Math.min(2, window.devicePixelRatio || 1);
+  c.width = SIZE * dpr;
+  c.height = SIZE * dpr;
+  if (!built) return true;
+  if (bare && !cache.has(keyOf(built, dpr, !!props.wide))) return false;
+  const g = c.getContext('2d')!;
+  if (props.faint) g.globalAlpha = 0.4;
+  drawStretched(g, drawBuilt(built, dpr, !!props.wide), props.aspect ?? 1);
+  g.globalAlpha = 1;
+  if (props.tint) {
+    g.save();
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = props.tint;
+    g.fillRect(0, 0, c.width, c.height);
+    g.restore();
+  }
+  return true;
+}
+
+function PieceThumb(props: PieceThumbProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [version, setVersion] = useState(() => engine.builder.latest(props.layerId)?.version ?? '');
   useEffect(() => {
@@ -131,34 +164,39 @@ function PieceThumb(props: { layerId: string; wide?: boolean; aspect?: number; t
       if (id === props.layerId) setVersion(built.version);
     });
   }, [props.layerId]);
-  useEffect(() => {
-    const built = engine.builder.latest(props.layerId);
+  // (one that was drawn before is there with its row: a row that comes into sight has its picture)
+  useLayoutEffect(() => {
     const c = ref.current;
-    if (!c) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    c.width = SIZE * dpr;
-    c.height = SIZE * dpr;
-    const g = c.getContext('2d')!;
-    g.clearRect(0, 0, c.width, c.height);
-    if (!built) return;
+    if (!c || drawPiece(c, props, true)) return;
     // let the frame settle before the CPU work
     const t = setTimeout(() => {
       try {
-        drawStretched(g, drawBuilt(built, dpr, !!props.wide), props.aspect ?? 1);
-        if (props.tint) {
-          g.save();
-          g.globalCompositeOperation = 'source-atop';
-          g.fillStyle = props.tint;
-          g.fillRect(0, 0, c.width, c.height);
-          g.restore();
-        }
+        drawPiece(c, props, false);
       } catch {
         /* ignore */
       }
     }, 0);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, props.layerId, props.wide, props.aspect, props.tint]);
   return <canvas ref={ref} className="lp-thumb-canvas" style={{ width: SIZE, height: SIZE }} />;
+}
+
+/** The same in a row far from sight: drawn when there is time (farThumbs.ts). */
+function FarPieceThumb(props: PieceThumbProps) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(
+    () =>
+      farThumb(props.layerId, () => {
+        const c = ref.current, sign = c?.nextElementSibling;
+        if (c) drawPiece(c, props, false);
+        // (the sign of a shape goes when its picture is there)
+        if (sign && engine.builder.latest(props.layerId)) (sign as SVGElement).style.display = 'none';
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.layerId, props.wide, props.aspect, props.tint, props.faint],
+  );
+  return <canvas ref={ref} className="lp-thumb-canvas" width={SIZE} height={SIZE} />;
 }
 
 /** Colour of a dried smear of each paintable glue in the thumbnail. */
@@ -215,8 +253,8 @@ function GlueThumb(props: { layer: GlueLayer; dpi: number }) {
   );
 }
 
-function ThumbImpl(props: { layer: Layer; dpi: number }) {
-  const l = props.layer;
+function ThumbImpl(props: { layer: Layer; dpi: number; far?: boolean; faint?: boolean }) {
+  const l = props.layer, Piece = props.far ? FarPieceThumb : PieceThumb;
   if (l.kind === 'tape') {
     return (
       <span className="lp-thumb lp-thumb-tape">
@@ -237,8 +275,8 @@ function ThumbImpl(props: { layer: Layer; dpi: number }) {
   const paper = l.kind === 'image' ? l.look.paper : undefined;
   const tint = paper?.type === 'glitter' && paper.printMode === 'silhouette' ? (paper.tint ?? undefined) : undefined;
   return (
-    <span className="lp-thumb">
-      <PieceThumb layerId={l.id} wide={l.kind === 'text' || !!tint} aspect={l.transform.aspect} tint={tint} />
+    <span className={props.faint ? 'lp-thumb is-faint' : 'lp-thumb'}>
+      <Piece layerId={l.id} wide={l.kind === 'text' || !!tint} aspect={l.transform.aspect} tint={tint} faint={props.faint} />
       {l.kind === 'shape' && !l.look.paper?.sheetId && !engine.builder.latest(l.id) && <ShapeGlyph kind={l.shape} size={26} color={l.fill.kind === 'color' ? l.fill.color : undefined} />}
     </span>
   );

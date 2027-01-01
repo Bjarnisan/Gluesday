@@ -20,17 +20,37 @@
 .lp-tree .lp-row.lp-ghost[data-state='closing'] { animation: lp-row-out var(--pk-motion-out) ease-in both; }
 /* (the lp-row-out keyframes live in kit.css: this file only holds rules scoped to the tree) */
 @media (prefers-reduced-motion: reduce) { .lp-tree .lp-row.lp-ghost[data-state='closing'] { animation: none; } }
-/* rows far from sight (listWindow.ts), a stretch of them in one block: slips of the height of a row with the name where it stands on a whole
-   row. Seen only when the list is rolled faster than the page can follow: no shadow, no cut corners. Each slip is painted by itself, so that
-   a list that rolls has only those to paint that change. (No `content-visibility`: what is passed over is missing for a picture when it comes
-   near, and no screen reader is told of it) */
+/* rows far from sight (listWindow.ts), a stretch of them in one block: slips of the height of a row with the small picture and the name where
+   they stand on a whole row. Seen only while the list flies: no shadow, no cut corners. (No `content-visibility`: what is passed over is missing
+   for a picture when it comes near, and no screen reader is told of it.)
+   Nothing in them may be clipped, placed or faint by itself (`overflow`, `position`, `opacity`; the tilt of a strip of tape is the one exception): each is a step of
+   its own in the browser's painting, the slips then came to lie in several layers, and a strip that came into sight was missing until all of them
+   were painted. So a block is one layer, painted ahead while nothing else is to be done, and a name too long runs on where the buttons are. */
 .lp-tree .lp-block { flex: none; overflow: clip; contain: strict; }
+/* (only while the pointer is over the list, as it is for the wheel and the bar: a layer more to look after made every undo 3 ms longer) */
+.lp-tree:hover .lp-block { will-change: transform; }
 .lp-tree .lp-far {
-  height: 50px; margin-bottom: 3px; box-sizing: border-box; overflow: clip; white-space: nowrap; cursor: pointer;
-  padding: 0 88px 0 calc(77px + var(--lp-depth, 0) * 10px); font-size: 15px; line-height: 37px;
-  background: var(--pk-slip, var(--ui-chip)); color: var(--ui-chip-ink);
+  height: 50px; margin-bottom: 3px; box-sizing: border-box; white-space: nowrap; cursor: pointer;
+  padding: 0 0 0 calc(13px + var(--lp-depth, 0) * 10px); font-size: 15px; line-height: 37px;
+  /* (its paper, and where the eye and the lock come two pieces of it a little darker) */
+  --far: var(--pk-slip, var(--ui-chip)); --spot: linear-gradient(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.05));
+  background: var(--spot) right 52px top 11px / 26px 26px no-repeat, var(--spot) right 8px top 11px / 26px 26px no-repeat, linear-gradient(var(--far), var(--far));
+  color: var(--ui-chip-ink);
 }
-.lp-tree.has-groups .lp-far { padding-left: calc(104px + var(--lp-depth, 0) * 10px); }
+.lp-tree.has-groups .lp-far { padding-left: calc(40px + var(--lp-depth, 0) * 10px); }
+/* (the sheet and the rail of a group, and the note paper of what is picked, as on a whole row) */
+.lp-tree .lp-far:not([aria-level='1']) {
+  --far: rgba(0, 0, 0, 0.09); background-color: rgba(255, 255, 255, 0.35);
+  border-left: 4px solid color-mix(in srgb, var(--ui-accent, #b3202a) 60%, transparent); padding-left: calc(36px + var(--lp-depth, 0) * 10px);
+}
+.lp-tree .lp-far[aria-selected='true'] { --far: var(--ui-note, #fff6a8); color: var(--ui-note-ink, #2b2119); }
+.lp-tree .lp-far .lp-thumb { float: left; margin: 5px 24px 0 0; line-height: 1; }
+.lp-tree .lp-far .lp-thumb, .lp-tree .lp-far .lp-thumb .shape-glyph { position: static; }
+/* (a piece that was never cut has a sign in place of its picture, in the middle of it) */
+.lp-tree .lp-far .lp-thumb .shape-glyph { flex: none; margin: 0 7px 0 -33px; }
+.lp-tree .lp-far .lp-thumb.is-faint { background: none; fill-opacity: 0.4; stroke-opacity: 0.4; }
+.lp-tree .lp-far .lp-thumb .lp-tape-strip { opacity: 1; box-shadow: none; }
+.lp-tree .lp-far .lp-thumb-canvas { width: 40px; height: 40px; }
 .lp-tree .lp-grip { flex: none; }
 /* the name, and under it how the piece is held: the whole width is the name's */
 .lp-tree .lp-words { flex: 1 1 0; min-width: 0; height: 48px; display: flex; flex-wrap: wrap; align-content: center; gap: 1px 3px; overflow: hidden; }

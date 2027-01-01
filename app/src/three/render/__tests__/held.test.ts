@@ -21,7 +21,7 @@ function hand() {
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const r: any = Object.assign(Object.create(ThreeRenderer.prototype), {
         host: { interacting: () => state.holding }, builder, hands: new SceneBuilder(), wholeMs: 0, behind: new WeakSet(), again: null, held: null, pose: undefined,
-        want: { passes: 64, spread: true }, filing: false, gone: false, pending: null, invalidate: () => {}, sheets: { dropSpare: () => {} }, flats: { dropSpare: () => {} }, dressNow: async () => {},
+        want: { passes: 64, spread: true }, filing: false, gone: false, pending: null, invalidate: () => {}, sheets: { dropSpare: () => {} }, flats: { dropSpare: () => {} }, decals: { dropSpare: () => {} }, dressNow: async () => {},
         putOff: () => ({ later: undefined, note: (s: unknown) => s }),
         scene: { key: keyOf(first), built, scene: built, epoch: 0, from: first },
       });

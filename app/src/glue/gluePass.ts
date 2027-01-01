@@ -1264,6 +1264,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       }
     },
 
+    tapeReady(layer: TapeLayer, pxPerMm: number) {
+      return layer.burn && burnsAsPaper(layer) ? (tapeFire ??= new TapeFire(kit, hotAnew)).ready(layer.id, layer.burn, hexToRgb(layer.color), pxPerMm) : null;
+    },
+
     drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer) {
       if (!GLUE_TYPE_ID[layer.glue] || !layer.strokes.length) return;
       enter();

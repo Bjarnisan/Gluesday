@@ -108,7 +108,7 @@ const slider = async (label, tab) => {
 
 /** name, what is made ready (not counted), what is counted. */
 const JOBS = [
-  ['one picked', async () => { await page.evaluate(() => window.__store.getState().select([])); }, () => rowClick('s149')],
+  ['one picked', async () => { await page.evaluate(() => { window.__store.getState().select([]); document.querySelector('.lp-tree').scrollTop = 0; }); await page.waitForSelector('.lp-row[data-node-id="s149"]'); }, () => rowClick('s149')],
   ['another picked', () => rowClick('s149'), () => rowClick('s148')],
   ['drag, 60 steps', async () => {
     await page.evaluate(() => window.__store.getState().select(['s149']));
@@ -129,7 +129,8 @@ const JOBS = [
     await (await slider('Skill', 'layers')).focus();
     await pause();
   }, async () => { for (let i = 0; i < 10; i++) { await key('ArrowRight'); await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok()))); } }],
-  ['group folded', null, () => page.evaluate(() => document.querySelector('.lp-row[data-node-id="g1"] .lp-cell-caret button').click())],
+  // (its row is whole only in and near sight: ui/panels/listWindow.ts)
+  ['group folded', async () => { await page.evaluate(() => document.querySelector('.lp-tree [data-node-id="g1"]').scrollIntoView({ block: 'center' })); await page.waitForSelector('.lp-row[data-node-id="g1"] .lp-cell-caret button'); }, () => page.evaluate(() => document.querySelector('.lp-row[data-node-id="g1"] .lp-cell-caret button').click())],
   ['group unfolded', null, () => page.evaluate(() => document.querySelector('.lp-row[data-node-id="g1"] .lp-cell-caret button').click())],
   ['skill of the card', async () => { await page.evaluate(() => window.__store.getState().select([])); await slider('Skill', 'style'); }, () => page.evaluate(async () => (await import('/src/state/pieceDefaults.ts')).setPieceDefault('skill', window.__store.getState().project.pieceDefaults?.skill === 0.8 ? 0.3 : 0.8))],
   ['the same, list seen', async () => { await page.evaluate(() => window.__store.getState().setUi({ rightTab: 'layers' })); await pause(600); }, () => page.evaluate(async () => (await import('/src/state/pieceDefaults.ts')).setPieceDefault('skill', window.__store.getState().project.pieceDefaults?.skill === 0.8 ? 0.3 : 0.8))],
