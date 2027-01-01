@@ -71,7 +71,7 @@ import { bendOver, lowUnder, paperOver, RUBBED, RUBBED_BEND } from '../../craftb
 import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
-import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, holdingEdge, marksOver, thinSteps, type Curl, type PlanKept } from './burntSheet';
+import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, holdingEdge, marksOver, thinSteps, type Curl, type Fire, type PlanKept } from './burntSheet';
 import { addFuzz, FELT_RIM_MM, feltRound, isFelt } from './feltRim';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
@@ -615,12 +615,32 @@ export class SceneBuilder {
    * on the one with it, last used first. A build keeps its own (Land), whatever another card's build in between keeps here. */
   private bares: { key: string; z: Float32Array }[] = [];
 
+  /** The card's own burnt edge, as long as it is the same one: made for the page that was built last, and given up with its meshes. */
+  private singed: Singed | null = null;
+  /** What fire took of the card (firedBy); how far all is from its burnt edge is kept. */
+  private firedCard(project: Project, W: number, H: number): ReturnType<typeof firedBy> {
+    const of = cardEdgeTool(project) === 'burned' ? edgeName(project, W, H) : null;
+    if (of === null) this.singed = null;
+    else if (this.singed?.of !== of) this.singed = { of, edge: cardEdge(project, W, H) };
+    return firedBy(project, W, H, this.singed?.edge);
+  }
+  /** The card's picture browned along that edge (singedCard). */
+  private *singedFor(W: number, H: number, edge: Fire, shaped: boolean, colour: string): Generator<void, Picture> {
+    const kept = this.singed!, name = `${shaped} ${colour}`;
+    if (kept.picture?.name === name) return kept.picture.made;
+    const made = yield* this.inParts(singedCard(W, H, edge, shaped, colour));
+    // (meanwhile another card may have been built here)
+    if (this.singed?.of === kept.of) this.singed = { ...kept, picture: { name, made } };
+    return made;
+  }
+
   /** Begins with what another builder has made so far: that one goes on with its own. (Nothing in these is written to, only put in the place of another.) */
   startFrom(other: SceneBuilder): this {
     this.tris = new Map(other.tris);
     this.meshes = new Map(other.meshes);
     this.plans = new Map(other.plans);
     this.bares = [...other.bares];
+    this.singed = other.singed;
     return this;
   }
 
@@ -907,16 +927,14 @@ export class SceneBuilder {
           let key = first ? '' : keyOf();
           // (something near it is another, which mostly changes nothing under this very sheet: then it lies as it lay. In a photo a sheet asks the others for more)
           const rest = photo ? undefined : named();
-          // (long fibres sink down beside the sheet, pads stand on what is under it, covered or not)
-          // (as far as its own fibres go, and a pad may stick out a little: a piece that is moved further off leaves it as it lies)
+          // (long fibres sink down beside the sheet, pads stand on what is under it, covered or not: as far as its own fibres go, and a pad may stick out a little: a piece that is moved further off leaves it as it lies)
           const beside = (m: Mesh3D): string => {
             if (rest === undefined || !(hairs || raise >= RAISED_MM) || !m.index.length) return '';
             const [x0, y0, x1, y1] = boxOf(m), out = raise >= RAISED_MM ? 0.5 : 0;
             return ` ${groundName(supportUnder(land.ground, x0 - out, y0 - out, x1 + out, y1 + out, () => true).z)}`;
           };
           const on = hit?.cover && groundName(supportUnder(land.ground, box.x0, box.y0, box.x1, box.y1, hit.cover).z) + beside(hit.value.mesh);
-          // (all about it is called as it was and still it lies on another ground: the edge of a sheet beside it reaches under its rim, half a cell past its outline. That one is
-          // not among those below, whose boxes touch this one)
+          // (all about it is called as it was and still it lies on another ground: the edge of a sheet beside it reaches under its rim, half a cell past its outline)
           const sunk = !!hit?.cover && hit.key === key && hit.on !== on;
           if (hit?.cover && hit.key !== key && hit.rest === rest && hit.on === on) this.meshes.set(spec.id, (hit = { ...hit, key, version: hit.version ?? String(hashSeed(hit.key)) }));
           if (!hit || hit.key !== key || sunk) {
@@ -1607,7 +1625,7 @@ export class SceneBuilder {
       const tri = (yield* this.triFor(spec))!;
       hit = { key, value: { mesh: yield* this.inParts(this.folds ? sheetMesh(tri, spec, makeGrid(0, -H, W, 0, 0, 2), this.folds.z) : sheetMesh(tri, spec, under, undefined, this.keptOf(spec, true)?.z)), top: null } };
       // (a card whose own edge was burnt, made since fire takes the sides too: char along that edge, not the core)
-      const burnt = !this.photo && project.burnedAs && cardEdgeTool(project) === 'burned' ? firedBy(project, W, H).burntEdge : undefined;
+      const burnt = !this.photo && project.burnedAs && cardEdgeTool(project) === 'burned' ? this.firedCard(project, W, H).burntEdge : undefined;
       if (project.burn || burnt) sidesFrom(hit.value.mesh, burnt ? (u, v) => (burnt(u, v) < 0.6 ? 1 : own(u, v)) : own, project.burn ? fireDistance(spec.rings, own) : undefined);
       this.meshes.set('card', hit);
     }
@@ -1623,12 +1641,13 @@ export class SceneBuilder {
     const material: SheetMaterial = {
       paper, thicknessMm: thick, faceColor: face, coreColor: core, backColor: back, ownColour: colouredThrough(paper, !!img),
       albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: lines ? tornBand(paper) : 0,
-      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...firedBy(project, W, H),
+      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...this.firedCard(project, W, H),
       ...(project.burnedAs && cardEdgeTool(project) === 'burned' ? { freshEdge: true } : {}),
       folds: this.cardFolds(project, W, H, spec.grain),
     };
     // (3D paper has no shader that draws a burnt edge, as Standard does: it is painted into the card's picture)
-    if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = yield* this.inParts(singedCard(W, H, material.burntEdge, !!project.background.shape, bg.color));
+    if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = yield* this.singedFor(W, H, material.burntEdge, !!project.background.shape, bg.color);
+    else if (!this.photo && this.singed?.picture) this.singed = { of: this.singed.of, edge: this.singed.edge };
     const { painted: marks } = this;
     if (marks && picture) {
       const painted = printedPicture(img!, picture.offset, picture.scale, W, H, marks);
@@ -2487,15 +2506,25 @@ function byHole(piece: BuiltPiece, F: Frame): (x: number, y: number) => number {
 }
 const byEdge = (burntEdge: (x: number, y: number) => number): Pick<SheetMaterial, 'charred' | 'burntEdge'> => ({ charred: burntEdge, burntEdge });
 
-/** What fire took of the card: holes, and its whole edge when that was burnt (all but the fold). */
-export function firedBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred' | 'burntEdge'> {
-  const { charred } = charredBy(project, W, H);
-  if (cardEdgeTool(project) !== 'burned') return charred ? { charred } : {};
+/** A card's burnt edge as a builder keeps it: what it is known by (edgeName), how far a spot is from it, and the card's picture with its brown, by what that goes by besides. */
+interface Singed { of: string; edge: Fire; picture?: { name: string; made: Picture } }
+/** All that cardEdge() goes by: the size of the card, its outline, and which side of it is the fold. */
+function edgeName(project: Project, W: number, H: number): string {
+  const leaf = leafOf(project);
+  return [W, H, rimOf(project)?.key ?? '', leaf ? `${leaf.fold} ${leaf.page}` : ''].join('|');
+}
+/** How far a spot is from the edge of a card that was burnt all round, but for the fold. */
+function cardEdge(project: Project, W: number, H: number): Fire {
   const leaf = leafOf(project), far = leaf && (leaf.page === 'inside-left' || (leaf.fold === 'side' && leaf.page === 'back'));
   const past = (x: number, y: number): [number, number] | null => (!leaf ? null
     : leaf.fold === 'top' ? (far ? (y < FOLD_MM - H ? [x, -H - PAST_MM] : null) : y > -FOLD_MM ? [x, PAST_MM] : null)
       : far ? (x > W - FOLD_MM ? [W + PAST_MM, y] : null) : x < FOLD_MM ? [-PAST_MM, y] : null);
-  const edge = edgeFire(rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]], past);
+  return edgeFire(rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]], past);
+}
+/** What fire took of the card: holes, and its whole edge when that was burnt. `edge`: the answer of cardEdge(), if it is known. */
+export function firedBy(project: Project, W: number, H: number, edge: Fire = cardEdge(project, W, H)): Pick<SheetMaterial, 'charred' | 'burntEdge'> {
+  const { charred } = charredBy(project, W, H);
+  if (cardEdgeTool(project) !== 'burned') return charred ? { charred } : {};
   return charred ? { charred: (x, y) => Math.min(charred(x, y), edge(x, y)), burntEdge: edge } : byEdge(edge);
 }
 
