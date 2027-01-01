@@ -27,7 +27,7 @@ function sources(glue: 'pva' | 'tape-corners'): PieceSource[] {
 }
 
 /** Exact byte content (fields as raw float bits). */
-const bytes = (a: ArrayBufferView | null) => (a ? Array.from(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).join(',') : null);
+const bytes = (a: ArrayBufferView | null) => (a ? new Uint8Array(a.buffer, a.byteOffset, a.byteLength).slice() : null);
 
 function sig(p: BuiltPiece) {
   return {

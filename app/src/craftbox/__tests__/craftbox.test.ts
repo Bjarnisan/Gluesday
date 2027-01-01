@@ -59,7 +59,8 @@ describe('picking', () => {
  */
 function visibleBox(s: Sprite, ppm: number): number[] {
   const CELL = 0.5;
-  const sum = new Map<string, number>();
+  // (a square's number: its row and column in one, both within 10 m of the middle)
+  const sum = new Map<number, number>(), WIDE = 40009, MID = 20000;
   const spread = (a: number, b: number) => {
     const out: [number, number][] = [];
     for (let c = Math.floor(a / CELL); c * CELL < b; c++) out.push([c, Math.min(b, (c + 1) * CELL) - Math.max(a, c * CELL)]);
@@ -69,12 +70,15 @@ function visibleBox(s: Sprite, ppm: number): number[] {
     const a = s.alb[4 * i + 3] / 255;
     if (!a) continue;
     const x = s.x0 + (i % s.w), y = s.y0 + Math.floor(i / s.w);
-    for (const [cx, w] of spread(x / ppm, (x + 1) / ppm)) for (const [cy, h] of spread(y / ppm, (y + 1) / ppm)) sum.set(`${cx},${cy}`, (sum.get(`${cx},${cy}`) ?? 0) + a * w * h);
+    for (const [cx, w] of spread(x / ppm, (x + 1) / ppm)) for (const [cy, h] of spread(y / ppm, (y + 1) / ppm)) {
+      const k = (cx + MID) * WIDE + cy + MID;
+      sum.set(k, (sum.get(k) ?? 0) + a * w * h);
+    }
   }
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [key, v] of sum) {
     if (v < 0.15 * CELL * CELL) continue;
-    const [cx, cy] = key.split(',').map(Number);
+    const cx = Math.floor(key / WIDE) - MID, cy = (key % WIDE) - MID;
     box[0] = Math.min(box[0], cx * CELL), box[1] = Math.min(box[1], cy * CELL);
     box[2] = Math.max(box[2], (cx + 1) * CELL), box[3] = Math.max(box[3], (cy + 1) * CELL);
   }

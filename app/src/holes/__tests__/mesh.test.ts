@@ -49,9 +49,26 @@ function areaOf(tris: P3[][]): number {
   }
   return sum;
 }
+/** The triangles that reach into each square of 2 mm, in their order: a spot is then looked for in its own square only. */
+const squares = new WeakMap<P3[][], Map<number, P3[][]>>(), place = (x: number, y: number): number => Math.floor(y / 2) * 10007 + Math.floor(x / 2);
+function byPlace(tris: P3[][]): Map<number, P3[][]> {
+  const had = squares.get(tris);
+  if (had) return had;
+  const at = new Map<number, P3[][]>();
+  for (const t of tris) {
+    const [[ax, ay], [bx, by], [cx, cy]] = t, y1 = Math.floor(Math.max(ay, by, cy) / 2), x1 = Math.floor(Math.max(ax, bx, cx) / 2);
+    for (let j = Math.floor(Math.min(ay, by, cy) / 2); j <= y1; j++) for (let i = Math.floor(Math.min(ax, bx, cx) / 2); i <= x1; i++) {
+      const k = j * 10007 + i, there = at.get(k);
+      if (there) there.push(t);
+      else at.set(k, [t]);
+    }
+  }
+  squares.set(tris, at);
+  return at;
+}
 /** How high it lies at a spot; null: a hole. */
 function heightAt(tris: P3[][], x: number, y: number): number | null {
-  for (const [a, b, c] of tris) {
+  for (const [a, b, c] of byPlace(tris).get(place(x, y)) ?? []) {
     const u = -turn(b, c, x, y), v = -turn(c, a, x, y), w = -turn(a, b, x, y);
     if (u >= 0 && v >= 0 && w >= 0 && u + v + w > 0) return (u * a[2] + v * b[2] + w * c[2]) / (u + v + w);
   }

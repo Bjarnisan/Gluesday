@@ -301,6 +301,12 @@ function halfSize(l: Layer, pxPerMm: number): Vec2 {
   }
 }
 
+/** The four corners of a piece's box as it lies on the card, `more` px larger on every side. */
+export function pieceBox(l: Layer, pxPerMm: number, more = 0): Vec2[] {
+  const [w, h] = halfSize(l, pxPerMm), c = Math.cos(l.transform.rotation), s = Math.sin(l.transform.rotation), x = w + more, y = h + more;
+  return ([[-x, -y], [x, -y], [x, y], [-x, y]] as const).map(([u, v]) => [l.transform.x + u * c - v * s, l.transform.y + u * s + v * c]);
+}
+
 /** (its arch lies past its feet, on one side of them only; the box is taken even on both) */
 function handleBox(l: CraftLayer, pxPerMm: number, sx: number, sy: number): Vec2 {
   const h = l.handle!, a = l.path![0], b = l.path![l.path!.length - 1], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, out = (1.12 * h.heightMm * Math.sin((h.lean * Math.PI) / 180) + Math.sign(h.lean) * l.sizeMm) * pxPerMm, wide = 1.5 * l.sizeMm * pxPerMm;

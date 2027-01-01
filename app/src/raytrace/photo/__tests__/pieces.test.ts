@@ -132,7 +132,7 @@ function tracer(W: number, H: number, msPerDot: (n: number) => number, dies = In
   };
   const gone = (): Promise<never> => Promise.reject(new DOMException('A valid external Instance reference no longer exists.', 'AbortError'));
   const device = {
-    lost: new Promise((r) => (lose = r)), createSampler: () => ({}), createTexture: () => ({ createView: () => ({}), destroy: () => undefined }), createCommandEncoder: encoder, destroy: () => undefined,
+    lost: new Promise((r) => (lose = r)), addEventListener: () => undefined, createSampler: () => ({}), createTexture: () => ({ createView: () => ({}), destroy: () => undefined }), createCommandEncoder: encoder, destroy: () => undefined,
     createBindGroup: ({ entries }: { entries: { resource: { buffer?: Fake } }[] }) => entries.map((e) => e.resource.buffer),
     createBuffer: ({ size }: { size: number }) => {
       const data = new ArrayBuffer(size);

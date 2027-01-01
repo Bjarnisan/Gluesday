@@ -798,6 +798,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return f;
   }
 
+  /** (a film painted while something is still on its way is painted again when that is there: flat.ts `early`) */
+  protected override burnLater(): boolean {
+    return this.deferFullPiece;
+  }
+
   protected override keepsParts(): boolean {
     return false;
   }

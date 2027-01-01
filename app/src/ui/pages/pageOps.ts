@@ -4,6 +4,7 @@ import { flattenCard, foldCard, openPage, PAGE_IDS, PAGE_PARTS, pageContent, pag
 import type { ID, Project } from '../../model/types';
 import { keepInHand } from '../../desk/session';
 import { endCoalesce, useStore } from '../../state/store';
+import { finishNow } from '../../state/unfinished';
 import { cloneLayer } from '../panels/layerOps';
 import { confirmBox } from '../project/overlays';
 
@@ -11,6 +12,7 @@ const st = () => useStore.getState();
 
 /** Turns to a page. Not an edit: no undo step, and a saved card stays saved. */
 export function showPage(page: PageId): void {
+  finishNow(); // (it writes the card itself)
   const p = st().project;
   if (!p.opening || openPage(p) === page) return;
   endCoalesce();

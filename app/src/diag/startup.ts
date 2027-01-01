@@ -4,7 +4,7 @@
  *   previous session closed normally (or diagnostics not installed: the test bench)
  *       → today's corner note "Unsaved work found!" (restoreAutosaveIfAny), if there is unsaved work;
  *         else "Open your last card?" (project/lastCardQuestion.ts), if there is one
- *   previous session crashed
+ *   previous session crashed, or the last two starts were cut short in their first seconds (diag/startMark.ts)
  *       → step 1, the crash note, about the crashed window's OWN card (diag/crashCard.ts): restore
  *         the card / the earlier copy / start fresh (keeps the autosave) / throw it away (confirmed)
  *         / reopen the saved card by name (crashed while clean)
@@ -20,6 +20,7 @@
  */
 import { formatTs, log } from './log';
 import { previousCrash, type CrashReport } from './session';
+import { lastStarts, withMark } from './startMark';
 import { crashNoteCards, noteLead, noteSessionCard } from './crashCard';
 import { SAVED_CARD_PEEK_TIMEOUT_MS } from '../project/history/format';
 import { claimRestoreOffer, confirmReplaceForRestore, discardRecovery, getRecoveryDetails, getRecoveryHistory, getRecoveryInfo, offerRestoreNote, restoreAutosaveIfAny, restoreRecoveryNow, workAheadOnOffered } from '../project/autosave';
@@ -45,6 +46,9 @@ async function run(): Promise<boolean> {
   let crash: CrashReport | null = null;
   try {
     crash = await previousCrash();
+    // (killed in its first seconds a start leaves only its mark: the second in a row is told here)
+    const starts = await lastStarts();
+    crash = crash ? withMark(crash, starts.known) : starts.crash;
   } catch {
     crash = null;
   }
@@ -83,7 +87,9 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
     { lastAutosaveAt: s.lastAutosaveAt ? formatTs(s.lastAutosaveAt).slice(0, 19) : null, project: s.project ?? null, lastError: s.lastError ?? null, others: crash.others },
   );
   const details = await getRecoveryDetails();
-  const own = crashNoteCards(details, s);
+  // (killed while it restored a card: the autosave still bears the name of the session before)
+  const owner = s.restoredFrom && (details.card ?? details.earlier)?.session === s.restoredFrom ? { ...s, id: s.restoredFrom } : s;
+  const own = crashNoteCards(details, owner);
   const { unrelated } = own;
   let { card, earlier, savedCard } = own;
   const sp = s.project;
@@ -92,7 +98,7 @@ async function crashFlow(crash: CrashReport): Promise<boolean> {
   const marker = s.step ?? null;
   const ctx: CrashContext = { loop: crash.loop, stoppedAt: crash.stoppedAt, crashKind: typeof s.crashedAt === 'number' ? 'render' : 'process' };
   const recSummary = card ? await getRecoveryHistory('recovery') : null;
-  const subject: CrashSubject = crashSubject(marker, recSummary, s.id, sp);
+  const subject: CrashSubject = crashSubject(marker, recSummary, owner.id, sp);
   const lead = noteLead(subject, { card, earlier, unrelated, details, marker, recordCard: recSummary?.card ?? null });
   card = lead.card;
   earlier = lead.earlier;

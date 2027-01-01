@@ -8,6 +8,7 @@ import { Setting } from '../level/Setting';
 import { Section } from '../panels/controls';
 import { cardIsDark, setBehind, setBehindView, setCandle, setCandleLight, setTissue, startWindow, thinnerHelps, makeCardThin } from './ops';
 import './candle.css';
+import { useWho } from '../panels/who';
 
 export function CandleSetting() {
   const candle = useStore((s) => s.project.candle);
@@ -64,10 +65,11 @@ export function BehindSection(props: { layers: Layer[] }) {
   const { layers } = props;
   const view = useStore((s) => s.ui.behindView);
   const on = layers.every(isBehind);
+  const who = useWho(layers);
   return (
     <Section title="Behind the card" id="behind" level={on ? 'simple' : 'all'} sectionChanged={on} className="pp-behind">
       <Setting level={on ? 'simple' : 'more'} changed={on}>
-        <Toggle label="Glue behind the card" checked={on} onChange={(v) => setBehind(layers.map((l) => l.id), v)} hint="A secret: by day nobody sees it. With a candle behind the card it shows through thin paper and in windows." />
+        <Toggle label="Glue behind the card" checked={on} onChange={(v) => setBehind(who(), v)} hint="A secret: by day nobody sees it. With a candle behind the card it shows through thin paper and in windows." />
         {on && (
           <Button size="sm" active={view} onClick={() => setBehindView(!view)}>
             {view ? 'Back to the front' : 'Look behind the card'}

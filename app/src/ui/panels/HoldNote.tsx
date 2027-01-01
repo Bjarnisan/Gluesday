@@ -8,19 +8,20 @@
  * behind it is "Stuck down with" in the Glue section, and the word Glue is a link to it.
  */
 import type { Layer, Project, TapeHolds } from '../../model/types';
-import { holdsOf, tapedSetOf } from '../../model/tapeHold';
+import { holdsOf } from '../../model/tapeHold';
 import { looseCrossed } from './crossing';
 import { fixPieces, liftStrips, liftTape, loosenPieces } from './holdActions';
 import { isStickable, moveNote, pieceHold } from './holdState';
 import { GLUE_JUMP, jumpToSection } from './JumpStrip';
 import { storedMode } from '../../state/mode';
+import { tapedMap } from '../../state/tapedMap';
 
 export function HoldNote({ project, layers }: { project: Project; layers: Layer[] }) {
   if (!layers.length) return null;
   const stickable = layers.filter(isStickable);
   const ids = stickable.map((l) => l.id);
   const loose = stickable.filter((l) => pieceHold(project, l).kind === 'loose').length;
-  const taped = stickable.filter((l) => tapedSetOf(project, l.id)).map((l) => l.id);
+  const taped = stickable.filter((l) => tapedMap(project).has(l.id)).map((l) => l.id);
   // a picked strip that holds something comes off from its own panel too
   const strip = layers.length === 1 && layers[0].kind === 'tape' && holdsOf(project, layers[0]).ids.length ? layers[0].id : null;
   const liftBtn = taped.length || strip ? (
