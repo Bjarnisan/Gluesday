@@ -4,6 +4,7 @@ import type { V3 } from '../scene';
 import type { EdgeBreak, EdgeLook } from './edges';
 import { messOf } from './mess';
 import { LEAN_PRINTED, LEAN_RUN, tiltAt } from './rims';
+import { isFelt } from '../../three/scene3d/feltRim';
 import { fringeOf } from '../../three/scene3d/fringe';
 import { bandAt, tearBand } from './tear';
 import { mulberry32 } from '../../util/random';
@@ -31,6 +32,8 @@ export function edgeLookOf(s: Sheet3D, cardMm?: readonly [number, number], unbro
   // the card came from a machine; a folded-over flap was cut with its piece
   const mess = s.kind === 'card' ? 0.4 : messOf(s.piece?.look.cut.skill ?? 0.5), some = 0.35 + 0.65 * mess;
   if (m.cut === 'torn') return tornLook(s, cardMm);
+  // (felt: the same mat as its face, standing out soft and round; its fibres are matter/feltHairs.ts)
+  if (isFelt(m.paper.id) && !m.tornBandMm) return { bulge: 0.15 * t, rough: 0.07 * t, burr: 0, hairs: 0, hairMm: 0, hairMax: 0, hairR: 0, band: 0, seed };
   const clean = m.cut === 'laser' || m.cut === 'clean' ? 0.35 : m.cut === 'knife' ? 0.55 : 1;
   // A thick sheet shows what the tool and the hand did to its side; the best hands leave a clean one
   // (unbroken: the side as it is where fire took the paper, which has no break: fromScene3d.ts)

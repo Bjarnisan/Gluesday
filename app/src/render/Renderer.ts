@@ -3525,7 +3525,8 @@ export class Renderer {
       .f('u_regScale', printRegistrationScale(regLadder)) // plate misregistration by skill (full piece program only; the lean one has no such uniform)
       .f('u_wrinkle', setFolds(p, this.kit, paper.id, pp))
       .f('u_aging', clamp(pp.aging, 0, 1))
-      .i('u_tool', TOOL_ID[cut.tool] ?? 0)
+      // (the cut of felt leaves no squeezed lip: it springs back soft, drawn as what a machine cut)
+      .i('u_tool', paper.id === 'felt' && [0, 1, 5].includes(TOOL_ID[cut.tool] ?? 0) ? 8 : TOOL_ID[cut.tool] ?? 0)
       .f('u_lip', cut.lip ?? 0)
       .f('u_rimWander', rimWander(cut))
       // cut.skill is a LADDER value (model/skill.ts); the edge shader is calibrated on the research index

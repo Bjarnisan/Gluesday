@@ -834,6 +834,7 @@ export class LayerBuilder {
     const t1 = nowMs();
     const style = getStyle(project.styleId);
     const look = resolveLook(project, layer, style);
+    const mat = this.useWorkers && look.paper.type === 'felt' ? feltSoon() : null;
     const full = buildScaleFor(layer);
     const post = layer.kind === 'craft' && layer.craft === 'post';
     const factor = !preview ? (post ? POST_FACTOR : layer.kind === 'craft' && layer.mend ? mendFactor(project.canvas.widthPx * full, project.canvas.heightPx * full, pxPerMm(project.canvas.dpi) * full) : 1) : layer.kind === 'craft' ? CRAFT_PREVIEW_FACTOR : PREVIEW_FACTOR;
@@ -1002,6 +1003,7 @@ export class LayerBuilder {
     if (seam && poked) seam = (await import('./pokePiece')).pokeSprite(seam, poked);
     }
     const t3 = nowMs();
+    await mat;
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
     const of = this.states.get(id);
     if (of && !preview && stats.workerMs) of.work = stats.workerMs;
@@ -1043,6 +1045,14 @@ export class LayerBuilder {
     return { layerId: layer.id, ...wordMoved(word, places, cap, ctx.buildScale), version: `${layer.id}:${hashString(key)}:mv`, preview: true };
   }
 }
+
+/** The mat of felt (three/material/feltTile.ts) takes a second or two to work out, once: beside the page, and no piece of it is shown before. */
+let felted: Promise<void> | null = null;
+const feltSoon = (): Promise<void> =>
+  (felted ??= import('../raytrace/photo/heavy').then((m) => m.tilesSoon(['felt'])).catch((e: unknown) => {
+    // (the page then makes it itself, when it is first drawn)
+    console.warn('[builder] the mat of felt', e);
+  }));
 
 /**
  * Picture fills come from asset bitmaps (getAssetBitmap is cached per asset, so the fill's image

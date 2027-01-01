@@ -150,9 +150,9 @@ thicknessMm: 0.5, gloss: 0, roughness: 1, fiberScaleMm: 1.7, fiberStrength: 0.6,
     tearFiberMm: 0.9, edgeFuzz: 1.1, tearCoreMm: 0.6, cockle: 0.7, stiffness: 0.05,
   },
   {
-    id: 'felt', name: 'Felt', description: 'Soft matted craft felt, dyed through: hairy all over, with a fuzzy edge. The hairs show in a photo.',
+    id: 'felt', name: 'Felt', description: 'Soft matted craft felt, dyed through: fluffy all over, with a fuzzy edge.',
     baseColor: '#bc1d30', coreColor: '#bc1d30', backColor: '#bc1d30', dyedThrough: true,
-    thicknessMm: 0.9, gloss: 0, roughness: 0.9, fiberScaleMm: 0.6, fiberStrength: 0.8,
+    thicknessMm: 0.9, gloss: 0, roughness: 0.9, fiberScaleMm: 0.8, fiberStrength: 0.8,
     translucency: 0, showThrough: 0, defaultPrint: 'none', inkAbsorption: 0.9,
     tearFiberMm: 1.6, edgeFuzz: 1.4, tearCoreMm: 0.5, cockle: 0.1, stiffness: 0.15,
   },
@@ -320,7 +320,8 @@ const SSS = (T: number, ellMm: number, wrap: number, edgeGlow: number): PaperSss
 export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   cardstock:      SURF({ formMm: 4, albedo: [0.05, 0.05, 0.15, 0], toothAlbedo: 0.11, toothDyed: 0.36, formDyed: 0.2, fibreDyed: 0.06, whiteFormation: 0.012, glossMottle: 0.05, bump: [0.2, 0.03, 0.006, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) }),
   construction:   SURF({ formMm: 4, tone: 1.006, albedo: [0.05, 0.07, 0.15, 0], toothAlbedo: 0.16, whiteFormation: 0, bump: [0.12, 0.025, 0.01, 0], fleckTint: [0.45, 0.42, 0.4], sss: SSS(0.08, 0.1, 0.15, 0.12) }),
-  felt:           SURF({ formMm: 4, tone: 1.006, albedo: [0.05, 0.07, 0.15, 0], toothAlbedo: 0.16, whiteFormation: 0, bump: [0.12, 0.025, 0.01, 0], fleckTint: [0.45, 0.42, 0.4], sss: SSS(0.08, 0.1, 0.15, 0.12) }),
+  // (its mat is a tile of its own, three/material/feltTile.ts: next to nothing of a paper's clouds and grain on top)
+  felt:           SURF({ formMm: 4, albedo: [0.02, 0.22, 0.3, 0], toothAlbedo: 0.03, whiteFormation: 0, matted: true, bump: [0.12, 0.025, 0, 0], fleckTint: [0.55, 0.52, 0.5], sss: SSS(0.08, 0.16, 0.25, 0.12) }),
   printer:        SURF({ formMm: 3, albedo: [0.07, 0.012, 0.08, 0], toothAlbedo: 0.08, formDyed: 0.2, grainDyed: 0.45, fibreDyed: 0.03, whiteFormation: 0.014, bump: [0.18, 0.025, 0.005, 0], sss: SSS(0.14, 0.07, 0.12, 0.06) }),
   // (formMm 2: the coating's orange peel is a 0.5-2 mm ripple in the reflection, critic paper-K. At formMm 3
   // the 2-6 mm part (SD 2.4 levels in the studio key's highlight) read as soft blotches; now 1.3, while the

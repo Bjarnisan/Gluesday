@@ -39,7 +39,8 @@ import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edge
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSideSteps, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
-import { feltHairs } from './matter/feltHairs';
+import { feltHairs, hairColour } from './matter/feltHairs';
+import { isFelt } from '../three/scene3d/feltRim';
 import { lifted, pressedSteps, type Rise, topOfSteps } from './shape/onGlue';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
@@ -536,7 +537,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // (where the cut side was made by the fire there is no break of the tool: the char is as it was)
     const whole = fire && edge?.broken ? yield* edgeOf(s, [sc.widthMm, sc.heightMm], true) : null;
     const side = edge?.side ?? ms[2], [plain] = fire ? byFire(side, fire, WALL_MM, row?.parted) : [side], burnt = fire ? byFire(whole?.side ?? side, fire, WALL_MM, row?.parted)[1] : null, left = (q: RtMesh): RtMesh => (fire ? singed(q, fire, row?.parted) : q);
-    if (plain.indices.length) out.push({ ...plain, material: wall, part: 'side' });
+    // (the cut side of felt is the same mat as its face, matter/pile.ts)
+    if (plain.indices.length) out.push({ ...plain, material: photo && isFelt(m.paper.id) ? front : wall, part: 'side' });
     const own = s.kind === 'card' ? marked : null, over = own && overSide(plain, own.film, own.at);
     if (over) out.push({ ...over, material: add({ color: [1, 1, 1], texture: tex(own.film.tex), transmit: 0, thicknessMm: 0.01, roughness: 0.8, f0: 0, tooth: 0, film: { crop: own.film.crop, shadow: false } }) });
     // (fire browns a sheet right through: under a rim that has curled up one sees its back. A page has its own marks there)
@@ -547,7 +549,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       // (the few loose ones on top of the mat and out past its outline, of the dye the mat has: the mat itself is the material, matter/table.ts 'felted')
       const hairs = feltHairs(skin, hashSeed(s.id));
       // (by its core: a sheet with nothing printed on it is named by its paper's usual colour, red, whatever colour the piece was given)
-      if (hairs.indices.length) out.push({ ...hairs, material: add({ color: v3(m.coreColor), transmit: 0.65, thicknessMm: FIBRE_MM, roughness: 0.8, f0: 0.003, tooth: 0 }) });
+      if (hairs.indices.length) out.push({ ...hairs, material: add({ color: hairColour(v3(m.coreColor)), transmit: 0.5, thicknessMm: FIBRE_MM, roughness: 0.9, f0: 0.001, tooth: 0 }) });
     }
     if (edge?.felt) out.push({ ...left(edge.felt), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });
     if (edge?.broken) out.push({ ...left(edge.broken), material: add({ ...look.wall, thicknessMm: FIBRE_MM, color: feltColour(paleFibres(look.wall.color, 0.07)) }) });

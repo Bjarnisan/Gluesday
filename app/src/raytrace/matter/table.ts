@@ -118,8 +118,9 @@ export const MATTER: Record<PaperId, PaperMatter> = {
   evened: { kind: 'paper', mat: 'fine', relief: 0.1, dye: 0.035, freeMm: 0.022, gloss: 0.34, f0: 0.015, felt: [0.008, 0.42], smooth: true },
   /** Grey board as measured: pressed hard, its recycled fibres all but one grey. */
   board: { kind: 'paper', mat: 'fine', relief: 0.07, dye: 0.015, freeMm: 0.02, gloss: 0.36, f0: 0.016, felt: [0.008, 0.42], smooth: true },
-  /** Felt: no sheet of paper but a pressed mat of fibres lying every way, deep, unevenly dense, with no shine of its own to speak of (body.ts feltMat). */
-  felted: { kind: 'paper', mat: 'coarse', relief: 0.38, dye: 0.22, freeMm: 0.03, gloss: 0.6, f0: 0.005, felt: [0.018, 0.7] },
+  /** Felt: no sheet of paper but a pressed mat of fibres lying every way, deep, unevenly dense, with no shine of its own to speak of. What one sees of the
+   *  mat is its tile (three/material/feltTile.ts); pile.ts has the loose fibres on top. */
+  felted: { kind: 'paper', mat: 'coarse', relief: 0.22, dye: 0.14, freeMm: 0.06, gloss: 0.7, f0: 0.002, felt: [0.006, 0.7] },
   /** Printer paper: short fibres, chalk between them, pressed smooth (smoother than card, as in three/material/params.ts SMOOTH_TOOTH). */
   plain: { kind: 'paper', mat: 'fine', relief: 0.16, dye: 0.05, freeMm: 0.018, gloss: 0.36, f0: 0.019, felt: [0.0115, 0.4], smooth: true },
   /** Card: the same, denser. */
@@ -203,7 +204,7 @@ const DARK_F0 = 0.06;
 /** Light spreads inside the sheet and evens its clouds out by itself, but here they lie on real relief: a little weaker than in 3D paper is as much as Standard shows (measured: 1 to 2 % over 3 to 8 mm). */
 const CLOUDS = 0.8;
 /** Of a paper with a structure of its own, how much of its relief shows (a photo's lamp is harder than 3D paper's: washi looked like bark). */
-const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5, linen: 0.5, laid: 0.75 };
+const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5, linen: 0.5, laid: 0.75, felt: 0.8 };
 /** A material in photo quality: what the fibre mat shows in truth is not painted on top as well. */
 export function photoMaterial(m: RtMaterial): RtMaterial {
   if (!m.matter || !m.paper) return m;
