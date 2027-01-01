@@ -27,7 +27,7 @@ import { framingOf, pictureRect } from '../../model/cardFraming';
 import { cottonLook, craftSkill, craftTopMm, handleLook } from '../../craftbox/model';
 import { bladeLip } from '../../cut/scale';
 import { getPaperSurface, getPaperType } from '../../model/papers';
-import type { PageId } from '../../model/pages';
+import { openPage, type PageId } from '../../model/pages';
 import type { LayerKind, Project, RGB3 } from '../../model/types';
 import type { LightInfo, RenderInput, RenderLayer, RigGpu } from '../../render/contracts';
 import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../../render/glkit';
@@ -617,6 +617,20 @@ export class SceneBuilder {
     return this;
   }
 
+  /** The page of a folded card that was built last; and what was made of the others, the one left longest first: a build forgets all that is not on its own. */
+  private page = { card: '', name: '' };
+  private others = new Map<string, SceneBuilder>();
+  private turnTo({ id: card, ...project }: Project): void {
+    const name = openPage(project), was = this.page, { others } = this;
+    this.page = { card, name };
+    if (was.card !== card || !project.opening) return others.clear();
+    if (was.name === name) return;
+    if (this.meshes.size) others.set(was.name, new SceneBuilder().startFrom(this));
+    const had = others.get(name);
+    if (had) this.startFrom(had), others.delete(name);
+    for (let n = [...others.values()].reduce((k, o) => k + o.meshes.size, 0); n > MOST_PUT_ASIDE; ) { const [first, o] = others.entries().next().value!; (n -= o.meshes.size), others.delete(first); }
+  }
+
   /** What a build has in hand while it lays one sheet down. */
   private hand() {
     const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, handling, trims, hotNear, hotRest } = this;
@@ -645,6 +659,7 @@ export class SceneBuilder {
     const shared = !input.project.crease || input.project.layers.length >= MANY_CREASED;
     if (!this.meshes.size && shared) opts.beside?.soon?.();
     const { project } = input;
+    this.turnTo(project);
     const ppm = project.canvas.dpi / 25.4;
     const W = project.canvas.widthPx / ppm;
     const H = project.canvas.heightPx / ppm;
@@ -2358,6 +2373,8 @@ export function pokedEdge(project: Project): ((x: number, y: number) => number) 
   return (x, y) => { const d = near(x, y); return d < 1 ? d : Infinity; };
 }
 
+/** Sheets of pages that are not shown, at most: a full one has some 350 (SceneBuilder.turnTo). */
+const MOST_PUT_ASIDE = 700;
 /** Where a burnt rim curls in the live view its triangles are no longer than this, mm. */
 const BENT_MM = 0.9;
 /** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */

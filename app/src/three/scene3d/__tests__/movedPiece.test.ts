@@ -74,3 +74,21 @@ it('a builder that begins with what another made lays only what changed, the sam
   expect(differs(first.build(await input(p), { flat: true }), was)).toEqual([]);
   expect(first.stats.meshed).toBe(0);
 });
+
+it('a page that is turned away and back again is there: nothing of it is laid anew, and what changed on the way is', async () => {
+  engine.builder.setWorkers(false);
+  const { foldCard, switchPage } = await import('../../../model/pages');
+  const front = foldCard(card(), 'side'), inside = switchPage(front, 'inside-right'), one = new SceneBuilder();
+  const show = async (q: Project): Promise<Scene3D> => { for (const l of q.layers) await engine.builder.ensure(q, l); return one.build(engine.renderInput(q)); };
+  const was = await show(front);
+  await show(inside);
+  expect(differs(await show(switchPage(inside, 'front')), was)).toEqual([]);
+  expect(one.stats.meshed).toBe(0);
+  await show(inside);
+  const back = switchPage(inside, 'front'), moved = { ...back, layers: back.layers.map((l) => (l.id === 'p5' ? { ...l, transform: { ...l.transform, x: l.transform.x + 20 } } : l)) }, now = await show(moved);
+  expect(one.stats.meshed).toBeGreaterThan(0);
+  expect(differs(now, new SceneBuilder().build(engine.renderInput(moved)))).toEqual([]);
+  // (another card: nothing of this one is kept)
+  await show({ ...card(), id: 'another' });
+  expect((one as unknown as { others: Map<string, unknown> }).others.size).toBe(0);
+});
