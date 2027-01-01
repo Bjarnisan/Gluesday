@@ -70,8 +70,15 @@ function fromBehind(f: CardEdgeField, pxPerMm: number): CardEdgeField {
   return f;
 }
 
+const given = new WeakMap<object, CardEdgeField>();
+/** The picture of this outline was made elsewhere (cardEdgeSoon.ts): whoever asks for it from now on gets that one. */
+export const giveEdgeField = (t: CardTear, f: CardEdgeField): void => void given.set(t, f);
+export const edgeFieldGiven = (t: CardTear): boolean => given.has(t);
+
 /** `most`: no more texels than this for a card with a shape (for a soft shadow a few are enough). */
 export function cardEdgeField(t: CardTear & { shaped?: boolean }, most?: number): CardEdgeField {
+  const there = most === undefined ? given.get(t) : undefined;
+  if (there) return there;
   const f = t.shaped ? wholeField(t, most) : stripField(t);
   return t.behind ? fromBehind(f, t.pxPerMm) : f;
 }

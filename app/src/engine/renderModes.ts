@@ -132,6 +132,8 @@ export interface EngineRenderer {
   renderToPixels(input: RenderInput, scale: number, quality?: ExportQuality): PixelImage;
   /** When present, exports use this instead: for slow renders and for pictures made by the local backend. */
   renderToPixelsAsync?(input: RenderInput, scale: number, quality: ExportQuality): Promise<PixelImage>;
+  /** Before a file or a small picture of this card is drawn by a renderer that nobody looks at: what it needs, without holding the page. */
+  readyFile?(input: RenderInput): Promise<void>;
   settle(): boolean;
   /** Was the picture mended in parts that can be a last digit off, and: draw it whole with the next frame. */
   loose?(): boolean;
