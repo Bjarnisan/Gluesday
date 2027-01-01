@@ -13,19 +13,27 @@ import type { YarnLine } from './sprites';
 export const PRESSED = { cord: { low: 0.55, wide: 1.25 }, wool: { low: 0.42, wide: 1.35 } } as const;
 /** From so far outside the paper's edge to so far in under it, mm, it goes down: too stiff to do it in less, it starts well before the paper. */
 const FROM_MM = -4, TO_MM = 2.5;
+/** A hair that comes this near to the paper's edge is under it, mm. */
+const COVERS_MM = 0.05;
 /** Paper that stands this much higher is on pads: it presses on nothing, mm (three/scene3d/build.ts RAISED_MM). */
 const ON_PADS_MM = 1;
 
 /** How strongly the paper over it presses on a spot of the card, 0..1 (mm, y up). `key`: new when any of it changes. `pieces`: the paper that does lie over it. */
-export interface PaperOver { key: string; at(X: number, Y: number): number; pieces: BuiltPiece[] }
+export interface PaperOver {
+  key: string;
+  at(X: number, Y: number): number;
+  /** Does a spot lie under any of that paper: no hair of the strand stands up there. */
+  covers(X: number, Y: number): boolean;
+  pieces: BuiltPiece[];
+}
 /** Tightest bend (mm radius) 3D paper makes where it was pressed down over a strand, by its stiffness: it comes down to the card right beside it (three/scene3d/heightfield.ts bendRadiusMm for all else). */
 export const bendOver = (stiffness: number): number => 3 * 8 ** Math.min(1, Math.max(0, stiffness));
 /** In a photo, where paper gives way by its thickness (raytrace/shape/plate.ts): so many times harder it was rubbed down beside the strand. It comes down within some 5 mm of it; pressed as usual it spanned more than a centimetre. */
 export const RUBBED = 25;
 /** ... and so much is left of the bend such a sheet has of its own, as a whole (raytrace/shape/life.ts bend): rubbed down it cannot dome up over the strand. */
 export const RUBBED_BEND = 0.4;
-/** The plies of a photo stand higher in places than the relief the paper is laid on (craftbox/sprites.ts), those of wool, which swells and thins, by up to a third; under paper they are that much lower, from its very edge, or they came through it. */
-const SNUG = { cord: 0.12, wool: 0.3 } as const;
+/** The plies of a photo stand higher in places than the relief the paper is laid on (craftbox/sprites.ts), those of wool, which swells and thins, by more than a third; under paper they are that much lower, from its very edge, or they came through it. */
+export const SNUG = { cord: 0.18, wool: 0.42 } as const;
 /** So far in under the paper a part of the strand has to be for it to lie over it, mm; looked at every so many px of its picture. */
 const WELL_IN_MM = 1, EVERY_PX = 4;
 
@@ -63,6 +71,7 @@ export function paperOver(layers: readonly RenderLayer[], strand: RenderLayer, p
   return {
     pieces: [...pieces],
     key: `under ${hashSeed(...over.map((o) => o.key))}`,
+    covers: (X, Y) => over.some((o) => o.in(X * pxMm, -Y * pxMm) > -COVERS_MM),
     at: (X, Y) => { let most = 0; for (const o of over) { const t = Math.min(1, Math.max(0, (o.in(X * pxMm, -Y * pxMm) - FROM_MM) / (TO_MM - FROM_MM))); most = Math.max(most, t * t * (3 - 2 * t)); } return most; },
   };
 }

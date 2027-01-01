@@ -4,12 +4,13 @@ import { createProject, createShapeLayer } from '../../model/factory';
 import type { CraftLayer, Project } from '../../model/types';
 import { normalizeProject } from '../../project/zip';
 import type { RenderInput } from '../../render/contracts';
+import { strandOf } from '../strandOf';
 import { fromScene3D } from '../../raytrace/fromScene3d';
 import { LIFE } from '../../raytrace/shape/life';
 import { buildScene3D, type Scene3D } from '../../three/scene3d';
 import { createCraftLayer, craftSpec } from '../model';
 import { yarnLines } from '../sprites';
-import { paperOver, pressedLines, PRESSED } from '../underPaper';
+import { paperOver, pressedLines, PRESSED, SNUG } from '../underPaper';
 
 let build: (p: Project) => Promise<RenderInput>;
 beforeAll(async () => {
@@ -82,41 +83,74 @@ describe('a strand under paper', () => {
     const input = await build(card()), rl = input.layers.find((q) => q.layer.id === 'strand')!, l = rl.layer as CraftLayer, over = paperOver(input.layers, rl, MM)!;
     const lines = yarnLines(craftSpec(input.project, l, 1), MM), [q] = pressedLines(lines, l, over, (x, y) => [x + 40, -y - 30]), mid = Math.round(q.pts.length / 2);
     // (a little lower still than in 3D paper: its plies stand higher than the relief the paper lies on)
-    expect(q.rest!.low[mid] / lines[0].rest!.low[mid]).toBeCloseTo(0.88 * PRESSED.cord.low, 6);
+    expect(q.rest!.low[mid] / lines[0].rest!.low[mid]).toBeCloseTo((1 - SNUG.cord) * PRESSED.cord.low, 6);
     expect(q.rest!.wide[mid]).toBeCloseTo(PRESSED.cord.wide * lines[0].rest!.wide[mid], 6);
     expect(q.rest!.low[6]).toBe(lines[0].rest!.low[6]);
     expect(paperOver(input.layers, { ...rl, layer: { ...l, underV: undefined } } as typeof rl, MM)).toBeNull();
   }, 60_000);
 });
 
-it('in a photo no ply of it comes through the paper, and the paper comes down beside it', async () => {
-  for (const yarn of ['cord', 'wool'] as const) {
-    const p = card({ yarn }), sheet = p.layers[1] as ReturnType<typeof createShapeLayer>;
-    sheet.look = { ...sheet.look, paper: { ...sheet.look?.paper, type: 'tissue' } } as typeof sheet.look;
-    const input = await build(p), rl = input.layers[0], l = rl.layer as CraftLayer, m = rl.layerMatrix, scene = buildScene3D(input, { photo: LIFE }), by = rl.built!.buildScale;
-    const to = (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / MM, (m[1] * x + m[4] * y) * by + m[7] / MM];
-    const lines = pressedLines(yarnLines(craftSpec(p, l, by), MM * by), l, paperOver(input.layers, rl, MM)!, (x, y) => { const [X, Y] = to(x, y); return [X, -Y]; });
-    const rt = fromScene3D(scene, { quality: 'photo', seed: 1, ground: { color: [0.3, 0.3, 0.3] }, view: { x: 0, y: 0, width: W, height: H }, yarn: new Map([['strand', { lines: () => lines, look: { sizeMm: 3, soft: yarn === 'wool', seed: l.seed, v: 2, ...(yarn === 'cord' ? { cotton: true as const } : {}) }, to }]]) });
-    const wide = (q: (typeof rt.meshes)[number]): [number, number] => { let a = Infinity, b = -Infinity; for (let k = 0; k < q.positions.length; k += 3) { a = Math.min(a, q.positions[k]); b = Math.max(b, q.positions[k]); } return [a, b]; };
-    const paper = rt.meshes.find((q) => { const [a, b] = wide(q); return a > 24 && a < 26 && b > 54 && b < 56; })!, rope = rt.meshes.slice(rt.meshes.indexOf(paper) + 1).find((q) => { const [a, b] = wide(q); return a < 12 && b > 68; })!;
-    // (the lowest face of the paper over a spot; y down here)
-    const { positions: P, indices: I } = paper, cells = new Map<string, number[]>();
-    for (let k = 0; k < I.length; k += 3) { const v = [I[k], I[k + 1], I[k + 2]], xs = v.map((q) => P[3 * q]), ys = v.map((q) => P[3 * q + 1]); for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x++) for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys); y++) { const c = cells.get(`${x},${y}`); if (c) c.push(k); else cells.set(`${x},${y}`, [k]); } }
-    const over = (x: number, y: number): number => {
-      for (const k of cells.get(`${Math.floor(x)},${Math.floor(y)}`) ?? []) {
-        const [A, B, C] = [I[k], I[k + 1], I[k + 2]].map((v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]]), d = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
-        const u = ((B[0] - x) * (C[1] - y) - (C[0] - x) * (B[1] - y)) / d, v = ((C[0] - x) * (A[1] - y) - (A[0] - x) * (C[1] - y)) / d;
-        if (u >= 0 && v >= 0 && u + v <= 1) return u * A[2] + v * B[2] + (1 - u - v) * C[2];
-      }
-      return NaN;
-    };
-    let through = -Infinity, seen = 0;
-    for (let k = 0; k < rope.positions.length; k += 3) { const z = over(rope.positions[k], rope.positions[k + 1]); if (Number.isFinite(z)) (seen++, through = Math.max(through, rope.positions[k + 2] - z)); }
-    expect(seen).toBeGreaterThan(1000);
-    expect(through, yarn).toBeLessThan(0.02);
-    expect(over(40, 38.5), yarn).toBeLessThan(over(40, 30) - 0.5);
+/** Two strands of a card of 105 x 148 mm: wool that ends under a round piece, and a cord that runs slantwise under a turned one. */
+function slantwise(type: 'tissue' | 'construction' | 'cardstock', over = true): Project {
+  const made = createProject({ dpi: DPI }), p: Project = { ...made, id: 'hairs', pieceDefaults: { ...made.pieceDefaults, skill: 0.5 }, canvas: { ...made.canvas, widthPx: Math.round(105 * MM), heightPx: Math.round(148 * MM) } };
+  const strand = (id: string, yarn: 'cord' | 'wool', sizeMm: number, seed: number, at: (t: number) => [number, number]): CraftLayer => { const pts = Array.from({ length: 51 }, (_, k) => at(k / 50)), [x, y] = pts[0]; return { ...createCraftLayer('yarn', x * MM, y * MM, { yarn, sizeMm, seed, color: yarn === 'wool' ? '#b3262c' : '#2f6f8f', path: pts.map(([a, b]): [number, number] => [(a - x) * MM, (b - y) * MM]) }), id }; };
+  const piece = (id: string, kind: 'circle' | 'rect', x: number, y: number, w: number, h: number, rotation: number, seed: number): ReturnType<typeof createShapeLayer> => { const s = createShapeLayer(p, kind, '#e8b23a'); return { ...s, id, seed, width: w * MM, height: h * MM, transform: { ...s.transform, x: x * MM, y: y * MM, rotation }, look: { ...s.look, paper: { ...s.look?.paper, type } } } as typeof s; };
+  const strands = [strand('wool', 'wool', 4, 42, (t) => [30 + 24 * Math.sin(1.5 * Math.PI * t), 108 - 20 * Math.cos(1.5 * Math.PI * t)]), strand('cord', 'cord', 3, 43, (t) => [60 + 38 * t, 92 + 40 * t])];
+  p.layers = over ? [...strands, piece('disc', 'circle', 30, 104, 38, 38, 0, 52), piece('slip', 'rect', 78, 112, 30, 40, 0.1, 53)] : strands;
+  return p;
+}
+type Body = { positions: Float32Array; indices: Uint32Array };
+/** How high a body lies over a spot of the card; NaN: it does not reach there. */
+function heightOf({ positions: P, indices: I }: Body): (x: number, y: number) => number {
+  const cells = new Map<string, number[]>();
+  for (let k = 0; k < I.length; k += 3) {
+    const v = [I[k], I[k + 1], I[k + 2]], xs = v.map((q) => P[3 * q]), ys = v.map((q) => P[3 * q + 1]);
+    for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x++) for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys); y++) { const c = cells.get(`${x},${y}`); if (c) c.push(k); else cells.set(`${x},${y}`, [k]); }
   }
-}, 60_000);
+  return (x, y) => {
+    let top = NaN;
+    for (const k of cells.get(`${Math.floor(x)},${Math.floor(y)}`) ?? []) {
+      const [A, B, C] = [I[k], I[k + 1], I[k + 2]].map((v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]]), d = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+      const u = ((B[0] - x) * (C[1] - y) - (C[0] - x) * (B[1] - y)) / d, v = ((C[0] - x) * (A[1] - y) - (A[0] - x) * (C[1] - y)) / d;
+      if (u >= 0 && v >= 0 && u + v <= 1) { const z = u * A[2] + v * B[2] + (1 - u - v) * C[2]; if (!(z <= top)) top = z; }
+    }
+    return top;
+  };
+}
+/** What a photo makes of a card: its strands, each its plies and its hairs, and how high its paper lies. */
+async function photographed(p: Project) {
+  const input = await build(p), scene = buildScene3D(input, { photo: LIFE }), strands = input.layers.flatMap((rl) => { const s = strandOf(input, rl); return s ? [[rl.layer.id, s] as const] : []; }), view = { x: 0, y: 0, width: 200, height: 200 };
+  const shot = (yarn: typeof strands) => fromScene3D(scene, { quality: 'photo', seed: 1, ground: { color: [0.3, 0.3, 0.3] }, view, yarn: new Map(yarn) });
+  const paper = scene.sheets.filter((q) => q.kind === 'paper' && !q.material.decal).map((q) => heightOf({ positions: q.mesh.position.map((v, i) => (i % 3 === 1 ? -v : v)), indices: q.mesh.index }));
+  const highest = (x: number, y: number): number => { for (const q of paper) { const z = q(x, y); if (z === z) return z; } return NaN; };
+  return { paper: highest, strands: strands.map(([id, s]) => {
+    // (its hairs are the only bodies light shines through like that; its plies come right before them)
+    const { meshes, materials } = shot([[id, s]]), at = meshes.findIndex((q) => materials[q.material].transmit === 0.45);
+    return { id, plies: meshes[at - 1], hairs: meshes[at] };
+  }) };
+}
+
+describe('in a photo nothing of a strand comes through the paper over it', () => {
+  for (const type of ['tissue', 'construction', 'cardstock'] as const) it(`${type}: no ply, no hair and nothing of a cut end, with an end under the paper and where it runs slantwise`, async () => {
+    const { paper, strands } = await photographed(slantwise(type)), bare = (await photographed(slantwise(type, false))).strands;
+    expect(strands.map((q) => q.id)).toEqual(['wool', 'cord']);
+    for (const [n, { id, plies, hairs }] of strands.entries()) {
+      for (const [what, body] of [['plies', plies], ['hairs', hairs]] as const) {
+        let through = 0, under = 0, beside = 0, most = 0;
+        for (let k = 0; k < body.positions.length; k += 3) { const z = paper(body.positions[k], body.positions[k + 1]), d = body.positions[k + 2] - z; if (z !== z) { beside++; continue; } under++; most = Math.max(most, d); if (d > 0) through++; }
+        expect([through, most], `${what} of the ${id}`).toEqual([0, 0]);
+        // (its plies are there under the paper, and beside it it has its hairs)
+        expect(what === 'plies' ? under : beside, `${what} of the ${id}`).toBeGreaterThan(1000);
+      }
+      expect(hairs.indices.length).toBeLessThan(0.8 * bare[n].hairs.indices.length);
+    }
+  }, 120_000);
+
+  it('and the paper comes down beside it', async () => {
+    const { paper } = await photographed(card());
+    expect(paper(40, 38.5)).toBeLessThan(paper(40, 30) - 0.5);
+  }, 60_000);
+});
 
 it('only new cord and wool have the mark, and only with the one it belongs to', () => {
   expect((['cord', 'wool', 'pipe', 'tinsel'] as const).map((yarn) => createCraftLayer('yarn', 0, 0, { yarn }).underV)).toEqual([1, 1, undefined, undefined]);
