@@ -3,6 +3,7 @@
  * and strip gets a second face behind the first. Light goes through the fur and comes out as its own deep colour: that is the glow of a
  * real one on the side of the lamp. The film mirrors in its dye. All in a few shades, for no two fibres are quite alike.
  */
+import { finish } from '../../util/steps';
 import type { Solid3D } from '../../three/scene3d';
 import type { RtMaterial, RtMesh, V3 } from '../scene';
 
@@ -60,7 +61,8 @@ export function pomLooks(part: 'inside' | 'fur' | 'film', color: V3, tone: numbe
 }
 
 /** The part as meshes, one for each shade; `positions` and `normals` as the tracer has them. */
-export function pomMeshes(s: Solid3D, positions: Float32Array, normals: Float32Array, add: (m: RtMaterial) => number): RtMesh[] {
+export const pomMeshes = (...a: Parameters<typeof pomMeshesSteps>): RtMesh[] => finish(pomMeshesSteps(...a));
+export function* pomMeshesSteps(s: Solid3D, positions: Float32Array, normals: Float32Array, add: (m: RtMaterial) => number): Generator<void, RtMesh[]> {
   const { part, shade, wool } = s.pom!, color = [...s.color] as V3, index = s.mesh.index, looks = wool ? woolLooks : pomLooks, shades = wool ? 3 : SHADES;
   if (part === 'inside') return [{ positions, normals, indices: index, material: add(looks(part, color, 1)) }];
   let least = Infinity, most = -Infinity;
@@ -68,8 +70,10 @@ export function pomMeshes(s: Solid3D, positions: Float32Array, normals: Float32A
   const of = (v: number): number => Math.min(shades - 1, Math.floor((shades * (v - least)) / (most - least || 1)));
   const lists: number[][] = Array.from({ length: shades }, () => []);
   for (let t = 0; t < index.length; t += 3) lists[of(shade[2 * index[t]])].push(index[t], index[t + 1], index[t + 2]);
-  return lists.flatMap((list, k) => {
-    if (!list.length) return [];
+  const out: RtMesh[] = [];
+  for (const [k, list] of lists.entries()) {
+    if (!list.length) continue;
+    yield;
     // (only the corners this shade uses)
     const at = new Map<number, number>(), p: number[] = [], ix = new Uint32Array(list.length);
     list.forEach((v, i) => {
@@ -77,6 +81,7 @@ export function pomMeshes(s: Solid3D, positions: Float32Array, normals: Float32A
       if (j === undefined) { at.set(v, (j = at.size)); p.push(positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]); }
       ix[i] = j;
     });
-    return [{ ...bothSides(Float32Array.from(p), ix, HALF[part]), material: add(looks(part, color, least + ((k + 0.5) / shades) * (most - least))) }];
-  });
+    out.push({ ...bothSides(Float32Array.from(p), ix, HALF[part]), material: add(looks(part, color, least + ((k + 0.5) / shades) * (most - least))) });
+  }
+  return out;
 }

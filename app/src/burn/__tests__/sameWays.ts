@@ -48,7 +48,7 @@ export interface Case {
   shapes: Shapes;
 }
 
-/** A card with paper over paper, a strip of tape, glue and a piece that sticks out, built here and now. `as`: Project.burnedAs (1: a card from before it). */
+/** A card with paper over paper, a strip of clear and one of paper tape, glue and a piece that sticks out, built here and now. `as`: Project.burnedAs (1: a card from before it). */
 export async function cardToBurn(o: { seed: number; skill: number; as: 1 | 2 | 3; sizeMm: { w: number; h: number }; shape?: boolean; opens?: boolean; burnt?: 'new' | 'old' }): Promise<Case> {
   const p: Project = { ...createProject({ dpi: 90, sizeMm: o.sizeMm }), id: `burnt ${o.seed}` };
   const { widthPx: W, heightPx: H } = p.canvas;
@@ -60,9 +60,9 @@ export async function cardToBurn(o: { seed: number; skill: number; as: 1 | 2 | 3
     const l = createShapeLayer(p, kind, ['#b03a2e', '#2e6b3a', '#caa24a'][n % 3]);
     return { ...l, id: `l${n}`, seed: o.seed * 10 + n, width: w * W, height: h * H, transform: { ...l.transform, x: x * W, y: y * H, rotation: 0.2 * n } };
   };
-  const tape = { ...createTapeLayer(p, 0.05 * W, 0.4 * H, 0.4), id: 'tape' };
+  const tape = { ...createTapeLayer(p, 0.05 * W, 0.4 * H, 0.4), id: 'tape' }, paperTape: Layer = { ...createTapeLayer(p, 0.4 * W, 0.98 * H, 1.3), id: 'paper tape', tape: 'masking', seed: o.seed, overEdge: 'out' };
   const base = createGlueLayer(p), glue = { ...base, id: 'glue', strokes: [{ points: [[0, 0], [0.3 * W, 0.1 * H], [0.6 * W, 0.05 * H]] as [number, number][], widthMm: 4 }], transform: { ...base.transform, x: 0.2 * W, y: 0.03 * H } };
-  p.layers = [glue as unknown as Layer, put(0, 'rect', 0.6, 0.5, 0.3, 0.3), put(1, 'star', 0.5, 0.4, 0.35, 0.35), put(2, 'rect', 0.3, 0.3, 0.9, 0.8), tape];
+  p.layers = [glue as unknown as Layer, put(0, 'rect', 0.6, 0.5, 0.3, 0.3), put(1, 'star', 0.5, 0.4, 0.35, 0.35), put(2, 'rect', 0.3, 0.3, 0.9, 0.8), tape, paperTape];
   if (o.opens) p.opening = { v: 1, fold: 'side', open: 'front', parked: {} };
   if (o.burnt) {
     p.burn = marks(0, 0, W, H, 90, o.seed, { old: o.burnt === 'old', met: o.burnt === 'new' });

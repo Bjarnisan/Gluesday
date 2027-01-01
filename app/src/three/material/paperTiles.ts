@@ -371,6 +371,9 @@ const MAKE: Partial<Record<PaperTypeId, { mm: number; make: (n: number, px: numb
 const N = 1024;
 
 const made = new Map<PaperTypeId, PaperTile>();
+/** Which of these papers have a tile of their own that has not been made yet; and one that a worker made (raytrace/photo/heavy.ts). */
+export const tilesToMake = (ids: Iterable<PaperTypeId>): PaperTypeId[] => [...new Set(ids)].filter((id) => MAKE[id] && !made.has(id));
+export const keepTile = (id: PaperTypeId, t: PaperTile): void => void (made.has(id) || made.set(id, t));
 /** Whether this paper's tile is drawn once (PaperTile.single). */
 export const drawnOnce = (id: PaperTypeId): boolean => !!MAKE[id]?.single;
 /** The tile of this paper, or null for a paper that uses the shared ones. */

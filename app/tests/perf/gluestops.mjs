@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * How long hot glue stops the page where a card is made whole at once: a folded card (glue on all its pages), a pop-up card, and the
- * sheets of a photo (20 lines of glue), up to the first ray. No graphics card is asked for: what the renderer would be given is made as it
+ * sheets of a photo and of the ray traced view one works in (20 lines of glue), up to the first ray. No graphics card is asked for: what the renderer would be given is made as it
  * asks for it, in a real browser with real workers, and every mesh of it is hashed: the same card must give the same bits by any road.
  *
- *   npm run dev      then      node tests/perf/gluestops.mjs --base http://localhost:5173 [--only folded,popup,photo] [--reps 3] [--lines 20] [--json out.json]
+ *   npm run dev      then      node tests/perf/gluestops.mjs --base http://localhost:5173 [--only folded,popup,photo,traced] [--reps 3] [--lines 20] [--json out.json]
  *
  * stop: the longest stretch in which the page did not answer, `first`: until the card can be drawn, `all`: until its glue is as it stays.
  * paper: the same card without its glue, so what the glue costs is the difference.
@@ -13,7 +13,7 @@ import { chromium } from 'playwright-core';
 import { existsSync, writeFileSync } from 'node:fs';
 
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
-const BASE = String(opt('base', 'http://localhost:5173')).replace(/\/$/, ''), ONLY = opt('only', 'folded,popup,photo').split(','), REPS = +opt('reps', 3), LINES = +opt('lines', 20), OUT = opt('json', '');
+const BASE = String(opt('base', 'http://localhost:5173')).replace(/\/$/, ''), ONLY = opt('only', 'folded,popup,photo,traced').split(','), REPS = +opt('reps', 3), LINES = +opt('lines', 20), OUT = opt('json', '');
 const own = '/opt/pw-browsers/chromium';
 const browser = await chromium.launch(existsSync(own) ? { executablePath: own } : { channel: 'chrome' });
 
@@ -37,7 +37,7 @@ const RUN = async ({ what, glued, lines }) => {
   const shown = (list) => list.filter((l) => glued || l.kind !== 'glue');
   let project = { ...p, layers: shown(page()) };
   if (what === 'folded') project = { ...project, opening: { v: 1, fold: 'side', open: 'front', parked: Object.fromEntries(['inside-left', 'inside-right', 'back'].map((q) => [q, { face: { color: '#ffffff', imageAssetId: null }, layers: shown(page()) }])) } };
-  if (what === 'photo') {
+  if (what === 'photo' || what === 'traced') {
     const layers = [];
     for (let i = 0; i < lines; i++) {
       const x = 0.05 + 0.5 * (i % 2), y = 0.06 + 0.09 * Math.floor(i / 2), kind = i % 3;
@@ -128,6 +128,19 @@ const RUN = async ({ what, glued, lines }) => {
     const anew = popupScenes(() => (more = true)), again = () => ((more = false), anew({ ...input }, light, plan, Math.PI / 2, 'v'));
     again.behind = () => more;
     out.scene = (await settled(again, anew.settled)).scene;
+  } else if (what === 'traced') {
+    // (as RayRenderer.ts load, asked again whenever more glue has come)
+    const { breathe } = await get('raytrace/photo/heavy.ts'), input = await inputOf(project), builder = new S.SceneBuilder(), whole = await get('three/scene3d/whole.ts').catch(() => null);
+    const t0 = performance.now(), load = async (b, i) => (whole ? whole.builtWhole(b, i, { light }, breathe, () => false) : b.build(i, { light }));
+    start();
+    let gen = -1, first = 0, scene = null;
+    for (let quiet = 0; quiet < 12; ) {
+      const now = C.hotSimGeneration();
+      if (gen !== now) { gen = now; await wait(220); scene = await load(builder, input); first ||= performance.now() - t0; quiet = 0; } else quiet++;
+      await wait(60);
+      if (C.slowShapePending([...ids])) quiet = 0;
+    }
+    out = { scene, first, all: performance.now() - t0 - 12 * 60 };
   } else {
     const { LIFE } = await get('raytrace/shape/life.ts'), { breathe } = await get('raytrace/photo/heavy.ts');
     const input = await inputOf(project), builder = new S.SceneBuilder(), sheets = await get('three/scene3d/photoGlue.ts').catch(() => null);

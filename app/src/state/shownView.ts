@@ -6,8 +6,12 @@
  *
  * The engine tells the view as it draws (Engine.drawing), so both are on the screen in the same frame. While it cannot draw (its programs
  * are being made, no graphics card) this is the view of the store.
+ *
+ * The same for where the pieces lie (`shownProject`): in a drag the outline and the handles go with the piece in the picture, not with the
+ * pointer, which is a picture ahead of it.
  */
 import { useSyncExternalStore } from 'react';
+import type { Layer, Project } from '../model/types';
 import { useStore } from './store';
 
 export interface ShownView {
@@ -31,27 +35,51 @@ export function shownView(): ShownView {
   return draws?.() ? shown : take(useStore.getState().ui);
 }
 
-/** `v` is being drawn now. */
-export function viewDrawn(v: ShownView): void {
-  const was = shown;
-  take(v);
-  if (same(shown, useStore.getState().ui)) clearTimeout(timer);
-  if (shown !== was) listeners.forEach((f) => f());
+/** Do the same pieces lie on both cards, only somewhere else, turned or larger? */
+function onlyMoved(a: Project, b: Project): boolean {
+  if (a.id !== b.id || a.canvas !== b.canvas || a.groups !== b.groups || a.opening !== b.opening || a.layers.length !== b.layers.length) return false;
+  return b.layers.every((l, i) => {
+    const o = a.layers[i];
+    if (o === l) return true;
+    const keys = new Set([...Object.keys(o), ...Object.keys(l)]) as Set<keyof Layer>;
+    return o.id === l.id && [...keys].every((k) => k === 'transform' || k === 'cutScale' || o[k] === l[k]);
+  });
+}
+/** The card in the picture on the screen, and what was last compared with it. */
+let drawn: Project | null = null, held: { now: Project; drawn: Project; waits: boolean } | null = null;
+/** The card as it lies in the picture. Only the places of its pieces wait for the picture: whatever else changed (a new piece, another cut) is said at once. */
+export function shownProject(): Project {
+  const now = useStore.getState().project;
+  if (!drawn || drawn === now || !draws?.()) return now;
+  if (held?.now !== now || held.drawn !== drawn) held = { now, drawn, waits: onlyMoved(drawn, now) };
+  return held.waits ? drawn : now;
 }
 
-/** The engine was asked for a picture of the store's view. */
+const caughtUp = (): boolean => same(shown, useStore.getState().ui) && (!drawn || shownProject() === useStore.getState().project);
+
+/** `v` is being drawn now, of this card. */
+export function viewDrawn(v: ShownView, of?: Project | null): void {
+  const was = shown, before = shownProject();
+  take(v);
+  if (of) drawn = of;
+  if (caughtUp()) clearTimeout(timer);
+  if (shown !== was || shownProject() !== before) listeners.forEach((f) => f());
+}
+
+/** The engine was asked for a picture of the store's view and card. */
 export function viewAsked(): void {
   clearTimeout(timer);
-  if (!same(shown, useStore.getState().ui)) timer = setTimeout(() => viewDrawn(useStore.getState().ui), NO_PICTURE_MS);
+  if (!caughtUp()) timer = setTimeout(() => viewDrawn(useStore.getState().ui, useStore.getState().project), NO_PICTURE_MS);
 }
 
 /** The card view is there: `can` says whether pictures come. Returns the way out. */
 export function followPictures(can: () => boolean): () => void {
   take(useStore.getState().ui);
+  drawn = null;
   draws = can;
   return () => {
     clearTimeout(timer);
-    if (draws === can) draws = null;
+    if (draws === can) draws = drawn = null;
   };
 }
 
@@ -65,3 +93,4 @@ function subscribe(f: () => void): () => void {
 }
 
 export const useShownView = (): ShownView => useSyncExternalStore(subscribe, shownView, shownView);
+export const useShownProject = (): Project => useSyncExternalStore(subscribe, shownProject, shownProject);

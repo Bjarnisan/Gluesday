@@ -9,7 +9,8 @@
  * base path is smooth and long-faceted; the envelope of the tooth tips wanders on a mean-reverting drift (+-2-4 mm
  * at the low end), blunt kid blades chew or skip teeth (5-15 %), the hand's gross wanders come from the piece's
  * pool. God-like: regular period, aligned restarts, an even envelope, no chewed teeth.
- * From drawV 10 (below God-like) each snip is straight and the hand shows where the snips join: snipJoins.ts.
+ * From drawV 10 (below God-like) each snip is straight and the hand shows where the snips join: snipJoins.ts; from drawV 11 the blades are
+ * set in again in the last tooth: seatedJoins.ts.
  */
 import type { Ring } from '../geometry/polygon';
 import { hashSeed, Rng } from '../util/random';
@@ -164,6 +165,7 @@ export function pinkingCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   const phaseAt = joins?.phaseAt ?? phaseTrack(hashSeed(ctx.seed, 'pphase', ring.length), sigma);
   joins?.take(p);
   // per-tooth amplitude jitter and chewed / skipped teeth, by the tooth's index along the outline
+  joins?.seat?.(p, period, amp, { notch: (x) => Math.floor(x - 0.75) + 0.75, nextNotch: (x) => Math.floor(x - 0.75) + 1.75 });
   p.profile = (j, u, strokeLen) => {
     const x = u / period + phaseAt(j, strokeLen, period);
     const ti = Math.floor(x);
@@ -230,6 +232,11 @@ export function deckleCut(ring: Ring, ctx: ToolContext): StrokeCutResult {
   joins?.take(p);
   const pPx = periodMm * mm * bs;
   const depth = 1 - 0.15 * (1 - Math.min(1, k.s / 0.75)) * k.h;
+  joins?.seat?.(p, pPx, (0.55 + 0.18 * irregular) * (1.05 + 0.3 * irregular) * 1.25 * mm * bs * depth, {
+    // (the scallops meet in the notches of this blade)
+    notch: (x) => { const rep = Math.floor(x / nSc) * nSc; let i = nSc; while (rep + starts[i] > x) i--; return rep + starts[i]; },
+    nextNotch: (x) => { const rep = Math.floor(x / nSc) * nSc; let i = 0; while (rep + starts[i] <= x) i++; return rep + starts[i]; },
+  });
   p.profile = (j, u, strokeLen) => profileAt(u / pPx + phaseAt(j, strokeLen, pPx) * 1) * mm * bs * depth;
   const res = strokeCut(ring, p, rng, seed);
   return joins ? joins.finish(res) : res;

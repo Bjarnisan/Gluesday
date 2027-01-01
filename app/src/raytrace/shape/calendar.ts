@@ -3,6 +3,7 @@
  * made whole and flat as any card, then cut (leaves.ts), and its doors are bent up like the doors that are glued on a card (doors.ts). The
  * sheets are held together round the rim, and by what is glued between them they stand a little apart in the middle.
  */
+import type { Beside } from '../../three/scene3d/photo';
 import type { CalendarLeaf } from '../../advent/photo';
 import type { OpenDoor } from '../../mech/left';
 import type { LightInfo, RenderInput } from '../../render/contracts';
@@ -48,9 +49,9 @@ export function doorOf(l: CalendarLeaf): OpenDoor {
 const smooth = (x: number): number => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 /** `card`: the scene of the card, whole. */
-export function* calendarScene(input: RenderInput, card: Scene3D, backInput: RenderInput, leaves: readonly CalendarLeaf[], light: LightInfo): Generator<void, CalendarScene> {
+export function* calendarScene(input: RenderInput, card: Scene3D, backInput: RenderInput, leaves: readonly CalendarLeaf[], light: LightInfo, beside?: Beside): Generator<void, CalendarScene> {
   const { project } = input, { widthMm: w, heightMm: h, cardThicknessMm: thick } = card, bow = LIFE.bow(project, w, h), folds = yield* LIFE.folds(project);
-  const scene = yield* new SceneBuilder().buildSteps(backInput, { light, photo: LIFE, flat: true }), sheet = scene.cardThicknessMm;
+  const scene = yield* new SceneBuilder().buildSteps(backInput, { light, photo: LIFE, flat: true, beside }), sheet = scene.cardThicknessMm;
   // what is glued between the two sheets, where the card lies on it
   const holes = leaves.map((l) => sidesOf(l.poly));
   let between = 0;

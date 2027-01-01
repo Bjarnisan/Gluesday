@@ -1,5 +1,7 @@
 /** The envelope file: what may be in it, its Content-Security-Policy, and what the sender types. */
 import { describe, expect, it } from 'vitest';
+import { handOfCard } from '../../fonts/handwriting/hands';
+import { createProject, createTextLayer } from '../../model/factory';
 import { nameLines, envelopePaper, frontProject, NAME_MAX } from '../art';
 import { envelopeSize, type EnvelopeConfig } from '../config';
 import { buildPage, ENVELOPE_FILE } from '../page';
@@ -41,6 +43,8 @@ describe('the envelope page', () => {
 });
 
 describe('the name on the envelope', () => {
+  const card = createProject({ styleId: 'cutglue' });
+
   it('is up to three short lines of ordinary characters, or nothing', () => {
     expect(nameLines('')).toEqual([]);
     expect(nameLines('  \n \n')).toEqual([]);
@@ -50,16 +54,24 @@ describe('the name on the envelope', () => {
   });
 
   it('is written by hand at the card skill, and only when given', () => {
-    const p = frontProject(195, 155, 0.25, '<b>Gran</b>');
+    const p = frontProject(195, 155, 0.25, '<b>Gran</b>', card);
     const t = p.layers.find((l) => l.kind === 'text');
     expect(t?.kind === 'text' && t.written?.tool).toBe(envelopePaper(0.25).pen);
     expect(t?.kind === 'text' && t.text).toBe('<b>Gran</b>');
     expect(t?.look.cut?.skill).toBe(0.25);
-    expect(frontProject(195, 155, 0.25, '').layers.some((l) => l.kind === 'text')).toBe(false);
+    expect(frontProject(195, 155, 0.25, '', card).layers.some((l) => l.kind === 'text')).toBe(false);
+  });
+
+  it('is written as new writing is, in the hand the card is written in', () => {
+    const name = (c: Parameters<typeof frontProject>[4]) => frontProject(195, 155, 0.5, 'Gran', c).layers.flatMap((l) => (l.kind === 'text' ? [l.written] : []))[0];
+    expect(name(card)).toMatchObject({ e: 4, flow: 2, bite: 1, hand: handOfCard(card.id) });
+    const words = createTextLayer(card, 'Dear Gran');
+    words.written = { v: 1, tool: 'felt', hand: 'narrow' };
+    expect(name({ ...card, layers: [words] })?.hand).toBe('narrow');
   });
 
   it('gets far too much of the app’s own tape at Daycare and none from a grown-up hand', () => {
-    const tapes = (skill: number) => frontProject(195, 155, skill, '').layers.filter((l) => l.kind === 'tape').length;
+    const tapes = (skill: number) => frontProject(195, 155, skill, '', card).layers.filter((l) => l.kind === 'tape').length;
     expect([tapes(0), tapes(0.25), tapes(0.5), tapes(0.75), tapes(1)]).toEqual([9, 2, 0, 0, 0]);
   });
 });

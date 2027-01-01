@@ -8,7 +8,7 @@ import type { GlueLayer, Layer, Project, ShapeLayer } from '../../../model/types
 import type { RenderInput } from '../../../render/contracts';
 import type { ScenePose } from '../../../engine/renderModes';
 import type { Scene3D } from '..';
-import { differs, ended, soon, started, work, type Program } from './inPage';
+import { differs, ended, soon, started, waiting, work, type Program } from './inPage';
 
 afterAll(ended);
 afterEach(() => { work.broken = false; });
@@ -130,6 +130,17 @@ describe('the cards that stand', { timeout: 120000 }, () => {
     return { view, project, useStore, three, picture, on: () => !!pose };
   }
   const settled = async (w: Program, ids: string[]): Promise<void> => { do await soon(); while (work.busy || w.cache.slowShapePending(ids)); await new Promise((r) => setTimeout(r, 120)); };
+  /** The picture once it has stopped changing: what has settled is built in steps behind it, which a busy computer takes its time for. */
+  const still = async (picture: () => Promise<Scene3D>): Promise<Scene3D> => {
+    let now = await picture();
+    for (let quiet = 0; quiet < 8;) {
+      await new Promise((r) => setTimeout(r, 60));
+      const next = await picture();
+      quiet = differs(now, next) ? 0 : quiet + 1;
+      now = next;
+    }
+    return now;
+  };
   const PAGES = ['left-glue0', 'right-glue0', 'front-glue0'];
 
   it('a folded card is there at once, its glue follows on every page; closed or changed meanwhile, all is well', async () => {
@@ -157,7 +168,7 @@ describe('the cards that stand', { timeout: 120000 }, () => {
       await new Promise((r) => setTimeout(r, 50));
       await f.picture();
       await settled(w, PAGES);
-      const end = await f.picture();
+      const end = await still(f.picture);
       expect(end.sheets.some((s) => s.layerId === 'left-top')).toBe(false);
       for (const id of PAGES) expect(end.solids.some((s) => s.layerId === id), id).toBe(true);
       // folded once more from nothing but the shapes, on the page
@@ -198,6 +209,40 @@ describe('the cards that stand', { timeout: 120000 }, () => {
   });
 });
 
+describe('the ray traced view one works in', { timeout: 120000 }, () => {
+  it('has its glue from the workers and waits for it; the same bits as the page makes, also once it has settled', async () => {
+    const w = await started(), input = await inputOf(w, card(w, 2)), { builtWhole } = await import('../whole'), opts = {}, rest = async (): Promise<void> => {};
+    const builder = new w.SceneBuilder(), asked = work.asked;
+    work.held = true;
+    const quick = await builtWhole(builder, input, opts, rest, () => false);
+    expect(work.asked).toBeGreaterThan(asked);
+    expect(glueOf(quick!).length, 'never without its glue').toBeGreaterThan(1);
+    expect(differs(quick!, new w.SceneBuilder().build(anew(input), opts))).toBe('');
+    work.held = false;
+    for (const go of waiting.splice(0)) go();
+    do await soon(); while (work.busy || w.cache.slowShapePending(['glue0', 'glue1']));
+    const end = await builtWhole(builder, input, opts, rest, () => false);
+    expect(differs(end!, quick!), 'it has settled').not.toBe('');
+    expect(differs(end!, new w.SceneBuilder().build(anew(input), opts))).toBe('');
+  });
+  it('left meanwhile it ends; with workers that cannot be used the page makes the glue', async () => {
+    const w = await started(), input = await inputOf(w, card(w)), { builtWhole } = await import('../whole'), rest = async (): Promise<void> => {};
+    let left = false;
+    const waits = builtWhole(new w.SceneBuilder(), input, {}, rest, () => left);
+    left = true;
+    expect(await waits).toBe(null);
+    while (work.busy) await soon();
+    for (const how of ['dead', 'none'] as const) {
+      const v = await started(), its = await inputOf(v, card(v));
+      work.broken = how;
+      const { builtWhole: built } = await import('../whole'), made = await built(new v.SceneBuilder(), its, {}, rest, () => false);
+      expect(glueOf(made!).length, how).toBeGreaterThan(0);
+      expect(differs(made!, new v.SceneBuilder().build(anew(its), {}))).toBe('');
+      work.broken = false;
+    }
+  });
+});
+
 describe('the glue of a photo', { timeout: 120000 }, () => {
   const photo = async () => ({ photo: (await import('../../../raytrace/shape/life')).LIFE });
 
@@ -216,6 +261,18 @@ describe('the glue of a photo', { timeout: 120000 }, () => {
     const made = new w.SceneBuilder().build(input, LIFE);
     expect(glueOf(made).length).toBeGreaterThan(1);
     expect(differs(made, new w.SceneBuilder().build(anew(input), LIFE))).toBe('');
+  });
+
+  it('goes when no photo is wanted any more, and is worked out again for the next: the same bits', async () => {
+    const w = await started(), input = await inputOf(w, card(w)), { photoGlue } = await import('../photoGlue'), { dropPhotoGlue } = await import('../glue'), LIFE = await photo();
+    await photoGlue([input]);
+    const made = new w.SceneBuilder().build(input, LIFE), asked = work.asked;
+    await photoGlue([input]);
+    expect(work.asked, 'there').toBe(asked);
+    dropPhotoGlue();
+    await photoGlue([input]);
+    expect(work.asked, 'made again').toBe(asked + 1);
+    expect(differs(new w.SceneBuilder().build(input, LIFE), made)).toBe('');
   });
 
   it.each(['none', 'dead'] as const)('is whole all the same when no worker can be used (%s), and stopped it ends at once', async (how) => {

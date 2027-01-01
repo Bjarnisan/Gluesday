@@ -14,7 +14,9 @@ import { fixPieces, liftStrips, liftTape, loosenPieces } from './holdActions';
 import { isStickable, moveNote, pieceHold } from './holdState';
 import { GLUE_JUMP, jumpToSection } from './JumpStrip';
 import { storedMode } from '../../state/mode';
+import { costOfLook } from '../../state/moveCost';
 import { tapedMap } from '../../state/tapedMap';
+import { effectiveLook } from './layerOps';
 
 export function HoldNote({ project, layers }: { project: Project; layers: Layer[] }) {
   if (!layers.length) return null;
@@ -47,7 +49,7 @@ export function HoldNote({ project, layers }: { project: Project; layers: Layer[
       <div className={`pp-hold pp-hold-${h.kind}`} title={h.tip} data-testid="hold-note" data-level-chrome="status">
         <b>{h.text}</b>
         <span className="pp-hold-sub">
-          {h.kind === 'loose' ? ' · just laid down, nothing holds it' : taped.length ? ` · ${h.tip}` : l.kind === 'tape' ? ` · ${tapeHoldsText(holdsOf(project, l))}` : isStickable(l) ? ` · ${moveNote(storedMode(project)).short}` : ''}
+          {h.kind === 'loose' ? ' · just laid down, nothing holds it' : taped.length ? ` · ${h.tip}` : l.kind === 'tape' ? ` · ${tapeHoldsText(holdsOf(project, l))}` : isStickable(l) ? ` · ${moveNote(storedMode(project), costOfLook(effectiveLook(project, l))).short}` : ''}
         </span>
         {isStickable(l) && !taped.length && (
           <span className="pp-hold-sub">

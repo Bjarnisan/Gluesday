@@ -3,6 +3,7 @@
  * the card itself (see-through where there is no card), so a shape, a hole in it and a piece that sticks out are all one outline. Pure:
  * pixels in, pixels and rings out. outlineDraw.ts puts them on the page.
  */
+import type { Film } from './film';
 import { marchingSquares } from '../geometry/contour';
 import { bounds, pointInRing, pointInRings, rdp, signedArea, type Ring } from '../geometry/polygon';
 
@@ -45,17 +46,21 @@ export function cutRings({ data, width, height }: Pixels, pxPerMm: number): Ring
 
 /**
  * Makes paper of what one sees through where it is told that there is some (`films`: export/film.ts), in place: as it looks on white.
+ * `white`: the same picture of the card on white paper. The render has such a thing everywhere as it looks lying on this card's colour, beside
+ * the card too; from there it is taken as it looks on white, and as strong as it is (`full`: its alpha beside the card).
  * True: there was some.
  */
-export function filmOnWhite({ data, width, height }: Pixels, films: readonly { ring: Ring; least: number; clear: boolean }[]): boolean {
+export function filmOnWhite({ data, width, height }: Pixels, films: readonly Pick<Film, 'ring' | 'least' | 'clear' | 'full'>[], white?: Pixels | null): boolean {
   let some = false;
-  for (const { ring, least, clear } of films) {
-    const b = bounds([ring]);
+  for (const { ring, least, clear, full } of films) {
+    const b = bounds([ring]), from = clear ? null : white;
     for (let y = Math.max(0, Math.floor(b.minY)); y < Math.min(height, b.maxY); y++) for (let x = Math.max(0, Math.floor(b.minX)); x < Math.min(width, b.maxX); x++) {
       const i = 4 * (y * width + x), a = data[i + 3];
       if (a < least || a === 255 || !pointInRing(x + 0.5, y + 0.5, ring)) continue;
       const light = Math.max(data[i], data[i + 1], data[i + 2]);
-      for (let c = i; c < i + 3; c++) data[c] = 255 + (((clear ? light : data[c]) - 255) * a) / 255;
+      // (less than all of it only at its rim)
+      if (from) for (let c = i; c < i + 3; c++) data[c] = 255 + (from.data[c] - 255) * Math.min(1, a / full);
+      else for (let c = i; c < i + 3; c++) data[c] = 255 + (((clear ? light : data[c]) - 255) * a) / 255;
       data[i + 3] = 255;
       some = true;
     }

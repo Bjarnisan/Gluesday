@@ -3,6 +3,7 @@
  * less than a whole dot there. Of clear film so little that the line to cut along went under it; of the others the card's colour, which
  * runs on past the card, showed through as a patch. So the picture is told where such things lie (outline.ts filmOnWhite). Pure.
  */
+import { straightEdge } from '../crumple/record';
 import { layerMatrix } from '../engine/Engine';
 import type { Ring } from '../geometry/polygon';
 import { tapeOutline, tapePose } from '../glue/tapePose';
@@ -20,14 +21,16 @@ const FILM_HIDES = 0.15;
 const isClear = (l: Layer): boolean => (l.kind === 'tape' ? l.tape === 'clear' : 'sticker' in l && l.sticker?.backing === 'clear');
 const hides = (l: Layer): number => (l.kind === 'tape' ? (TAPE_HIDES[l.tape] ?? 1) : isClear(l) ? FILM_HIDES : 1) * (l.opacity ?? 1);
 
-/** The ends of a strip are toothed or torn, and wander this far (mm) past its straight outline; a piece has a margin of paper. */
-const ENDS_MM = 1, MARGIN_MM = 4;
+/** The sides of a strip wander this far (mm) past its straight outline, its ends, toothed or torn by a small hand, further; a piece has a margin of paper. */
+const SIDES_MM = 1, ENDS_MM = 4, MARGIN_MM = 4;
 
 export interface Film {
   /** Where it can be, px of the picture. */
   ring: Ring;
   /** The least alpha (0..255) that belongs to it and is not the soft rim of something. */
   least: number;
+  /** Its alpha where nothing but it is, beside the card. */
+  full: number;
   /** It has no colour of its own: what the picture has there is a tint of the card's. */
   clear: boolean;
 }
@@ -39,12 +42,22 @@ export function filmsOut(p: Project, scale: number): Film[] {
   const [x0, y0] = layoutOf(p).frameRect, mm = p.canvas.dpi / 25.4;
   return through.map((l) => {
     const line = l.kind === 'tape' ? stripOn(l, mm) : pieceBox(l, mm, MARGIN_MM * mm);
-    return { ring: line.map(([x, y]): Vec2 => [(x - x0) * scale, (y - y0) * scale]), least: 255 * 0.5 * hides(l), clear: isClear(l) };
+    return { ring: line.map(([x, y]): Vec2 => [(x - x0) * scale, (y - y0) * scale]), least: 255 * 0.5 * hides(l), full: 255 * hides(l), clear: isClear(l) };
   });
+}
+
+/**
+ * The same card on plain white paper, when something of a colour of its own sticks out that one sees through (outline.ts filmOnWhite); else null:
+ * clear film has no colour to be told. Flat and with its edges as on paper (shot.ts forPrinter), but not made lighter as a white card's own print is:
+ * the part beside the card is under the same light as the part on it.
+ */
+export function onWhitePaper(p: Project, films: readonly Film[]): Project | null {
+  const { paper } = p.background;
+  return films.some((f) => !f.clear) ? { ...straightEdge(p), finish: { ...p.finish, pressed: true }, background: { ...p.background, color: '#ffffff', imageAssetId: null, paper: { ...paper, type: 'cardstock', tint: null, printMode: 'none' } } } : null;
 }
 
 /** The strip as the hand laid it, card px. */
 function stripOn(l: TapeLayer, mm: number): Vec2[] {
   const m = mat3Mul(layerMatrix(l, null), mat3Scale(mm, mm));
-  return tapeOutline(tapePose(l), l.lengthMm + 2 * ENDS_MM, l.widthMm + 2 * ENDS_MM).map(([u, v]) => mat3Apply(m, u, v));
+  return tapeOutline(tapePose(l), l.lengthMm + 2 * ENDS_MM, l.widthMm + 2 * SIDES_MM).map(([u, v]) => mat3Apply(m, u, v));
 }

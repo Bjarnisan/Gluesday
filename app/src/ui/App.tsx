@@ -14,12 +14,6 @@ import { StatusBar } from './menus/StatusBar';
 import { Toolbar } from './panels/Toolbar';
 import { RightPanel } from './panels/RightPanel';
 import { Viewport } from './viewport/Viewport';
-import { NewProjectDialog } from './dialogs/NewProjectDialog';
-import { ExportDialog } from './dialogs/ExportDialog';
-import { AboutDialog } from './dialogs/AboutDialog';
-import { CuttingMat } from './ai/CuttingMat';
-import { GenerateDialog } from './ai/GenerateDialog';
-import { OpenProjectDialog } from './project/OpenProjectDialog';
 import { ReferenceLibraryDialog } from './references/ReferenceLibrary';
 import { RegionBoundary } from './diag/RegionBoundary';
 import { useProjectLifecycle } from '../project/lifecycle';
@@ -31,7 +25,16 @@ import { installCat } from '../cat/install';
 import { installAlive } from '../alive/install';
 import { installSibling } from '../sibling/install';
 import { PanelTab, usePanelFold } from './panels/PanelFold';
+import { later } from '../util/later';
 import './app.css';
+
+// the windows that are opened often: not read at the start, but fetched as soon as the card stands there
+const NewProjectDialog = later(() => import('./dialogs/NewProjectDialog').then((m) => m.NewProjectDialog));
+const OpenProjectDialog = later(() => import('./project/OpenProjectDialog').then((m) => m.OpenProjectDialog));
+const ExportDialog = later(() => import('./dialogs/ExportDialog').then((m) => m.ExportDialog));
+const CuttingMat = later(() => import('./ai/CuttingMat').then((m) => m.CuttingMat));
+const GenerateDialog = later(() => import('./ai/GenerateDialog').then((m) => m.GenerateDialog));
+const AboutDialog = later(() => import('./dialogs/AboutDialog').then((m) => m.AboutDialog));
 
 // DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
 // diag/devCrash and only in a DEV build, so a production build has no probe code at all
@@ -49,7 +52,8 @@ const SnowflakeDialog = lazy(() => import('../snowflake/SnowflakeDialog'));
 const AdventDialog = lazy(() => import('../advent/ui/AdventDialog'));
 // the toy theatre (theatre/): nothing of it is loaded until a show is asked for
 const ShowDialog = lazy(() => import('../theatre/ui/ShowDialog'));
-const QuickApp = lazy(() => import('../quick/QuickApp').then((m) => ({ default: m.QuickApp })));
+/** (where it is the first thing to show, main.tsx has it there before React begins) */
+export const QuickApp = later(() => import('../quick/QuickApp').then((m) => m.QuickApp), true);
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
 function ProjectLifecycle() {
@@ -196,9 +200,7 @@ export function App() {
       </div>
       ) : (
         <RegionBoundary region="quick card" kind="viewport">
-          <Suspense fallback={null}>
-            <QuickApp />
-          </Suspense>
+          <QuickApp />
           <Dialogs />
         </RegionBoundary>
       )}

@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import { ENV_SAMPLE } from '../../render/shaders/environment';
 import { edgeOcclusionTintGlsl, EDGE_GLSL_CONSTANTS } from '../../render/edgeOcclusion';
-import { TEST_SWITCHES } from '../../testSwitches';
 import { FOLD_SHADE_GLSL } from '../foldShadows';
 import { IN_LIGHT_BLOCK, LIGHT_BLOCK, MAX_LEAVES, MAX_SAMPLES, type LightUniforms } from './lighting';
 
@@ -42,7 +41,7 @@ float gdLit(int i, vec3 P, vec3 N) {
   // (the table beside the mat lies lower than the map reaches: a depth over 1 would count as covered)
   return texture(gdShadow, vec3(gdTile[i].xy + u.xy * gdTile[i].zw, min(u.z, 1.0)));
 }
-${TEST_SWITCHES ? FOLD_SHADE_GLSL : ''}${TINT}
+${FOLD_SHADE_GLSL}${TINT}
 /** Each page has a tile of the maps below. */
 vec2 gdTileOf(int page, vec2 u) { return gdLeaves == 0 ? u : 0.5 * (u + vec2(float(page % 2), float(page / 2))); }
 /**
@@ -91,19 +90,21 @@ vec3 gdRoomAt(vec3 R, float rough) {
 }
 `;
 
-/** (trial, three/foldShadows.ts; the normal build has the shaders it had) */
+/** The folds of a crumpled card (three/foldShadows.ts); nothing of it is in the program of a card without them. */
 const FOLD_LINE = `#ifdef GD_FOLDS
 // (the facet as it was baked, in place of the mesh's rounded one; the relief of the fibres stays on it)
 // (pNd: the paper material's own normal for scattered light, material/glsl.ts)
-vec3 gdLean = (viewMatrix * vec4(gdFoldN(gdW.xy) - gdNw, 0.0)).xyz;
-geometryNormal = normalize(geometryNormal + gdLean);
-pNd = normalize(pNd + gdLean);
-if (gdLamps > 0) material.diffuseContribution *= gdFoldLine(gdW.xy, normalize(gdPos[0].xyz - gdW * gdPos[0].w));
+if (gdFolded > 0.5) {
+  vec3 gdLean = (viewMatrix * vec4(gdFoldN(gdW.xy) - gdNw, 0.0)).xyz;
+  geometryNormal = normalize(geometryNormal + gdLean);
+  pNd = normalize(pNd + gdLean);
+  if (gdLamps > 0) material.diffuseContribution *= gdFoldLine(gdW.xy, normalize(gdPos[0].xyz - gdW * gdPos[0].w));
+}
 #endif
 `;
 const FOLD_SHADE = `    #ifdef GD_FOLDS
     // (the mesh's own shadow or that of the finer folds, whichever is deeper: they are the same ridge)
-    if (!sky) lit = min(lit, 1.0 - gdFoldShade(gdW.xy, L));
+    if (!sky && gdFolded > 0.5) lit = min(lit, 1.0 - gdFoldShade(gdW.xy, L));
     #endif
 `;
 
@@ -127,7 +128,7 @@ material.specularColor *= gdShare;
 material.specularColorBlended *= gdShare;
 material.specularF90 *= gdShare;
 material.diffuseContribution = max(material.diffuseContribution - min(1.0, gdLeast / 2.2) * gdOff, vec3(0.0));
-${TEST_SWITCHES ? FOLD_LINE : ''}vec3 gdGone;
+${FOLD_LINE}vec3 gdGone;
 vec3 gdRingLeft = gdRingAt(material.diffuseContribution, gdGone);
 vec4 gdGlowing = gdThrough(gdNw);
 #ifdef P_THIN
@@ -164,7 +165,7 @@ vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open
     lit = mix(lit, gdLit(i, gdW + L * (max(gdo2.x - gdW.z, 0.0) / max(L.z, 0.2)), vec3(0.0, 0.0, 1.0)), gdo2.y);
     #endif
     bool sky = i >= gdLamps;
-${TEST_SWITCHES ? FOLD_SHADE : ''}    if (gdLeaves == 0) gdAll += E;
+${FOLD_SHADE}    if (gdLeaves == 0) gdAll += E;
     else if (gdThinHere && dot(gdNw, L) > 0.0) gdAll += E * (dot(gdNw, L) / max(L.z, 0.05) * gdLit(i, gdW + gdNw * (gdGlowing.a + 0.02), gdNw));
     if (sky) gdKeep += E * gdBounce;
     if (sky) gdSky += lit / float(gdN - gdLamps);

@@ -67,7 +67,7 @@ describe('a photo of a card on the mat', () => {
     expect(MAT).toContain(MAT_PRINT_FUNCS);
     const p = createProject();
     p.background.surface = 'cutting-mat';
-    expect(tablePrograms(p).map(([n]) => n)).toEqual(['raytrace-photo-wood', 'raytrace-photo-mat']);
+    expect(tablePrograms(p).map(([n]) => n)).toEqual(['raytrace-photo-boards', 'raytrace-photo-mat']); // (a new card: RND-232)
     p.background.surface = 'felt';
     expect(tablePrograms(p).map(([n]) => n)).toEqual(['raytrace-photo-felt']);
   });

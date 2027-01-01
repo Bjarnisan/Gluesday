@@ -23,6 +23,7 @@
  *    go, in the same order.
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
+import { AssetMissing } from '../assets/assetStore';
 import { handSkill } from '../model/tasks';
 import type { BuiltLayer, BuiltPiece, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
@@ -46,6 +47,7 @@ import { SOON } from '../util/stepRunner';
 import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { sourceSign } from './sourceSign';
+import { keptBeside } from './beside';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import type { WornParts } from './cornerPiece';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -176,6 +178,8 @@ interface LayerState {
 }
 
 const RETRY_FAILED_MS = 2000;
+/** So long the pieces of a card may outlive its pictures while the next one is opened. */
+const LEAVING_MS = 3000;
 /** Cut pieces kept per layer: the one in use and the one before. */
 const CUTS_PER_LAYER = 2;
 
@@ -476,6 +480,11 @@ export class LayerBuilder {
     return !!d && !d.preview && d.key === buildKey(project, layer);
   }
 
+  /** Did the last try to make this layer go wrong (a picture that is not there)? Then nothing of it is on its way. */
+  failed(layerId: string): boolean {
+    return (this.states.get(layerId)?.failedKey ?? null) !== null;
+  }
+
   /** Number of layers waiting for a build (queued, building, or showing only a preview). */
   pendingCount(): number {
     let n = 0;
@@ -727,7 +736,11 @@ export class LayerBuilder {
         st.failedKey = null;
       }
     } else if (err && !cancelled) {
-      console.error('build failed', id, err);
+      const tell = (): void => console.error('build failed', id, err);
+      // (another card is being opened and has taken the pictures of this one away under its pieces: they go in a moment. A piece that is
+      // still wanted after that really lacks its picture)
+      if (err instanceof AssetMissing) setTimeout(() => { if (this.states.get(id) === st && st.failedKey === run.key) tell(); }, LEAVING_MS);
+      else tell();
       if (!run.preview) {
         st.failedKey = run.key;
         st.failedAt = nowMs();
@@ -886,9 +899,8 @@ export class LayerBuilder {
     // fetched back from the desk (build/keptPiece.ts, loaded only for such a layer): before stains and burns, which lie on it
     const kept = layer.fromDesk;
     if (kept && (kept.text === undefined || (layer.kind === 'text' && layer.text === kept.text))) {
-      const { keptPieces } = await import('./keptPiece');
       const kpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-      pieces.splice(0, pieces.length, ...keptPieces(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }));
+      pieces.splice(0, pieces.length, ...(await keptBeside(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }, byWorkers)));
     }
     // what spilt cocoa left on it (build/spillPiece.ts, loaded only for a stained layer)
     if (layer.spill) {

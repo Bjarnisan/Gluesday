@@ -4,6 +4,7 @@
  * tight and bulges evenly, like a soap film with air behind it. That is one equation (the bend is the same everywhere, height 0 at the
  * outline), solved on the mesh. A dome has one narrow place where it mirrors the window: the bright line along a real bead.
  */
+import { finish } from '../../util/steps';
 import { fbm2D } from '../../geometry/noise';
 import type { RtMesh } from '../scene';
 
@@ -88,10 +89,13 @@ export function brushedOut(mesh: RtMesh, top: number): RtMesh {
 }
 
 /** `top`: indices of the part seen from above, first in the mesh. uv = thickness mm, distance to the outline mm. */
-export function domed(mesh: RtMesh, top: number, { rim: slope, highest, keep, thin, lumps }: Bulge): RtMesh {
+export const domed = (...a: Parameters<typeof domedSteps>): RtMesh => finish(domedSteps(...a));
+/** domed() in small parts. */
+export function* domedSteps(mesh: RtMesh, top: number, { rim: slope, highest, keep, thin, lumps }: Bulge): Generator<void, RtMesh> {
   const { positions: P, normals: N, indices: I } = mesh, n = P.length / 3, uv = mesh.uvs!;
   const area = new Float32Array(n), rim = new Uint8Array(n), edges = new Map<number, { w: number; uses: number }>();
-  for (let t = 0; t < top; t += 3)
+  for (let t = 0; t < top; t += 3) {
+    if (t % 60000 === 59997) yield;
     for (let c = 0; c < 3; c++) {
       const a = I[t + c], b = I[t + ((c + 1) % 3)], o = I[t + ((c + 2) % 3)];
       const ax = P[3 * a] - P[3 * o], ay = P[3 * a + 1] - P[3 * o + 1], bx = P[3 * b] - P[3 * o], by = P[3 * b + 1] - P[3 * o + 1];
@@ -102,6 +106,8 @@ export function domed(mesh: RtMesh, top: number, { rim: slope, highest, keep, th
       if (e) (e.w += w), e.uses++;
       else edges.set(key, { w, uses: 1 });
     }
+  }
+  yield;
   const near: number[][] = Array.from({ length: n }, () => []), sum = new Float32Array(n);
   for (const [key, e] of edges) {
     const a = Math.floor(key / n), b = key % n;
@@ -111,8 +117,10 @@ export function domed(mesh: RtMesh, top: number, { rim: slope, highest, keep, th
     sum[a] += e.w;
     sum[b] += e.w;
   }
-  const u = new Float32Array(n);
-  for (let r = 0; r < ROUNDS; r++)
+  yield;
+  const u = new Float32Array(n), some = Math.max(1, Math.round(200000 / Math.max(1, n)));
+  for (let r = 0; r < ROUNDS; r++) {
+    if (r % some === some - 1) yield;
     for (let i = 0; i < n; i++) {
       if (rim[i] || !sum[i]) continue;
       let s = area[i];
@@ -120,6 +128,8 @@ export function domed(mesh: RtMesh, top: number, { rim: slope, highest, keep, th
       for (let k = 0; k < q.length; k += 2) s += q[k + 1] * u[q[k]];
       u[i] += 1.85 * (s / sum[i] - u[i]);
     }
+  }
+  yield;
   if (lumps) for (let i = 0; i < n; i++) u[i] *= Math.max(0.3, 1 + lumps * (1.6 * fbm2D(P[3 * i], P[3 * i + 1], 11, 7, 1) + 0.7 * fbm2D(P[3 * i], P[3 * i + 1], 12, 2.6, 1)));
   const grad = new Float32Array(2 * n), share = new Float32Array(n);
   for (let t = 0; t < top; t += 3) {

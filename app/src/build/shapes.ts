@@ -573,6 +573,20 @@ function intersectPiece(key: string, ringsPx: Ring[], mode: Part['mode'], clipPx
   return pieceFromMask(key, a, ox, oy, fill, look, { marginMm: 0, ...opts });
 }
 
+/**
+ * The lines a shape is going to be cut along, layer px, before anything is cut: one entry per piece of paper (its rings with their holes).
+ * The hand strays from them by a mm or less. Null = not known before the paper is folded and snipped (a snowflake).
+ */
+export function drawnShape(layer: ShapeLayer): Ring[][] | null {
+  if (layer.snow || layer.shape === 'snowflake') return null;
+  const W = Math.max(4, layer.width), H = Math.max(4, layer.height);
+  if (layer.shape === 'polygon') return [[(layer.points?.length ?? 0) >= 3 ? (layer.points as Ring) : rectRing(-W / 2, -H / 2, W / 2, H / 2)]];
+  const parts = designShape(layer.shape, layer.fill.kind === 'color' ? layer.fill.color : '#d8cfc0', new Rng(hashSeed(layer.seed >>> 0, 'design', layer.shape)));
+  const fit = fitter(parts, W, H, layer.shape, hashSeed(layer.seed >>> 0, 'warp'));
+  // (what is trimmed to another part lies on that one)
+  return parts.filter((q) => !q.clip).flatMap((q) => (q.mode === 'union' ? q.rings.map((r) => [fit(r)]) : [q.rings.map(fit)]));
+}
+
 export async function shapeSources(layer: ShapeLayer, ctx: SourceContext): Promise<PieceSource[]> {
   const W = Math.max(4, layer.width * ctx.buildScale);
   const H = Math.max(4, layer.height * ctx.buildScale);

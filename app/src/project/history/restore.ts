@@ -11,6 +11,7 @@
  * counted, not timed: the same file always gives the same steps, however busy the computer is.
  * Never throws.
  */
+import { finish } from '../../util/steps';
 import { reshare, apply, validateStepNode } from './diff';
 import {
   MAX_STEPS_PER_SIDE_DECODE,
@@ -124,6 +125,11 @@ function workOf(raw: Obj, seen: WeakSet<object>, sizes: WeakMap<object, number>)
  * value the chain was diffed from; `main` is the normalized current card. Never throws.
  */
 export function restoreHistory<P>(rawBase: unknown, main: P, undo: readonly unknown[], redo: readonly unknown[], deps: RestoreDeps<P>): RestoredHistory<P> {
+  return finish(restoreHistorySteps(rawBase, main, undo, redo, deps));
+}
+
+/** The same with a pause after every undo step it reads (util/stepRunner.ts). */
+export function* restoreHistorySteps<P>(rawBase: unknown, main: P, undo: readonly unknown[], redo: readonly unknown[], deps: RestoreDeps<P>): Generator<void, RestoredHistory<P>> {
   const most = deps.maxWork ?? RESTORE_WORK_MAX;
   let work = 0;
   const known = new WeakSet<object>();
@@ -144,7 +150,7 @@ export function restoreHistory<P>(rawBase: unknown, main: P, undo: readonly unkn
     if (bad) return { reason: 'missing-picture', msg: bad };
     return { snap: reshare(near, snap, memo) };
   };
-  const side = (steps: readonly unknown[], which: 'undo' | 'redo', out: HistoryEntryV2<P>[]): void => {
+  const side = function* (steps: readonly unknown[], which: 'undo' | 'redo', out: HistoryEntryV2<P>[]): Generator<void, void> {
     let raw: unknown = rawBase;
     let near: unknown = main;
     const n = Math.min(steps.length, MAX_STEPS_PER_SIDE_DECODE);
@@ -186,16 +192,17 @@ export function restoreHistory<P>(rawBase: unknown, main: P, undo: readonly unkn
       out.push({ ...sanitizeStepMeta(st, seen, deps.newStepId), project: r.snap });
       raw = next;
       near = r.snap;
+      yield;
     }
     if (steps.length > n) {
       left[which] = steps.length - n;
       left.reason = left.reason ?? 'steps';
     }
   };
-  const safeSide = (steps: readonly unknown[], which: 'undo' | 'redo'): HistoryEntryV2<P>[] => {
+  const safeSide = function* (steps: readonly unknown[], which: 'undo' | 'redo'): Generator<void, HistoryEntryV2<P>[]> {
     const out: HistoryEntryV2<P>[] = [];
     try {
-      side(Array.isArray(steps) ? steps : [], which, out);
+      yield* side(Array.isArray(steps) ? steps : [], which, out);
     } catch (e) {
       // belt and braces: nothing above should throw, but opening must never fail because of history
       left[which] = Math.max(left[which], (Array.isArray(steps) ? steps.length : 0) - out.length);
@@ -204,7 +211,7 @@ export function restoreHistory<P>(rawBase: unknown, main: P, undo: readonly unkn
     }
     return out;
   };
-  const pastNearFirst = safeSide(undo, 'undo');
-  const future = safeSide(redo, 'redo');
+  const pastNearFirst = yield* safeSide(undo, 'undo');
+  const future = yield* safeSide(redo, 'redo');
   return { past: pastNearFirst.reverse(), future, problems, warnings, left };
 }

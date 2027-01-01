@@ -2,7 +2,10 @@
  * Height fields of glue -> closed meshes standing on the paper: a top that follows the glue, a bottom that follows what it lies on, both
  * over the same triangles, meeting in the outline. Threads are thin tubes.
  */
+import { finish } from '../../util/steps';
 import type { HotStringPath } from '../../glue/hotStringMap';
+import { layDown } from '../../glue/strings/fall';
+import { endMm, footMm, STEP_MM } from '../../glue/strings/thread';
 import { BODY_MM, fieldAt, type HeightField } from './glueField';
 import type { Solid3D } from './types';
 
@@ -26,6 +29,8 @@ export interface GlueMesh {
   film?: boolean;
   /** Such glue brushed out and still wet: it lies flat, not in a dome. */
   brushed?: boolean;
+  /** Threads as the melt drew them (glue/strings/): clear where they are thick (aGlue.z), as the bead they grow out of, and unseen in it (aGlue.w). */
+  drawn?: boolean;
   /** Indices of the part seen from above; the rest is the underside. */
   topCount: number;
   /** Hot glue whose height is the glue gun study's own shape (glue/hotSim): nothing is to round it again. */
@@ -205,15 +210,17 @@ export function groundUnder(p: Plan, ground: Ground): Float32Array {
 const passes = (p: Plan, n: number): number => (p.fine ? Math.min(120, Math.round(n * (0.45 / p.s) ** 2)) : n);
 
 /** What the top of the glue follows: it was liquid, so it levels out over a step of paper instead of copying it. */
-function filled(p: Plan, g: Float32Array): Float32Array {
+function* filled(p: Plan, g: Float32Array): Generator<void, Float32Array> {
   const a = g.slice();
-  soften(p, a, passes(p, 12), () => true);
+  yield* soften(p, a, passes(p, 12), () => true);
   return a;
 }
 
 /** Means over the neighbours that matter, `times` times, at the nodes `which` says. */
-function soften(p: Plan, a: Float32Array, times: number, which: (k: number) => boolean): void {
+function* soften(p: Plan, a: Float32Array, times: number, which: (k: number) => boolean): Generator<void, void> {
+  const some = Math.max(1, Math.round(300000 / a.length));
   for (let n = 0; n < times; n++) {
+    if (n % some === some - 1) yield;
     const b = a.slice();
     for (let k = p.nx; k < a.length - p.nx; k++) {
       if (!p.near[k] || !which(k)) continue;
@@ -236,19 +243,23 @@ const FOOT_MM = 0.7;
  * The level of white glue that was still running when it met a step of paper (GlueMesh.film): stretched over the higher side
  * as a skin would be, so it rises to it gently and has no crease along the edge, where the lamp would draw a bright bar.
  */
-function flowed(p: Plan, g: Float32Array): Float32Array {
+function* flowed(p: Plan, g: Float32Array): Generator<void, Float32Array> {
   const a = g.slice();
   for (let n = passes(p, 60); n > 0; n--) {
-    soften(p, a, 1, () => true);
+    if (n % 4 === 0) yield;
+    yield* soften(p, a, 1, () => true);
     for (let k = 0; k < a.length; k++) if (a[k] < g[k]) a[k] = g[k];
   }
-  soften(p, a, passes(p, 10), () => true);
+  yield* soften(p, a, passes(p, 10), () => true);
   return a;
 }
 
-export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'shade' | 'clear' | 'sparse' | 'film' | 'brushed'>): GlueMesh | null {
+export const meshGlue = (...a: Parameters<typeof meshGlueSteps>): GlueMesh | null => finish(meshGlueSteps(...a));
+/** meshGlue() in small parts. */
+export function* meshGlueSteps(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' | 'opacity' | 'seed' | 'origin' | 'wet' | 'set' | 'foot' | 'shade' | 'clear' | 'sparse' | 'film' | 'brushed'>): Generator<void, GlueMesh | null> {
   const { nx, ny, d } = p;
-  const flows = !!info.film && !p.over, soft = flows ? flowed(p, g) : filled(p, g);
+  const flows = !!info.film && !p.over, soft = flows ? yield* flowed(p, g) : yield* filled(p, g);
+  yield;
   // top: where the glue ends above; face: the surface it is shaded as
   const top = new Float32Array(d.length), face = new Float32Array(d.length);
   for (let k = 0; k < top.length; k++) {
@@ -264,7 +275,7 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
     // that waves, paper that stands off) changes slowly: that goes on top, evened out, and no edge of paper shows in the glue
     const { top: own, base, ground } = p.over, more = new Float32Array(d.length);
     for (let k = 0; k < d.length; k++) if (p.near[k]) more[k] = g[k] - ground[k];
-    soften(p, more, passes(p, 14), () => true);
+    yield* soften(p, more, passes(p, 14), () => true);
     under = g.slice();
     for (let k = 0; k < d.length; k++) {
       if (!p.near[k]) continue;
@@ -274,12 +285,13 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
     if (info.set) {
       // its foot goes up a cut side as a stretched skin does, not from node to node: along a slanted edge that was a row of teeth
       const skin = under.slice();
-      for (let n = passes(p, 2); n > 0; n--) { soften(p, skin, 1, (k) => p.d0[k] < FOOT_MM + p.s); for (let k = 0; k < d.length; k++) skin[k] = Math.max(skin[k], under[k]); }
+      for (let n = passes(p, 2); n > 0; n--) { yield* soften(p, skin, 1, (k) => p.d0[k] < FOOT_MM + p.s); for (let k = 0; k < d.length; k++) skin[k] = Math.max(skin[k], under[k]); }
       for (let k = 0; k < d.length; k++) if (p.near[k]) under[k] += (skin[k] - under[k]) * Math.min(1, Math.max(0, 1 - p.d0[k] / FOOT_MM));
     }
-  } else soften(p, face, passes(p, 2), (k) => p.d0[k] > 1.5 * p.s);
+  } else yield* soften(p, face, passes(p, 2), (k) => p.d0[k] > 1.5 * p.s);
   for (let k = 0; k < top.length; k++) if (p.near[k]) top[k] = Math.max(face[k] - p.z0[k] + p.z[k], under[k] + 0.25 * p.z[k] + 0.005);
   // slope of the top along the lattice
+  yield;
   const gx = new Float32Array(d.length), gy = new Float32Array(d.length);
   for (let j = 1; j < ny - 1; j++)
     for (let i = 1; i < nx - 1; i++) {
@@ -293,7 +305,8 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
       gy[k] = diff(nx);
     }
   // (beside the rim there are neighbours on one side only: unsoftened, a highlight there is a row of steps)
-  if (p.fine) for (const a of [gx, gy]) soften(p, a, 4, () => true);
+  if (p.fine) for (const a of [gx, gy]) yield* soften(p, a, 4, () => true);
+  yield;
   const pos: number[] = [], nor: number[] = [], glue: number[] = [], low: number[] = [], tri: number[] = [];
   const add = (X: number, Y: number, zt: number, zb: number, sx: number, sy: number, t: number, D: number, e: number): number => {
     const n = low.length;
@@ -322,7 +335,8 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
   };
   const flip = p.ex[0] * p.ey[1] - p.ex[1] * p.ey[0] < 0;
   const poly: number[] = [];
-  for (let j = 0; j < ny - 1; j++)
+  for (let j = 0; j < ny - 1; j++) {
+    if (j % 64 === 63) yield;
     for (let i = 0; i < nx - 1; i++) {
       const k = j * nx + i;
       const c = [k, k + 1, k + nx + 1, k + nx];
@@ -338,6 +352,8 @@ export function meshGlue(p: Plan, g: Float32Array, info: Pick<GlueMesh, 'look' |
       const at = (q: number) => poly[(q + turn) % poly.length];
       for (let q = 1; q + 1 < poly.length; q++) tri.push(at(0), at(flip ? q + 1 : q), at(flip ? q : q + 1));
     }
+  }
+  yield;
   if (!tri.length) return null;
   const n = low.length, m = tri.length;
   const position = new Float32Array(6 * n), normal = new Float32Array(6 * n), attr = new Float32Array(8 * n), index = new Uint32Array(2 * m);
@@ -365,9 +381,49 @@ const HAIR_STEP_MM = 0.4, HAIR_FALL = 0.45;
 const HAIR_MM = 0.2, HAIR_ROOT = 1.6, HAIR_ROOT_MM = 1.2, HAIR_END = 0.35;
 /** How milky it is where it is drawn out thinnest (share, on top of what a photo gives every thread); clear where it leaves the glue. By eye, beside frames of real threads on cardboard. */
 const HAIR_MILK = 0.6;
+/** The same for one drawn out of the melt: hardly milkier than the bead. It is seen by the line of light along it; several over each other look milky. */
+const DRAWN_MILK = 0.03;
 
 /** How thick a thread is at a share `u` of its length, `way` mm from the glue: 1 in its middle. */
 export const hairTaper = (u: number, way: number): number => (1 + HAIR_ROOT * Math.exp(-way / HAIR_ROOT_MM)) * (1 - (1 - HAIR_END) * Math.max(0, (u - 0.35) / 0.65) ** 1.4);
+
+/** How far back in a bead a thread begins whose line starts at the bead's outline, mm; and how high the glue has to be at least for it to begin right there. */
+const ROOT_MM = 1.5, DEEP_MM = 0.35;
+/** One place of a thread: x, y, z of its middle and half its thickness, mm, and how much of it is out of the glue it grows from, 0..1. */
+type ThreadPoint = [number, number, number, number, number];
+/**
+ * A thread as the melt drew it out (glue/strings/) where it comes to lie on `ground`, and over glue it meets again. `glueAt`: the height of the
+ * glue there, over the ground. It begins under the skin of the glue; where it comes out it stands on a low cone that melts into the skin
+ * (footMm): the cone goes down and to the sides, not up, so there is no stump.
+ */
+export function laidThread(path: HotStringPath, at: Affine, W: number, H: number, ground: Ground, glueAt: (x: number, y: number) => number, on?: PlanOptions['on']): ThreadPoint[] {
+  const [a, b, c, d, e, f] = at, t = path.thread!, back = path.drop || glueAt(...path.pts[0]) >= DEEP_MM ? 0 : Math.round(ROOT_MM / STEP_MM), unit = STEP_MM / Math.sqrt(Math.abs(a * d - b * c));
+  // (from where it leaves the glue back into it, the way it goes)
+  const [p0, p1] = [path.pts[0], path.pts[Math.min(3, path.pts.length - 1)]], l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+  const more = Array.from({ length: back }, (_, i): [number, number] => { const k = ((back - i) * unit) / l; return [p0[0] - k * (p1[0] - p0[0]), p0[1] - k * (p1[1] - p0[1])]; });
+  // (only as far back as there is glue)
+  while (more.length && glueAt(...more[0]) < DEEP_MM) more.shift();
+  const pts = [...more, ...path.pts], front = <T>(v: readonly T[]): T[] => [...more.map(() => v[0]), ...v];
+  const X = pts.map(([x, y]) => a * x + c * y + e), Y = pts.map(([x, y]) => b * x + d * y + f);
+  // (what is past the edge of the card is not there)
+  const past = X.findIndex((_, i) => !(X[i] > 0.4 && Y[i] < -0.4 && X[i] < W - 0.4 && Y[i] > 0.4 - H && (!on || on(X[i], Y[i]) > 0.4))), n = past < 0 ? X.length : past;
+  if (n < more.length + 6) return [];
+  // (one that ends at the edge of the card ends in a point too)
+  const r = front(t.r).slice(0, n).map((v, i) => (past < 0 ? v : v * endMm(n - 1 - i))), high = pts.slice(0, n).map(([x, y]) => glueAt(x, y)), floor = high.map((_, i) => ground(X[i], Y[i]));
+  // (it does not sink in its own glue, but goes along under its skin)
+  let own = 0;
+  while (own < n && high[own] > 0) own++;
+  const z = layDown(STEP_MM, r, front(t.bent), front(t.firm), floor.map((v, i) => v + (i < own ? Math.max(0, high[i] - 2.3 * r[i]) : high[i])), floor[0] + Math.max(r[0], high[0] - 1.3 * r[0]), own ? Math.min(t.rise, 0.35) : 0);
+  // (as broad as the glue has room for it)
+  const room = Math.min(1, high.slice(0, own).reduce((m, v) => Math.max(m, v), 0) / 0.5);
+  let out = 0;
+  while (out < own && z[out] + r[out] <= floor[out] + high[out] + 0.01) out++;
+  return Array.from({ length: n }, (_, i): ThreadPoint => {
+    // (where it leaves no glue it has no foot either: it begins in a point, as it ends)
+    const cone = room * footMm((i - out) * STEP_MM), thin = own ? 1 : Math.min(1, 0.2 + i / 8);
+    return [X[i], Y[i], z[i] - 0.9 * cone, thin * r[i] + cone, own ? Math.min(1, Math.max(0, (i - out + 1) / 3)) : 1];
+  });
+}
 
 /**
  * The same hairs as meshThreads, as a photo sees those of new glue: lists of points x, y, z, radius (world mm) and how milky
@@ -377,6 +433,10 @@ export const hairTaper = (u: number, way: number): number => (1 + HAIR_ROOT * Ma
 export function hairLines(paths: readonly HotStringPath[], at: Affine, W: number, H: number, ground: Ground, glueAt: (x: number, y: number) => number, on?: PlanOptions['on']): number[][][] {
   const [a, b, c, d, e, f] = at, mmPer = Math.sqrt(Math.abs(a * d - b * c));
   return paths.flatMap((path, pi) => {
+    if (path.thread) {
+      const all = laidThread(path, at, W, H, ground, glueAt, on), t = all.slice(Math.max(0, all.findIndex((q) => q[4] > 0) - 1));
+      return t.length ? [t.map(([x, y, z, r]) => [x, y, z, r, DRAWN_MILK])] : [];
+    }
     const full = 0.5 * Math.max(HAIR_MM, path.widthMm), pts: [number, number][] = [];
     path.pts.forEach(([x, y], i) => {
       if (i) {
@@ -407,7 +467,7 @@ export function hairLines(paths: readonly HotStringPath[], at: Affine, W: number
 const SIDES = 4;
 
 /** Hairs of glue as thin closed tubes lying on the card; the long ones bow up a little between the points where they stick. */
-export function meshThreads(paths: readonly HotStringPath[], at: Affine, W: number, H: number, ground: Ground, info: Pick<GlueMesh, 'opacity' | 'seed' | 'origin'>, on?: PlanOptions['on']): GlueMesh | null {
+export function meshThreads(paths: readonly HotStringPath[], at: Affine, W: number, H: number, ground: Ground, info: Pick<GlueMesh, 'opacity' | 'seed' | 'origin'>, on?: PlanOptions['on'], glueAt: (x: number, y: number) => number = () => 0.4): GlueMesh | null {
   const [a, b, c, d, e, f] = at;
   const position: number[] = [], normal: number[] = [], index: number[] = [], glue: number[] = [];
   const lay = (run: [number, number][], r: number, phase: number) => {
@@ -440,7 +500,31 @@ export function meshThreads(paths: readonly HotStringPath[], at: Affine, W: numb
     const E = base + (n - 1) * SIDES;
     for (let k = 1; k + 1 < SIDES; k++) index.push(base, base + k + 1, base + k, E, E + k, E + k + 1);
   };
+  /** A round thread through these points, as thick as each says. */
+  const tube = (t: ThreadPoint[]): void => {
+    const n = t.length, ROUND = 8;
+    if (n < 3) return;
+    const base = position.length / 3;
+    t.forEach(([x, y, z, r, out], i) => {
+      const p = t[Math.max(0, i - 1)], q = t[Math.min(n - 1, i + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1, T = [(q[0] - p[0]) / l, (q[1] - p[1]) / l, (q[2] - p[2]) / l];
+      // (side: level and square to it; up: square to both)
+      const s = Math.hypot(T[0], T[1]) || 1, side = [-T[1] / s, T[0] / s, 0], up = [T[1] * side[2] - T[2] * side[1], T[2] * side[0] - T[0] * side[2], T[0] * side[1] - T[1] * side[0]];
+      for (let k = 0; k < ROUND; k++) {
+        const w = (2 * Math.PI * k) / ROUND, cs = Math.cos(w), sn = Math.sin(w), nx = cs * side[0] + sn * up[0], ny = cs * side[1] + sn * up[1], nz = cs * side[2] + sn * up[2];
+        position.push(x + r * nx, y + r * ny, z + r * nz);
+        normal.push(nx, ny, nz);
+        // (clear in its thick foot, pale where it froze thin; what is still in the glue is not seen)
+        glue.push(2 * r, r, Math.min(1, Math.max(0, (0.35 - r) / 0.25)), out);
+      }
+      if (!i) return;
+      const A = base + (i - 1) * ROUND;
+      for (let k = 0; k < ROUND; k++) { const k2 = (k + 1) % ROUND; index.push(A + k, A + ROUND + k2, A + ROUND + k, A + k, A + k2, A + ROUND + k2); }
+    });
+    const E = base + (n - 1) * ROUND;
+    for (let k = 1; k + 1 < ROUND; k++) index.push(base, base + k + 1, base + k, E, E + k, E + k + 1);
+  };
   paths.forEach((path, pi) => {
+    if (path.thread) return tube(laidThread(path, at, W, H, ground, glueAt, on));
     // (a hair thinner than this is lost between the pixels)
     const r = 0.5 * Math.max(0.13, path.widthMm);
     let run: [number, number][] = [];
@@ -455,5 +539,5 @@ export function meshThreads(paths: readonly HotStringPath[], at: Affine, W: numb
     lay(run, r, 2.4 * pi);
   });
   if (!index.length) return null;
-  return { ...info, look: 'thread', position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index), topCount: index.length, glue: Float32Array.from(glue) };
+  return { ...info, look: 'thread', ...(paths.some((p) => p.thread) ? { drawn: true } : {}), position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index), topCount: index.length, glue: Float32Array.from(glue) };
 }

@@ -10,12 +10,14 @@ import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { mat3Apply, mat3Invert, mat3Mul, mat3Translate, type Mat3 } from '../render/glkit';
 import { tapeOutline, tapePose } from '../glue/tapePose';
+import { tapeThicknessMm } from '../render/edgeFibres';
+import { burnsAsPaper, HANGS, TAPE_PAD_MM } from './tape';
 import { pointInRing } from '../geometry/polygon';
 import { signedDistance } from '../build/rasterize';
 import { cardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
 import type { BuiltLayer } from '../build/types';
-import type { Layer, PaperType, Project } from '../model/types';
+import type { Layer, PaperType, Project, TapeLayer } from '../model/types';
 export { goneAt, scorchAt, type BurnResult } from './result';
 import { marksSteps, type BurnResult, type MarksAsk, type MarksLayer } from './result';
 import { effectiveDefault } from '../state/pieceDefaults';
@@ -85,8 +87,9 @@ function footprint(layer: Layer, shapes: Shapes, project: Project, w: number, h:
   if (layer.kind === 'tape') {
     const m = shapes.matrix(layer, undefined);
     const ring = tapeOutline(tapePose(layer), layer.lengthMm, layer.widthMm).map(([x, y]) => mat3Apply(m, x * k, y * k));
+    const made = burnsAsPaper(layer) ? { mat: MAT.paper, rate: rateOf(MAT.paper, tapeThicknessMm(layer.tape)) } : { mat: MAT.tape, rate: 1 };
     scan(ring.map((p) => p[0]), ring.map((p) => p[1]), (x, y, i) => {
-      if (pointInRing(x, y, ring)) out.set(i, { core: true, mat: MAT.tape, rate: 1 });
+      if (pointInRing(x, y, ring)) out.set(i, { core: true, ...made });
     });
     return out;
   }
@@ -184,17 +187,26 @@ export function* gridSteps(project: Project, shapes: Shapes, still = false): Gen
     const l = Math.min(LEVELS - 1, under + 1);
     level.set(layer.id, l);
     foot.set(layer.id, [...cells.keys()]);
-    if (sticksOut(project, layer)) for (const i of cells.keys()) (out ??= new Set()).add(l * w * h + i);
+    // (paper tape over the edge of the card burns with that edge: what is beyond it falls off, burn/tape.ts)
+    const strip = layer.kind === 'tape' && burnsAsPaper(layer);
+    if (sticksOut(project, layer) && !strip) for (const i of cells.keys()) (out ??= new Set()).add(l * w * h + i);
     yield;
     const burn = layer.burn ? decodeBurn(layer.burn) : null;
     const inv = burn ? mat3Invert(shapes.matrix(layer, undefined)) : null;
     const paper = layer.kind === 'image' || layer.kind === 'text' || layer.kind === 'shape';
     for (const [i, c] of cells) {
       if (paper && c.mat !== MAT.tissue && !incombustible(c.mat) && sim.mat[0][i] && !incombustible(sim.mat[0][i])) joined[l][i] = 1;
+      let hangs = false;
+      if (strip) {
+        // (over a hole that is there already it hangs free)
+        const card = !!sim.mat[0][i] && sim.f[0][i] > 0;
+        if (card && !incombustible(sim.mat[0][i])) joined[l][i] = 1;
+        hangs = !card && !top[i];
+      }
       if (c.core) top[i] = Math.max(top[i], l);
       else if (sim.mat[l][i]) continue;
       sim.mat[l][i] = c.mat;
-      sim.rate[l][i] = c.rate;
+      sim.rate[l][i] = hangs ? c.rate * HANGS : c.rate;
       if (burn && inv) {
         const [x, y] = mat3Apply(inv, ((i % w) + 0.5) * cellPx, (Math.floor(i / w) + 0.5) * cellPx);
         load(l, i, sampleBurn(burn, burn.scorch, x, y), sampleBurn(burn, burn.gone, x, y), sampleBurn(burn, burn.melt, x, y));
@@ -213,7 +225,8 @@ export function marksAsk(g: CardGrid, shapes: Shapes, sim: SimParts = g.sim): Ma
     if (!gi.visible(layer) || layer.kind === 'glitter') continue;
     const foot = g.foot.get(layer.id), level = g.level.get(layer.id);
     const one: MarksLayer = { id: layer.id, kind: layer.kind === 'tape' || layer.kind === 'glue' || layer.kind === 'craft' ? layer.kind : 'paper', matrix: shapes.matrix(layer, undefined), ...(level !== undefined ? { level } : {}), ...(foot ? { cells: Int32Array.from(foot) } : {}) };
-    if (layer.kind === 'tape') one.tape = { lengthMm: layer.lengthMm, widthMm: layer.widthMm, color: layer.color };
+    if (layer.kind === 'tape' && burnsAsPaper(layer)) Object.assign(one, stripOf(project, layer, pxPerMm(dpi)));
+    else if (layer.kind === 'tape') one.tape = { lengthMm: layer.lengthMm, widthMm: layer.widthMm, color: layer.color };
     else if (layer.kind === 'glue') Object.assign(one, { hot: layer.glue === 'hot-glue', strokes: layer.strokes.map((s) => ({ points: s.points, widthMm: s.widthMm })) });
     else {
       if (layer.kind === 'craft' && layer.craft === 'pins') one.pins = true;
@@ -232,6 +245,13 @@ export function marksAsk(g: CardGrid, shapes: Shapes, sim: SimParts = g.sim): Ma
     ...(project.burn ? { burn: project.burn } : {}), marked: !!project.burnedAs, layers,
     ...(page ? { back: { page, axis: otherFaceAxis(project.opening!.fold, openPage(project)), ...(was ? { burn: was } : {}) } } : {}),
   };
+}
+
+/** A strip of paper tape: marks like those of a piece, in its own units. */
+function stripOf(project: Project, l: TapeLayer, k: number): Pick<MarksLayer, 'kind' | 'box' | 'strip' | 'burn'> {
+  const ring = tapeOutline(tapePose(l), l.lengthMm, l.widthMm).map(([x, y]): [number, number] => [x * k, y * k]), pad = TAPE_PAD_MM * k;
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]), held = project.layers.some((q) => !!l.holds?.ids.includes(q.id) && sticksOut(project, q));
+  return { kind: 'paper', box: [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad], strip: { ring, held }, ...(l.burn ? { burn: l.burn } : {}) };
 }
 
 /** The box round what is built of a layer, in its own units; null: nothing. */

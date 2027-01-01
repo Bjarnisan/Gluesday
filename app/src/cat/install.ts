@@ -2,7 +2,7 @@
 import { useStore } from '../state/store';
 import { useRenderMode } from '../state/renderMode';
 import { useMenuUi } from '../ui/menus/menuStore';
-import { useCardView } from '../ui/pages/card3d/cardView';
+import { useCardView } from '../ui/pages/card3d/cardSeen';
 import { prefersReducedMotion } from '../ui/kit/useExit';
 import { CAT_TEXT, useCat } from './choice';
 import { createDoor, type Door } from './door';

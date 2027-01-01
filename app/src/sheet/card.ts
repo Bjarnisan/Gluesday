@@ -49,6 +49,8 @@ export interface CardSheet {
   rim: number[];
   /** Its outline where a corner stands up (sheet.ts liftedCorner). */
   corner: LiftedCorner;
+  /** Its slopes for the light (sheet.ts lightSlopes), where they came with it. */
+  slopes?: readonly number[];
   /** As a picture for the GPU; made when first asked for. */
   map(): SheetMap;
 }

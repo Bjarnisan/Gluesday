@@ -6,11 +6,13 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { setClosing, useExitList } from '../kit/useExit';
+import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
 import { Button, Dialog, TextInput } from '../kit';
 import { useStore } from '../../state/store';
 import { useMenuUi } from '../menus/menuStore';
+import { usePanelSlot } from '../panels/panelSlots';
 import { NOTEPAD, PRINT_PAPER, PrintSheet } from './paper';
 import './project.css';
 import { noticeShown } from '../../fx/notices';
@@ -55,7 +57,7 @@ export interface ToastAction {
   label: string;
   onClick: () => void;
 }
-type ToastOverlay = { id: number; kind: 'toast'; text: string; tone: 'ok' | 'warn' | 'error'; ms: number; action?: ToastAction; title?: string; detail?: string };
+type ToastOverlay = { id: number; kind: 'toast'; text: string; tone: 'ok' | 'warn' | 'error'; ms: number; action?: ToastAction; title?: string; detail?: string; aside?: boolean };
 type Overlay = PromptOverlay | ConfirmOverlay | RestoreOverlay | ToastOverlay | AliveOverlay;
 type AliveOverlay = { id: number; kind: 'alive'; resolve: (v: 'back' | 'keep') => void };
 type NewOverlay = Overlay extends infer O ? (O extends Overlay ? Omit<O, 'id'> : never) : never;
@@ -119,11 +121,12 @@ export function showAliveNote(onPick: (v: 'back' | 'keep') => void): () => void 
 /**
  * A little paper label, bottom right. `action` adds a button (e.g. [View log]); a toast stays while
  * the pointer or the keyboard focus is on it. detail is a second, smaller line that is always shown (an error's own text).
+ * `aside`: at the foot of the right panel, where there is one, not over the card.
  * Returns a function that takes it away early.
  */
-export function toast(text: string, tone: 'ok' | 'warn' | 'error' = 'ok', ms = tone === 'ok' ? 2600 : 6000, action?: ToastAction, opts: { title?: string; detail?: string } = {}): () => void {
+export function toast(text: string, tone: 'ok' | 'warn' | 'error' = 'ok', ms = tone === 'ok' ? 2600 : 6000, action?: ToastAction, opts: { title?: string; detail?: string; aside?: boolean } = {}): () => void {
   if (tone !== 'ok') noticeShown();
-  const id = push({ kind: 'toast', text, tone, ms, action, title: opts.title, detail: opts.detail });
+  const id = push({ kind: 'toast', text, tone, ms, action, title: opts.title, detail: opts.detail, aside: opts.aside });
   return () => remove(id);
 }
 
@@ -152,6 +155,15 @@ function OverlayHost() {
   const restore = rendered.find((r) => r.item.kind === 'restore');
   const alive = rendered.find((r) => r.item.kind === 'alive');
   const toasts = rendered.filter((r) => r.item.kind === 'toast') as { item: ToastOverlay; closing: boolean }[];
+  const place = usePanelSlot('note');
+  const beside = toasts.filter((t) => place && t.item.aside), over = toasts.filter((t) => !beside.includes(t));
+  const labels = (some: typeof toasts) => (
+    <div className="pp-toasts" role="status" aria-live="polite">
+      {some.map(({ item, closing }, i) => (
+        <ToastItem key={item.id} t={item} i={i} closing={closing} />
+      ))}
+    </div>
+  );
   return (
     <>
       {shownModal.map(({ item, closing }) =>
@@ -159,13 +171,8 @@ function OverlayHost() {
       )}
       {restore && <RestoreNote key={restore.item.id} o={restore.item as RestoreOverlay} covered={!!top} closing={restore.closing} />}
       {alive && <AliveNote key={alive.item.id} o={alive.item as AliveOverlay} covered={!!top} closing={alive.closing} />}
-      {toasts.length > 0 && (
-        <div className="pp-toasts" role="status" aria-live="polite">
-          {toasts.map(({ item, closing }, i) => (
-            <ToastItem key={item.id} t={item} i={i} closing={closing} />
-          ))}
-        </div>
-      )}
+      {over.length > 0 && labels(over)}
+      {place && beside.length > 0 && createPortal(labels(beside), place)}
     </>
   );
 }

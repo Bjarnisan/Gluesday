@@ -214,7 +214,7 @@ function sparingCrust(d: Uint8ClampedArray | Uint8Array, o: number, mx: number, 
 }
 
 /** Browns, chars and curls the colour of one pixel; `o` = byte offset in `d`. */
-function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, w: number, h: number, i: number, j: number, mx: number, my: number, foil: boolean, pxmm: number, glued = false, fresh = false): void {
+function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: number, w: number, h: number, i: number, j: number, mx: number, my: number, foil: boolean, pxmm: number, glued = false, fresh = false, narrow = 1): void {
   const dist = f.dist[k];
   if (foil) {
     // kitchen foil does not burn: temper colours and creases
@@ -232,7 +232,7 @@ function colour(d: Uint8ClampedArray | Uint8Array, o: number, f: Field, k: numbe
   ragAt(mx, my, rag);
   // (only what burnt since the two edges meet: a piece burnt before keeps its look. `glued` false: the card, which is coloured here too)
   if (glued && f.met) return joinedRim(d, o, f, k, rag[2], mx, my);
-  const wide = rag[2], sc = rimScorch(f.s[k], dist, wide, noise01(mx, my, 7, 1.6, 2));
+  const wide = rag[2] * narrow, sc = rimScorch(f.s[k], dist, wide, noise01(mx, my, 7, 1.6, 2));
   scorchTint(sc, tint);
   // fibre speckle inside the brown, and along parts of the very edge a hair of pale ash
   const speck = 1 - 0.2 * Math.min(1, Math.max(0, (sc - 0.3) * 3)) * Math.max(0, noise01(mx, my, 13, 0.8, 2) - 0.5) * 2, grain = sc > 0.6 ? charGrain(noise01(mx, my, 15, 0.35, 2), sc) : 1;
@@ -424,6 +424,51 @@ export function* burnSpriteSteps<S extends BurntSprite>(sprite: S, o: BurnOpts, 
     holes = Float32Array.from(left);
   }
   return { ...sprite, alb, ...(holes ? { holes } : {}) };
+}
+
+/** What fire left on a strip of paper tape as a picture (burn/tape.ts): what its colour is multiplied by, and what is added. `a` of `add`: how near the hole is. */
+export interface StripBurn {
+  w: number;
+  h: number;
+  /** Its corner and size, in the strip's own units. */
+  rect: [number, number, number, number];
+  mul: Uint8ClampedArray<ArrayBuffer>;
+  add: Uint8ClampedArray<ArrayBuffer>;
+}
+/** Texels a mm at the best, and in all at the most. */
+const STRIP_BEST = 8, STRIP_MOST = 400_000;
+/** The rim of a burnt strip: so far from the hole `a` of `add` falls to nothing, mm. */
+export const STRIP_RIM_MM = 2;
+/** The wide black and brown of a strip are in its map, where the card has them (burn/tape.ts stripScorch): here only a narrow rim is added, this share. */
+const STRIP_NARROW = 0.35;
+/** A dye goes brown with its paper: so much of the tape's hue is lost where it is well browned. */
+const DYE_BURNS = 0.5;
+/** `own`: the colour of the tape, sRGB 0..255; `pxPerMm`: own units to a mm. */
+export function* bakeStripSteps(map: BurnMap, own: readonly number[], pxPerMm: number): Generator<void, StripBurn> {
+  const W = map.w * map.cell, H = map.h * map.cell, k = Math.min(STRIP_BEST / pxPerMm, Math.sqrt(STRIP_MOST / (W * H))), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)), n = w * h, pxmm = pxPerMm * k;
+  const mul = new Uint8ClampedArray(4 * n).fill(255), add = new Uint8ClampedArray(4 * n), rows = stepRows(w);
+  const f = yield* fieldSteps(map, map.x0 * k, map.y0 * k, w, h, k, pxmm);
+  // (read off a black pixel and one of its own colour, so that the brown is a shade of that)
+  const lo = new Uint8ClampedArray(4), hi = new Uint8ClampedArray(4), base = own.map((v) => Math.max(24, v));
+  for (let j = 0; j < h; j++) {
+    if (j % rows === 0) yield;
+    for (let i = 0; i < w; i++) {
+      const at = j * w + i, q = 4 * at;
+      if (f.s[at] < 0.03 && f.dist[at] > RIM_MM) continue;
+      lo.fill(0);
+      const gone = DYE_BURNS * Math.min(1, Math.max(0, (f.s[at] - 0.2) / 0.4)), grey = (0.3 * base[0] + 0.59 * base[1] + 0.11 * base[2]) * gone;
+      for (let c = 0; c < 3; c++) hi[c] = base[c] * (1 - gone) + grey;
+      const mx = (map.x0 * k + i) / pxmm, my = (map.y0 * k + j) / pxmm;
+      colour(lo, 0, f, at, w, h, i, j, mx, my, false, pxmm, false, true, STRIP_NARROW);
+      colour(hi, 0, f, at, w, h, i, j, mx, my, false, pxmm, false, true, STRIP_NARROW);
+      for (let c = 0; c < 3; c++) {
+        add[q + c] = lo[c];
+        mul[q + c] = (Math.max(0, hi[c] - lo[c]) * 255) / base[c];
+      }
+      add[q + 3] = 255 * Math.min(1, Math.max(0, 1 - f.dist[at] / STRIP_RIM_MM));
+    }
+  }
+  return { w, h, rect: [map.x0, map.y0, W, H], mul, add };
 }
 
 /**

@@ -2,7 +2,7 @@
  * A pom-pom (craftbox/pompom.ts) as a body in the scene of 3D paper and photos: a dull inside, its fur, and in a tinsel one the strips of
  * film. A real ball: it is as round from the side as from above. Glue a careless hand used comes from the relief, as with every craft thing (craft.ts).
  */
-import { POM_FINE, pomMesh, type PomLook, type PomPart } from '../../craftbox/pompom';
+import { POM_FINE, pomMeshSteps, type pomMesh, type PomLook, type PomPart } from '../../craftbox/pompom';
 import type { CraftSite } from './craft';
 import type { Sheet3D, Solid3D } from './types';
 
@@ -10,11 +10,11 @@ import type { Sheet3D, Solid3D } from './types';
 const made = new Map<string, ReturnType<typeof pomMesh>>();
 const KEEP = 6;
 
-function shapes(look: PomLook, photo: boolean): ReturnType<typeof pomMesh> {
+function* shapes(look: PomLook, photo: boolean): Generator<void, ReturnType<typeof pomMesh>> {
   const key = [look.sizeMm, look.seed, look.slop, look.tinsel, photo].join('|');
   let m = made.get(key);
   if (!m) {
-    m = pomMesh(look, POM_FINE[photo ? 'photo' : 'live']);
+    m = yield* pomMeshSteps(look, POM_FINE[photo ? 'photo' : 'live']);
     if (made.size >= KEEP) made.delete(made.keys().next().value!);
   } else made.delete(key);
   made.set(key, m);
@@ -45,8 +45,8 @@ export function inWorld(site: CraftSite, rest: number, size: number): (m: Pick<P
 }
 
 /** `rest`: how high what it stands on is; `size`: how much larger than made. */
-export function pomSolids(site: CraftSite, look: PomLook, rest: number, size: number, version: string): Solid3D[] {
-  const { layer } = site, color = linear(layer.color), all = shapes(look, !!site.photo), place = inWorld(site, rest, size);
+export function* pomSolids(site: CraftSite, look: PomLook, rest: number, size: number, version: string): Generator<void, Solid3D[]> {
+  const { layer } = site, color = linear(layer.color), all = yield* shapes(look, !!site.photo), place = inWorld(site, rest, size);
   const put = (part: 'inside' | 'fur' | 'film', m: PomPart): Solid3D => {
     // (a stiff body, all of it: on a bent card it stands on what is highest under it, as a button does)
     return { id: `${layer.id}#body${part === 'inside' ? '' : '-' + part}`, layerId: layer.id, kind: 'craft', mesh: place(m), meshVersion: version, color, roughness: part === 'film' ? 0.3 : 0.95, opacity: 1, ior: 1.5, pom: { part, shade: m.shade, tinsel: look.tinsel } };

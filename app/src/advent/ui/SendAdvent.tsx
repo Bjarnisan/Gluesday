@@ -14,7 +14,7 @@ export const ADVENT_ABOUT = 'One web page file. They open it on a phone or a com
 export function editAdvent(recipe: (s: AdventSettings) => void, label: string, coalesce?: string): void {
   useStore.getState().updateProject(
     (d) => {
-      d.advent ??= defaultAdvent(d.id);
+      d.advent ??= defaultAdvent(d);
       recipe(d.advent);
     },
     { label, coalesce },

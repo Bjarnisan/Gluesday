@@ -13,6 +13,8 @@
  * Large arrays travel as transferables (zero copy); ring sets are packed into Float64Arrays
  * (lossless, so both paths see exactly the same coordinates).
  */
+import { liftKnown } from '../lift';
+import type { ReliefAsk, ReliefMade } from '../relief';
 import type { BuiltPiece, PieceSource, PrintFrame, Raster, Ring } from '../types';
 import type { PaperTypeId, PieceLook, RGB, Vec2 } from '../../model/types';
 import type { PieceRect } from '../rasterize';
@@ -107,6 +109,7 @@ export interface WireSource {
   elevationMm: number;
   lettering?: boolean;
   marginMm?: number;
+  cutOut?: true;
   seed: number;
   paperSeed?: number;
   layerId?: string;
@@ -131,6 +134,8 @@ export interface WirePiece {
   seed: number;
   creases?: BuiltPiece['creases'];
   version: string;
+  /** The largest lift in `fields`, looked up by the worker (build/lift.ts). */
+  lift?: number;
 }
 
 export type ToWorker =
@@ -163,6 +168,8 @@ export type ToWorker =
   | { type: 'fill'; id: number; src: WireSource; rect: PieceRect; pxPerMm: number }
   /** A craft box thing (no paper): build its relief sprite. */
   | { type: 'craft'; id: number; spec: CraftSpec; pxPerMm: number; fine: number }
+  /** Something with a relief that is no piece (build/relief.ts). Reply 'relief'. */
+  | { type: 'relief'; id: number; ask: ReliefAsk }
   /** Tear pieces along a map, as build/keptPiece.ts keptPieces (a piece across the card's torn edge, build/ownTear.ts). Reply 'kept'. */
   | { type: 'kept'; id: number; pieces: KeptWire[]; opts: KeptOpts }
   /** What fire did to a piece, a craft thing or the card (burn/work.ts). The arrays in it are the worker's to keep. Reply 'burnt'. */
@@ -179,6 +186,7 @@ export type FromWorker =
   | { type: 'craft'; id: number; sprite: Sprite; ms: number }
   | { type: 'kept'; id: number; pieces: WirePiece[]; ms: number }
   | { type: 'burnt'; id: number; made: FireMade[FireAsk['what']]; ms: number }
+  | { type: 'relief'; id: number; made: ReliefMade; ms: number }
   | { type: 'error'; id: number; message: string };
 
 /** The last steps of a piece, for the worker that makes it: asked only where nothing else is put on the piece in between (build/builder.ts). */
@@ -195,6 +203,8 @@ export interface WireLast {
   shade: PackedMap;
   /** null: no corner of it is worn. rings null: the piece's own. */
   worn: (Omit<WornParts, 'rings' | 'shade'> & { rings: PackedRings | null }) | null;
+  /** The largest lift of those corners' fields. */
+  lift?: number;
 }
 
 /** Main thread: the shadow map goes with the piece, or with its corners when it has worn ones; those are returned (the kept cut is without them). */
@@ -203,6 +213,7 @@ export function takeLast(p: BuiltPiece, l: WireLast): WornParts | null {
     p.shade = { ...l.shade, of: p.fields };
     return null;
   }
+  if (l.lift !== undefined) liftKnown(l.worn.fields, l.lift);
   return { ...l.worn, rings: l.worn.rings ? unpackRings(l.worn.rings) : p.rings, shade: { ...l.shade, of: l.worn.fields } };
 }
 
@@ -220,6 +231,7 @@ export function keptToWire(p: BuiltPiece): KeptWire {
 
 /** Main thread: a torn piece back from the worker over the piece it came from (all else of that piece kept). */
 export function keptFromWire(w: WirePiece, from: BuiltPiece): BuiltPiece {
+  if (w.lift !== undefined) liftKnown(w.fields, w.lift);
   return { ...from, albedo: { width: w.width, height: w.height, data: w.albedo }, fields: w.fields, glue: w.glue, rings: unpackRings(w.rings), ...(w.creases ? { creases: w.creases } : {}), version: w.version };
 }
 
@@ -251,6 +263,7 @@ export function pieceTransfer(p: WirePiece): Transferable[] {
 
 /** Main thread: wire piece + the source it was built from -> BuiltPiece. */
 export function wireToPiece(w: WirePiece, src: PieceSource, paper: BuiltPiece['paper']): BuiltPiece {
+  if (w.lift !== undefined) liftKnown(w.fields, w.lift);
   return {
     key: w.key,
     x: w.x,
