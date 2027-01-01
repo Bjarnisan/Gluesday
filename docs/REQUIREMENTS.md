@@ -2188,6 +2188,12 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: by eye beside real crumpled paper.
 - Evidence: as CUT-232.
 
+**CUT-240 · Thick paper crumples as thick paper does** — *Partly met* (owner: team/next-real-papers) · user
+
+- A thick card crumpled from now on has wide flat facets between a few sharp creases, a little bow left in each, and stands higher. Every other paper, and every card crumpled before, is crumpled and baked as before, to the bit. Still missing: thin paper like the real thing (long crossing creases, small flat faces). Tried twice and not taken; the second try, a net of straight creases laid over the sheet, is in the history of team/next-real-papers.
+- Check: `crumple/__tests__/feel.test.ts`; by eye beside real crumpled sheets of thick coloured paper.
+- Evidence: `crumple/feel.ts`, `crumple/facets.ts`; the sheet file keeps what it was told (byte 29). Twelve 60 x 84 mm cards of thick paper stand on their creases 3.09 mm on average (before, at the same thickness, 1.09).
+
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 
 - On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.
