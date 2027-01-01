@@ -16,6 +16,9 @@ export function cardEdgeAt(o: CardOutline): FieldAt {
   return at;
 }
 
+/** Has it been made? */
+export const cardEdgeKnown = (o: CardOutline): boolean => made.has(o);
+
 function edgeAt(o: CardOutline): FieldAt {
   const f = cardEdgeField(o), { widthPx: W, heightPx: H, pxPerMm: mm } = o, n = f.channels, D = f.data;
   /** Between four texels; s, t in texels, `from` and `rows` = the part of the picture that is meant. */

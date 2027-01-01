@@ -14,7 +14,8 @@ import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
 import { runInSteps, type StepJob } from '../util/stepRunner';
-import { ownBuilt, ownLine, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
+import { edgeSoon } from '../build/cardEdgeSoon';
+import { ownBuilt, ownLine, ownLineSteps, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
 import { settledInk } from '../build/settle';
 import { tapeHoles } from '../build/tapeHoles';
 import { keptPieces } from '../build/keptPiece';
@@ -309,7 +310,7 @@ export class Engine {
   /** Called after every frame (overlays redraw). */
   /** The picture on screen shows what was asked for last (a slow renderer shows the one from before for a while). */
   pictureIsCurrent(): boolean {
-    return this.renderer?.current?.() ?? true;
+    return !this.edgeOf && (this.renderer?.current?.() ?? true);
   }
 
   /** The renderer has drawn the card at least once. */
@@ -556,6 +557,7 @@ export class Engine {
     this.gluePass = null;
     if (!keepShown) this.shown.clear();
     this.dropSwap();
+    this.lastAsked = this.edgeCame = null;
     if (keepKit) return;
     this.kit?.dispose();
     this.kit = null;
@@ -642,7 +644,7 @@ export class Engine {
     }
     let next: EngineRenderer;
     try {
-      next = mod.create({ canvas, gl, kit: this.kit!, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), interacting: () => this.interacting, handled: () => this.interacting || this.pointersDown.size > 0, building: () => this.builder.isBusy() || this.heldBack, photo: this.opts.photo });
+      next = mod.create({ canvas, gl, kit: this.kit!, requestRender: () => this.requestRender(), progressChanged: () => this.emitMode(), interacting: () => this.interacting, handled: () => this.interacting || this.pointersDown.size > 0, building: () => this.builder.isBusy() || this.heldBack || this.ownPending.size > 0 || this.ownWaits, photo: this.opts.photo });
     } catch (e) {
       console.error(`render mode ${id} failed to start`, e);
       if (!beside) this.renderer = null;
@@ -1000,6 +1002,7 @@ export class Engine {
       return [...p.layers.filter((l) => gi.visible(l)), ...extraLayers(p)].map((l) => this.builder.ensure(p, l));
     }));
     return Promise.all(projects.map(async (p) => {
+      await this.edgesReady(this.renderOn ? p : workingView(p));
       const input = this.renderInput(this.renderOn ? p : workingView(p));
       const id = p.background.imageAssetId;
       return { ...input, backgroundImage: id ? await cardFace(p).catch(() => null) : cardSheetImage(p) };
@@ -1396,9 +1399,8 @@ export class Engine {
     }
     // pin holes (craftbox/pins.ts): those in the card lie under everything, a pierced piece shows its own on top
     const punct = punctureLayers(project);
-    // (a torn card: what lies across its edge tears along a line of its own, build/ownTear.ts. Not where Standard draws the card as its
-    // plain rectangle, with nothing around it: there is no torn edge to see there)
-    const torn = !!cardOutline(project)?.torn && (this.mode !== 'standard' || layoutOf(project).surround !== 'none');
+    const torn = this.tearsPieces(project);
+    if (onScreen) this.ownWaits = false;
     const ordered = project.layers.some(isPins) ? [...project.layers.filter(isPins), ...project.layers.filter((l) => !isPins(l))] : project.layers;
     // (the post came after everything: its ink and dirt lie on whatever stands highest, so it is drawn last)
     const posted: RenderLayer[] = [];
@@ -1523,20 +1525,64 @@ export class Engine {
     };
   }
 
-  private ownCache = new WeakMap<BuiltLayer, { mk: string; line: OwnLine | null; out: { runs: number[][]; built: BuiltLayer } | null; layer?: [Layer, Layer] }>();
+  /** `line` undefined: not looked for yet; null: nothing of it is torn, or `out` is there. `job`: until it has been torn beside the page. */
+  private ownCache = new WeakMap<BuiltLayer, { mk: string; line?: OwnLine | null; out: { runs: number[][]; built: BuiltLayer } | null; job?: Promise<void>; layer?: [Layer, Layer] }>();
   /** Per layer: what it was last drawn as, and since when (it is torn once it has lain still). */
   private ownSeen = new Map<string, { sig: string; since: number }>();
-  /** Tears being worked out in a piece worker. */
+  /** Tears being worked out beside the page. */
   private ownPending = new Set<Promise<unknown>>();
+  /** Those of ownSoon that a picture is asked for after. */
+  private ownAsked = new WeakSet<Promise<void>>();
+  /** In the last input for the screen something still waits until it has lain still. */
+  private ownWaits = false;
+  private ownName(project: Project, rl: RenderLayer): string {
+    const l = rl.layer;
+    return `${cardOutline(project)?.key}|${l.seed}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+  }
+  /** The tearing of a layer beside the page: its line in steps, its pieces in a worker. Null: it is there, or has to be made here. */
+  private ownSoon(project: Project, rl: RenderLayer, mk: string): Promise<void> | null {
+    const built = rl.built!, had = this.ownCache.get(built);
+    if (had?.mk === mk) return had.job ?? null;
+    const pool = getPiecePool();
+    if (!pool) return null;
+    const h: NonNullable<typeof had> = { mk, out: null };
+    this.ownCache.set(built, h);
+    return (h.job = (async () => {
+      try {
+        const line = await runInSteps(ownLineSteps(project, rl.layer, built, rl.layerMatrix)).done;
+        // (a file could not wait and made it: ownNow)
+        if (h.out || h.line !== undefined) return;
+        if (!(h.line = line ?? null)) return;
+        const { near, opts, runs } = h.line;
+        const { reply } = await pool.submit((id) => ({ type: 'kept', id, pieces: near.map(keptToWire), opts }), { priority: 1 }).promise;
+        if (reply.type !== 'kept' || h.out) return;
+        const back = reply.pieces.map((w) => keptFromWire(w, near.find((p) => p.key === w.key)!));
+        h.out = { runs, built: ownBuilt(h.line!, built, back).built };
+        h.line = null;
+      } catch {
+        // (no worker: torn here the next time it is drawn)
+      } finally {
+        h.job = undefined;
+      }
+    })());
+  }
+  /** What ownSoon has not made is made here. */
+  private ownNow(project: Project, rl: RenderLayer, mk: string): NonNullable<ReturnType<Engine['ownCache']['get']>> {
+    const built = rl.built!;
+    let h = this.ownCache.get(built);
+    if (h?.mk !== mk) this.ownCache.set(built, (h = { mk, out: null }));
+    if (h.line === undefined) h.line = ownLine(project, rl.layer, built, rl.layerMatrix);
+    if (h.line) (h.out = ownBuilt(h.line, built, keptPieces(h.line.near, h.line.opts))), (h.line = null);
+    return h;
+  }
   /**
    * A layer across a torn card edge, torn along its own line (build/ownTear.ts): its pieces, and a layer that says so to the
    * views (`fromDesk.torn` for the band and hairs of a torn run, `overEdge` 'out' as it trims itself). On screen
    * (`onScreen`) a layer being moved, turned or scaled keeps today's trim at the card's line until it has lain still for a
-   * moment, and the tearing runs in a piece worker; an export or a photo tears it at once, here.
+   * moment, and the tearing runs beside the page; an export or a photo has it torn before it draws (edgesReady), or tears it at once, here.
    */
   private ownEdge(project: Project, rl: RenderLayer, onScreen: boolean): RenderLayer {
-    const built = rl.built!, l = rl.layer;
-    const mk = `${cardOutline(project)?.key}|${l.seed}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+    const built = rl.built!, l = rl.layer, mk = this.ownName(project, rl);
     let hit = this.ownCache.get(built);
     if (onScreen && hit?.mk !== mk) {
       const sig = `${built.version}|${mk}`, now = performance.now();
@@ -1545,45 +1591,85 @@ export class Engine {
       if (!seen) this.ownSeen.set(l.id, { sig, since: now - OWN_EDGE_STILL_MS });
       else if (seen.sig !== sig) (seen.sig = sig), (seen.since = now);
       if (now - this.ownSeen.get(l.id)!.since < OWN_EDGE_STILL_MS) {
+        this.ownWaits = true;
         setTimeout(() => this.requestRender(), OWN_EDGE_STILL_MS + 10);
         return rl;
       }
     }
-    if (!hit || hit.mk !== mk) {
-      const line = ownLine(project, l, built, rl.layerMatrix);
-      this.ownCache.set(built, (hit = { mk, line, out: null }));
-      const pool = line && onScreen ? getPiecePool() : null;
-      if (line && pool) {
-        const h = hit;
-        const job = pool.submit((id) => ({ type: 'kept', id, pieces: line.near.map(keptToWire), opts: line.opts }), { priority: 1 }).promise;
-        const done = job.then(
-          ({ reply }) => {
-            if (reply.type !== 'kept' || h.out) return;
-            const back = reply.pieces.map((w) => keptFromWire(w, line.near.find((p) => p.key === w.key)!));
-            h.out = { runs: line.runs, built: ownBuilt(line, built, back).built };
-          },
-          () => {}, // (no worker: torn here the next time it is drawn)
-        ).finally(() => {
+    const job = onScreen ? this.ownSoon(project, rl, mk) : null;
+    if (job) {
+      if (!this.ownAsked.has(job)) {
+        this.ownAsked.add(job);
+        const done = job.then(() => {
           this.ownPending.delete(done);
-          if (h.out) h.line = null;
           this.emitStatus();
           this.requestRender();
         });
         this.ownPending.add(done);
         this.emitStatus();
-        return rl;
       }
-      if (line) (hit.out = ownBuilt(line, built, keptPieces(line.near, line.opts))), (hit.line = null);
+      return rl;
     }
-    // (an export while the worker is still at it: torn here)
-    if (!hit.out && hit.line && !onScreen) (hit.out = ownBuilt(hit.line, built, keptPieces(hit.line.near, hit.line.opts))), (hit.line = null);
-    if (!hit.out) {
-      // (the worker gave up: torn here)
-      if (hit.line && !this.ownPending.size) (hit.out = ownBuilt(hit.line, built, keptPieces(hit.line.near, hit.line.opts))), (hit.line = null);
-      if (!hit.out) return rl;
-    }
+    hit = this.ownCache.get(built);
+    if (hit?.mk !== mk || (!hit.out && hit.line !== null)) hit = this.ownNow(project, rl, mk);
+    if (!hit.out) return rl;
     if (hit.layer?.[0] !== l) hit.layer = [l, { ...l, overEdge: 'out', fromDesk: { ...(l.fromDesk ?? { v: 1 }), torn: [...(l.fromDesk?.torn ?? []), ...hit.out.runs] } }];
     return { ...rl, layer: hit.layer[1], built: hit.out.built };
+  }
+
+  /** Before a card is drawn that nobody sees change (a file, another page, a small picture): its torn edges are made beside the page. */
+  private async edgesReady(asked: Project): Promise<void> {
+    const project = charredUnder(this.asDrawn(asked));
+    // (again if other cards' have pushed it out meanwhile: only a few are kept)
+    for (let n = 0, wait = edgeSoon(project); wait && n < 3; n++, wait = edgeSoon(project)) await wait;
+    if (!this.tearsPieces(project)) return;
+    const gi = groupIndex(project);
+    await Promise.all(project.layers.map((layer) => {
+      const built = isBuiltLayer(layer) && gi.visible(layer) && !isWindow(layer) && !isBehind(layer) && layer.kind !== 'craft' ? this.builder.latest(layer.id) : undefined;
+      if (!built) return null;
+      const rl: RenderLayer = { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: layerMatrix(layer, built) };
+      return this.ownSoon(project, rl, this.ownName(project, rl));
+    }));
+  }
+  /** (a torn card: what lies across its edge tears along a line of its own, build/ownTear.ts. Not where Standard draws the card as its
+   * plain rectangle, with nothing around it: there is no torn edge to see there) */
+  private tearsPieces(project: Project): boolean {
+    return !!cardOutline(project)?.torn && (this.mode !== 'standard' || layoutOf(project).surround !== 'none');
+  }
+
+  /** The card whose torn edge is being made for the screen; the one whose edge came last and is not in a picture yet; what the last picture was made from. */
+  private edgeOf: Project | null = null;
+  private edgeCame: Project | null = null;
+  private lastAsked: { input: RenderInput; as: string } | null = null;
+  private viewedAs = (): string => `${this.behindView}|${this.byLamp}|${this.renderOn}|${this.mode}`;
+  /**
+   * What the next picture is made from when the torn edge of this card is still on its way from a worker (build/cardEdgeSoon.ts): the input of the last
+   * picture, or, when the card goes on changing (a slider), the last one whose edge has come; null: no picture of this card is there yet. Undefined: it is there,
+   * or a hand is at work and the page makes it, as ever.
+   */
+  private edgeAway(p: Project): RenderInput | Project | null | undefined {
+    if (this.interacting || this.pointersDown.size) return undefined;
+    const came = this.edgeCame;
+    this.edgeCame = null;
+    const wait = edgeSoon(this.asDrawn(p));
+    if (!wait) return undefined;
+    if (!this.edgeOf) {
+      this.edgeOf = p;
+      const done = wait.then(() => {
+        this.edgeCame = this.edgeOf;
+        this.edgeOf = null;
+        this.ownPending.delete(done);
+        this.emitStatus();
+        this.requestRender();
+      });
+      this.ownPending.add(done);
+      this.emitStatus();
+    }
+    if (came && came.id === p.id && !edgeSoon(this.asDrawn(came))) return came;
+    const was = this.lastAsked;
+    if (!was || was.as !== this.viewedAs()) return null;
+    const { id, canvas } = was.input.project;
+    return id === p.id && canvas.widthPx === p.canvas.widthPx && canvas.heightPx === p.canvas.heightPx ? was.input : null;
   }
 
   private tapeCache = new WeakMap<Layer, { mk: string; out: ReturnType<typeof tapeTear>; whole?: Layer; holes: OwnEdge | null }>();
@@ -1726,10 +1812,13 @@ export class Engine {
     this.view.viewportH = c.clientHeight;
     this.view.dpr = dpr;
     // render view off: the working view (same layers and builds, plain work light, Clean capture, no table)
-    const src = this.renderOn ? this.project : workingView(this.project), make = () => this.renderInput(src, this.behindView, this.byLamp, true);
+    const now0 = this.renderOn ? this.project : workingView(this.project), away = this.edgeAway(now0);
+    if (away === null) return;
+    const before = away && 'layers' in away && 'project' in away ? away : null, src = away && !before ? (away as Project) : now0, make = () => before ?? this.renderInput(src, this.behindView, this.byLamp, true);
     // (a held piece dragged: the last input with the piece where it is now; everything in it was brought in already)
     const held = !this.behindView && !this.byLamp ? this.renderer.heldInputFor?.(src, this.view, make) : undefined, asked = held?.input ?? make();
-    if (!held?.quick) this.bringIn(asked);
+    if (!held?.quick && !before) this.bringIn(asked);
+    this.lastAsked = { input: asked, as: this.viewedAs() };
     // (3D paper builds a card of which much changed in steps: meanwhile the picture is wholly of the one from before)
     const input = this.renderer.shownFor?.(asked) ?? asked;
     if (this.heldBack) this.requestRender();
@@ -2098,9 +2187,12 @@ export class Engine {
     const project = this.asDrawn(tilted ? as ?? this.project : forFile(as ?? this.project));
     // (whenIdle waited for what the card on screen needs; a copy with the candle lit may be the first to need it)
     if (needsCandle(project)) await loadCandle();
+    await this.edgesReady(project);
+    if (!this.renderer || !this.project) throw new Error('engine not attached');
     const want = exportSize(project, scale);
     // (edit: the time view leaves single pieces out of the picture, src/timemachine/maps.ts)
     const made = (): RenderInput => (edit ? edit(this.renderInput(project)) : this.renderInput(project));
+    if (this.opts.viewport === false && !tilted) await this.renderer.readyFile?.(made())?.catch((e: unknown) => console.warn('a file: made ready with its drawing', e));
     const draw = async () => {
       if (!this.renderer || !this.project) throw new Error('engine not attached');
       const r = this.renderer, input = made();

@@ -793,6 +793,24 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     await yieldToMain();
   }
 
+  /**
+   * The card of a file is built in steps before it is drawn; renderToPixels() then finds it. Only for a card without hot glue: that is pressed for a file in
+   * one go with the drawing (hotSimSync).
+   */
+  async readyFile(input: RenderInput): Promise<void> {
+    if (!this.ready || this.gone || this.pose || this.scene?.pose !== undefined) return;
+    if (input.layers.some((rl) => (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue') || rl.built?.pieces.some((p) => p.look.glue.type === 'hot-glue'))) return;
+    const asFile = <T>(make: () => T): T => { const was = this.filing; this.filing = true; try { return make(); } finally { this.filing = was; } };
+    const ask = asFile(() => this.sceneAsk(input)), had = this.scene, same = (from: unknown[]) => from.length === ask.key.length && ask.key.every((v, i) => v === from[i]);
+    if (had && same(had.key)) return;
+    const { background } = input.project, { light } = asFile(() => this.sceneLight(input, background.paper.thicknessMm ?? getPaperType(background.paper.type).thicknessMm));
+    const shapes = hotSimGeneration(), built = await runInSteps(this.builder.buildSteps(this.toBuild(ask.input), { light, swell: ask.swell }), { urgency: SOON }).done;
+    if (!built || this.gone || this.scene !== had) return;
+    await this.paperFirst(input, built);
+    if (this.gone || this.kit.gl.isContextLost() || this.scene !== had) return;
+    this.scene = { key: ask.key, built, scene: built, epoch: (had?.epoch ?? 0) + 1, shapes, from: ask.input, raw: input };
+  }
+
   /** A piece's textures for what is painted on it. */
   private pieceTex(input: RenderInput, piece: BuiltPiece) {
     return this.cache.bare(piece, Math.min(320, Math.ceil((12 * input.project.canvas.dpi) / 25.4)));
