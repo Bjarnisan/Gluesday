@@ -1042,6 +1042,8 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
   much changed (`three/render/held.ts` `muchChanged`) is built in steps and made ready (`ThreeRenderer.dress`), that is all of the card from before, never a mix; a file never asks. It is
   not begun before all pieces are cut, and thrown away when the card changes meanwhile. `Engine.whenShown` waits for the new card: before something over the card is taken away.
   A card that stands open is made ready the same way (`poseSoon`, `ScenePose.late`).
+- **The torn edge of a card** is made beside the page for every view: `build/cardEdgeSoon.ts` asks a piece worker for the outline and its distances, and what calls `cardOutline` or `cardEdgeField`
+  afterwards finds them. `Engine.edgeAway` keeps the last picture until then (not under a hand), `Engine.ownSoon` tears what lies across the edge, and `Engine.edgesReady` has all of it ready before a file is drawn.
 - **Meanwhile the edit counts as made** (`state/unfinished.ts`): the store has it worked out on the page at once and written before any other edit,
   undo, redo or another card, and so does every press of the hand or a key except on what is marked `data-unfinished-ok` (picking a piece, the match).
   Burns are written in the order they were made, with what was picked then (`updateProject` `asOf`). Tests: `burn/__tests__/meanwhile.test.ts`.
