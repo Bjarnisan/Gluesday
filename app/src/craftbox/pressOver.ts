@@ -56,8 +56,8 @@ interface Thumb { from: number; to: number; side: number }
 /** What happens along `long` mm under the sheet. `cut`: does the strand end there (else it comes out from under the edge), at its start and at its end. */
 function knots(long: number, { seed, skill, stiff, thick, half }: Hand, cut: readonly [boolean, boolean]): { all: Knot[]; thumbs: Thumb[] } {
   const poor = Math.min(1, Math.max(0, 1 - skill)), rough = mix(0.12, 1, Math.min(1, 1.7 * poor) * (0.85 + 0.15 * poor)), rnd = mulberry32(seed), two = (f: () => number): [number, number] => [f(), f()];
-  // (how near it comes down where a finger was, and how far off between two)
-  const near = mix(0.3, 1.1, stiff) + 0.6 * thick, far = mix(4, 11, stiff), wide = mix(7, 16, stiff), out: Knot[] = [];
+  // (how near it comes down where a finger was, and how far off between two: thick felt is soft, but spans nearly as far as card)
+  const near = mix(0.3, 1.1, stiff) + 0.6 * thick, spans = Math.min(1, Math.max(stiff, 0.65 * thick)), far = mix(4, 11, spans), wide = mix(7, 16, spans), out: Knot[] = [];
   /** At an end: where it comes out it is loose as a rule; over a cut end the sheet runs on a little as a fold. */
   const end = (s: number, at: 0 | 1): Knot => {
     const r = mulberry32(seed ^ (at ? 0x3a1f : 0x71c5)), up = two(() => (r() < (cut[at] ? 0.5 : 0.2 + 0.6 * poor ** 0.6) ? 0.45 + 0.55 * r() : 0.15 * r()));
