@@ -44,10 +44,12 @@ async function made(): Promise<void> {
     if (!creaseMap(id)) throw new Error(`the creases of ${id} are not there`);
   }
   await Promise.all(p.layers.map((l) => engine.builder.ensure(p, l)));
-  // (the page that shows through a burnt hole is drawn by an engine of its own, and comes when it comes: with it in one of two scenes they would differ. 13 s and more without a graphics card)
-  if (!hasHoles(p.burn) || !seenThrough(p)) return;
+  // (the page that shows through a hole is drawn by an engine of its own, and comes when it comes: with it in one of two scenes they would differ. 13 s and more without a graphics card)
+  // (asked of the card as it is drawn: poked holes are not in the burn that is saved)
+  const drawn = engine.renderInput(p).project;
+  if (!hasHoles(drawn.burn) || !seenThrough(drawn)) return;
   for (let i = 0; i < 2400 && !engine.renderInput(p).underImage; i++) await new Promise((r) => setTimeout(r, 50));
-  if (!engine.renderInput(p).underImage) throw new Error('the page behind the burnt hole is not there');
+  if (!engine.renderInput(p).underImage) throw new Error('the page behind the hole is not there');
 }
 
 /** Puts things of the craft box, hot glue and a pipe cleaner that stands up on the card there is. */
