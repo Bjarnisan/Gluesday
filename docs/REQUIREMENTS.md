@@ -13024,14 +13024,15 @@ Said on the review page about our 16 cards of the two blind tests.
 - Weak: one real strip in one photo to go by, so the numbers are estimates. In a photo the grain is still a little coarser and the sparks fewer than on the real one. Standard and 3D paper paint their own flakes: the same family, not the same flakes as the photo.
 - Test: `glue/__tests__/tapeGlitter.test.ts`; side by side with the photo.
 
-**TAP-006 · Clear tape shows where it leaves the card** - *Partly, waits for the owner's yes* · user
+**TAP-006 · Clear tape shows where it leaves the card** - *Met* · user
 
 - Past the edge of the card a clear strip has its cut sides and toothed end as lines that catch the light only here and there (by seed, brighter towards the lamp) with a dark line beside them, a soft band of light on the bow down to the table and faintly dulled ground further out. On the card it is unchanged. On screen and in saved pictures, with or without a table round the card. Strips laid from now on (`TapeLayer.edgeV`); saved cards keep their look until updated.
 - It looks like tape because the cut faces of the film and its teeth catch the light as lines where they turn to it, and the bowed film throws back one band of the lamp.
 - A small program of its own over the strip (`glue/shaders.ts` `TAPE_OFF_FS`): the tape's own programs are the very ones they were. Photos are left as they were (`PassContext.noTapeEdge`): the strip already showed there.
 - Weak: the card's edge is taken as its rectangle.
 - Test: `project/__tests__/tapeEdge.test.ts`.
-**TAP-005 · Paper tape browns, chars and burns through** - *Built, waits for the owner's yes* · stated
+- Owner, 1 Jan, 10:23, to before and after: "Yes, show it like this".
+**TAP-005 · Paper tape browns, chars and burns through** - *Met* (owner, 31 Dec: "Yes, burn it like this") · stated
 
 - Masking and washi tape are thin paper: on a strip laid from now on they brown, char and burn through with the paper they are stuck on. Over a hole or beside the card they hang free and burn a third faster. What is cut loose and lies on no paper falls off. Right at the rim the glue came through: a little darker and shinier. Clear, glitter, duct and electrical tape shrink and darken as before.
 - It scorches like the card it lies on: the card's own marks, moved in to where the strip ends and 1.3 times as wide (`stripScorch`), so brown and black run on over it. A coloured strip loses half its hue where it is well browned; the print of washi keeps its pattern. In a photo masking tape was grey there, because the shader takes 30 % of the hue of creped paper: a burnt strip gets that back (`raytrace/shape/tapeReal.ts` `browned`).
@@ -13371,5 +13372,6 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Only cards with `Project.woodAs` (new ones; an older card through "Update to the newest look"). Without the mark the older tables' programs, to the bit. The Standard and 3D paper views have tables of their own and are not changed.
 - Source: blind test of our photos against real ones; numbers and observations from a real glued birch top and a real oiled board. The owner, 31 Dec, on both tables: "Yes, use both", and "I think the tables need some scratches or something to not be too perfect". On the first wear (drawn scratches and knife marks), 1 Jan: "Those scratches look artificial. It's more about where and tear. Having the surface be roughened a bit from years of use. The cutting board is an example of heavy use, though we don't want it that scratched up." (wear and tear)
 - Check: `raytrace/photo/__tests__/boards.test.ts`, `project/__tests__/newestLook.test.ts`.
-- Not met yet: the worn surface is switched off (`WORN` in `used.ts`; the tables are as new) until the owner has answered on it, and then needs `woodAs: 2`, as cards with 1 are made meanwhile; no new blind test; the birch is smoother than the real top (less fine texture, weaker figure), and a lamp close by washes its far corner out.
+- Owner, 1 Jan, 10:23, to the worn surface (second round): good. On since then for new cards (`woodAs: 2`, `used.ts wornOn`); cards with `woodAs: 1` were made in between and keep their table as new until they are updated.
+- Not met yet: no new blind test; the birch is smoother than the real top (less fine texture, weaker figure), and a lamp close by washes its far corner out.
 - Evidence: cards 02 (standing), 09 and 14 of the blind test before and after, by day and lamp, 3000 px. White card paper in the finished photo within 1 of 255 levels on the pale table and within 2 on the dark one; painting the tables takes the same time (about 1 s of a 90 s photo).

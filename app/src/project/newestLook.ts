@@ -225,6 +225,7 @@ const SAY = {
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
   foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
+  woodWorn: () => 'The wooden table in photos of the card shows that it has been used for years.',
   sheen: () => 'Dark paper in photos of the card shows the grey sheen of its surface.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
@@ -514,8 +515,8 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       note('pens', 'advent');
     }
     if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
+      if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note(d.woodAs ? 'woodWorn' : 'wood', 'card');
       d.woodAs = NEW_CARD_MARKS.woodAs;
-      if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note('wood', 'card');
     }
     if (d.sheenAs !== NEW_CARD_MARKS.sheenAs) {
       d.sheenAs = NEW_CARD_MARKS.sheenAs;
