@@ -55,9 +55,12 @@ beforeAll(async () => {
 beforeEach(() => { forgetSettled(); waiting = []; asked = []; });
 
 /** What was asked and is not answered. A worker answers when it is told to, or falls over at its nth question. */
+let silent = false;
 let waiting: (() => void)[] = [], asked: { lay?: string; known: number }[] = [];
 function pretend(failAt = Infinity): Worker {
-  const w = { onmessage: null as ((e: unknown) => void) | null, onerror: null as (() => void) | null, gone: false, terminate() { this.gone = true; },
+  const w = { told: null as ((e: unknown) => void) | null, onerror: null as (() => void) | null, gone: false, terminate() { this.gone = true; },
+    // (it says that it is there as soon as somebody listens; `silent`: it never does)
+    set onmessage(f: (e: unknown) => void) { this.told = f; if (!silent) f({ data: { ready: true } }); },
     postMessage({ id, job }: { id: number; job: SceneJob }, give: ArrayBuffer[]) {
       // (as a real one: what it is given is gone from here, and nothing may be a function)
       const own = structuredClone(job, { transfer: give }), bad = asked.push('lay' in job ? { lay: job.lay.id, known: own && 'lay' in own ? own.lay.settled.length : 0 } : { known: 0 }) >= failAt;
@@ -65,7 +68,7 @@ function pretend(failAt = Infinity): Worker {
         if (this.gone) return;
         if (bad) return this.onerror?.();
         const got = laid(own);
-        this.onmessage?.({ data: { id, got: structuredClone(got, { transfer: memoryOf(got) }) } });
+        this.told?.({ data: { id, got: structuredClone(got, { transfer: memoryOf(got) }) } });
       });
     } };
   return w as unknown as Worker;
@@ -102,13 +105,28 @@ describe('sheets of a photo that workers and the page lay together', { timeout: 
     expect(same(built(sceneBeside(2, () => { throw new Error('no workers here'); }), () => 0))).toBe(true);
     expect(asked).toEqual([]);
   });
+  it('are laid by the page while the workers are still loading', () => {
+    silent = true;
+    try {
+      expect(same(built(sceneBeside(2, () => pretend()), () => 0))).toBe(true);
+      expect(asked).toEqual([]);
+    } finally {
+      silent = false;
+    }
+  });
   it('are the same after a piece was moved, and only what lies about it is laid again', () => {
     const b = new SceneBuilder();
     built(sceneBeside(2, () => pretend()), () => 0, { eager: true, b });
     const before = asked.length;
     asked = []; waiting = [];
+    let fetched: number;
     expect(same(built(sceneBeside(2, () => pretend()), (n) => n - 1, { eager: true, b, of: moved }), movedAlone)).toBe(true);
     expect(asked.length).toBeLessThan(before);
+    // (for a few sheets nobody is fetched)
+    asked = []; waiting = [];
+    fetched = 0;
+    expect(same(built(sceneBeside(2, () => (fetched++, pretend())), (n) => n - 1, { eager: true, b, of: moved }), movedAlone)).toBe(true);
+    expect([asked.length, fetched]).toEqual([0, 0]);
   });
   it('know what settled before: a card that is built anew settles nothing again', () => {
     const was = built(sceneBeside(4, () => pretend()), () => 0, { eager: true });

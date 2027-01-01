@@ -27,8 +27,11 @@ export function laid(job: SceneJob): SceneGot {
 }
 
 // (absent where a test calls laid() itself)
+const post = (m: unknown, over: Transferable[] = []): void => (self as unknown as { postMessage(m: unknown, over: Transferable[]): void }).postMessage(m, over);
 if (typeof self !== 'undefined' && typeof document === 'undefined') self.onmessage = ({ data: { id, job } }: MessageEvent<{ id: number; job: SceneJob }>) => {
   const got = laid(job), give = memoryOf(got);
-  (self as unknown as { postMessage(m: unknown, over: Transferable[]): void }).postMessage({ id, got }, give);
+  post({ id, got }, give);
   letGo(job);
 };
+// (it is here: crew.ts)
+if (typeof self !== 'undefined' && typeof document === 'undefined') post({ ready: true });

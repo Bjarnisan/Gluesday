@@ -15,15 +15,13 @@ export type SceneJob = { lay: LayAsk } | { p: Plate; rounds: readonly number[] }
 export type SceneGot = LayGot | Float32Array;
 
 /** Of one worker: a sheet takes a tenth of a second, and some have only small ones to settle. */
-const LIMITS = { jobs: 1, bytes: 24e6 };
+const LIMITS = { jobs: 1, bytes: 24e6, greets: true, from: 5 };
 /** What was settled for a sheet when it was laid last, by its id: sent along, so that a sheet that is laid anew on the same ground does not settle again. */
 const signs = new Map<string, string[]>();
 
 export function sceneBeside(count = settlers((globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator?.hardwareConcurrency ?? 4, battery().on()), make = (i: number): Worker => new Worker(new URL('./lay.worker.ts', import.meta.url), { type: 'module', name: `photo-lay-${i}` })): Workers {
   const c = crew<SceneJob, SceneGot>(count, make, LIMITS), turns = new WeakMap<object, Turn<SceneGot>>();
   const sent = (job: SceneJob): { job: SceneJob; give: ArrayBuffer[] } => { const own = ownCopy(job); return { job: own, give: memoryOf(own) }; };
-  // (they load while the page makes the card itself)
-  c.warm();
   return {
     waits: null,
     rest(p, rounds) {
@@ -55,6 +53,7 @@ export function sceneBeside(count = settlers((globalThis as { navigator?: { hard
       return (of.done = true);
     },
     // (whichever comes first may be what another sheet waits for)
+    soon: () => c.warm(),
     noMore: () => c.noMore(),
     there() {
       return !this.waits || this.waits.done ? Promise.resolve() : c.next();

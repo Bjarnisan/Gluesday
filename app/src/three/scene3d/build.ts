@@ -609,6 +609,8 @@ export class SceneBuilder {
     const t0 = typeof performance === 'undefined' ? 0 : performance.now();
     this.stats = { meshed: 0, triangulated: 0, ms: 0 };
     this.beside = opts.photo && opts.beside;
+    // (on a crumpled card the page lays everything itself)
+    if (!this.meshes.size && !input.project.crease) opts.beside?.soon?.();
     const { project } = input;
     const ppm = project.canvas.dpi / 25.4;
     const W = project.canvas.widthPx / ppm;

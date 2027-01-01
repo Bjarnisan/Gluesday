@@ -97,6 +97,8 @@ export interface Beside {
   lay?(ask: () => Omit<LayAsk, 'settled'>, id: string, bytes: number): Ask<LayGot>;
   /** For a page with nothing else to do: true if nobody has begun this one. It is the page's then: done, with nothing got. */
   take?(of: Ask<unknown>): boolean;
+  /** All of a card is to be laid: workers may load meanwhile. */
+  soon?(): void;
   /** All there is has been asked: a worker with nothing left to do may go. */
   noMore?(): void;
 }

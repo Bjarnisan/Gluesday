@@ -28,13 +28,14 @@ export interface Crew<Job, Got> {
 }
 
 /** Of one worker: so many jobs under way (the page looks for answers only now and then, and it should not stand idle until then), and so many bytes. */
-const LIMITS = { jobs: 2, bytes: 12e6 };
+const LIMITS = { jobs: 2, bytes: 12e6, greets: false, from: 1 };
 
 interface Row<Job, Got> extends Turn<Got> { make: (() => { job: Job; give?: ArrayBuffer[] }) | null; bytes: number; then?: (got: Got | null) => void }
 
-export function crew<Job, Got>(count: number, make: (i: number) => Worker, { jobs: JOBS, bytes: BYTES } = LIMITS): Crew<Job, Got> {
+export function crew<Job, Got>(count: number, make: (i: number) => Worker, { jobs: JOBS, bytes: BYTES, greets, from } = LIMITS): Crew<Job, Got> {
   type R = Row<Job, Got>;
-  const pool: { w: Worker; busy: Map<number, R>; bytes: number }[] = [], row: R[] = [];
+  /** `there`: it has loaded. (`greets`: it says so with a message. Until then it gets nothing: the page would wait for what it could do itself meanwhile.) */
+  const pool: { w: Worker; busy: Map<number, R>; bytes: number; there: boolean }[] = [], row: R[] = [];
   let next = 0, over = false, begun = false, call: (() => void)[] = [];
   let last = false;
   /** Ends the workers that have nothing to do and will have nothing. */
@@ -55,8 +56,12 @@ export function crew<Job, Got>(count: number, make: (i: number) => Worker, { job
     begun = true;
     try {
       while (pool.length < count) {
-        const at = { w: make(pool.length), busy: new Map<number, R>(), bytes: 0 };
-        at.w.onmessage = ({ data: { id, got } }: MessageEvent<{ id: number; got: Got | null }>) => {
+        const at = { w: make(pool.length), busy: new Map<number, R>(), bytes: 0, there: !greets };
+        at.w.onmessage = ({ data: { id, got, ready } }: MessageEvent<{ id: number; got: Got | null; ready?: true }>) => {
+          if (ready) {
+            at.there = true;
+            return feed();
+          }
           const t = at.busy.get(id);
           if (!t) return;
           at.busy.delete(id);
@@ -80,13 +85,14 @@ export function crew<Job, Got>(count: number, make: (i: number) => Worker, { job
   };
   const feed = (): void => {
     if (over) return;
-    if (!begun && row.length) start();
+    // (`from`: for fewer jobs than that nobody is fetched, the page is done before they are here)
+    if (!begun && row.length >= from) start();
     for (let given = true; given && row.length; ) {
       given = false;
       // (one each before anybody gets a second)
       for (const at of [...pool].sort((a, b) => a.busy.size - b.busy.size)) {
         const t = row[0];
-        if (!t || at.busy.size >= JOBS || (at.busy.size && at.bytes + t.bytes > BYTES)) continue;
+        if (!t || !at.there || at.busy.size >= JOBS || (at.busy.size && at.bytes + t.bytes > BYTES)) continue;
         row.shift();
         const { job, give } = t.make!();
         t.make = null;
