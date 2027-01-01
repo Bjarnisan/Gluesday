@@ -794,7 +794,8 @@ export class LayerBuilder {
       const { sprite, path } = await buildCraft(spec, canvasPxPerMm * buildScale, factor, this.useWorkers ? getPiecePool() : null, signal, preview ? 1 : 0);
       Object.assign(timing, { path, piecesMs: nowMs() - t, totalMs: nowMs() - t0 });
       let craft = sprite;
-      if (layer.burn) {
+      // (a ball has the fire in it already: craftSpec)
+      if (layer.burn && !spec.fire) {
         const { burnSpriteSoon } = await import('../burn/ask');
         const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
         craft = await burnSpriteSoon(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn' || layer.craft === 'thread' || layer.craft === 'pins' || layer.craft === 'pompom', byWorkers);

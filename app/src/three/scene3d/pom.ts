@@ -12,7 +12,7 @@ const made = new Map<string, ReturnType<typeof pomMesh>>();
 const KEEP = 6;
 
 function* shapes(look: PomLook, photo: boolean): Generator<void, ReturnType<typeof pomMesh>> {
-  const key = [look.sizeMm, look.seed, look.slop, look.tinsel, photo].join('|');
+  const key = [look.sizeMm, look.seed, look.slop, look.tinsel, look.fire?.key ?? '', photo].join('|');
   let m = made.get(key);
   if (!m) {
     m = yield* pomMeshSteps(look, POM_FINE[photo ? 'photo' : 'live']);
@@ -50,7 +50,7 @@ export function* pomSolids(site: CraftSite, look: PomLook, rest: number, size: n
   const { layer } = site, color = linear(layer.color), all = yield* shapes(look, !!site.photo), place = inWorld(site, rest, size);
   const put = (part: 'inside' | 'fur' | 'film', m: PomPart): Solid3D => {
     // (a stiff body, all of it: on a bent card it stands on what is highest under it, as a button does)
-    return { id: `${layer.id}#body${part === 'inside' ? '' : '-' + part}`, layerId: layer.id, kind: 'craft', mesh: place(m), meshVersion: version, color, roughness: part === 'film' ? 0.3 : 0.95, opacity: 1, ior: 1.5, pom: { part, shade: m.shade, tinsel: look.tinsel } };
+    return { id: `${layer.id}#body${part === 'inside' ? '' : '-' + part}`, layerId: layer.id, kind: 'craft', mesh: place(m), meshVersion: version, color, roughness: part === 'film' ? 0.3 : 0.95, opacity: 1, ior: 1.5, pom: { part, shade: m.shade, tinsel: look.tinsel, ...(look.fire ? { burnt: true as const } : {}) } };
   };
   return [put('inside', all.inside), put('fur', all.fur), ...(all.film.index.length ? [put('film', all.film)] : [])];
 }

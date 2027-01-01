@@ -122,7 +122,8 @@ export class FlatPainter {
         if (e) this.drop(e);
         const made = rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, from, ppm);
         this.painted++;
-        e = { ...made, ppm, base: key, key: again ? `${key}|again` : key, early: this.waiting() };
+        // (painted again it has a name of its own, each time: by that the sheet takes up the new texture instead of the one just thrown away)
+        e = { ...made, ppm, base: key, key: again ? `${key}|again ${this.painted}` : key, early: this.waiting() };
         this.made.set(s.id, e);
       }
       seen.add(s.id);

@@ -96,6 +96,8 @@ export class BurnCardPass {
   private coming: Coming[] = [];
   /** Draws may do without what is not painted yet: the renderer says so before it draws. */
   later = false;
+  /** ... and then show what this page had until now. Not in a picture of one of several pages painted in turn: what was there may be another page's. */
+  former = true;
   /** What the last draws did without: resolves when it is there. The renderer takes it away when it has seen it. */
   wait: Promise<void> | null = null;
 
@@ -127,12 +129,12 @@ export class BurnCardPass {
   /** `any`: whatever outline it was painted for will do (the holes are the same for all). null: it is being painted, and this page had none before.
    *  `map` null: not even the map is there yet. */
   private bake(map: BurnMap | null, widthPx: number, heightPx: number, pxPerMm: number, foil: boolean, of: string, shape: CardOutline | null, any = false): Baked | null {
-    if (!map) return this.baked?.of === of ? this.baked : null;
+    if (!map) return this.former && this.baked?.of === of ? this.baked : null;
     if (this.baked?.map === map && (any || this.baked.paper === (shape?.key ?? ''))) return this.baked;
     const k = Math.min(6 / pxPerMm, 1400 / Math.max(widthPx, heightPx));
     const w = Math.max(2, Math.round(widthPx * k)), h = Math.max(2, Math.round(heightPx * k));
     const made = this.paint(map, w, h, k, pxPerMm, foil, shape, any);
-    if (!made) return this.baked?.of === of ? this.baked : null;
+    if (!made) return this.former && this.baked?.of === of ? this.baked : null;
     this.freeBaked();
     const tex = (data: Uint8ClampedArray) => this.kit.texture({ width: w, height: h, data: new Uint8Array(data.buffer), mipmap: true });
     this.baked = { map, paper: shape?.key ?? '', mul: tex(made.mul), add: tex(made.add), of };

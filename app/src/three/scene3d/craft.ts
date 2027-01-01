@@ -12,6 +12,7 @@ import { hashSeed } from '../../util/random';
 import { cleanRings, triangulateSheet } from './triangulate';
 import type { Grid } from './heightfield';
 import type { Skin3D, Solid3D } from './types';
+import { eyePair } from '../../craftbox/model';
 import { pomLookOf } from '../../craftbox/pomSprite';
 import type { HandleLook } from '../../craftbox/handle';
 import { handleSolids } from './handle';
@@ -254,6 +255,8 @@ export interface CraftSite {
   photo?: boolean;
   /** Pom-pom: how good the hand was that glued it on, 0..1. */
   skill?: number;
+  /** Canvas px to a mm. */
+  pxPerMm?: number;
   /** Cotton wool that is a body of its own (cotton.ts); null or absent: its relief. */
   cotton?: CottonLook | null;
   /** A pipe cleaner that stands up: how it was bent. */
@@ -283,6 +286,27 @@ function restOf(site: CraftSite, size: number): number {
   return h;
 }
 
+/** How steeply an eye can lean on the edge of what is under it. */
+const LEANS = 0.3;
+/** One of a pair of googly eyes: its middle in the sprite (px), and the plane its back lies in, over its middle (world: z = c + a X + b Y). */
+interface Eye { px: readonly [number, number]; X: number; Y: number; a: number; b: number; c: number }
+/** Each of the two lies on what is under it (CraftLayer.bodyV), leaning where that is an edge. Null: a pair of before, one stiff thing. */
+function eyesOf(site: CraftSite, size: number): Eye[] | null {
+  const { layer, at: [a, b, c, d, e, f] } = site;
+  if (layer.craft !== 'eyes' || layer.bodyV !== 1) return null;
+  const k = size / Math.hypot(a, b);
+  return eyePair(layer.sizeMm, site.skill ?? 1, layer.seed >>> 0).map((p): Eye => {
+    const px = [p.x * k, p.y * k] as const, X = a * px[0] + c * px[1] + e, Y = b * px[0] + d * px[1] + f, r = p.r * size;
+    const spots = [[0, 0], ...[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].flatMap((far) => Array.from({ length: 16 }, (_, i) => [far * r * Math.cos(i * 0.3927), far * r * Math.sin(i * 0.3927)]))].map(([x, y]) => [x, y, site.ground(X + x, Y + y)]);
+    // (the lowest it can come to rest: nothing under it comes up through it)
+    const over = (u: number, v: number): number => { let m = -Infinity; for (const [x, y, z] of spots) m = Math.max(m, z - u * x - v * y); return m; };
+    const best = (g: (t: number) => number): number => { let lo = -LEANS, hi = LEANS; for (let i = 0; i < 24; i++) { const p0 = lo + (hi - lo) * 0.382, p1 = lo + (hi - lo) * 0.618; if (g(p0) > g(p1)) lo = p0; else hi = p1; } return (lo + hi) / 2; };
+    const along = (u: number): number => best((v) => over(u, v)), u = best((t) => over(t, along(t))), v = along(u), flat = over(0, 0), c0 = over(u, v);
+    return flat - c0 < 0.02 ? { px, X, Y, a: 0, b: 0, c: flat } : { px, X, Y, a: u, b: v, c: c0 };
+  });
+}
+const nearer = (eyes: readonly Eye[], x: number, y: number): Eye => eyes.reduce((m, q) => (Math.hypot(x - q.px[0], y - q.px[1]) < Math.hypot(x - m.px[0], y - m.px[1]) ? q : m));
+
 /** The thing standing on the card; empty when there is nothing to see of it. */
 export function craftSolids(site: CraftSite): Solid3D[] {
   const work = craftSolidsSteps(site);
@@ -299,12 +323,12 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
   const mmPx = Math.hypot(a, b);
   if (!(mmPx > 0) || !(size > 0)) return [];
   if (site.handle) return standing(site, site.handle, size);
-  // (burnt: what the fire left of it is in its picture only)
-  const ball = layer.craft === 'pompom' && !layer.burn, wad = site.cotton ?? null, flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush, ball || !!wad);
+  // (burnt: what the fire left of it is in its picture only; but a ball made since stays one)
+  const fire = layer.craft === 'pompom' && layer.bodyV === 1 && layer.burn && site.pxPerMm ? { map: layer.burn, pxPerMm: site.pxPerMm } : undefined, ball = layer.craft === 'pompom' && (!layer.burn || !!fire), wad = site.cotton ?? null, flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush, ball || !!wad);
   const opacity = layer.opacity ?? 1;
   const key = [site.spriteVersion, ...site.at, size, opacity, site.version, ...(site.photo && (layer.craft === 'pompom' || wad) ? ['photo'] : [])].join('|');
   if (relief.last?.key === key) return relief.last.solids;
-  const rest = restOf(site, size);
+  const rest = restOf(site, size), eyes = eyesOf(site, size);
   const flip = a * -d - b * -c < 0;
   // unit directions of the sprite's axes in the world
   const [ux, uy, vx, vy] = [a / mmPx, b / mmPx, c / Math.hypot(c, d), d / Math.hypot(c, d)];
@@ -322,7 +346,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     return g;
   };
   const version = String(hashSeed(key));
-  const body = ball ? yield* pomSolids(site, pomLookOf({ sizeMm: layer.sizeMm, seed: layer.seed, skill: site.skill ?? 1, pom: layer.pom }), rest + AIR_MM, size, version) : wad ? yield* cottonSolids(site, wad, size, version) : [];
+  const body = ball ? yield* pomSolids(site, pomLookOf({ sizeMm: layer.sizeMm, seed: layer.seed, skill: site.skill ?? 1, pom: layer.pom, fire }), rest + AIR_MM, size, version) : wad ? yield* cottonSolids(site, wad, size, version) : [];
   yield;
   const topZ = (z: number) => z + relief.topMm * size;
   const solids = relief.plans.map((p): Solid3D => {
@@ -334,8 +358,9 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     for (let i = 0; i < n; i++) {
       const x = p.px[2 * i] + s.x0, y = p.px[2 * i + 1] + s.y0;
       const X = a * x + c * y + e, Y = b * x + d * y + f;
+      const eye = eyes && !hollow ? nearer(eyes, x, y) : null;
       // glue lies on what is there; so does a thing that drapes; a stiff one rests on the highest spot
-      const base = (flush && !hollow ? filled(X, Y, rim!.has(i) ? 2.2 : 0.9) : s.drape || hollow ? under(X, Y) : rest) + (flush ? FLUSH_MM : AIR_MM);
+      const base = (flush && !hollow ? filled(X, Y, rim!.has(i) ? 2.2 : 0.9) : s.drape || hollow ? under(X, Y) : eye ? eye.c + eye.a * (X - eye.X) + eye.b * (Y - eye.Y) : rest) + (flush ? FLUSH_MM : AIR_MM);
       most = Math.max(most, base);
       const zt = base + p.top[i] * size, zb = flush && !hollow ? site.ground(X, Y) - INTO_MM : hollow ? Math.max(base - 0.5 * AIR_MM, zt - 0.05) : base + p.bot[i] * size;
       position.set([X, Y, zt], 3 * i);
@@ -344,6 +369,12 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
       const l = 1 / Math.hypot(sx, sy, 1);
       normal.set([-(sx * ux + sy * vx) * l, -(sx * uy + sy * vy) * l, l], 3 * i);
       normal[3 * (n + i) + 2] = -1;
+      if (eye && (eye.a || eye.b)) {
+        // (it leans: it looks that way)
+        const gx = sx * ux + sy * vx + eye.a, gy = sx * uy + sy * vy + eye.b, m = 1 / Math.hypot(gx, gy, 1), q = 1 / Math.hypot(eye.a, eye.b, 1);
+        normal.set([-gx * m, -gy * m, m], 3 * i);
+        normal.set([eye.a * q, eye.b * q, -q], 3 * (n + i));
+      }
       uv.set(p.uv.subarray(2 * i, 2 * i + 2), 2 * i);
       uv.set(p.uv.subarray(2 * i, 2 * i + 2), 2 * (n + i));
     }
@@ -379,7 +410,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     const skin: Skin3D = {
       version: site.spriteVersion, part: p.part, width: s.w, height: s.h,
       albedo: s.alb, normal: s.nrm, light: s.ext, surface: relief.surface, turn: [ux, uy, vx, vy], sizeMm: [s.w * mmPx, s.h * mmPx],
-      topMm: relief.topMm * size, topZ: topZ(s.drape ? most : rest + AIR_MM), airy: s.drape || (layer.craft === 'cotton' && !wad), wool: layer.craft === 'cotton' && !wad, opacity, ...(layer.craft === 'gold' && p.part === 'body' ? { metal: flush ? ('powder' as const) : (true as const) } : layer.craft === 'yarn' && layer.yarn === 'tinsel' ? { metal: 'tinsel' as const } : {}),
+      topMm: relief.topMm * size, topZ: topZ(s.drape || eyes ? most : rest + AIR_MM), airy: s.drape || (layer.craft === 'cotton' && !wad), wool: layer.craft === 'cotton' && !wad, opacity, ...(layer.craft === 'gold' && p.part === 'body' ? { metal: flush ? ('powder' as const) : (true as const) } : layer.craft === 'yarn' && layer.yarn === 'tinsel' ? { metal: 'tinsel' as const } : {}),
     };
     return {
       id: `${layer.id}#${p.part}`, layerId: layer.id, kind: 'craft', mesh: { position, normal, index, uv, topCount: m + 6 * nr }, meshVersion: version,
@@ -398,7 +429,7 @@ export function raiseOnCraft(g: Grid, site: CraftSite, solids: readonly Solid3D[
   if (!body) return null;
   const { sprite: s, at: [a, b, c, d, e, f] } = site;
   const size = Math.abs(site.layer.transform.scale);
-  const rest = restOf(site, size);
+  const rest = restOf(site, size), eyes = eyesOf(site, size);
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let k = 0; k < body.mesh.position.length; k += 3) {
     x0 = Math.min(x0, body.mesh.position[k]); x1 = Math.max(x1, body.mesh.position[k]);
@@ -412,8 +443,8 @@ export function raiseOnCraft(g: Grid, site: CraftSite, solids: readonly Solid3D[
       if (x < 0 || y < 0 || x >= s.w || y >= s.h) continue;
       const q = y * s.w + x;
       if (s.alb[4 * q + 3] < 128) continue;
-      const k = j * g.w + i;
-      g.z[k] = Math.max(g.z[k], (s.drape ? g.z[k] : lies ? lies(X + e, Y + f) : rest) + s.geo[4 * q] * size * (lies ? PRESSED : 1));
+      const k = j * g.w + i, eye = eyes && nearer(eyes, x + s.x0, y + s.y0);
+      g.z[k] = Math.max(g.z[k], (s.drape ? g.z[k] : lies ? lies(X + e, Y + f) : eye ? eye.c + eye.a * (X + e - eye.X) + eye.b * (Y + f - eye.Y) : rest) + s.geo[4 * q] * size * (lies ? PRESSED : 1));
     }
   return { x0, y0, x1, y1, version: body.meshVersion };
 }
