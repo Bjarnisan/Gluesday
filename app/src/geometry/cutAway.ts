@@ -4,7 +4,7 @@
  * picture of both, and its corners are rounded by less than a tenth of a millimetre.
  */
 import { marchingSquares } from './contour';
-import { sdfFromCoverage } from './edt';
+import { sdfFromCoverageSteps } from './edt';
 import { bounds, pointInRings, segmentIntersection, type Ring } from './polygon';
 import { rasterizeCoverage } from './raster';
 import { finish } from '../util/steps';
@@ -51,20 +51,24 @@ export const cutAwaySteps = (hole: readonly Ring[], paper: readonly Ring[]): Gen
 /** What is left of the paper inside `keep`. */
 export const keptInside = (keep: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, keep, Math.min);
 
+/** `ready`: makes the field in steps, for who can wait; the first number asked for makes it in one go. */
+export type Away = ((X: number, Y: number) => number) & { ready(): Generator<void, void> };
 /** Distance to the outlines, + outside them, never more than `FAR_MM`. The field is made when it is first asked. */
-export function distanceTo(rings: readonly Ring[], FAR_MM = 8): (X: number, Y: number) => number {
-  if (!rings.length) return () => FAR_MM;
+export function distanceTo(rings: readonly Ring[], FAR_MM = 8): Away {
+  if (!rings.length) return Object.assign(() => FAR_MM, { *ready() {} });
   const b = bounds(rings), x0 = b.minX - FAR_MM, y0 = b.minY - FAR_MM, W = b.maxX - b.minX + 2 * FAR_MM, H = b.maxY - b.minY + 2 * FAR_MM;
   const n = Math.min(NEAR_PX, Math.sqrt(MOST / (W * H)));
   let near: { d: Float32Array; w: number; h: number } | null = null;
-  return (X, Y) => {
+  const make = function* (): Generator<void, NonNullable<typeof near>> {
+    const w = Math.ceil(W * n) + 2, h = Math.ceil(H * n) + 2, cover = rasterizeCoverage(rings.map((r) => r.map(([x, y]) => [(x - x0) * n, (y - y0) * n])), w, h);
+    yield;
+    return { d: yield* sdfFromCoverageSteps(cover, w, h), w, h };
+  };
+  const at = (X: number, Y: number): number => {
     if (X < x0 || Y < y0 || X > x0 + W || Y > y0 + H) return FAR_MM;
-    if (!near) {
-      const w = Math.ceil(W * n) + 2, h = Math.ceil(H * n) + 2;
-      near = { d: sdfFromCoverage(rasterizeCoverage(rings.map((r) => r.map(([x, y]) => [(x - x0) * n, (y - y0) * n])), w, h), w, h), w, h };
-    }
-    const { d, w, h } = near, fx = Math.min(w - 1.001, Math.max(0, (X - x0) * n - 0.5)), fy = Math.min(h - 1.001, Math.max(0, (Y - y0) * n - 0.5));
+    const { d, w, h } = (near ??= finish(make())), fx = Math.min(w - 1.001, Math.max(0, (X - x0) * n - 0.5)), fy = Math.min(h - 1.001, Math.max(0, (Y - y0) * n - 0.5));
     const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * w + i;
     return Math.min(FAR_MM, -((d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + w] * (1 - u) + d[k + w + 1] * u) * v) / n);
   };
+  return Object.assign(at, { *ready() { if (!near) { const made = yield* make(); near ??= made; } } });
 }

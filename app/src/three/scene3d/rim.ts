@@ -17,6 +17,8 @@ export interface Rim {
   rings: Ring[];
   /** Distance to the edge, mm: + on the card. */
   inside(X: number, Y: number): number;
+  /** Makes what inside() reads, in steps. */
+  ready(): Generator<void, void>;
   /** Paper with these outlines, trimmed at the edge; null = it does not reach over. */
   cut(paper: Ring[]): Ring[] | null;
   /** The edge was torn: the lines of the tear. (Megabytes: they are made when the first number is asked for.) */
@@ -34,7 +36,7 @@ function tearOf(o: CardOutline): SheetTear {
 /** A rim from outlines in mm (y up). */
 function rimAt(key: string, rings: Ring[], tear?: SheetTear): Rim {
   const away = distanceTo(rings, FAR_MM);
-  return { key, rings, inside: (X, Y) => -away(X, Y), cut: (paper) => (liesWithin(paper, rings) ? null : keptInside(rings, paper)), ...(tear ? { tear } : {}) };
+  return { key, rings, inside: (X, Y) => -away(X, Y), ready: away.ready, cut: (paper) => (liesWithin(paper, rings) ? null : keptInside(rings, paper)), ...(tear ? { tear } : {}) };
 }
 
 /** The white noise the flat view samples (render/resources.ts createNoiseTexture). */
