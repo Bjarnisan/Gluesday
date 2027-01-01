@@ -107,6 +107,7 @@ export const MARKS: Record<string, true | string> = {
   'StoredStroke.wave': true,
   'Poke.f': true,
   'Poke.o': true,
+  'Poke.onTape': true,
   'BurnMap.met': true,
   'FromDesk.folds': true,
   // left as they are
@@ -196,6 +197,7 @@ const SAY = {
   press: (n: number) => s(n, '1 piece shows how hard it was pressed down.', '# pieces show how hard they were pressed down.'),
   glitter: (n: number) => s(n, 'The glitter shines brighter.', 'The glitter shines brighter (# layers).'),
   pens: (n: number) => s(n, '1 handwritten or drawn thing is drawn with today’s pens.', '# handwritten or drawn things are drawn with today’s pens.'),
+  tapeHoles: (n: number) => s(n, 'At 1 poked hole the upper strip of tape lies on the strip under it.', 'At # poked holes the upper strip of tape lies on the strip under it.'),
   holes: (n: number) => s(n, '1 poked hole is torn like real paper.', '# poked holes are torn like real paper.'),
   burnt: () => 'Burnt paper and Burned edges are eaten more unevenly.',
   flattened: (n: number) => s(n, '1 flattened-out piece has sharper creases.', '# flattened-out pieces have sharper creases.'),
@@ -250,8 +252,14 @@ function newHoles(d: Draft<Project>, note: Note): void {
   const under = new Map<number, ID[]>();
   for (const pile of [d.layers, ...Object.values(d.opening?.parked ?? {}).map((q) => q.layers)])
     for (const l of pile) for (const q of l.pokes?.list ?? []) under.set(q.n, [...(under.get(q.n) ?? []), l.id]);
-  const holes = (p: Pokes | undefined, o: (n: number) => number): void => {
+  const tapes = new Set(lists(d as Project).filter(({ layer }) => layer.kind === 'tape').map(({ layer }) => layer.id));
+  const holes = (p: Pokes | undefined, o: (n: number) => number, id?: ID): void => {
     for (const q of p?.list ?? []) {
+      if (id && tapes.has(id) && q.onTape !== N.HOLE_ON_TAPE) {
+        q.onTape = N.HOLE_ON_TAPE;
+        const all = under.get(q.n) ?? [];
+        if (q.f === N.HOLE_FORM && all.slice(0, all.indexOf(id)).some((v) => tapes.has(v))) note('tapeHoles', String(q.n));
+      }
       if (q.f === N.HOLE_FORM) continue;
       q.f = N.HOLE_FORM;
       const before = o(q.n);
@@ -263,7 +271,7 @@ function newHoles(d: Draft<Project>, note: Note): void {
     holes(l.pokes, (n) => {
       const all = under.get(n) ?? [];
       return all.length - 1 - all.indexOf(l.id);
-    });
+    }, l.id);
   holes(d.pokes, (n) => under.get(n)?.length ?? 0);
   for (const q of Object.values(d.opening?.parked ?? {})) holes(q.pokes, (n) => under.get(n)?.length ?? 0);
 }

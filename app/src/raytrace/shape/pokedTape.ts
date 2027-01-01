@@ -132,13 +132,15 @@ export function* tapeDown(strips: readonly TapeOn[], before: readonly RtMesh[], 
   // (sheets are in the list from the card up)
   const order = new Map<string, number>();
   for (const m of before) if (m.layerId && !order.has(m.layerId)) order.set(m.layerId, order.size);
-  for (const { id, holes } of strips) {
+  const tapes = new Set(strips.map((s) => s.id));
+  for (const { id, holes } of [...strips].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))) {
     const mine = order.get(id), all = holes.filter((h) => h.tape);
     if (mine === undefined || !all.length) continue;
     const size = (h: PlacedHole): number => Math.sqrt(Math.abs(h.m[0] * h.m[3] - h.m[1] * h.m[2])), far = all.map((h) => h.tape!.form.reach * size(h) + 0.6), paper = isPaperTape(all[0].tape!.kind);
     const x0 = Math.min(...all.map((h, i) => h.x - far[i])), y0 = Math.min(...all.map((h, i) => h.y - far[i])), x1 = Math.max(...all.map((h, i) => h.x + far[i])), y1 = Math.max(...all.map((h, i) => h.y + far[i]));
     const g: Grid = { x0, y0, w: Math.ceil((x1 - x0) / CELL), h: Math.ceil((y1 - y0) / CELL) };
-    const below = (m: RtMesh): boolean => !!m.layerId && m.layerId !== id && (order.get(m.layerId) ?? 1e9) < mine && !materials[m.material].film && !hair(m);
+    // (on another strip it goes down with that one: Poke.onTape. Those are down already, for they come first)
+    const onTape = all.some((h) => h.tape!.form.on > 0), below = (m: RtMesh): boolean => !!m.layerId && m.layerId !== id && (order.get(m.layerId) ?? 1e9) < mine && (!materials[m.material].film || (onTape && tapes.has(m.layerId))) && !hair(m);
     const was = yield* tops(before.filter(below), g), now = yield* tops(meshes.filter(below), g), d = new Float32Array(g.w * g.h);
     for (let o = 0; o < d.length; o++) d[o] = was[o] === NONE ? 0 : now[o] === NONE ? 1e3 : was[o] - now[o];
     yield;

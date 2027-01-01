@@ -33,6 +33,8 @@ export const WRITTEN_BITE = 1 as const;
 export const PAINT_WAVE = 1 as const;
 /** A poked hole: the paper itself bent and torn (holes/form.ts). */
 export const HOLE_FORM = 2 as const;
+/** A hole in tape: the strip lies on the strip under it (holes/tapeForm.ts). */
+export const HOLE_ON_TAPE = 1 as const;
 /** A card shape that comes to a point is cut flat at the bottom (cut/hinge.ts). */
 export const FLAT_FOOT = 1 as const;
 /** Glued paper that burned with the card under it has a narrow brown round a hole (build/burnPiece.ts). */
