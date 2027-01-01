@@ -626,6 +626,8 @@ export interface CraftLayer extends LayerBase {
   cordSim?: 1;
   /** With cordSim: 1 = pressed flat under paper glued on over it, in 3D paper and photos (craftbox/underPaper.ts). Absent = as high there as beside it, as before. */
   underV?: 1;
+  /** With cordSim: 1 = in 3D paper a round body of twisted plies (three/scene3d/strand.ts). Absent = a raised picture with upright sides, as before. */
+  roundV?: 1;
   /** Pipe cleaner and tinsel: 2 = the twist's bundles stand clear of one another, and red or blue film flashes red or blue (craftbox/pipe.ts). Absent = as before. */
   pipeV?: 2;
   /** The fur of a pipe cleaner that stands (model/newMarks.ts PIPE_MARK): broad enough to be dense in a photo. Absent = the thin fur of before 31 Dec 2026. */

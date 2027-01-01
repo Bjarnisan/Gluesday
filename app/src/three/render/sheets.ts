@@ -290,7 +290,7 @@ export class SheetSet {
       }
       mesh.renderOrder = order;
       // (fibres take no part in the height picture, as the films)
-      if (s.skin?.part === 'fuzz') mesh.userData.film = true;
+      if (s.skin?.part === 'fuzz' || (s.strand && s.strand.part !== 'body')) mesh.userData.film = true;
       this.group.add(mesh);
       this.casters.add(shadow);
       this.entries.set(s.id, { mesh, shadow, look, key: '', meshVersion: s.meshVersion, bytes: 0 });

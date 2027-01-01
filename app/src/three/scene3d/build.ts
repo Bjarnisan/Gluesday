@@ -63,6 +63,7 @@ import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
 
 import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
+import { roundStrand } from './strand';
 import { bendOver, lowUnder, paperOver, RUBBED, RUBBED_BEND } from '../../craftbox/underPaper';
 import { pressPoms } from './pom';
 import { prisms, type Block } from './solids';
@@ -774,7 +775,7 @@ export class SceneBuilder {
           for (const q of over?.pieces ?? []) this.overStrand.add(q);
           const site: CraftSite = {
             layer: rl.layer, sprite: s, spriteVersion: rl.built.version, at: [F.a * F.sx, F.b * F.sx, -F.c * F.sy, -F.d * F.sy, F.e, F.f],
-            ground: groundAt, photo: !!photo, onBall: solids.some((q) => q.pom && !q.stem), skill: craftSkill(project, rl.layer), cotton: cottonLook(project, rl.layer), ...(rl.layer.handle ? { handle: handleLook(project, rl.layer) } : {}), ...(over ? { low: (X, Y) => lowUnder(yarn, over.at(X, Y)) } : {}),
+            ground: groundAt, photo: !!photo, onBall: solids.some((q) => q.pom && !q.stem), skill: craftSkill(project, rl.layer), cotton: cottonLook(project, rl.layer), ...(rl.layer.handle ? { handle: handleLook(project, rl.layer) } : {}), ...(over ? { low: (X, Y) => lowUnder(yarn, over.at(X, Y)) } : {}), ...(photo ? {} : roundStrand(input, rl, inCard, crease ? () => 0 : bow)),
             version: String(hashSeed(...(over ? [over.key] : []), cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version), ...(posted ? films.map((f) => f.version) : []))),
           };
           const made = yield* this.inParts(craftSolidsSteps(site));

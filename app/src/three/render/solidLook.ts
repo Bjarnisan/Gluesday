@@ -11,6 +11,7 @@ import type { Solid3D } from '../scene3d';
 import { isGlueMesh, type GlueMesh } from '../scene3d/glueMesh';
 import { craftLook } from './craftLook';
 import { pomLook } from './pomLook';
+import { strandLook } from './strandLook';
 import { casterFor, type Look } from './look';
 import { CLEAR_GLUE, FILM_GLUE, SET_GLUE, GLITTER_GLUE as GG, MILK_GLUE, type ClearGlue } from './markLook';
 import { STREW, STREW_GLSL } from './glitterStrew';
@@ -386,6 +387,7 @@ void main() {
 export function solidLook(s: Solid3D, pass: { value: number }): Look {
   if (s.skin) return craftLook(s, s.skin, pass);
   if (s.pom) return pomLook(s, pass);
+  if (s.strand) return strandLook(s, pass);
   if (isGlueMesh(s.mesh)) {
     const c = s.mesh.set && s.mesh.look === 'hot' ? SET_GLUE : s.mesh.film && s.mesh.look === 'pva' ? FILM_GLUE : CLEAR_GLUE[s.mesh.look];
     if (c) return clearLook(s, s.mesh, c, pass);
@@ -408,6 +410,7 @@ export function solidGeometry(s: Solid3D): THREE.BufferGeometry {
     for (let i = 0; i < (CLEAR_GLUE[s.mesh.look] ? 2 : 1); i++) g.addGroup(0, s.mesh.topCount, i);
   } else {
     if (s.pom) g.setAttribute('aPom', new THREE.BufferAttribute(s.pom.shade, 2));
+    if (s.strand) g.setAttribute('aStrand', new THREE.BufferAttribute(s.strand.shade, 2)).setAttribute('uv', new THREE.BufferAttribute(s.mesh.uv!, 2));
     if (s.skin) g.setAttribute('aSkin', new THREE.BufferAttribute(s.mesh.uv!, 2));
     g.addGroup(0, s.skin ? s.mesh.topCount! : s.mesh.index.length, 0);
   }

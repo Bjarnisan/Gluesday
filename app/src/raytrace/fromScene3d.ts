@@ -571,6 +571,15 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       else { const two = bothSides(at, s.mesh.index, tinsel ? 0.008 : 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: materials.push(m) - 1 }); }
       continue;
     }
+    if (s.strand) {
+      if (s.strand.part === 'haze') continue; // (a trick of 3D paper's own look)
+      // (the live view: the round strand of 3D paper, three/scene3d/strand.ts. In a photo it is made anew with all its fibres, layYarn)
+      const c = v3(s.color), hairs = s.strand.part === 'hairs', f = s.strand.cotton ? cordFibres(Math.max(...c)) : { ...yarnFibres(Math.max(...c), s.strand.soft), dim: 1 }, k = hairs ? f.dim : f.dim / f.mean, fold = (v: number): number => Math.abs((((v % 2) + 3) % 2) - 1);
+      const m = materials.push({ color: [c[0] * k, c[1] * k, c[2] * k], ...(hairs ? { transmit: 0.45 } : { texture: tex(f.tex), transmit: 0 }), thicknessMm: 0.3, roughness: 1, f0: 0.02, tooth: 0 }) - 1, at = down(s.mesh.position);
+      if (!hairs) out.push({ positions: at, normals: down(s.mesh.normal), uvs: s.mesh.uv!.map(fold), indices: s.mesh.index, material: m });
+      else { const two = bothSides(at, s.mesh.index, 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: m }); }
+      continue;
+    }
     if (s.pom) {
       out.push(...(yield* pomMeshesSteps(s, down(s.mesh.position), down(s.mesh.normal), (m) => materials.push(m) - 1)));
       continue;

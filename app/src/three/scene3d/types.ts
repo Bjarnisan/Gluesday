@@ -13,6 +13,7 @@
 import type { BuiltPiece } from '../../build/types';
 import type { CutToolId, PaperType, RGB3 } from '../../model/types';
 import type { RigGpu } from '../../render/contracts';
+import type { StrandPart } from './strand';
 
 export type SheetPart = 'front' | 'back' | 'wall';
 
@@ -234,6 +235,8 @@ export interface Solid3D {
   skin?: Skin3D;
   /** A pom-pom (pom.ts): which part of it, and per vertex how light its fibre is and how far out (1: the rim of the heart). Fur and film are thin strips with ONE side. */
   pom?: { part: 'inside' | 'fur' | 'film'; shade: Float32Array; tinsel: boolean; /** Not a pom-pom but a wad of cotton wool (cotton.ts). */ wool?: true };
+  /** Cord or wool as a round body of its own (strand.ts); mesh.uv then lays the picture of its fibres on it. */
+  strand?: StrandPart;
   /** A pipe cleaner that stands up as a handle (handle.ts); in a view that is drawn all the time it is shaded as a pom-pom is (`pom`). */
   stem?: { part: 'body' | 'hairs' | 'wire'; tinsel: boolean };
   /** Linear RGB, roughness 0..1, opacity 0..1 (1 = opaque), index of refraction. */
