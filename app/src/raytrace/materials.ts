@@ -242,7 +242,7 @@ export function darkSheen(c: readonly number[]): number {
 
 /** Of the slow clouds of a sheet, what a measured coloured one keeps (3 to 10 mm: real 0.5 to 1.5 %). */
 const MEASURED_CLOUDS = 0.25;
-type LookOf = { cardPicture?: RtTexture | null; /** The darkest a print on the card's picture gets, of its paper (cards with the mark printedAs); absent: the picture as it is. */ cardInk?: number; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number; mirrors?: 1 | 2; sheen?: boolean; fibred?: boolean; /** Coloured paper as measured (mark measuredAs). */ measured?: boolean; /** The card's pencil remains are in the pieces' pictures already (mark tracedAs): none is added here. */ drawnRemains?: boolean };
+type LookOf = { cardPicture?: RtTexture | null; /** The darkest a print on the card's picture gets, of its paper (cards with the mark printedAs); absent: the picture as it is. */ cardInk?: number; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number; mirrors?: 1 | 2; sheen?: boolean; fibred?: boolean; /** Coloured paper as measured (mark measuredAs). */ measured?: boolean; /** ... with measuredAs 3. */ flecksFull?: boolean; /** The card's pencil remains are in the pieces' pictures already (mark tracedAs): none is added here. */ drawnRemains?: boolean };
 export const sheetMaterials = (s: Sheet3D, o: LookOf, onPads = false): SheetLook => finish(sheetMaterialsSteps(s, o, onPads));
 /** sheetMaterials() in small parts. */
 export function* sheetMaterialsSteps(s: Sheet3D, o: LookOf, onPads = false): Generator<void, SheetLook> {
@@ -286,7 +286,7 @@ export function* sheetMaterialsSteps(s: Sheet3D, o: LookOf, onPads = false): Gen
     const board = !!o.measured && o.quality === 'photo' && !!paper && m.paper.id === 'greyboard';
     if (board) { delete paper.own; paper.tooth = { ...paper.tooth, slope: 0 }; }
     if (even || board) {
-      paper.flecks = board ? BOARD_FLECKS : flecksOf(sheet);
+      paper.flecks = board ? BOARD_FLECKS : { ...flecksOf(sheet), ...(o.flecksFull ? { full: true as const } : {}) };
       paper.darkFlecks = 0;
       // (dark paper shows every unevenness of its dye many times over: a dark sheet takes it less)
       const dark = Math.min(1, Math.max(0.3, (0.2126 * sheet[0] + 0.7152 * sheet[1] + 0.0722 * sheet[2]) / 0.45));
