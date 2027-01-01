@@ -35,7 +35,7 @@ export interface LayAsk {
   box: Box;
   land: Cut;
   /** Of the builder: build.ts. */
-  hand: { photoKey: string; strips: { id: string; key: string; F: LayAsk['frame']; hu: number; hv: number }[]; rimmed: boolean; foiled: number | null; handling: number; cardMm: number };
+  hand: { photoKey: string; strips: { id: string; key: string; F: LayAsk['frame']; hu: number; hv: number }[]; rimmed: boolean; foiled: number | null; foilGoes: boolean; handling: number; cardMm: number };
   /** Its triangles, if it has been laid before. */
   tri: { value: Tri2D | null } | null;
   settled: Settled[];

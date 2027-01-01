@@ -92,6 +92,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
   const mats = createPaperMaterials({
     paper: m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss },
     seed: m.seed,
+    ...(look?.evenSheen ? { stuck: true } : {}),
     clouds: m.clouds,
     texture: o.texture,
     sheetColor: linear(m.faceColor),

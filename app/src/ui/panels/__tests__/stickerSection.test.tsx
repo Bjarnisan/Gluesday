@@ -59,7 +59,7 @@ describe('Sticker section', () => {
 
   it('turning it on adds the default sticker (2.5 mm, white, gloss 0.7, the newer look) in one undo step; Border width and Backing appear', () => {
     setSticker(shape().id, { ...DEFAULT_STICKER }, 'Make sticker');
-    expect(shape().sticker).toEqual({ outlineMm: 2.5, backing: 'white', gloss: 0.7, v: 2 });
+    expect(shape().sticker).toEqual({ outlineMm: 2.5, backing: 'white', gloss: 0.7, v: 3 });
     expect(st().past.at(-1)?.label).toBe('Make sticker');
     const all = at('all', <StickerSection layer={shape()} />);
     expect(all).toContain('Border width');

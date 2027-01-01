@@ -205,7 +205,7 @@ const UNDER = [0.12, 0.092, 0.07] as const;
 /** And what shows beside a thread that fills its hole (CraftLayer.fitV): paper bent down into it, in shade, not the dark under the card. */
 const PRESSED = [0.42, 0.39, 0.34] as const;
 /** holes: of a sewn thing, the clean needle holes (a careless hand's are real holes in the paper, shape/laced.ts), as shapes lying on what is sewn. */
-type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; holes?: Flat; fit?: true }>;
+type Yarns = Map<Solid3D, ReturnType<typeof yarnMeshes> & { look: YarnLook; wire?: RtMesh; burnt?: RtMesh; holes?: Flat; fit?: true }>;
 type Flat = Pick<RtMesh, 'positions' | 'normals' | 'indices'>;
 
 /** A clean hole: a shallow bowl, its walls turned inward, so that the light finds an edge. */
@@ -445,6 +445,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       out.push({ ...yarn.body, material: m }, { ...yarn.hairs, material: m + 1 });
       // (a pipe cleaner's bare wire: dull steel)
       if (yarn.wire?.indices.length) out.push({ ...yarn.wire, material: materials.push(pipeWire(!!yarn.look.tinsel)) - 1 });
+      // (soot on wire and on the last shreds of film: black, and dull)
+      if (yarn.burnt) out.push({ ...yarn.burnt, material: materials.push({ color: [0.022, 0.02, 0.019], transmit: 0, thicknessMm: 0.3, roughness: 0.55, f0: 0.05, tooth: 0 }) - 1 });
       if (yarn.holes?.indices.length) out.push({ ...yarn.holes, material: materials.push({ color: [...(yarn.fit ? PRESSED : UNDER)], transmit: 0, thicknessMm: 0.1, roughness: 1, f0: 0, tooth: 0 }) - 1 });
       return;
     }

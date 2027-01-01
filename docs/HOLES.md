@@ -85,7 +85,7 @@ every side, no thickness, no fibres. A new hole (`f: 2` in the saved hole) is on
 | Standard, saved picture, PDF | the body lit once from the card's light (`holes/lightForm.ts`), laid on as a small picture |
 | 3D paper, Ray traced while one works | the outline is cut out, the lit rim is on the sheet, and the opening has the shade of the same body (`holes/shadeSheet.ts`): without it the table in the hole was as light as beside the card and read as a film lying on it |
 
-Tape over a hole (`holes/tapeForm.ts`) has no form of its own: it takes the dent of the sheet right under it, made by the same push. Masking and washi tape tear there, short and
+Tape over a hole (`holes/tapeForm.ts`) has no form of its own: it takes the dent of the sheet right under it, made by the same push. That may be another strip of tape (`Poke.onTape`, holes made from 1 Jan 2027 on): the upper one lies on it, tears by itself, and is not bent down a second time. Before, it took the dent of the paper below both. Masking and washi tape tear there, short and
 crisp, with a few small creases, and a little of the tape is pulled in over the rim. Clear, electrical and duct tape stretch first: a smaller, rounder hole with a smooth lip that catches
 a thin line of light. A punch cuts all of them along the sheet's own line. In the photo the strip itself goes down (`raytrace/shape/pokedTape.ts`): by as much as the sheets under
 it did, never steeper than tape bends and never more, so the paper cannot come through. In the other views its light and shade are laid on the strip (`holes/tapeLight.ts`); clear tape gets
@@ -139,7 +139,7 @@ Everything else uses those two.
 - The dot of the punch does not fall on the desk.
 - In 3D paper and in Ray traced while one works the rim is a lit picture on a flat sheet: seen from low down it has no height. The photo has it.
 - Paper that is creased, posed or curled is bent only in the photo; 3D paper leaves out the shade in the opening there.
-- Tape over tape: the upper strip takes the dent of the sheet below both, not of the strip between. Tape glued over a hole that was there before it stays flat, as it should.
+- Tape glued over a hole that was there before it stays flat, as it should.
 - The graphite of a pencil and the back of an awl's hole have no real close-up of the same paper to compare with.
 - A dot that still hangs from a punched hole lies over the inside page in Standard and 3D paper; in a photo of one open page little of it is seen. A PDF or picture saved through the Export dialog is made of the page alone and shows the table (or nothing) in the hole, not the inside page (looked at 26 Dec); not fixed.
 - Buttons, eyes and pins are too hard: the tool leaves them whole and says so.
