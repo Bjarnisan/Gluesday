@@ -46,6 +46,8 @@ const WELL_IN_MM = 1, EVERY_PX = 4;
 
 /** (on foam, held by bits of tape or not glued at all it lies there loosely) */
 const LOOSE: ReadonlySet<string> = new Set(['foam-pads', 'tape-corners', 'none']);
+/** The hand that pressed it, on the ladder as it is stored: pressOver.ts Hand.skill. */
+const handOf = (p: BuiltPiece): number => p.look.cut.skill;
 const isPaper = (rl: RenderLayer, p: BuiltPiece): boolean => !p.ink && !LOOSE.has(p.look.glue.type) && rl.elevationMm + p.elevationMm < ON_PADS_MM;
 
 /** Signed distance to the piece's edge at a texel of it, px, + inside. */
@@ -82,13 +84,13 @@ export function paperOver(layers: readonly RenderLayer[], strand: RenderLayer, p
     for (const o of over) if (!pieces.has(o.piece) && o.in(X, Y) > WELL_IN_MM) pieces.add(o.piece);
   }
   // (where a hand pressed, and how hard: only for a strand with the newer mark, and only when asked for)
-  const name = `under ${hashSeed(...(l.underV === 2 ? [l.underV, l.seed] : []), ...over.map((o) => (l.underV === 2 ? `${o.key}|${o.piece.look.cut.skill}` : o.key)))}`, kept = strand.built && hand.get(strand.built), own = `${name}|${strand.layerMatrix.join()}|${l.sizeMm}|${l.transform.scale}`, { hands, spots } = kept?.key === own ? kept : { hands: new Map<string, Press[]>(), spots: new Map<string, (X: number, Y: number) => number>() };
+  const name = `under ${hashSeed(...(l.underV === 2 ? [l.underV, l.seed] : []), ...over.map((o) => (l.underV === 2 ? `${o.key}|${handOf(o.piece)}` : o.key)))}`, kept = strand.built && hand.get(strand.built), own = `${name}|${strand.layerMatrix.join()}|${l.sizeMm}|${l.transform.scale}`, { hands, spots } = kept?.key === own ? kept : { hands: new Map<string, Press[]>(), spots: new Map<string, (X: number, Y: number) => number>() };
   if (strand.built && kept?.key !== own && l.underV === 2) hand.set(strand.built, { key: own, hands, spots });
   const by = strand.built?.buildScale ?? 1, lines = l.underV === 2 ? (s?.lines ?? []).map((q) => q.pts.map(([x, y]): [number, number] => [(a * x + c * y) * by + e / pxMm, -(b * x + d * y) * by - f / pxMm])) : [];
   const half = 0.5 * l.sizeMm * Math.abs(l.transform.scale) * PRESSED[nameOf(l)].wide;
   const pressed = (o: (typeof over)[number]): Press[] => {
     let got = hands.get(o.key);
-    if (!got) hands.set(o.key, (got = lines.flatMap((q, k) => pressOf(q, (X, Y) => o.in(X * pxMm, -Y * pxMm), { seed: hashSeed(o.piece.seed, l.seed, k), skill: o.piece.look.cut.skill, stiff: o.piece.paper.stiffness, thick: o.piece.paper.thicknessMm, half }))));
+    if (!got) hands.set(o.key, (got = lines.flatMap((q, k) => pressOf(q, (X, Y) => o.in(X * pxMm, -Y * pxMm), { seed: hashSeed(o.piece.seed, l.seed, k), skill: handOf(o.piece), stiff: o.piece.paper.stiffness, thick: o.piece.paper.thicknessMm, half }))));
     return got;
   };
   if (lines.length) for (const o of over) o.much = (X, Y) => { let f = spots.get(o.key); if (!f) spots.set(o.key, (f = muchAt(pressed(o)))); return (o.much = f)(X, Y); };
