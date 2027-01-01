@@ -12624,7 +12624,7 @@ Said on the review page about our 16 cards of the two blind tests.
 
 - Right-click a picture, "Make it a sticker", in both interfaces, or tick "Die-cut sticker" in the full one (the Simple panel of a photo is full: 12 settings). The white rim is one smooth kiss-cut line (2.5 mm by default, was 1.5): thin parts such as whiskers share one rim and near islands are joined. Thin glossy body; the rim lifts a hair. Wet glues do not apply to it.
 - Stickers from before (no `sticker.v`) keep their outline, border and look.
-- 3D paper shows an even sheen over the whole sticker, broken only by the fine grain of the paper under it and by air, as a photo does (1 Jan 2027, `sticker.v` 3: new stickers, and old ones after "Update the card"). Before, it had the 18 mm waves of a loose photo print and shone in pale patches. How far it leans and how strong the grain is are set by eye (`three/material/index.ts` STUCK_LEAN, STUCK_GRAIN). Standard and photos are as they were.
+- 3D paper shows an even sheen over the whole sticker, broken only by the fine grain of the paper under it and by air, as a photo does (1 Jan 2027, `sticker.v` 3: new stickers, and old ones after "Update the card"). Before, it had the 18 mm waves of a loose photo print and shone in pale patches. How far it leans and how strong the grain is are set by eye (`three/material/index.ts` STUCK_LEAN, STUCK_GRAIN); the grain is less than half as wide and half as steep as at first (owner, 1 Jan: "Yes, both, with a fainter grain"). Standard and photos are as they were.
 - Test: `build/__tests__/stickerPiece.test.ts`, `build/__tests__/stickerSource.test.ts`, `project/__tests__/zip.test.ts`.
 
 **GLU-175 · Air under a badly pressed sticker** - *Met* · deduced
