@@ -410,6 +410,7 @@ export function solidGeometry(s: Solid3D): THREE.BufferGeometry {
     for (let i = 0; i < (CLEAR_GLUE[s.mesh.look] ? 2 : 1); i++) g.addGroup(0, s.mesh.topCount, i);
   } else {
     if (s.pom) g.setAttribute('aPom', new THREE.BufferAttribute(s.pom.shade, 2));
+    if (s.pom && s.mesh.uv) g.setAttribute('uv', new THREE.BufferAttribute(s.mesh.uv, 2));
     if (s.strand) g.setAttribute('aStrand', new THREE.BufferAttribute(s.strand.shade, 2)).setAttribute('uv', new THREE.BufferAttribute(s.mesh.uv!, 2));
     if (s.skin) g.setAttribute('aSkin', new THREE.BufferAttribute(s.mesh.uv!, 2));
     g.addGroup(0, s.skin ? s.mesh.topCount! : s.mesh.index.length, 0);

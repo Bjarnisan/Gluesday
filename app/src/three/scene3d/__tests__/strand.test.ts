@@ -157,14 +157,13 @@ describe('a round strand', () => {
 });
 
 describe('what stays a raised picture', () => {
-  it('a strand of a card made before, a burnt one, a pipe cleaner; and in a photo the body its fibres are made from', async () => {
+  it('a strand of a card made before, a burnt one; and in a photo the body its fibres are made from', async () => {
     const old = strand('a', across(30), { yarn: 'cord' });
     delete old.roundV;
     const was = body(await shown([old]), 'a');
     expect(was.strand).toBeUndefined();
     expect(was.skin?.part).toBe('body');
-    expect(body(await shown([strand('a', across(30), { yarn: 'pipe' })]), 'a').skin?.part).toBe('body');
-    const photo = buildScene3D(await build({ ...card(), layers: [strand('a', across(30), { yarn: 'cord' })] }), { photo: LIFE });
+        const photo = buildScene3D(await build({ ...card(), layers: [strand('a', across(30), { yarn: 'cord' })] }), { photo: LIFE });
     expect(body(photo, 'a').skin?.part).toBe('body');
   }, 60_000);
 

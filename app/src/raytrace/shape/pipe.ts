@@ -29,7 +29,7 @@ function strip(b: Buf, a: V3, z: V3, w: number, w1: number, twist: number): void
 const buf = (): Buf => ({ p: [], n: [], i: [] });
 
 /** A round thing along a line of points; `r` at each of them. */
-function tube(b: Buf, line: readonly V3[], r: (k: number) => number, sides: number): void {
+export function tube(b: Buf, line: readonly V3[], r: (k: number) => number, sides: number): void {
   const first = b.p.length / 3;
   line.forEach((at, k) => {
     const way = unit(add(line[Math.min(line.length - 1, k + 1)], line[Math.max(0, k - 1)], -1));

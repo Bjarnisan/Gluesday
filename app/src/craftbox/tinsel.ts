@@ -4,6 +4,7 @@
  * bright or dark by where the lamp is. Some are bent, some are missing, and the twisted wire shows between them. The same
  * strips are painted here (the everyday views) and built as shapes for a photo (raytrace/shape/tinsel.ts).
  */
+import { finish } from '../util/steps';
 import { squashed, wireStub } from './pipe';
 import { noise, rng, type Canvas } from './canvas';
 
@@ -44,12 +45,15 @@ const unit = (a: Local): Local => { const l = Math.hypot(a[0], a[1], a[2]) || 1;
 const cross = (a: Local, b: Local): Local => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** The strips of a stem `total` mm long and `sizeMm` across; `slop`: 1 - the skill of who bent it. Always the same for a seed. */
-export function tinselStrips(total: number, sizeMm: number, seed: number, slop: number): Strip[] {
+export const tinselStrips = (...a: Parameters<typeof tinselStripsSteps>): Strip[] => finish(tinselStripsSteps(...a));
+/** tinselStrips() in small parts. */
+export function* tinselStripsSteps(total: number, sizeMm: number, seed: number, slop: number): Generator<void, Strip[]> {
   const R = sizeMm / 2, rand = rng(seed + 61), thick = sizeMm / 6, out: Strip[] = [];
   const all = Math.round(total * STRIPS);
   // (they are not spread evenly: they sit in bunches, some fuller than others, that lean together)
   let bunch = 0, left = 0, sway = 0, fan = 0, more = 1;
   for (let i = 0; i < all; i++) {
+    if (i % 2000 === 1999) yield;
     if (left-- <= 0) { left = 4 + Math.floor(rand() * 14); bunch = rand() * total; sway = (rand() - 0.5) * 0.45; fan = (rand() - 0.5) * 0.7; more = 0.85 + 0.3 * rand(); }
     // (the two sides of the twist)
     const half = i & 1, loose = rand() < 0.45;

@@ -632,6 +632,8 @@ export interface CraftLayer extends LayerBase {
   pipeV?: 2;
   /** The fur of a pipe cleaner that stands (model/newMarks.ts PIPE_MARK): broad enough to be dense in a photo. Absent = the thin fur of before 31 Dec 2026. */
   furV?: 1;
+  /** Pipe cleaner and tinsel that lie on the card: 1 = in 3D paper a round body, its fur or film round the wire (three/scene3d/stem.ts). Absent = a raised picture with upright sides, as before. */
+  stemV?: 1;
   /** Needle and thread: 2 = sewn flat, with thread as good as the hand. Absent = as in 1.0.0. */
   sewV?: 2;
   /** Cotton wool: 2 = a dense wad with a rim of fine fibres, in all three views (craftbox/cotton.ts). Absent = the see-through tuft of before. */

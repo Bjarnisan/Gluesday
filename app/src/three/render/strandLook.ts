@@ -54,7 +54,8 @@ diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(mix(1.25, 1.0, min
 // (a share of the points is left out, others in each pass: what is left is seen through)
 float stDice = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * stPass);
 ${hairs ? /* glsl */ `
-// (of a band or a wisp only its fibres are there. One thinner than a point of the picture covers a part of it)
+// (of a band or a wisp only its fibres are there. One thinner than a point of the picture covers a part of it, and where several
+// stand in one, what they cover together)
 float stCover = 0.0, stEdge = max(fwidth(vWisp.x), 1e-4), stUp = vWisp.y;
 if (vStrand.y < 0.0) {
   // (down, x in mm: four rows of fibres that lean their own ways, each with its own length, most of them short)
@@ -62,7 +63,7 @@ if (vStrand.y < 0.0) {
     float lean = k == 0 ? -0.34 : k == 1 ? -0.1 : k == 2 ? 0.15 : 0.38, x = (vWisp.x + lean * stUp * stUp + 0.03 * sin(7.0 * stUp + 1.7 * vWisp.x + 2.0 * float(k))) * 9.0 + 0.27 * float(k), cell = floor(x);
     vec3 h = stHash(cell + 613.0 * float(k) - 97.0 * floor(vStrand.y + 0.5));
     float at = 0.5 + 0.5 * (h.x - 0.5) + 0.2 * sin(6.3 * h.z + 5.0 * stUp), wide = 0.15 * (1.0 - 0.55 * stUp), e = 9.0 * stEdge;
-    stCover = max(stCover, clamp((wide - abs(x - cell - at)) / e + 0.5, 0.0, 1.0) * min(1.0, 2.0 * wide / e) * (1.0 - smoothstep(0.0, 0.16, stUp - 0.12 - 0.88 * pow(h.y, 1.6))));
+    stCover = max(stCover, mix(clamp((wide - abs(x - cell - at)) / e + 0.5, 0.0, 1.0) * min(1.0, 2.0 * wide / e), 2.0 * wide, smoothstep(0.6, 1.4, e)) * (1.0 - smoothstep(0.0, 0.16, stUp - 0.12 - 0.88 * pow(h.y, 1.6))));
   }
 } else for (int k = 0; k < 7; k++) {
   // (a wisp: they start close together, go apart, curl, and end where they like)

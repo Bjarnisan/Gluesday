@@ -65,7 +65,7 @@ import { liesOnHotGlue } from '../../glue/onHot';
 import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { roundStrand } from './strand';
 import { bendOver, lowUnder, paperOver, RUBBED, RUBBED_BEND } from '../../craftbox/underPaper';
-import { pressPoms } from './pom';
+import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
 import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
@@ -868,7 +868,7 @@ export class SceneBuilder {
         if (own.length) inks.push(...inkOn(rl, piece, m, ppm, own, sheets.lastIndexOf(own[own.length - 1]) + 1));
       }
     }
-    if (solids.some((s) => s.pom && !s.stem)) pressPoms(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i])));
+    if (solids.some((s) => s.pom && (!s.stem || s.stem.flat))) yield* pressPomsSteps(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i])));
     for (const s of solids) topMm = Math.max(topMm, highest(s.mesh.position));
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 

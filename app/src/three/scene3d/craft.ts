@@ -15,11 +15,12 @@ import type { Skin3D, Solid3D } from './types';
 import { pomLookOf } from '../../craftbox/pomSprite';
 import type { HandleLook } from '../../craftbox/handle';
 import { handleSolids } from './handle';
-import { pomSolids } from './pom';
+import { linear, pomSolids } from './pom';
 import { PRESSED, cottonGround, cottonSolids } from './cotton';
 import type { CottonLook } from '../../craftbox/cotton';
 import type { StrandOf } from '../../craftbox/strandOf';
 import { strandSolids } from './strand';
+import { stemSolids } from './stem';
 
 /** Air under a thing, mm (as under glue). */
 const AIR_MM = 0.012;
@@ -266,7 +267,7 @@ export interface CraftSite {
   handle?: HandleLook;
   /** Cord or wool with paper glued on over it: what is left of its height at a spot of the card (craftbox/underPaper.ts). */
   low?: (X: number, Y: number) => number;
-  /** Cord or wool as a round body (strand.ts): its line and kind, where there is card under it, and how that is bent. */
+  /** Cord, wool (strand.ts) or a pipe cleaner that lies (stem.ts) as a round body: its line and kind, where there is card under it, and how that is bent. */
   strand?: StrandOf & { on(X: number, Y: number): boolean; lies(X: number, Y: number): number };
 }
 
@@ -340,7 +341,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     return g;
   };
   const version = String(hashSeed(key));
-  const body = ball ? yield* pomSolids(site, pomLookOf({ sizeMm: layer.sizeMm, seed: layer.seed, skill: site.skill ?? 1, pom: layer.pom }), rest + AIR_MM, size, version) : wad ? yield* cottonSolids(site, wad, size, version) : site.strand ? yield* strandSolids({ strand: site.strand, id: layer.id, layerId: layer.id, color: meanOf(s), opacity, version, ground: (x, y) => (site.strand!.on(x, -y) ? site.ground(x, -y) : 0) - site.strand!.lies(x, -y), lies: (x, y) => site.strand!.lies(x, -y) }) : [];
+  const body = ball ? yield* pomSolids(site, pomLookOf({ sizeMm: layer.sizeMm, seed: layer.seed, skill: site.skill ?? 1, pom: layer.pom }), rest + AIR_MM, size, version) : wad ? yield* cottonSolids(site, wad, size, version) : site.strand ? yield* (site.strand.look.pipe === undefined ? strandSolids : stemSolids)({ strand: site.strand, id: layer.id, layerId: layer.id, color: site.strand.look.pipe === undefined ? meanOf(s) : linear(layer.color), opacity, version, ground: (x, y) => (site.strand!.on(x, -y) ? site.ground(x, -y) : 0) - site.strand!.lies(x, -y), lies: (x, y) => site.strand!.lies(x, -y) }) : [];
   yield;
   const topZ = (z: number) => z + relief.topMm * size;
   const solids = relief.plans.map((p): Solid3D => {
@@ -412,8 +413,8 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
 
 /** Raises the ground to the thing's top, for what is glued on later. Returns its box and version (build.ts `placed`), null when it has no body. */
 export function raiseOnCraft(g: Grid, site: CraftSite, solids: readonly Solid3D[]): { x0: number; y0: number; x1: number; y1: number; version: string } | null {
-  // (nothing lies on a handle: it goes over what is there)
-  const body = solids.find((q) => q.skin?.part === 'body' || q.strand?.part === 'body' || (q.pom?.part === 'fur' && !q.stem));
+  // (nothing lies on a handle that stands: it goes over what is there)
+  const body = solids.find((q) => q.skin?.part === 'body' || q.strand?.part === 'body' || (q.pom?.part === 'fur' && !q.stem) || (q.stem?.flat && (q.pom?.part === 'fur' || q.pom?.part === 'film')));
   if (!body) return null;
   const { sprite: s, at: [a, b, c, d, e, f] } = site;
   const size = Math.abs(site.layer.transform.scale);

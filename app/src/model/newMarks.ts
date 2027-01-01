@@ -13,8 +13,8 @@ export const STITCH_MARKS = { sewV: 2, holeV: 2, fitV: 1 } as const;
 export const CORD_MARK = { cordV: 2 } as const;
 /** Cord and wool: laid down they come to rest as a bundle of strands does, over themselves where they cross (CraftLayer.cordSim, craftbox/rest.ts); paper glued on over them presses them flat (underV, craftbox/underPaper.ts), and in 3D paper they are round (roundV, three/scene3d/strand.ts). */
 export const REST_MARK = { cordSim: 1, underV: 1, roundV: 1 } as const;
-/** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV); the fur of one that stands as dense as a real one (furV). */
-export const PIPE_MARK = { pipeV: 2, furV: 1 } as const;
+/** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV); the fur of one that stands as dense as a real one (furV); one that lies is round in 3D paper (stemV). */
+export const PIPE_MARK = { pipeV: 2, furV: 1, stemV: 1 } as const;
 /** Cotton wool that nothing shows through: a wad with a skin of fine fibres (CraftLayer.cottonV). */
 export const COTTON_MARK = { cottonV: 2 } as const;
 /** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */

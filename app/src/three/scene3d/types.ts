@@ -237,8 +237,8 @@ export interface Solid3D {
   pom?: { part: 'inside' | 'fur' | 'film'; shade: Float32Array; tinsel: boolean; /** Not a pom-pom but a wad of cotton wool (cotton.ts). */ wool?: true };
   /** Cord or wool as a round body of its own (strand.ts); mesh.uv then lays the picture of its fibres on it. */
   strand?: StrandPart;
-  /** A pipe cleaner that stands up as a handle (handle.ts); in a view that is drawn all the time it is shaded as a pom-pom is (`pom`). */
-  stem?: { part: 'body' | 'hairs' | 'wire'; tinsel: boolean };
+  /** A pipe cleaner that stands up as a handle (handle.ts), or lies on the card (stem.ts, `flat`: other things lie on it); in a view that is drawn all the time it is shaded as a pom-pom is (`pom`). */
+  stem?: { part: 'body' | 'hairs' | 'wire'; tinsel: boolean; flat?: true };
   /** Linear RGB, roughness 0..1, opacity 0..1 (1 = opaque), index of refraction. */
   color: RGB3;
   roughness: number;
