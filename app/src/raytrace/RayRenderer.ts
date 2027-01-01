@@ -86,7 +86,8 @@ import { holesIn, wholeInput } from '../holes/whole';
 import { shadeSheet } from '../holes/shadeSheet';
 import { punched, punchedNow, withShade } from './shape/poked';
 import { withLaced } from './shape/laced';
-import { settleBeside, type Workers } from './shape/beside';
+import type { Workers } from './shape/beside';
+import { sceneBeside } from './shape/sceneBeside';
 import { sheetsBeside, type SheetsBeside } from './shape/sheetsBeside';
 import { LIFE, lies } from './shape/life';
 import { cornerOf, placeRiser, raise, riserInputs, riserScenes, type RiserScene } from './shape/popup';
@@ -928,7 +929,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
   /** gently() for the scenes of a photo: their sheets settle in workers (shape/beside.ts), which end with it or when the photo is given up. */
   private async besidePage<T>(scenes: (beside: Workers) => Generator<void, T>, rest: () => Promise<void>): Promise<T> {
-    const beside = settleBeside();
+    const beside = sceneBeside();
     try {
       const made = await this.gently(scenes(beside), rest, beside);
       await tilesSoon(papersIn(made));

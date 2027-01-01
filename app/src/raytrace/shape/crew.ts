@@ -11,8 +11,8 @@ export interface Turn<Got> {
 }
 
 export interface Crew<Job, Got> {
-  /** Puts a job in the row. `make`: the job, and memory of it that may be given away; `bytes`: about how large it is. (Those that take longest first.) */
-  add(make: () => { job: Job; give?: ArrayBuffer[] }, bytes: number): Turn<Got>;
+  /** Puts a job in the row. `make`: the job, and memory of it that may be given away; `bytes`: about how large it is. (Those that take longest first.) `then`: called when it is done, before anybody who waits. */
+  add(make: () => { job: Job; give?: ArrayBuffer[] }, bytes: number, then?: (got: Got | null) => void): Turn<Got>;
   /** Loads the workers: there will be work in a moment. */
   warm(): void;
   /** For the page: true if nobody has begun this one. It is out of the row then. */
@@ -22,15 +22,17 @@ export interface Crew<Job, Got> {
   /** What the page's own work waits for now, or null; and until that has come. */
   waits: Turn<Got> | null;
   there(): Promise<void>;
+  /** Until any job has come back (at once, when it is closed). */
+  next(): Promise<void>;
   close(): void;
 }
 
 /** Of one worker: so many jobs under way (the page looks for answers only now and then, and it should not stand idle until then), and so many bytes. */
-const JOBS = 2, BYTES = 12e6;
+const LIMITS = { jobs: 2, bytes: 12e6 };
 
-interface Row<Job, Got> extends Turn<Got> { make: (() => { job: Job; give?: ArrayBuffer[] }) | null; bytes: number }
+interface Row<Job, Got> extends Turn<Got> { make: (() => { job: Job; give?: ArrayBuffer[] }) | null; bytes: number; then?: (got: Got | null) => void }
 
-export function crew<Job, Got>(count: number, make: (i: number) => Worker): Crew<Job, Got> {
+export function crew<Job, Got>(count: number, make: (i: number) => Worker, { jobs: JOBS, bytes: BYTES } = LIMITS): Crew<Job, Got> {
   type R = Row<Job, Got>;
   const pool: { w: Worker; busy: Map<number, R>; bytes: number }[] = [], row: R[] = [];
   let next = 0, over = false, begun = false, call: (() => void)[] = [];
@@ -44,6 +46,7 @@ export function crew<Job, Got>(count: number, make: (i: number) => Worker): Crew
   const answer = (t: R, got: Got | null): void => {
     t.got = got;
     t.done = true;
+    t.then?.(got);
     const c = call;
     call = [];
     c.forEach((f) => f());
@@ -104,9 +107,9 @@ export function crew<Job, Got>(count: number, make: (i: number) => Worker): Crew
   return {
     waits: null,
     noMore() { last = true; thin(); },
-    add(make, bytes) {
+    add(make, bytes, then) {
       last = false;
-      const t: R = { done: false, got: null, make, bytes };
+      const t: R = { done: false, got: null, make, bytes, then };
       row.push(t);
       feed();
       return t;
@@ -124,6 +127,7 @@ export function crew<Job, Got>(count: number, make: (i: number) => Worker): Crew
       const { waits } = this;
       while (waits && !waits.done && !over) await new Promise<void>((r) => call.push(r));
     },
+    next: () => (over ? Promise.resolve() : new Promise((r) => call.push(r))),
     close() {
       over = true;
       row.length = 0;

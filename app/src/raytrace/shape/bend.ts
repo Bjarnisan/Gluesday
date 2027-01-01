@@ -12,7 +12,7 @@
  * about half of all pieces are lit evenly; of the others most have one straight border between a light and a dark face and some are lighter towards
  * one end; the snowman of thick card is even all over. The angles are ESTIMATED from the light, nobody measured them.
  */
-import { fbm2D } from '../../geometry/noise';
+import { fbmAt } from '../../geometry/noise';
 import { hashSeed, mulberry32 } from '../../util/random';
 
 type Height = (u: number, v: number) => number;
@@ -60,7 +60,7 @@ export function bendOf(o: Bent): Bend | null {
   // (by its depth, not its size: a letter is large and narrow, all of it is close to its glue)
   const { W, H, seed } = o, much = o.much * givesWay(o.thicknessMm) * Math.min(1, Math.max(0, (o.deep - 1.5) / 4)), rnd = mulberry32(hashSeed(seed, 'bend'));
   // (a hand is not a ruler: the line wanders a little)
-  const wander = (u: number, v: number, n: number): number => 0.7 * fbm2D(u, v, seed ^ (0x3a1 + n), 17, 2);
+  const lines = new Map<number, Height>(), wander = (u: number, v: number, n: number): number => { let f = lines.get(n); if (!f) lines.set(n, (f = fbmAt(seed ^ (0x3a1 + n), 17, 2))); return 0.7 * f(u, v); };
   // (a fold is made with fingers, not by how the sheet was stuck down: whatever `much` is, but never in a narrow piece)
   if (o.roof && Math.min(W, H) >= 14 && Math.min(W, H) < BIG_MM && o.deep > 3) {
     const roof = whole(o, mulberry32(hashSeed(seed, 'roof')), 1, (u, v) => 0.25 * wander(u, v, 11));
