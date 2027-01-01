@@ -22,6 +22,8 @@ function prepare(rings: readonly Ring[], normalize: boolean): readonly Ring[] {
 export function rasterizeCoverage(rings: readonly Ring[], w: number, h: number, ox = 0, oy = 0, k = 1, normalize = true): Float32Array {
   const stride = w + 2;
   const acc = new Float32Array(stride * h + 2);
+  // (which stretches of 64 of a row a side goes through: in the others everything is as it was before them, and most are such)
+  const lots = (stride >> 6) + 1, met = new Uint8Array(lots * h);
   const R = prepare(rings, normalize);
   const line = (x0: number, y0: number, x1: number, y1: number) => {
     if (y0 === y1) return;
@@ -50,6 +52,7 @@ export function rasterizeCoverage(rings: readonly Ring[], w: number, h: number, 
       const xai = xaf | 0;
       const xbc = Math.ceil(xb);
       const xbi = xbc | 0;
+      for (let b = xai >> 6, end = Math.max(xbi, xai + 1) >> 6; b <= end; b++) met[y * lots + b] = 1;
       if (xbi <= xai + 1) {
         const xmf = 0.5 * (x + xnext) - xaf;
         acc[ls + xai] += d - d * xmf;
@@ -101,13 +104,25 @@ export function rasterizeCoverage(rings: readonly Ring[], w: number, h: number, 
   }
   const out = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
-    let s = 0;
+    let s = 0, now = 0;
     const ls = y * stride;
     const lo = y * w;
-    for (let x = 0; x < w; x++) {
-      s += acc[ls + x];
-      const v = s < 0 ? -s : s;
-      out[lo + x] = v > 0.99999 ? 1 : v < 1e-5 ? 0 : v;
+    for (let b = 0, x = 0; x < w; b++) {
+      const end = Math.min(w, x + 64);
+      if (!met[y * lots + b]) {
+        if (now !== 0) out.fill(now, lo + x, lo + end);
+        x = end;
+        continue;
+      }
+      for (; x < end; x++) {
+        const more = acc[ls + x];
+        if (more !== 0) {
+          s += more;
+          const v = s < 0 ? -s : s;
+          now = v > 0.99999 ? 1 : v < 1e-5 ? 0 : v;
+        }
+        out[lo + x] = now;
+      }
     }
   }
   return out;
