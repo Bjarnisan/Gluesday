@@ -124,7 +124,7 @@ try {
   check('I3', 'a click on the Angel idea writes its words into the box', /angel/i.test(box) && /halo|wings/i.test(box), box);
   const active = await dec.page.locator('.gen-pick.is-active').count();
   check('I3', 'the clicked idea shows as picked', active === 1, active);
-  const outside = dec.page.__requests.filter((u) => !/^(http:\/\/localhost:5173\/|data:|blob:)/.test(u) || /\/api\/.*(ideas|season|suggest)/i.test(u));
+  const outside = dec.page.__requests.filter((u) => !(u.startsWith(`${BASE}/`) || /^(data|blob):/.test(u)) || /\/api\/.*(ideas|season|suggest)/i.test(u));
   check('I3', 'the ideas are offline: no request left the app, none to an ideas service', outside.length === 0, outside);
   await closeDialog(dec.page);
   check('I1', 'no page errors', dec.page.__errors.length === 0, dec.page.__errors);
