@@ -74,6 +74,10 @@ before the first picture has been taken.
 places), `glitter/actions` (three of the blows), `glueMess` (30 letters, spray). Nearest to it with nothing else running: `crumple/film` (a card four times as large, 8 s here: one throw,
 it cannot be parted), then none over 4.7 s. A limit of their own would help them, and that is the owner's to say.
 
+**`standingWhite`** took 4.1 of its 5 s alone, and up to 15 s beside twelve other programs (1 Jan). The test is as it was; the program does what it asks in a fifth of the time, and a
+photo with it, the same to the last bit: a card that is put down asks only the spots that can be the lowest (`ui/pages/card3d/book.ts` lowestOnes: of 4,000 a few hundred), and how bright
+each spot of a lamp is, which goes by its shape, is found out once (`raytrace/photo/light.ts` spotsOf). Now 0.9 s at most, 3.0 s beside twelve other programs.
+
 ## Each changed file still fails when its fault is put back
 
 | Test file | Fault put back | In |

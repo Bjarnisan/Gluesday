@@ -1124,6 +1124,23 @@ export type Move = [V3, V3, V3, V3];
 const unit = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
+/** It is never tilted further than this to either side. */
+const TILTS = 0.2;
+/**
+ * Of some points (from a middle, x y z by turns) those that can be the lowest over a plane through that middle, whatever its tilts up to TILTS: the others are never
+ * asked. The tilts in squares; in each a point is left out when another lies lower there at every tilt, by more than numbers are rounded.
+ */
+export function lowestOnes(at: Float64Array): Float64Array {
+  const SQUARES = 10, half = TILTS / SQUARES, n = at.length / 3, can = new Uint8Array(n);
+  for (let i = 0; i < SQUARES; i++) for (let j = 0; j < SQUARES; j++) {
+    const a = (2 * i + 1) * half - TILTS, b = (2 * j + 1) * half - TILTS;
+    let least = Infinity;
+    for (let k = 0; k < at.length; k += 3) least = Math.min(least, at[k + 2] - a * at[k] - b * at[k + 1] + half * (Math.abs(at[k]) + Math.abs(at[k + 1])));
+    least += 1e-6;
+    for (let k = 0, q = 0; k < at.length; k += 3, q++) if (at[k + 2] - a * at[k] - b * at[k + 1] - half * (Math.abs(at[k]) + Math.abs(at[k + 1])) <= least) can[q] = 1;
+  }
+  return at.filter((_, k) => can[Math.floor(k / 3)]);
+}
 /**
  * Puts a stiff thing down: it comes to rest on spots with its middle between them. That is the plane under it that is highest below its
  * middle (concave in the two tilts, so a nested search finds it; as sheet/sheet.ts rest). A crease that is askew leaves a standing card
@@ -1131,13 +1148,14 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
  */
 export function putDown(points: readonly V3[], part = 1): Move {
   const mid = [0, 1].map((k) => points.reduce((s, p) => s + p[k], 0) / points.length);
+  const at = lowestOnes(Float64Array.from(points.flatMap((p) => [p[0] - mid[0], p[1] - mid[1], p[2]])));
   const under = (a: number, b: number): number => {
     let m = Infinity;
-    for (const p of points) m = Math.min(m, p[2] - a * (p[0] - mid[0]) - b * (p[1] - mid[1]));
+    for (let k = 0; k < at.length; k += 3) m = Math.min(m, at[k + 2] - a * at[k] - b * at[k + 1]);
     return m;
   };
   const best = (f: (v: number) => number): number => {
-    let lo = -0.2, hi = 0.2;
+    let lo = -TILTS, hi = TILTS;
     for (let i = 0; i < 30; i++) {
       const p = lo + (hi - lo) * 0.382, q = lo + (hi - lo) * 0.618;
       if (f(p) > f(q)) hi = q;
