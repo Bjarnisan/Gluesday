@@ -23,7 +23,7 @@ import { ON_FOLD_MM as AT_FOLD_MM, type DentZ, type PageDent } from './dents';
 import type { LeafBend } from './leafBend';
 import { onItsLegs, type Foot } from './legs';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
-import { ACROSS, acrossAt, overFold, parted, reaches } from './overFold';
+import { ACROSS, acrossAt, bendsAt, overFold, parted } from './overFold';
 
 export interface Pose {
   /** Opening angle, radians: 0 = closed, PI = lying open flat. */
@@ -1189,8 +1189,8 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   const rest = `${pose.still ? `=${pose.theta}` : Math.round((pose.theta / Math.PI) * 24)}|${pose.stand}|${pose.flip}|${pose.stand ? pose.theta : ''}`;
   const keep = <M extends { position: Float32Array; normal: Float32Array }>(page: PageId, src: M, lift: Lift, layerId?: string | null): { mesh: M; meshVersion: string; over?: Mesh3D } => {
     // (over the fold it goes with both leaves, and so at every angle)
-    const bridge = b.bridges?.[page](layerId) ?? 0;
-    if (bridge && reaches(b, page, src.position, bridge)) {
+    const bridge = bendsAt(b, page, layerId);
+    if (bridge) {
       const two = 'groups' in src ? parted(b, page, src as unknown as Mesh3D) : null, { inkXY, onLeaf } = flat(src.position, lift, page), mesh = { inkXY, onLeaf, ...turned(src, overFold(b, page, bridge, whole(page), whole(ACROSS[page]), t)) };
       if (!two) return { mesh, meshVersion: key };
       // (where a point is on the page across)

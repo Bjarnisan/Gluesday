@@ -26,7 +26,7 @@ import type { Folds } from '../../three/scene3d/photo';
 import { alongFold, asDrawn, behind, bookSize, CLOSE_MM, DENT_MM, dentSlope, ease, GIVES, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, putDown, slopeAt, type Book, type Move, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, pageSize, reachOf } from '../../ui/pages/card3d/folded';
 import { pageDents } from '../../ui/pages/card3d/dents';
-import { ACROSS, beforeCrease, overFold, reaches } from '../../ui/pages/card3d/overFold';
+import { ACROSS, beforeCrease, bendsAt, overFold } from '../../ui/pages/card3d/overFold';
 import { foldShape } from '../../ui/pages/foldLine';
 import { hashSeed } from '../../util/random';
 import type { RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
@@ -541,8 +541,8 @@ export function leafAt(place: Map3, x: number, y: number, z: number): number[] {
 export function* bend(rt: RtScene, card: FoldedCard, at: Stood, page: PageId): Generator<void, void> {
   const place = at.place[page], { book: b } = card, { W, H, t } = b;
   const over = at.over && ((m: RtMesh): Over | null => {
-    const mm = b.bridges?.[page](m.layerId) ?? 0;
-    if (!mm || !reaches(b, page, m.positions, mm, true)) return null;
+    const mm = bendsAt(b, page, m.layerId ?? m.body);
+    if (!mm) return null;
     const f = at.over!(page, mm), past = (x: number, y: number): boolean => beforeCrease(b, page, x, -y) < 0;
     return { place: f, past, leaf: (x, y) => leafAt(f, x, y, t) };
   });

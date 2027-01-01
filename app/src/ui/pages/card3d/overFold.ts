@@ -57,17 +57,31 @@ export function beforeCrease(b: Book, page: PageId, x: number, y: number): numbe
 }
 const creaseAt = (b: Book, along: number): number => { const { Wc, Hc } = bookSize(b); return Wc + b.crease.off + Math.tan(b.crease.skew) * (along + Hc / 2); };
 
-/** Does a mesh of a page reach so near to the crease, or over it? Asked once for a mesh. */
-const nearest = new WeakMap<ArrayLike<number> & object, { b: string; mm: number }>();
-export function reaches(b: Book, page: PageId, position: Float32Array, mm: number, yDown = false): boolean {
-  const key = `${b.fold}|${page}|${b.W}|${b.H}|${b.crease.off}|${b.crease.skew}|${yDown}`;
-  let had = nearest.get(position);
-  if (!had || had.b !== key) {
-    let least = Infinity;
-    for (let i = 0; i < position.length; i += 3) least = Math.min(least, beforeCrease(b, page, position[i], yDown ? -position[i + 1] : position[i + 1]));
-    nearest.set(position, (had = { b: key, mm: least }));
+/** A piece that reaches no further past the crease than this lies on its own page alone, mm. */
+const TOUCHES_MM = 0.2;
+/** How far past the crease each piece of a page reaches, mm, by its id. Once for a page. */
+const pasts = new WeakMap<Scene3D, { key: string; by: Map<string, number> }>();
+/**
+ * How far before the crease a piece leaves its page, mm: as far as it is stiff (Book.bridges), but no more than it reaches past it, or what is over there could not
+ * hold it. All that belongs to it bends alike: the sheet, the glue under it, the hairs of a strand. 0: it does not lie over the fold.
+ */
+export function bendsAt(b: Book, page: PageId, layerId: string | null | undefined): number {
+  const mm = b.bridges?.[page](layerId) ?? 0, scene = b.pages[page];
+  if (!mm || !layerId) return 0;
+  const key = `${b.fold}|${page}|${b.crease.off}|${b.crease.skew}`;
+  let had = pasts.get(scene);
+  if (!had || had.key !== key) {
+    const by = new Map<string, number>();
+    for (const { layerId: id, mesh: { position: P } } of [...scene.sheets, ...scene.solids]) {
+      if (!id) continue;
+      let past = by.get(id) ?? -Infinity;
+      for (let i = 0; i < P.length; i += 3) past = Math.max(past, -beforeCrease(b, page, P[i], P[i + 1]));
+      by.set(id, past);
+    }
+    pasts.set(scene, (had = { key, by }));
   }
-  return had.mm < mm;
+  const past = had.by.get(layerId) ?? 0;
+  return past > TOUCHES_MM ? Math.min(mm, past) : 0;
 }
 
 const splits = new WeakMap<Float32Array, { mine: Mesh3D; over: Mesh3D } | null>();

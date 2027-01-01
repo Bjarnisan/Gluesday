@@ -9,7 +9,7 @@ import type { RenderInput } from '../../../../render/contracts';
 import { buildScene3D, type Scene3D } from '../../../../three/scene3d';
 import { placedPages, poseBook, type Book, type V3 } from '../book';
 import { bookFrom } from '../folded';
-import { ACROSS, beforeCrease, bridgeMm } from '../overFold';
+import { ACROSS, beforeCrease, bendsAt, bridgeMm } from '../overFold';
 
 let build: (p: Project[]) => Promise<RenderInput[]>;
 beforeAll(async () => {
@@ -78,7 +78,7 @@ it('near the fold it is one smooth piece: no step, and card spans the corner whe
   const p = card('side', 'inside-right'), { scene, book } = await posed(p, 'side', 1.75);
   const leafs = placedPages(book, { theta: 1.75, lag: 0, stand: 0, flip: 0 }), q: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
   leafs('inside-right')(0, -48, 0, 0, 0, 1, q, n);
-  const gap = (id: string): number => { const m = scene.sheets.find((s) => s.layerId === id)!.mesh, src = book.pages['inside-right'].sheets.find((s) => s.layerId === id)!.mesh.position; let least = Infinity; for (let k = 0; k < m.position.length; k += 3) if (Math.abs(src[k]) < 0.8) least = Math.min(least, Math.hypot(m.position[k] - q[0], m.position[k + 2] - q[2])); return least; };
+  const gap = (id: string): number => { const of = (q: { layerId: string | null; material: { decal: unknown } }): boolean => q.layerId === id && !q.material.decal, m = scene.sheets.find(of)!.mesh, src = book.pages['inside-right'].sheets.find(of)!.mesh.position; let least = Infinity; for (let k = 0; k < m.position.length; k += 3) if (Math.abs(src[k]) < 0.8) least = Math.min(least, Math.hypot(m.position[k] - q[0], m.position[k + 2] - q[2])); return least; };
   expect(gap('card')).toBeGreaterThan(gap('thin') + 0.8);
   for (const s of [...scene.sheets, ...scene.solids]) {
     const src = [...book.pages['inside-right'].sheets, ...book.pages['inside-right'].solids].find((o) => o.id === s.id && o.layerId === s.layerId);
@@ -95,4 +95,12 @@ it('new cards have the mark, an old one gets it by Update card, and is told of i
   expect(overTheFold(old)).toBe(true);
   expect(overTheFold({ ...old, layers: [] })).toBe(false);
   expect(bridgeMm(old, old.layers[2])).toBeGreaterThan(2 * bridgeMm(old, old.layers[1]));
+});
+
+it('a piece that ends short of the fold lies flat on its page as ever, and one that just reaches over it bends no wider than that', async () => {
+  const p = card('side', 'inside-right'), { book } = await posed(p, 'side', 1.75), right = book.pages['inside-right'], crease = -beforeCrease(book, 'inside-right', 0, -48);
+  const at = (past: number): number => { const s = right.sheets.find((q) => q.layerId === 'card' && !q.material.decal)!; return bendsAt({ ...book, pages: { ...book.pages, 'inside-right': { ...right, sheets: [{ ...s, mesh: { ...s.mesh, position: Float32Array.from([30, -48, T, crease - past, -48, T, 20, -40, T]) } }] } } }, 'inside-right', 'card'); };
+  expect(at(-1)).toBe(0);
+  expect(at(2)).toBeCloseTo(2, 4);
+  expect(at(20)).toBe(bridgeMm(p, p.layers.find((l) => l.id === 'card')!));
 });
