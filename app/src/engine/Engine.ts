@@ -319,6 +319,9 @@ export class Engine {
     return () => this.listeners.delete(fn);
   }
 
+  /** How far the rings of a build reach from its middle, build px, across and down. */
+  private readonly reaches = new WeakMap<BuiltLayer, [number, number]>();
+
   /**
    * `viewport: false` = an offscreen engine (the History hover preview): it never draws viewport frames (requestRender is a
    * no-op), only exportPng(). The live engine is `new Engine()` and behaves exactly as before.
@@ -342,6 +345,18 @@ export class Engine {
             }),
           ),
         );
+      }, (layer, dpi) => {
+        const built = this.builder.latest(layer.id);
+        if (!built) return null;
+        // (how far its rings reach in its own build px, once for each build)
+        let far = this.reaches.get(built);
+        if (!far) {
+          far = [0, 0];
+          for (const pc of built.pieces) for (const ring of pc.rings) for (const [x, y] of ring) far = [Math.max(far[0], Math.abs(x)), Math.max(far[1], Math.abs(y))];
+          this.reaches.set(built, far);
+        }
+        const [kx, ky] = layerScaleXY(layer.transform, built.buildScale);
+        return Math.hypot(far[0] * kx, far[1] * ky) * (25.4 / Math.max(1, dpi));
       });
     this.builder.onBuilt((id, built) => {
       if (!this.burntAhead(id, built)) this.requestRender();

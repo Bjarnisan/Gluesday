@@ -12,7 +12,7 @@
 import { layerScaleXY } from '../engine/layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { groupIndex } from './groups';
-import { pieceFootprint } from './peelMarks';
+import { mayReach, pieceFootprint } from './peelMarks';
 import type { ID, Layer, Project, TapeHolds, TapeLayer, Vec2 } from './types';
 
 const MM_PER_IN = 25.4;
@@ -95,6 +95,7 @@ export function measureHolds(project: Project, tape: TapeLayer, outlines: Outlin
     if ((l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape') || (l.kind === 'text' && l.written) || !gi.visible(l)) continue;
     let o = outlines.get(l);
     if (o === undefined) {
+      if (!mayReach(l, dpi, tb)) continue;
       const rings = pieceRingsMm(l, dpi);
       outlines.set(l, (o = rings && { rings, box: boxOf(rings) }));
     }

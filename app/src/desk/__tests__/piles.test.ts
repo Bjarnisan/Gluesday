@@ -6,6 +6,9 @@ import { docForWrite, normalizeProject } from '../../project/zip';
 import { useStore } from '../../state/store';
 import { pileFor, PILE_GAP_MM, sourceKey } from '../piles';
 import { cardBounds, deskScene } from '../scene';
+import { isClear } from '../place';
+import type { CardBounds } from '../shapes';
+import { seeded } from '../../project/__tests__/workedCard';
 import { handFollows, setPileUp, startDesk, stopDesk } from '../session';
 import { DESK_UNIT_MM, type DeskEvent, type PileSpot } from '../types';
 
@@ -33,7 +36,38 @@ beforeEach(() => {
 });
 afterEach(() => stopDesk());
 
+/** The search as it was written first: every spot of the desk looked at to the end. */
+function everySpot(events: readonly DeskEvent[], near: readonly [number, number], radius: number, c: CardBounds): [number, number] {
+  const others = [...new Map(events.flatMap((e) => (e.pile ? [[e.pile.k, e.pile] as const] : []))).values()].map((p) => ({ x: p.x * DESK_UNIT_MM, y: p.y * DESK_UNIT_MM, r: p.r * DESK_UNIT_MM }));
+  const { w, h } = c, body = radius * 0.6;
+  let free: [number, number] | null = null, freeCost = Infinity, full: [number, number] = [w + c.clearMm + body, near[1]], fullRoom = -Infinity, fullCost = Infinity;
+  for (let x = -0.9 * w; x <= 1.9 * w; x += 6)
+    for (let y = -0.3 * h; y <= 1.3 * h; y += 6) {
+      if (!isClear(x, y, body, body, c)) continue;
+      const cost = Math.hypot(x - near[0], y - near[1]) + (y < 0 || y > h ? radius : 0) + (x < 0 ? 10 : 0), room = Math.min(...others.map((p) => Math.hypot(x - p.x, y - p.y) - p.r - radius), Infinity);
+      if (room >= PILE_GAP_MM) {
+        if (cost < freeCost) (free = [x, y]), (freeCost = cost);
+      } else if (room > fullRoom + 1 || (room > fullRoom - 1 && cost < fullCost)) (full = [x, y]), (fullRoom = Math.max(room, fullRoom)), (fullCost = cost);
+    }
+  return free ?? full;
+}
+
 describe('piles by source', () => {
+  it('a new pile lies where it did when every spot was looked at to the end, on an empty desk and a full one', () => {
+    const rnd = seeded(3), c = cardBounds(card(0.5));
+    for (let n = 0; n < 12; n++) {
+      const list: DeskEvent[] = [];
+      for (let i = 0; i < 4 * n; i++) list.push({ id: `s${i}`, sd: i, k: 'tape', of: `t${i}`, what: 'wad', tape: 'clear', c: '#fff', w: 1, l: 1, pile: { k: `p${i}`, x: Math.round(((rnd() * 2.8 - 0.9) * c.w) / DESK_UNIT_MM), y: Math.round(((rnd() * 1.6 - 0.3) * c.h) / DESK_UNIT_MM), r: Math.round((16 + 30 * rnd()) / DESK_UNIT_MM) } } as DeskEvent);
+      for (let k = 0; k < 4; k++) {
+        const near: [number, number] = [rnd() * c.w, rnd() * c.h], radius = 16 + 40 * rnd(), got = pileFor(list, 'new', near, radius, c, 7), want = everySpot(list, near, radius, c);
+        // (it is laid up to 3 mm beside the spot, by a seed: the same seed, so the same way off)
+        const off = pileFor([], 'new', near, radius, c, 7), bare = everySpot([], near, radius, c);
+        expect(Math.abs((got.x - off.x) * DESK_UNIT_MM - (want[0] - bare[0]))).toBeLessThanOrEqual(1.01 * DESK_UNIT_MM);
+        expect(Math.abs((got.y - off.y) * DESK_UNIT_MM - (want[1] - bare[1]))).toBeLessThanOrEqual(1.01 * DESK_UNIT_MM);
+      }
+    }
+  });
+
   it('one pile per paper colour, with clear desk between them and the card left free', () => {
     for (let i = 0; i < 9; i++) add(i);
     expect(spots().map((p) => p.k)).toEqual(COLOURS.map((c) => `cardstock:${c}`));
