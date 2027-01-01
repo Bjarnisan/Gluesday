@@ -454,9 +454,7 @@ namespace Gluesday
             desktop.Text = "Put a shortcut on the desktop";
             desktop.Checked = o.Desktop;
 
-            Place(cards, Pad, 178, W - 2 * Pad, 38);
-            cards.CheckAlign = ContentAlignment.TopLeft;
-            cards.TextAlign = ContentAlignment.TopLeft;
+            Place(cards, Pad, 178, W - 2 * Pad, 22); // (Offer makes it two lines high when its words need them)
             Place(older, Pad, 178, W - 2 * Pad, 20);
             older.Text = "Bring cards from an older copy of Gluesday…";
             older.LinkColor = Color.FromArgb(150, 32, 38);
@@ -527,6 +525,7 @@ namespace Gluesday
             if (n == 0) return;
             cards.Checked = true;
             cards.Text = "Copy " + n + (n == 1 ? " card" : " cards") + " from " + from + " (the originals stay where they are)";
+            cards.Height = P(TextRenderer.MeasureText(cards.Text, Font).Width > cards.Width - P(24) ? 38 : 22);
         }
 
         void Go()

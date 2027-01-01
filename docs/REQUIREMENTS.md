@@ -13403,9 +13403,10 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Update saves the open card first (a card never saved is asked a name) and writes the autosave; if that fails, nothing is updated. The page says what happens and loads again when the new helper answers.
 - Check: `app/src/ui/update/__tests__/updates.test.tsx`, `scripts/installer/e2e.ps1`.
 
-**NFR-210 · One setup file installs Gluesday, without administrator and without anything else** - *Partly met* (tried with a stand-in Python 3.12 only; not with the real parts, not on an ARM computer, not signed, and nothing was installed for real) - stated (same words)
+**NFR-210 · One setup file installs Gluesday, without administrator and without anything else** - *Partly met* (x64 tried with the real Python 3.14.11 and packages, in test folders only: nothing was installed for real; the ARM64 setup is built and its file headers read, but it was never started; not signed) - stated (same words)
 
 - `Gluesday-Setup-x64.exe` / `-arm64.exe`: window and `/quiet /dir= /nostart`; start menu, optional desktop shortcut, row under Installed apps with Remove; cards in Documents\Gluesday; cards of a Git copy are offered and copied, never moved or written over. Removing never removes cards and says where they are. Over an older version: only the helper of that folder is stopped, the new files take the old ones' place at the end, and any failure leaves the old version whole. The AI part is not in it.
+- From the double-click to the page being answered: 1.2 to 1.6 s, as `start.bat` of a copy from Git on the same computer; now and then a start of the installed copy took 6 to 9 s (cause not found).
 - Check: `scripts/installer/e2e.ps1` (install, save, update, broken and damaged setup, file in use, remove).
 
 **NFR-211 · A release is one command and carries nothing of the builder's computer** - *Met* - deduced
