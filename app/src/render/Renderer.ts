@@ -640,6 +640,7 @@ export class Renderer {
     const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)])).catch(() => {});
     // (what a card with nothing on it needs, the largest of it first: that card is what a new browser shows)
     const bare = first.filter(([n]) => BARE.includes(n)), more = first.filter(([n]) => !BARE.includes(n));
+    kit.first = (n) => BARE.includes(n) || n === BLANK_SHEET.name;
     if (small) this.sheetWait = standIn(BLANK_SHEET).then(() => void (this.sheetWait = null));
     const bareJobs = ask(bare);
     if (small)

@@ -1022,6 +1022,9 @@ export class Engine {
       this.emitStatus();
       this.showWhenThere(this.renderer);
     }
+    // (it came while the renderer still prepares. Who waits then waits for what was needed when they began: with no card yet, behind "How do you
+    // want to start?", for every program of a start, and a press meanwhile changed nothing, 2.5 to 3 s)
+    else if (another && this.warming && this.renderer?.warmFor) this.showWhenThere(this.renderer);
     this.compileAhead(p);
     // (a drag that only moves pieces: nothing a piece is built from is its own place; what lies under handwriting is looked at on letting go)
     if (!another && this.interacting && prev && placesOnly(prev, p)) {

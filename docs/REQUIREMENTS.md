@@ -12846,7 +12846,22 @@ Said on the review page about our 16 cards of the two blind tests.
   | ... it can be used (15 by turns) | 304 (322) | 306 (336) | 950 (980) | 978 (1008) |
 
   Only the start question is clearly sooner. The rest moved by less than it does from run to run.
-- Weak: pressed within 0.3 s of the question on a page that runs 4 times slower, the card came 0.05 to 0.23 s later in most runs. Its programs are handed over sooner, but they are asked about only when the page's frames come calmly (`render/screenShown.ts`), and the page's papers then arrive within that wait. Pressed after 1.5 s there is no difference. The kept frame of a second start is painted 4 to 8 ms later than in main (half a screen frame), on a page 4 times slower at the same time.
+- On a graphics card (RTX 3080, four rounds by turns with main) the empty card of a second start came at 723 to 1032 ms, 544 to 582 in main. What fits all of it, though it is not yet confirmed on that card: the weakness is in both, and the order of things decides whom it hits. The program asks the graphics process twice about each of some 44 drawing programs, for 4 ms in a turn, and whoever was asked went behind all the others. Where an answer takes 2 ms, because the page is being painted just then, the twelve programs an empty card needs waited for everybody's turn. They are asked about first now (`GLKit.first`), and for up to 12 ms while they say that they are ready.
+- A card that comes while the renderer still prepares is asked about at once (`Engine.setProject`). Behind the question there is no card yet, so it had begun to wait for every program, and a press meanwhile changed nothing.
+- Both seen without a graphics card, by imitating its answers (`tests/perf/tocard.mjs`, middle of 5, second start of 9, ms; to be timed on a real one):
+
+  | an answer takes 2 ms | main | before this | now |
+  |---|---|---|---|
+  | second start, empty card | 926 | 948 | 699 |
+  | ... where it takes none | 640 | 656 | 655 |
+  | first start, empty card | 1600 | 1576 | 1218 |
+  | first start, the sample card | 2917 | 2742 | 2629 |
+  | "All the tools" pressed at once, from the press; programs ready 0.1 s apart | 1736 | 2083 | 1687 |
+  | ... pressed after 1.5 s | 426 | 599 | 248 |
+  | ... pressed after 3 s | 366 | 531 | 175 |
+
+  Weak: at a first start all programs together are ready some 0.3 s later (3.4 to 3.7 s), as the card is drawn meanwhile.
+- The kept frame of a second start is painted 4 to 8 ms later than in main (half a screen frame), on a page 4 times slower at the same time.
 - An earlier figure for that, 372 against 944 ms, was of the script and not of the program: it ended the first start before a frame was kept, and then there was none to paint. `firstparts.mjs --again` waits for it now.
 - Less to read gains little. Tried in builds without it: taking out of the start the properties panel, the right-click menu, the reference library, the log viewer and the crash note (290 KB): 11 ms. Everything that cuts and builds pieces besides (520 KB more): 17 ms. At 4 times slower neither gained anything. Setting the look before React begins, so that the page is not styled twice: nothing at normal speed, 40 ms for the frame at 4 times slower, and the card 80 ms later. No file costs more than 3 ms to run once, but for the work the card needs anyway.
 - The size is held by `tests/budget/first.mjs` (built files, packed and unpacked, and that none is missing in `index.html`) and by `util/__tests__/later.test.tsx` (which files the first page may bring in).

@@ -4,6 +4,7 @@
  * must render once more (otherwise the canvas keeps the frames drawn before the programs were ready).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createProject } from '../../model/factory';
 import { Engine, WARM_TIMEOUT_MS } from '../Engine';
 
 type Priv = { startWarmUp(r: unknown): void; warming: boolean; warmToken: number };
@@ -92,6 +93,27 @@ describe('Engine warm-up', () => {
     all.resolve();
     await vi.advanceTimersByTimeAsync(1);
     expect(whole).toBe(true);
+  });
+
+  it('a card that comes while the renderer prepares is asked about at once: who began to wait without one waits for everything', async () => {
+    const e = new Engine() as unknown as Priv & { renderer: unknown; setProject(p: unknown): void };
+    const all = deferred(), forNone = deferred(), forCard = deferred(), asked: (string | null)[] = [];
+    const warmFor = (card: () => { project: { id: string } } | null) => (asked.push(card()?.project.id ?? null), card() ? forCard.promise : forNone.promise);
+    const r = { warmUp: () => all.promise, warmFor, laterCame: null, stillFor: () => [], foresee() {}, dispose() {} };
+    e.renderer = r;
+    e.startWarmUp(r);
+    expect(asked).toEqual([null]);
+    const card = createProject();
+    e.setProject(card);
+    e.setProject({ ...card }); // (the same card, changed: not again)
+    expect(asked).toEqual([null, card.id]);
+    forCard.resolve();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(e.warming).toBe(false);
+    const frames = rafCalls;
+    forNone.resolve(); // (the first wait ends later: nothing comes of it)
+    await vi.advanceTimersByTimeAsync(1);
+    expect([e.warming, rafCalls]).toEqual([false, frames]);
   });
 
   it('drawing in software: a file has what waits for its turn begun, one who only wants to know does not; waiting is no fault', async () => {

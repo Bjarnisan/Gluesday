@@ -13,6 +13,8 @@ const KEEP_PROGRAMS = !(TEST_SWITCHES && typeof location !== 'undefined' && /[?&
 
 /** So long one poll may ask, ms: each question about a program goes to the graphics process and back. */
 const ASK_MS = 4;
+/** ... and as long as this while those that come first say that they are ready (GLKit.first). */
+const ASK_FIRST_MS = 12;
 /** After this long the questions are asked even if the graphics process has not got through its work, ms. */
 const BUSY_MS = 20000;
 /** An answer older than this says nothing about now, ms. */
@@ -73,6 +75,12 @@ export class GLKit {
   readonly quadVao: WebGLVertexArrayObject;
   readonly floatLinear: boolean;
   readonly colorBufferFloat: boolean;
+  /**
+   * Those that are asked about before all others: what any card is drawn with (the renderer sets this). Each answer takes as long as the graphics
+   * process has other things to do, 2 ms while it paints the page, and there is time for two or three in a turn. In one line with all the others
+   * an empty card came 0.3 s later for it, at every start.
+   */
+  first: ((name: string) => boolean) | null = null;
   /** KHR_parallel_shader_compile, to ask whether a program is ready without waiting for it (undefined: not asked for yet). */
   private parallelCompile: { COMPLETION_STATUS_KHR: number } | null | undefined;
   /** Without a graphics card (null: with one): programs are handed over a few at a time (programSteps.ts). */
@@ -273,16 +281,19 @@ export class GLKit {
       return false;
     });
     if (!due.length) return this.schedulePoll();
+    const first = this.first, rank = (p: PendingProgram): number => (!first?.(p.name) ? 2 : p.readying ? 0 : 1);
+    if (first) due.sort((a, b) => rank(a) - rank(b));
     // (a question from the second canvas waits behind the card's drawing just as well)
     // (so does each turn waited here for that: what somebody waits for is asked about without it, unless it takes long)
     const surely = due.every((p) => p.ahead || (this.card && now - p.since > LONG_MS));
     if (KEEP_PROGRAMS && !((!this.card || !surely || this.card.askable(true)) && this.askable(surely))) return this.schedulePoll();
     const ext = this.parallel();
     if (ext) {
-      const end = performance.now() + ASK_MS;
+      const from = performance.now();
       let readied = false;
       for (const p of due) {
         if (!p.made) continue;
+        const before = !p.ahead && rank(p) < 2;
         const compiled = p.readying || gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR);
         // (one that is awaited alone gains nothing by another turn, it came 0.06 s later for it; but a large one after the start does)
         const lone = this.pending.size === 1 && !p.ahead && (p.fs.length < SMALL || !(this.ahead || this.wanted || this.card));
@@ -290,7 +301,8 @@ export class GLKit {
         else {
           if (!compiled) {
             const took = now - p.since;
-            p.askAt = now + (p.ahead ? Math.min(500, took / 16) : this.card && took > LONG_MS ? Math.min(250, took / 64) : 0);
+            // (those that come first not at every turn while they are made, or the others would get none)
+            p.askAt = now + (p.ahead ? Math.min(500, took / 16) : before ? Math.min(50, took / 16) : this.card && took > LONG_MS ? Math.min(250, took / 64) : 0);
           } else {
             // whether it is linked is only known once the driver has it ready, up to 45 ms for a large one, and the page would stand
             // still for the answer. This asks for the same without one; the next poll that may ask then has it at once
@@ -301,7 +313,7 @@ export class GLKit {
           this.pending.delete(p.name);
           this.pending.set(p.name, p);
         }
-        if (performance.now() > end) break;
+        if (performance.now() - from > (before && compiled ? ASK_FIRST_MS : ASK_MS)) break;
       }
       if (KEEP_PROGRAMS && readied) this.mark();
     } else {

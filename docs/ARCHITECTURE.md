@@ -864,7 +864,7 @@ names or typed text (the name on the envelope is part of its picture).
 **Warm-up.** `Renderer.warmUp()` hands every program to the driver at once; they compile in parallel on the driver's
 threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: as many
 per tick as there is time for). It begins with the card view, or behind the start question (`quick/AskLast.tsx`, `engine/early.ts`). What a card with nothing
-on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first, and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
+on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first and asked about before all others (`GLKit.first`), and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
 warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
 programs are handed over at once; table, tape and glue follow one at a time with a rest between, once the picture is out and

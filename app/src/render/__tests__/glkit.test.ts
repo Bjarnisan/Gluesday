@@ -91,6 +91,10 @@ function fakeGl(opts: { parallel?: boolean; failLink?: string; busy?: boolean } 
     finishAll() {
       for (const p of progName.keys()) done.add(p);
     },
+    /** Only the programs of these sources (the first shader's). */
+    finish(is: (source: string) => boolean) {
+      for (const [p, src] of progName) if (is(src)) done.add(p);
+    },
     signalFence(on = true) {
       fenceSignaled = on;
     },
@@ -256,6 +260,41 @@ describe('GLKit', () => {
     expect((await Promise.all(both)).map((p) => p.name)).toEqual(['a', 'b']);
     expect(f.calls.filter((c) => c === 'validate')).toHaveLength(2);
     expect(f.calls.filter((c) => c === 'link')).toHaveLength(2);
+  });
+
+  it('those that come first do not stand in line with the others where each answer takes long', async () => {
+    /** Turns until the three are there, and until all are. */
+    const turns = async (first: boolean): Promise<[number, number]> => {
+      const f = fakeGl(), gl = f.gl as unknown as { getProgramParameter: (p: object, n: number) => unknown }, ask = gl.getProgramParameter.bind(gl), there = new Set<string>();
+      let spent = 0, three = 0, n = 0;
+      gl.getProgramParameter = (p, k) => ((spent += 3), ask(p, k));
+      const now = performance.now.bind(performance), clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + spent);
+      const kit = new GLKit(f.gl);
+      if (first) kit.first = (name) => name.startsWith('bare');
+      for (const name of ['bare1', 'bare2', 'bare3', ...Array.from({ length: 20 }, (_, i) => `more${i}`)]) void kit.programAsync(name, 'v', name).then(() => there.add(name));
+      f.finishAll();
+      for (; there.size < 23 && n < 500; n++) {
+        await vi.advanceTimersByTimeAsync(16);
+        if (!three && ['bare1', 'bare2', 'bare3'].every((x) => there.has(x))) three = n + 1;
+      }
+      clock.mockRestore();
+      return [three, n];
+    };
+    const [before, allBefore] = await turns(false), [now, all] = await turns(true);
+    expect(now).toBeLessThan(before / 2);
+    expect(all).toBeLessThanOrEqual(allBefore);
+  });
+
+  it('those that come first hold nobody up while they are still being made', async () => {
+    const f = fakeGl(), kit = new GLKit(f.gl), there: string[] = [];
+    kit.first = (n) => n === 'bare';
+    for (const n of ['bare', 'a', 'b', 'c']) void kit.programAsync(n, n, 'f').then(() => there.push(n));
+    f.finish((n) => n !== 'bare');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(there.sort()).toEqual(['a', 'b', 'c']);
+    f.finishAll();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(there).toContain('bare');
   });
 
   it('a program that is awaited alone is asked about at once: it would only come later for it', async () => {
