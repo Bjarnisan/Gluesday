@@ -93,6 +93,9 @@ const CASES: [string, Partial<Layer>, ('shape' | 'text')?, string?][] = [
 describe('crumpled and burnt pieces in the piece workers', () => {
   it.each(CASES)('%s: every byte is the page’s', async (_name, more, kind, paper) => {
     const { p, l } = card(more, kind, paper), there = await made(p, l, true), here = await made(p, l, false);
+    // (one for every piece the fire came near: burn/ask.ts)
+    if (more.burn) expect(jobs('burn')).toBeGreaterThan(0);
+    else expect(jobs('burn')).toBe(0);
     expect(jobs('kept')).toBe(more.fromDesk ? 1 : 0);
     expect(here.pieces.length).toBeGreaterThan(0);
     expect(print(there)).toBe(print(here));
@@ -115,7 +118,7 @@ describe('crumpled and burnt pieces in the piece workers', () => {
   it('a build that is not wanted any more ends without a word', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), b = new LayerBuilder({ workers: true, quickLooks: false, pastBytes: 200e6 });
     const { p, l } = card({ burn: BURN }), first = b.ensure(p, l);
-    await vi.waitFor(() => expect(jobs('burn')).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(jobs('burn')).toBe(1));
     const next = { ...l, burn: fire(150, 110, true) } as Layer, last = await b.ensure({ ...p, layers: [next] }, next);
     await first;
     expect(print(last!)).toBe(print(await made({ ...p, layers: [next] }, next, false)));

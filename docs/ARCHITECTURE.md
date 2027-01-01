@@ -588,7 +588,7 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
   View > App look (`gluesday.ui.look`). `craft.ts` turns the skill into named amounts and publishes them as CSS custom
   properties on `<html>`; `CRAFT_VARS` is the one list of them. Weekend crafter is the plain look: multipliers 1, flaws 0. They
   are for looks only, never for a box, a font or a hit area; `data-craft-geometry="fixed"` keeps a part out of it. Changes play as a
-  paper wave (`makerSignal.ts` decides when, `wave.ts` how); a new kit piece whose paper is its `::before` joins with
+  paper wave (`makerSignal.ts` decides when, `wave.ts` how: a few pieces a picture, the root once, half way); a new kit piece whose paper is its `::before` joins with
   `data-craft-piece`.
 - **Pointers.** `app/src/ui/craft/cursors.ts` owns every mouse pointer. Write plain CSS (`cursor: pointer`): a Vite plugin in
   `cursorWords.ts` routes the word through a custom property. Inline styles use `cursorVar('pointer')`. A test scans for others.
@@ -613,6 +613,13 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
   (`takeTurns`): one layer more than there are workers at a time, each begun with the value of that moment. While the hand is
   at work each gets previews only, those in sight, the one with the fewest first and then the one that changes most on the
   screen for its work (`Engine.onScreenPx`, the workers' time for its last build). New layers do not stand in line.
+- A piece cut anew takes the place of the one on screen when it is on the graphics card: up to 100 000 texels in the frame
+  itself, more in slices between the frames (`Engine.forScreen`). Until then the layer counts as being built. Files always take
+  the newest.
+- What the first picture of an opened card needs beside its pieces (peel marks, glue, the bend of the sheet) is begun when the
+  card is set (`Renderer.foresee`).
+- The workers also make reliefs that are no pieces (`build/relief.ts`): a glue stroke and the bend of the card's sheet in another
+  hand. The one that is there stays until then, and the picture says so (`PassContext.lack`, `olderWillDo`).
 
 ### Workers
 
@@ -855,8 +862,9 @@ names or typed text (the name on the envelope is part of its picture).
 | `glue-surface-<type>`, `glue-tape-<kind>`, `glue-copy`, `glue-tent-*` | Glue and tape passes (`glue/gluePass.ts`) | Warm-up (the glue pass's own `warmUp`) |
 
 **Warm-up.** `Renderer.warmUp()` hands every program to the driver at once; they compile in parallel on the driver's
-threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: one per
-tick). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
+threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: as many
+per tick as there is time for). It begins before React puts the page together (`main.tsx`, `engine/early.ts`). What a card with nothing
+on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first, and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
 warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
 programs are handed over at once; table, tape and glue follow one at a time with a rest between, once the picture is out and
@@ -866,6 +874,12 @@ for after the start comes at most two at a time, only while the page is in sight
 over or asked (`render/pageSight.ts`). In software no picture is begun from `beforeunload` on either: the browser reads each
 one back, and the page stands still that long. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
 Render tab's gallery tiles show "Preparing..." until their idle program is ready (`CAPTURE_CAPS.ready`).
+
+**What the start reads.** The windows, the closed panes on the right, what leaves and arrives and the folded card's 3D view are parts that come
+`later` (`util/later.tsx`): fetched one after the other once the card stands there, or when they are opened. Not React's `lazy`, which keeps back for
+0.3 s what has come once its empty place was shown. The first thing on the screen (the start question, the quick card) is there before React begins.
+`util/__tests__/later.test.tsx` follows every import from `main.tsx` and names the road by which one of them comes in again. The build takes
+the comments out of the shaders' texts (`glslPlugin.ts`).
 
 **Rules** (`render/contracts.ts`, requirements NFR-093 to NFR-099):
 
@@ -1017,10 +1031,15 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - **Nothing waits after a press**: the pictures and the grid are made once, when the match is taken (about 1 s), and the
   fire goes on in the same grid. The builder rebuilds the card behind the live view, which leaves when the real picture
   is ready. Undo and redo put the grid back from memory (one snapshot per project the match has seen).
+- **Paper tape** (masking, washi; strips with `TapeLayer.charV`, `burn/tape.ts`) burns as a glued piece of paper and gets a burn map of its own. It has no built
+  pieces: its outline is cut by `build/tapeHoles.ts` (as `ownEdge`, for all views), its brown and char come from `burn/tapeFire.ts` into a program of
+  its own in the tape pass (`tapeFS(kind, debug, true)`). Other tape, and older strips, shrink and darken.
 - **Beside the page**: what the fire did is worked out by the piece workers, as jobs of plain numbers (`burn/work.ts` lists them; `burn/ask.ts` asks): the
   marks (`burn/result.ts`), each burnt piece (`build/burnPiece.ts`), the card's own colours (`render/burnCard.ts`), what is left beyond a burnt edge
   (`render/burntShape.ts`). Each is one generator, which a worker runs to its end and a page without workers runs in steps, so the bits are the same
   (`burn/__tests__/worker.test.ts`). Large arrays are copied in steps and then handed over. A draw that lacks one of them says so (`Renderer.lack`).
+- **3D paper after a burn** is built in steps while the card from before stays in the picture (`ThreeRenderer.rebuilt`, `three/render/held.ts` `burntSince`), and not before the
+  burnt pieces are there. It is thrown away when the card changes meanwhile. The live view of the fire leaves when the new card is in the picture.
 - **Meanwhile the edit counts as made** (`state/unfinished.ts`): the store has it worked out on the page at once and written before any other edit,
   undo, redo or another card, and so does every press of the hand or a key except on what is marked `data-unfinished-ok` (picking a piece, the match).
   Burns are written in the order they were made, with what was picked then (`updateProject` `asOf`). Tests: `burn/__tests__/meanwhile.test.ts`.

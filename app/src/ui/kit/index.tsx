@@ -1062,7 +1062,7 @@ export function useDialogClose(): () => void {
   return useContext(DialogCloseContext)?.requestClose ?? (() => undefined);
 }
 
-export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName; /** The owner already removed this sheet (a store-driven host keeps it for the exit): play the exit now. */ closing?: boolean; /** Called when the sheet's own controls (Esc, backdrop, X) start closing it, before the exit: the answer is given first. */ onCloseStart?: () => void }) {
+export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; /** Asked before the sheet starts to leave; false = it stays (its owner has something to ask first). */ mayClose?: () => boolean; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName; /** The owner already removed this sheet (a store-driven host keeps it for the exit): play the exit now. */ closing?: boolean; /** Called when the sheet's own controls (Esc, backdrop, X) start closing it, before the exit: the answer is given first. */ onCloseStart?: () => void }) {
   const theme = useUiTheme();
   const seedKey = props.seed ?? (textOf(props.title) || undefined);
   const seed = useSeed(seedKey);
@@ -1081,7 +1081,7 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
   const removed = !!props.closing || hostClosing;
   const { mounted, closing } = useExit(open && !removed);
   const requestClose = () => {
-    if (removed) return;
+    if (removed || props.mayClose?.() === false) return;
     props.onCloseStart?.();
     setOpen(false);
   };

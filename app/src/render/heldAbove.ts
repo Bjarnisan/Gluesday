@@ -13,7 +13,7 @@
  * paper and tape above, hot glue on or over it, the shadows from above at the heights there were. The view's glare stays as it was too.
  * At rest the exact picture is drawn again (Frame.loose), and all of it is worked out anew.
  *
- * Made when a piece is picked, in strips while the hand rests (Renderer.heldSoon), or beside the first pictures of a drag.
+ * Made when a piece is picked, in strips while the hand rests, on a small card at once while the button is down (Renderer.heldSoon), or beside the first pictures of a drag.
  *
  * The piece itself is affine in what lies under it too: drawn onto 0 and onto 1 (with its shadow) it is two small pictures, and with the
  * scene under it kept as a third, a picture of the drag is put together from pictures alone, the piece moved (move(), Renderer.heldMove):

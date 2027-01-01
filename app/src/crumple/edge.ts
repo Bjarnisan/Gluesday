@@ -12,6 +12,13 @@ import type { CreaseRim } from './bake';
 import { creaseRim } from './maps';
 import { creaseView } from './record';
 
+/**
+ * Thick paper's corner can go farther in than the outline may follow (`most`). Cut off there, everything beyond had one and the same
+ * shift and lay flat and square behind the fold. Instead all that moves with such a corner goes the same part of its way: in full within
+ * `WITH_MM` of where it went too far, less and less of it over `EASES_MM` more.
+ */
+const WITH_MM = 6, EASES_MM = 30, LOOK_MM = 1.5;
+
 /** The film is seen from this high above the table (mm): what stands up looks a little larger. */
 export const EYE_MM = 620;
 /** The paper is moved in full up to this far from the edge, and not at all from there on (mm). */
@@ -132,19 +139,41 @@ function* edgeSteps(key: string, W: number, H: number, sheets: readonly RimSheet
     const x = Math.min(W, Math.max(0, px)), y = Math.min(H, Math.max(0, py));
     return [Math.min(x, y, W - x, H - y), Math.hypot(Math.max(0, -px, px - W), Math.max(0, -py, py - H))];
   };
-  const moved = (px: number, py: number): [number, number] => {
-    const [inn, out] = depth(px, py);
-    if (out >= OUT_MM) return [0, 0];
-    const x = Math.min(W, Math.max(0, px)), y = Math.min(H, Math.max(0, py));
-    const k = (1 - ease((inn - NEAR_MM) / (deep - NEAR_MM))) * (1 - ease(out / OUT_MM));
-    if (k <= 0) return [0, 0];
+  /** Where the paper at a place of the card would go, however far. */
+  const way = (x: number, y: number): [number, number] => {
     const [dx, dy, z] = sum(x, y);
     const big = z / (EYE_MM - z);
     let ax = dx + (x + dx - W / 2) * big, ay = dy + (y + dy - H / 2) * big;
     // (the card never reaches further than a flat one: a picture without a table ends there)
     ax = Math.min(W - x, Math.max(-x, ax));
     ay = Math.min(H - y, Math.max(-y, ay));
-    const far = Math.hypot(ax, ay), s = far > most ? (k * most) / far : k;
+    return [ax, ay];
+  };
+  // where the edge of a sheet of thick paper would go farther than it may: place, and how far
+  const beyond: [number, number, number][] = [];
+  if (rims.some(({ rim }) => rim.felt))
+    for (let y = 0; ; y = Math.min(H, y + LOOK_MM)) {
+      for (let x = 0; ; x = Math.min(W, x + LOOK_MM)) {
+        const [inn, out] = depth(x, y);
+        if (inn <= NEAR_MM && out <= LOOK_MM) {
+          const far = Math.hypot(...way(x, y));
+          if (far > most) beyond.push([x, y, far]);
+        }
+        if (x >= W) break;
+      }
+      if (y >= H) break;
+    }
+  const moved = (px: number, py: number): [number, number] => {
+    const [inn, out] = depth(px, py);
+    if (out >= OUT_MM) return [0, 0];
+    const x = Math.min(W, Math.max(0, px)), y = Math.min(H, Math.max(0, py));
+    const k = (1 - ease((inn - NEAR_MM) / (deep - NEAR_MM))) * (1 - ease(out / OUT_MM));
+    if (k <= 0) return [0, 0];
+    const [ax, ay] = way(x, y);
+    let all = most;
+    for (const [bx, by, far] of beyond)
+      if (far > all) all = Math.max(all, most + (far - most) * (1 - ease((Math.hypot(x - bx, y - by) - WITH_MM) / EASES_MM)));
+    const far = Math.hypot(ax, ay), s = k * Math.min(most / all, far > most ? most / far : 1);
     return [ax * s, ay * s];
   };
 
@@ -205,10 +234,12 @@ function* edgeSteps(key: string, W: number, H: number, sheets: readonly RimSheet
 const made: CreaseEdge[] = [];
 
 /** Null: the outline is straight (no creases, a picture for paper, creases that are still being read). `cut`: a shape's own outline. */
-export function creaseEdge(p: Creased, cut?: CutOutline): CreaseEdge | null {
+export const creaseEdge = (p: Creased, cut?: CutOutline): CreaseEdge | null => finish(creaseEdgeSteps(p, cut));
+/** creaseEdge() in small parts. */
+export function* creaseEdgeSteps(p: Creased, cut?: CutOutline): Generator<void, CreaseEdge | null> {
   const e = wanted(p, cut);
   if (!e) return null;
-  return 'next' in e.edge ? keep(finish(e.edge)) : e.edge;
+  return 'next' in e.edge ? keep(yield* e.edge) : e.edge;
 }
 /** Works it out ahead, without holding up the page: `pause` between the pieces. */
 export async function creaseEdgeSoon(p: Creased, pause: () => Promise<unknown>): Promise<void> {

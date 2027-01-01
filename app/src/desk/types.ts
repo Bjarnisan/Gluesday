@@ -104,6 +104,8 @@ export interface DiscardEvent extends EventBase {
   far?: number;
   /** The layer as it was, so that it can be fetched back (desk/putBack.ts). Absent (an older file) = it stays here. */
   src?: Layer;
+  /** The glitter that was made on its bright spots: laid again when it is fetched back. */
+  spots?: import('../glitter/spots/record').KeptSpots;
   /** The scraps of this event that have been fetched back already (ScrapShape.key). */
   taken?: string[];
 }

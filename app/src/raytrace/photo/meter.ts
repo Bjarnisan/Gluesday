@@ -4,6 +4,7 @@
  * is comes out white. What it measures is the paper itself, without the light on it: how much light there is, is settled already (exposure 1 =
  * white paper shows as white).
  */
+import { finish } from '../../util/steps';
 import type { RtCamera, RtScene, V3 } from '../scene';
 
 const LINEAR = Float32Array.from({ length: 256 }, (_, i) => (i <= 10.31475 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4));
@@ -11,10 +12,14 @@ const COLS = 48, ROWS = 64;
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** How light the card is on average as `camera` sees it, 0..1 (white paper about 0.85). The scene without its table; 0.5 when nothing is seen. */
-export function lightness(rt: Pick<RtScene, 'meshes' | 'materials' | 'textures'>, camera: RtCamera): number {
+export const lightness = (...a: Parameters<typeof lightnessSteps>): number => finish(lightnessSteps(...a));
+/** lightness() in small parts. */
+export function* lightnessSteps(rt: Pick<RtScene, 'meshes' | 'materials' | 'textures'>, camera: RtCamera): Generator<void, number> {
   const near = new Float32Array(COLS * ROWS).fill(Infinity), light = new Float32Array(COLS * ROWS);
   const rr = dot(camera.right, camera.right), dd = dot(camera.down, camera.down);
+  let some = 0;
   for (const m of rt.meshes) {
+    if ((some += m.indices.length) > 600000) { some = 0; yield; }
     const mat = rt.materials[m.material];
     if (mat.film || (mat.opacity ?? 1) < 1) continue; // (tape, glue: what is below them counts)
     const tex = mat.texture === undefined ? null : rt.textures[mat.texture], n = m.positions.length / 3, at = new Float32Array(n * 3);

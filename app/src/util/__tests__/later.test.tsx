@@ -1,0 +1,57 @@
+/** Parts of the page whose program is fetched after the first picture (util/later.tsx), and that the start does without them. */
+import { renderToString } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { later, loadLater } from '../later';
+
+describe('a part that comes later', () => {
+  it('shows nothing until it is there, then itself at once, with no wait between', async () => {
+    let asked = 0;
+    const Window = later(async () => (asked++, (p: { name: string }) => <b>{p.name}</b>));
+    expect(Window.there()).toBe(false);
+    expect(asked).toBe(0);
+    await Window.load();
+    await Window.load();
+    expect([asked, Window.there()]).toEqual([1, true]);
+    expect(renderToString(<Window name="Export" />)).toBe('<b>Export</b>');
+  });
+
+  it('all are fetched one after the other in quiet moments; one that fails is asked for again', async () => {
+    const log: string[] = [];
+    let gone = true;
+    const A = later(async () => (log.push('a'), () => null)), B = later(async () => { log.push('b'); if (gone) throw new Error('no helper'); return () => null; }), C = later(async () => (log.push('c'), () => null));
+    await loadLater(async () => void log.push('quiet'));
+    expect(log.join(' ')).toMatch(/quiet a quiet b quiet c$/);
+    expect([A.there(), B.there(), C.there()]).toEqual([true, false, true]);
+    gone = false;
+    await B.load();
+    expect(B.there()).toBe(true);
+  });
+});
+
+describe('what the first picture needs', () => {
+  const files = import.meta.glob(['/src/**/*.{ts,tsx}', '!/src/**/__tests__/**', '!/src/**/*.test.*'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+  /** Every file that is read before the program runs: from main.tsx along each import that is not only of types and not asked for later. */
+  function atStart(): Map<string, string> {
+    const by = new Map([['/src/main.tsx', '']]), line = ['/src/main.tsx'];
+    const find = (from: string, to: string): string | undefined => {
+      const at = new URL(to, `file://${from}`).pathname;
+      return [at, `${at}.ts`, `${at}.tsx`, `${at}/index.ts`, `${at}/index.tsx`].find((f) => f in files);
+    };
+    for (const f of line)
+      for (const m of files[f].matchAll(/^(?:import|export)\s+(?!type\b)(?:([\s\S]*?)\s+from\s+)?['"](\.[^'"]+)['"]/gm)) {
+        if (m[1] && /^\{[\s\S]*\}$/.test(m[1].trim()) && m[1].replace(/[{}\s]/g, '').split(',').filter(Boolean).every((n) => n.startsWith('type'))) continue;
+        const g = find(f, m[2]);
+        if (g && !by.has(g)) (by.set(g, f), line.push(g));
+      }
+    return by;
+  }
+  it('does not bring in the windows, the closed panes, what leaves and arrives, or the 3D scene', () => {
+    const by = atStart(), road = (f: string): string => { const r = [f]; while (by.get(r[0])) r.unshift(by.get(r[0])!); return r.join(' > '); };
+    expect(by.size).toBeGreaterThan(500);
+    const late = ['/src/ui/dialogs/NewProjectDialog.tsx', '/src/ui/dialogs/ExportDialog.tsx', '/src/ui/dialogs/AboutDialog.tsx', '/src/ui/ai/CuttingMat.tsx', '/src/ui/ai/GenerateDialog.tsx', '/src/ui/project/OpenProjectDialog.tsx', '/src/ui/panels/StylePanel.tsx', '/src/ui/panels/scene/ScenePanel.tsx', '/src/ui/panels/HistoryPanel.tsx', '/src/ui/ai/AssetsPanel.tsx', '/src/ui/references/ReferencesPanel.tsx', '/src/fx/overlay/DeleteFx.tsx', '/src/three/scene3d/build.ts', '/src/ui/pages/card3d/cardView.ts', '/src/raytrace/RayRenderer.ts'];
+    for (const f of late) {
+      expect(f in files, f).toBe(true);
+      expect(by.has(f) ? road(f) : 'later').toBe('later');
+    }
+  });
+});

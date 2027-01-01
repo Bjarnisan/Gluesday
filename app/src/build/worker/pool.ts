@@ -9,6 +9,7 @@
  *  - a worker that fails to start, crashes or can't deserialise a message makes its jobs reject
  *    with WorkerUnavailableError: callers then build on the main thread instead.
  */
+import { stir } from '../../diag/awake';
 import type { FromWorker, ToWorker } from './protocol';
 
 export class WorkerUnavailableError extends Error {
@@ -229,7 +230,7 @@ export class PieceWorkerPool {
     slot.startTimer = setTimeout(() => {
       if (!slot.ready) this.fail('piece worker did not start in time');
     }, START_TIMEOUT_MS);
-    worker.onmessage = (ev: MessageEvent<FromWorker>) => this.onMessage(slot, ev.data);
+    worker.onmessage = (ev: MessageEvent<FromWorker>) => (stir(), this.onMessage(slot, ev.data));
     worker.onerror = (ev: ErrorEvent) => {
       ev.preventDefault?.();
       const msg = `piece worker error: ${ev.message || 'unknown'}`;

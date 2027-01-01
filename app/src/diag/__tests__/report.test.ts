@@ -34,6 +34,11 @@ describe('the report', () => {
     for (const s of ['Gluesday 1.0.0+abc', 'Edge 143', 'it broke', 'at glue.ts:3', 'started']) expect(details).toContain(s);
     for (const s of ['noise', 'Secret']) expect(details).not.toContain(s);
   });
+  it('says when the browser rounds otherwise, and nothing when it does not', () => {
+    const with_ = (rounding: string | null) => reportDetails({ build: '1', browser: 'Edge 170', rounding, records });
+    expect(with_('Rounds otherwise: exp')).toContain('Browser: Edge 170\nRounds otherwise: exp');
+    expect(with_(null)).toBe(reportDetails({ build: '1', browser: 'Edge 170', records }));
+  });
   it('opens filled in on the project page, with the user’s words first', () => {
     const url = reportUrl('The glue & tape vanished\nafter undo', details);
     expect(url.startsWith(`${ISSUES_URL}?`)).toBe(true);

@@ -453,12 +453,13 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   }
   // the mark of paint that waves its sheet, on a hand-drawn stroke: any other value is dropped (= painted before: flat)
   // the mark of the hand that writes now (flow.ts): any other value is dropped (= written as before)
-  if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1) delete l.written.flow;
+  if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1 && l.written.flow !== 2) delete l.written.flow;
   // (and of writing that takes hold of its sheet: absent = drawn as before, the same on every sheet)
   if (isObj(l.written) && l.written.bite !== undefined && l.written.bite !== 1) delete l.written.bite;
   // (whose handwriting: one this version does not know is written as the one there was before)
   if (isObj(l.written) && l.written.hand !== undefined && !isHand(l.written.hand)) delete l.written.hand;
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
+  if ('flakeV' in l && ((l as { kind?: string }).kind !== 'tape' || (l as { flakeV?: unknown }).flakeV !== 2)) delete (l as { flakeV?: unknown }).flakeV;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
   // (the letter height a line had before a wider font made it smaller, fonts/fitFont.ts: kept only while it can be right)
@@ -467,11 +468,13 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (layer.kind === 'text' && mm === l.sizeMm && typeof chosenMm === 'number' && chosenMm > (mm as number) && chosenMm <= 200) l.fontFit = { chosenMm, mm };
     else delete l.fontFit;
   }
-  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8 && l.drawV !== 9 && l.drawV !== 10) delete l.drawV;
+  if (l.charV !== undefined && !(layer.kind === 'tape' && l.charV === 1)) delete l.charV;
+  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8 && l.drawV !== 9 && l.drawV !== 10 && l.drawV !== 11) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.holeV !== undefined && glue.holeV !== 2) delete glue.holeV;
   if (glue && glue.fitV !== undefined && glue.fitV !== 1) delete glue.fitV;
+  if (glue && glue.threadV !== undefined && glue.threadV !== 1) delete glue.threadV;
   if (glue && glue.wet !== undefined && glue.wet !== true) delete glue.wet;
   if (l.wet !== undefined && !(layer.kind === 'glue' && l.wet === true)) delete l.wet;
   const paper = isObj(l.look) && isObj((l.look as Record<string, unknown>).paper) ? ((l.look as Record<string, unknown>).paper as Record<string, unknown>) : undefined;
@@ -485,7 +488,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     const v = l.laid;
     // a smear has one version of the record; tape has had TAPE_LAID_VERSION of them (glue/tapeSkill.ts)
     const known = isObj(v) && (layer.kind === 'glue' ? v.v === 1 : layer.kind === 'tape' && typeof v.v === 'number' && Number.isInteger(v.v) && v.v >= 1 && v.v <= TAPE_LAID_VERSION);
-    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2 | 3 | 4, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}), ...(layer.kind === 'glue' && v.meet === 1 ? { meet: 1 } : {}), ...(layer.kind === 'glue' && v.foot === 1 ? { foot: 1 } : {}), ...(layer.kind === 'glue' && v.shade === 1 ? { shade: 1 } : {}), ...(layer.kind === 'glue' && (v.gel === 1 || v.gel === 2) ? { gel: v.gel as 1 | 2 } : {}), ...(layer.kind === 'glue' && v.film === 1 ? { film: 1 } : {}), ...(layer.kind === 'glue' && v.bridge === 1 ? { bridge: 1 } : {}) };
+    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2 | 3 | 4, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}), ...(layer.kind === 'glue' && v.meet === 1 ? { meet: 1 } : {}), ...(layer.kind === 'glue' && v.foot === 1 ? { foot: 1 } : {}), ...(layer.kind === 'glue' && v.shade === 1 ? { shade: 1 } : {}), ...(layer.kind === 'glue' && (v.gel === 1 || v.gel === 2) ? { gel: v.gel as 1 | 2 } : {}), ...(layer.kind === 'glue' && v.film === 1 ? { film: 1 } : {}), ...(layer.kind === 'glue' && v.thread === 1 ? { thread: 1 } : {}), ...(layer.kind === 'glue' && v.bridge === 1 ? { bridge: 1 } : {}) };
     else delete l.laid;
   }
   sanitizeCandleFields(layer);
@@ -599,7 +602,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.finishedAs;
   if (json.finishedAs === 1) p.finishedAs = 1;
   delete p.dustedAs;
-  if (json.dustedAs === 1) p.dustedAs = 1;
+  if (json.dustedAs === 1 || json.dustedAs === 2) p.dustedAs = json.dustedAs;
   delete p.curledAs;
   if (json.curledAs === 1) p.curledAs = 1;
   delete p.rimmedAs;
@@ -608,10 +611,20 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (json.mirroredAs === 1) p.mirroredAs = 1;
   delete p.fibredAs;
   if (json.fibredAs === 1) p.fibredAs = 1;
+  delete p.measuredAs;
+  if (json.measuredAs === 1) p.measuredAs = 1;
   delete p.tracedAs;
   if (json.tracedAs === 1) p.tracedAs = 1;
   delete p.foiledAs;
   if (json.foiledAs === 1) p.foiledAs = 1;
+  delete p.leggedAs;
+  if (json.leggedAs === 1) p.leggedAs = 1;
+  delete p.woodAs;
+  if (json.woodAs === 1) p.woodAs = 1;
+  delete p.backedAs;
+  if (json.backedAs === 1) p.backedAs = 1;
+  delete p.sheenAs;
+  if (json.sheenAs === 1) p.sheenAs = 1;
   if (json.burnedAs === 2 || json.burnedAs === 3) p.burnedAs = json.burnedAs;
   if (json.edgeSeen === 1) p.edgeSeen = 1;
 
@@ -834,7 +847,7 @@ function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, 
       return rest;
     }
     case 'tape': {
-      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, ...rest } = createTapeLayer(p, 0, 0);
+      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, flakeV: _f, ...rest } = createTapeLayer(p, 0, 0);
       return rest;
     }
     case 'glue': {
@@ -879,9 +892,11 @@ function sanitizeCraft(l: CraftLayer): void {
   const d = CRAFT_DEFAULTS[l.craft];
   l.v = 1;
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
+  if (l.cordSim !== undefined && (l.craft !== 'yarn' || l.cordSim !== 1)) delete l.cordSim;
   if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;
   if (l.cottonV !== undefined && (l.craft !== 'cotton' || l.cottonV !== 2)) delete l.cottonV;
+  if (l.furV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.furV !== 1)) delete l.furV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
   if (l.fitV !== undefined && (l.craft !== 'thread' || l.fitV !== 1)) delete l.fitV;
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)

@@ -15,7 +15,7 @@
 import { heldPicked, heldPressed } from '../../render/heldAbove';
 import { glueLaid, STITCH_MARKS } from '../../model/newMarks';
 import { VersionLine } from '../version/VersionLine';
-import { followPictures, useShownView, viewAsked, viewDrawn, type ShownView } from '../../state/shownView';
+import { followPictures, useShownProject, useShownView, viewAsked, viewDrawn, type ShownView } from '../../state/shownView';
 import { taskLevel } from '../../model/pieceDefaults';
 import { useEngineCanvas } from '../useGpuAgain';
 import { isSnipped, openSnowflake } from '../../snowflake/ops';
@@ -42,7 +42,7 @@ import { isStickable } from '../panels/holdState';
 import { setLook } from '../panels/layerOps';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import { tapeLaid } from '../../glue/tapeSkill';
-import { DeleteFx } from '../../fx/overlay/DeleteFx';
+import { later } from '../../util/later';
 import { BlowFx } from '../../glitter/ui/BlowFx';
 import { HandsAtWork } from '../../hands/HandsAtWork';
 import { SiblingNote } from '../../sibling/SiblingNote';
@@ -108,6 +108,8 @@ const foreseeOn = (p: Project, marks: PeelMark[]): void => {
 };
 
 /** The moving parts, only for a card that has some. */
+// (pieces that leave and arrive: nothing does before the card is there)
+const DeleteFx = later(() => import('../../fx/overlay/DeleteFx').then((m) => m.DeleteFx));
 const MechLayer = lazy(() => import('../../mech/ui/MechLayer'));
 
 type Gesture =
@@ -271,8 +273,8 @@ const Corners = memo(function Corners() {
 });
 
 /** The outlines and handles, on the picture that is on the screen (state/shownView.ts). */
-function ShownOverlay(p: Omit<OverlayProps, keyof ShownView>) {
-  return <Overlay {...p} {...useShownView()} />;
+function ShownOverlay(p: Omit<OverlayProps, keyof ShownView | 'project'>) {
+  return <Overlay {...p} project={useShownProject()} {...useShownView()} />;
 }
 
 export function Viewport() {
@@ -345,7 +347,7 @@ export function Viewport() {
       demoLoaded = true;
       const demoStyle = params.get('style') ?? undefined;
       const demoFixed = params.get('ids') === 'fixed';
-      void import('../panels/demo').then((m) => m.loadDemoProject(demoStyle, { fixedIds: demoFixed })).catch((e) => console.error('demo card failed to load', e));
+      void import('../panels/demo').then((m) => m.loadDemoProject(demoStyle, { fixedIds: demoFixed, always: true })).catch((e) => console.error('demo card failed to load', e));
     }
     return () => {
       ro.disconnect();
@@ -355,7 +357,10 @@ export function Viewport() {
     };
   }, []);
 
-  useEffect(() => engine.setProject(project), [project]);
+  useEffect(() => {
+    engine.setProject(project);
+    viewAsked();
+  }, [project]);
   // (render/heldAbove.ts, a trial: what lies above a picked piece is made while the hand rests)
   useEffect(() => heldPicked(selection), [selection]);
   useEffect(() => {
@@ -992,7 +997,7 @@ export function Viewport() {
             engine.setInteracting(true, g.ids);
           }
           if (g.stayed) s.setUi({ status: transformPlan(st().project, st().selection).message ?? '' });
-          // (the held piece trial: what lies above it is made now, at the first move, before the piece leaves its place; a click makes nothing)
+          // (the held piece trial: what lies above it is made now, at the first move, before the piece leaves its place, unless it was made at the press: a small card, Renderer.heldSoon)
           heldPressed(g.ids);
         }
         applyMove(g, { p, sx, sy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
@@ -1436,7 +1441,6 @@ export function Viewport() {
       <EngineCanvas key={canvasNo} into={canvas} />
       <LayersOnCard />
       <ShownOverlay
-        project={project}
         behindView={behindView}
         selection={selection}
         hoverId={tool === 'select' && !active ? hoverId : null}

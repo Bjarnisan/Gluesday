@@ -29,6 +29,7 @@ import type { MeetOn } from './meet';
 import { bytesOf, keeps, keptGet, keptPut, markOf } from './kept';
 import { overGroup, overJob, type OverAsk, type OverJob } from './over';
 import { memoAll, memoOn, memoTake, type Memo } from './memo';
+import { lean } from './lean';
 import { packGroup, unpackGroup, type PackedGroup } from './pack';
 import type { PressedGroup } from './pressed';
 import { jobKey, solveStrokeQuick, solveStrokeSlow, type StrokeJob, type StrokeShape } from './stroke';
@@ -43,9 +44,13 @@ const waiting = new Map<number, { key: string; done?: (s: StrokeShape | null) =>
 /** Shapes asked for and not yet sent to the worker; the newest goes first. */
 const queue: { key: string; job?: StrokeJob; over?: OverAsk | OverJob; owner?: string }[] = [], QUEUE = 200;
 /** The quick glue over pieces of the last few layers and places (quickOver). */
-const overs = new Map<string, PressedGroup>(), OVERS_KEPT = 12;
+const overs = new Map<string, Marked>(), OVERS_KEPT = 12;
+/** Glue of a whole group as it is kept: its number (PressedGroup.mark), and what gives it whole again. */
+interface Marked { mark: number; readonly value: PressedGroup }
+let marks = 0;
 function keepOver(key: string, g: PressedGroup): void {
-  overs.set(key, g);
+  const mark = ++marks, held = lean({ ...g, mark });
+  overs.set(key, { mark, get value() { return held.value; } });
   if (overs.size > OVERS_KEPT) overs.delete(overs.keys().next().value!);
 }
 let busy = false;
@@ -149,7 +154,7 @@ export function quickShape(job: StrokeJob, wait = false): StrokeShape | undefine
 export const knownShape = (job: StrokeJob): StrokeShape | undefined => slow.get(jobKey(job, 'slow')) ?? quick.get(jobKey(job));
 
 /** What each layer's glue over pieces was last seen as, and of which strokes. */
-const lastOver = new Map<string, { strokes: string; group: PressedGroup | Packed }>();
+const lastOver = new Map<string, { strokes: string; group: Marked }>();
 /**
  * The strokes' quick shapes laid over the pieces under them (over.ts): as quickShape, for the whole layer at once. While a
  * piece is dragged under the glue every place asks anew: `late` is the same strokes' last shape, shown until this one has
@@ -157,7 +162,7 @@ const lastOver = new Map<string, { strokes: string; group: PressedGroup | Packed
  * with those (`fine`): moving a piece does not change the bead itself.
  */
 export function quickOver(key: string, ask: OverAsk, wait = false, owner = '', strokes = '', fine?: () => OverJob | null): { group: PressedGroup; late?: boolean } | undefined {
-  const seen = owner ? lastOver.get(owner) : undefined, last = seen?.strokes !== strokes ? undefined : 'packed' in seen.group ? unpacked(seen.group) : seen.group;
+  const seen = owner ? lastOver.get(owner) : undefined, last = seen?.strokes !== strokes ? undefined : seen.group.value;
   // (none seen yet, but slow shapes there: glue that had settled on level ground)
   const slowly = owner && (!last || last.part.shape.by === 'slow') ? fine?.() : null;
   const group = overNow(slowly ? `fine|${key}` : key, slowly ?? ask, wait, owner);
@@ -166,16 +171,17 @@ export function quickOver(key: string, ask: OverAsk, wait = false, owner = '', s
 }
 /** This is what a layer shows (`strokes`: of which strokes). */
 export function overSeen(owner: string, strokes: string, group: PressedGroup): void {
-  // (glue that is kept anyway is held as it is kept there)
-  const kept = group.mark === undefined ? undefined : [...pressedGroups.values()].find((p) => p.mark === group.mark);
-  lastOver.delete(owner); lastOver.set(owner, { strokes, group: kept ?? group });
+  // (held as it is kept)
+  const kept = [...pressedGroups.values(), ...overs.values()].find((p) => p.mark === group.mark);
+  lastOver.delete(owner);
+  if (kept) lastOver.set(owner, { strokes, group: kept });
   if (lastOver.size > OVERS_KEPT) lastOver.delete(lastOver.keys().next().value!);
 }
 function overNow(key: string, ask: OverAsk | OverJob, wait: boolean, owner: string): PressedGroup | undefined {
   const hit = overs.get(key);
-  if (hit) return hit;
+  if (hit) return hit.value;
   const w = wait || syncDepth > 0 ? null : liveWorker();
-  if (!w) { const g = overGroup('jobs' in ask ? overJob(ask, ask.jobs.map((j) => quickShape(j, true)!)) : ask); keepOver(key, g); return g; }
+  if (!w) { const g = overGroup('jobs' in ask ? overJob(ask, ask.jobs.map((j) => quickShape(j, true)!)) : ask); keepOver(key, g); return overs.get(key)!.value; }
   if (!asked.has(key)) {
     if (owner) for (let i = queue.length - 1; i >= 0; i--) if (queue[i].owner === owner) asked.delete(queue.splice(i, 1)[0].key);
     asked.add(key); queue.push({ key, over: ask, owner });
@@ -321,12 +327,15 @@ export interface PressJob { parts: PlacedShape[]; pieces: PressPiece[]; ox: numb
 export interface PressAsk { key: string; make: () => PressJob | OverJob | null }
 const pressAsks = new Map<string, { strokes: string[]; make: () => PressJob | OverJob | null }>(), pressedGroups = new Map<string, Packed>(), PRESSED_KEPT = 12;
 /** Pressed glue as it is kept: packed (pack.ts), and whole for as long as anybody has it. */
-interface Packed { mark: number; packed: PackedGroup; whole: WeakRef<PressedGroup> | null }
-let marks = 0;
-function unpacked(p: Packed): PressedGroup {
-  let g = p.whole?.deref();
-  if (!g) (g = { ...unpackGroup(p.packed), mark: p.mark }), (p.whole = new WeakRef(g));
-  return g;
+class Packed implements Marked {
+  private whole: WeakRef<PressedGroup> | null = null;
+  readonly packed: PackedGroup;
+  constructor(readonly mark: number, g: PressedGroup) { this.packed = packGroup(g); }
+  get value(): PressedGroup {
+    let g = this.whole?.deref();
+    if (!g) (g = { ...unpackGroup(this.packed), mark: this.mark }), (this.whole = new WeakRef(g));
+    return g;
+  }
 }
 /** Every key a layer shows now. */
 const shownKeys = (): Set<string> => new Set([...shown.values()].flat());
@@ -335,7 +344,7 @@ const shownKeys = (): Set<string> => new Set([...shown.values()].flat());
  * shape: that one alone says "here" (hotSettleKey, startSettle) for glue that is gone, and the layer would show its quick press for good.
  */
 function keepPressed(key: string, g: PressedGroup): void {
-  pressedGroups.set(key, { mark: ++marks, packed: packGroup(g), whole: null });
+  pressedGroups.set(key, new Packed(++marks, g));
   if (pressedGroups.size <= PRESSED_KEPT) return;
   const inUse = shownKeys(), left = [...pressedGroups.keys()].filter((k) => k !== key && !inUse.has(k));
   for (const k of left.slice(0, Math.max(0, left.length - PRESSED_KEPT))) {
@@ -346,12 +355,12 @@ function keepPressed(key: string, g: PressedGroup): void {
 /** The pressed glue of a layer once it has come; end as liveShape: 'from' only once it has settled. */
 export function pressedLive(key: string, end: 'from' | 'to' = 'to', owner?: string): PressedGroup | undefined {
   const g = pressedGroups.get(key);
-  if (g && slow.has(key)) return end === 'to' || settled(key) >= 1 ? unpacked(g) : undefined;
+  if (g && slow.has(key)) return end === 'to' || settled(key) >= 1 ? g.value : undefined;
   // A file (hotSimSync) is drawn at its own size, and the pieces' outlines come out of that size with other points: its
   // key can differ from the one the view asked with. Nothing is worked out for a file, so it takes what the layer shows.
   if (syncDepth > 0 && owner) {
     const keys = shown.get(owner), last = keys?.[keys.length - 1], of = last === undefined ? undefined : pressedGroups.get(last);
-    if (of && slow.has(last!)) return unpacked(of);
+    if (of && slow.has(last!)) return of.value;
   }
   return undefined;
 }

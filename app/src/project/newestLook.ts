@@ -15,11 +15,15 @@ import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
 import { layoutOf } from '../render/capture/caps';
 import { cardPaperOf, resolveLook } from '../model/look';
 import { groupIndex } from '../model/groups';
+import { MEASURED_GREY_BOARD } from '../model/measuredPaper';
 import * as N from '../model/newMarks';
+import { getPaperType } from '../model/papers';
 import { finishingOf } from '../raytrace/photo/finish';
 import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
+import { blankColour, PAGE_IDS } from '../model/pages';
+import { hasSkin } from '../model/paperSides';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
 import type { Pokes } from '../model/pokes';
@@ -44,8 +48,13 @@ export const MARKS: Record<string, true | string> = {
   'Project.rimmedAs': true,
   'Project.mirroredAs': true,
   'Project.fibredAs': true,
+  'Project.measuredAs': true,
   'Project.tracedAs': true,
   'Project.foiledAs': true,
+  'Project.leggedAs': true,
+  'Project.woodAs': true,
+  'Project.backedAs': true,
+  'Project.sheenAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -61,10 +70,14 @@ export const MARKS: Record<string, true | string> = {
   'GlueParams.fitV': true,
   'CraftLayer.sewV': true,
   'CraftLayer.cordV': true,
+  'CraftLayer.cordSim': true,
   'CraftLayer.pipeV': true,
   'CraftLayer.cottonV': true,
+  'CraftLayer.furV': true,
   'CraftLayer.holeV': true,
   'CraftLayer.fitV': true,
+  'TapeLayer.flakeV': true,
+  'TapeLayer.charV': true,
   'TapeLayer.laid': true,
   'TapeLayer.laid.v': true,
   'TapeLaid.v': true,
@@ -75,11 +88,16 @@ export const MARKS: Record<string, true | string> = {
   'GlueLayer.laid.shade': true,
   'GlueLayer.laid.gel': true,
   'GlueLayer.laid.bridge': true,
+  'GlueParams.threadV': 'comes with drawV 11 (model/look.ts)',
+  'GlueLayer.laid.thread': true,
   'GlueLayer.laid.film': true,
   'GlitterLayer.metal': true,
   'TextLayer.written.e': true,
   'TextLayer.written.flow': true,
   'TextLayer.written.bite': true,
+  'AdventSettings.written.e': true,
+  'AdventSettings.written.flow': true,
+  'AdventSettings.written.bite': true,
   'StoredStroke.e': true,
   'StoredStroke.wave': true,
   'Poke.f': true,
@@ -132,6 +150,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.peels': 'a record of what was lifted',
   'LayerBase.sibling': 'who put it there',
   'Poke.b': 'which side the hole was poked from',
+  'AdventSettings.written': 'whose hand it is in',
   'TextLayer.written': 'how the person chose to write',
   'Project.popup': 'the choices of what stands in a pop-up',
   'Project.editMode': 'a choice',
@@ -177,12 +196,18 @@ const SAY = {
   fold: () => 'The fold of the card is softer, with less wear.',
   photo: () => 'Photos of the card are whiter and sharper, as a camera finishes them.',
   dust: () => 'Photos of the card show a trace of dust, as real paper does.',
+  pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
+  legs: () => 'Standing up, the card stands firmly on both its legs.',
+  backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
+  sheets: () => 'Coloured paper and grey board look as real sheets do.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
+  wood: () => 'The wooden table in photos of the card has a more natural grain.',
+  sheen: () => 'Dark paper in photos of the card shows the grey sheen of its surface.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -244,8 +269,10 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     }
   }
   if (isPiece(l) && l.drawV !== NEW_PIECE_MARKS.drawV) {
+    // (from drawV 10 on only patterned scissors cut another way, cut/seatedJoins.ts, and the threads of hot glue are others)
+    const look = resolveLook(d as Project, l as Layer), shows = l.drawV !== 10 || ['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue';
     l.drawV = NEW_PIECE_MARKS.drawV;
-    if (!written(l)) note('cut');
+    if (shows && !written(l)) note('cut');
   }
   if (l.kind === 'text' && l.clipV !== NEW_PIECE_MARKS.clipV) {
     l.clipV = NEW_PIECE_MARKS.clipV;
@@ -265,8 +292,8 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     note('sewn');
   }
   if (l.kind === 'craft' && (l.craft === 'thread' || l.craft === 'yarn')) {
-    const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'pipe' || l.yarn === 'tinsel' ? N.PIPE_MARK : {}) };
-    if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV' | 'fitV' | 'cordV' | 'pipeV'] !== v)) {
+    const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'pipe' || l.yarn === 'tinsel' ? N.PIPE_MARK : N.REST_MARK) };
+    if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV' | 'fitV' | 'cordV' | 'cordSim' | 'pipeV' | 'furV'] !== v)) {
       Object.assign(l, want);
       note('sewn');
     }
@@ -281,6 +308,13 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     l.laid = tapeLaid(l.laid.skill);
     note('tape');
   }
+  // (every strip carries it, as a new one does; only glitter tape looks different for it)
+  if (l.kind === 'tape' && l.flakeV !== N.TAPE_FLAKES) {
+    l.flakeV = N.TAPE_FLAKES;
+    if (l.tape === 'glitter') note('tape');
+  }
+  // (nothing to be seen of it, and nothing said: it counts when the strip burns from now on. One that shrank before stays as short as it is)
+  if (l.kind === 'tape' && l.charV !== NEW_PIECE_MARKS.charV) l.charV = NEW_PIECE_MARKS.charV;
   if (l.kind === 'glue' && l.laid && !l.sibling) {
     const now = { ...l.laid, ...N.glueLaid(l.glue, l.laid.skill) };
     if (Object.entries(now).some(([k, v]) => (l.laid as unknown as Record<string, unknown>)[k] !== v)) {
@@ -371,8 +405,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       if (finishingOf(d as Project)) note('photo', 'card');
     }
     if (d.dustedAs !== NEW_CARD_MARKS.dustedAs) {
+      // (the front keeps the dust it had: only the other pages get their own)
+      const had = d.dustedAs;
       d.dustedAs = NEW_CARD_MARKS.dustedAs;
-      if (dustStrength(d as Project) > 0) note('dust', 'card');
+      if (dustStrength(d as Project) > 0 && (!had || d.opening)) note(had ? 'pageDust' : 'dust', 'card');
     }
     if (d.curledAs !== NEW_CARD_MARKS.curledAs) {
       d.curledAs = NEW_CARD_MARKS.curledAs;
@@ -390,13 +426,51 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.fibredAs = NEW_CARD_MARKS.fibredAs;
       note('fibres', 'card');
     }
+    if (d.measuredAs !== NEW_CARD_MARKS.measuredAs) {
+      d.measuredAs = NEW_CARD_MARKS.measuredAs;
+      const measured = (id: string): boolean => id === 'construction' || id === 'greyboard';
+      const g = d.background;
+      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) note('sheets', 'card');
+      // (a card of grey board keeps its colour in itself: the board's own goes along, a chosen one stays)
+      if (g.paper.type === 'greyboard' && !g.paper.tint && g.color === getPaperType('greyboard').baseColor) g.color = MEASURED_GREY_BOARD;
+    }
     if (d.tracedAs !== NEW_CARD_MARKS.tracedAs) {
       d.tracedAs = NEW_CARD_MARKS.tracedAs;
       note('pencil', 'card');
     }
+    if (d.leggedAs !== NEW_CARD_MARKS.leggedAs) {
+      d.leggedAs = NEW_CARD_MARKS.leggedAs;
+      if (d.opening) note('legs', 'card');
+    }
+    if (d.backedAs !== NEW_CARD_MARKS.backedAs) {
+      d.backedAs = NEW_CARD_MARKS.backedAs;
+      if (d.opening && hasSkin(getPaperType(d.background.paper.type))) {
+        // (a page with something on it had the colour written down that an empty one had: it gets the one it has now)
+        const now = d as Project;
+        for (const page of PAGE_IDS) {
+          if (page === 'front') continue;
+          const old = blankColour(was, page), face = page === d.opening.open ? d.background : d.opening.parked[page]?.face;
+          if (face && !face.imageAssetId && face.color === old) face.color = blankColour(now, page);
+        }
+        note('backs', 'card');
+      }
+    }
     if (d.foiledAs !== NEW_CARD_MARKS.foiledAs) {
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
       if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) note('foilEdge', 'card');
+    }
+    const w = d.advent && (d.advent.written ??= {});
+    if (w && (w.e !== N.WRITTEN_EDGE || w.flow !== N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE)) {
+      Object.assign(w, { e: N.WRITTEN_EDGE, flow: N.WRITTEN_FLOW, bite: N.WRITTEN_BITE });
+      note('pens', 'advent');
+    }
+    if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
+      d.woodAs = NEW_CARD_MARKS.woodAs;
+      if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note('wood', 'card');
+    }
+    if (d.sheenAs !== NEW_CARD_MARKS.sheenAs) {
+      d.sheenAs = NEW_CARD_MARKS.sheenAs;
+      note('sheen', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;

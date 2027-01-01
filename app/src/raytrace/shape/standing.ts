@@ -11,6 +11,7 @@
  *
  * AXES. The book has y up, the tracer y down: the change is made in stand() and nowhere else.
  */
+import type { Beside } from '../../three/scene3d/photo';
 import { straightEdge } from '../../crumple/record';
 import { fbm2D } from '../../geometry/noise';
 import { PAGE_IDS, type PageId } from '../../model/pages';
@@ -33,6 +34,7 @@ import { glow, ROOM_SHARE, type Placed } from '../photo/light';
 import { tearBand } from './bare';
 import { moreOpened } from './creases';
 import { curlOf, gluedOn, type Fire } from '../../three/scene3d/burntSheet';
+import { footingOf, standsFirm } from './footing';
 import { foldCreases, foldMark, onPaper, onPicture, staysOpen, wornAt } from './foldMark';
 import { LIFE } from './life';
 import { CREST_AT, CREST_WIDE, crestDim, crushedAt, FOLD_ROUND_MM } from './rims';
@@ -230,14 +232,14 @@ function* panelOf(p: Project): Generator<void, SheetAtRest | null> {
 }
 
 /** The four pages of a folding card as flat scenes, their card replaced by the panels of the one sheet, in small parts. */
-export function* foldedCard(project: Project, given: Pages<RenderInput>, light: LightInfo): Generator<void, FoldedCard> {
+export function* foldedCard(project: Project, given: Pages<RenderInput>, light: LightInfo, beside?: Beside): Generator<void, FoldedCard> {
   const inputs = pagesOf((page) => ({ ...given[page], project: straightEdge(given[page].project) })), scenes = {} as Pages<Scene3D>;
   const heights = new Map<Project, Folds | null>();
   const size = pageSize(inputs.front.project), dents = pageDents(pagesOf((page) => inputs[page].project), project.opening!.fold, size.W, size.H);
   for (const page of PAGE_IDS) {
     const { project: p } = inputs[page];
     heights.set(p, yield* LIFE.folds(p));
-    scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true, dented: dents?.[page] });
+    scenes[page] = yield* new SceneBuilder().buildSteps(inputs[page], { light, photo: LIFE, flat: true, dented: dents?.[page], beside });
   }
   const book: Book = { ...bookFrom(pagesOf((page) => inputs[page].project), project.opening!.fold, scenes, yield* panelOf(inputs.front.project), (p) => heights.get(p) ?? null, RUN_MM), fine: true }, shape = foldShape(inputs.front.project);
   book.mark = foldMark(shape, book.fold, bookSize(book).Hc, book.t, !!project.softFold);
@@ -336,8 +338,28 @@ export interface Stood {
   place: Pages<Map3>;
 }
 
+/**
+ * Nobody leaves a card standing on a knife's edge. A foot that was cut with a wobble touches with bits of itself only; where these are too close to
+ * one line it is pressed down: what is within PRESSED mm of the table comes so much nearer to it (a share), and that is gone PRESS_FADES mm up.
+ */
+const PRESSED = 1.2, PRESS = 0.55, PRESS_FADES = 12;
+const pressed = (z: number): number => (z <= 0 || z >= PRESS_FADES ? 0 : PRESS * Math.min(z, PRESSED) * (1 - ease(Math.max(0, z - PRESSED) / (PRESS_FADES - PRESSED))));
+const needsPress = new WeakMap<FoldedCard, boolean>();
+
 /** `lampAz`: where the main lamp stands, radians, canvas axes. */
 export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz: number): Stood {
+  const stood = (press: boolean): Stood => stoodAt(project, card, shot, lampAz, press);
+  // (only a card with an outline of its own; the straight foot of any other gives way as a whole: legs.ts)
+  if (!project.leggedAs || shot.pose !== 'standing' || !card.book.rests || !card.book.rims) return stood(false);
+  const known = needsPress.get(card);
+  if (known !== undefined) return stood(known);
+  const at = stood(false), firm = standsFirm(footingOf(card.book, at.place));
+  // (asked once, at the opening it is first seen with)
+  needsPress.set(card, !firm);
+  return firm ? at : stood(true);
+}
+
+function stoodAt(project: Project, card: FoldedCard, shot: CardShot, lampAz: number, press: boolean): Stood {
   const { book: b } = card, { W, H, fold } = b, { Wc, Hc } = bookSize(b), up = shot.pose === 'standing';
   const loose = up && shot.angle === undefined ? LOOSE * (2 * (hashSeed(project.id, 'put down') / 4294967296) - 1) : 0;
   const wide = shot.pose === 'open' && shot.angle === undefined && !shot.popup ? staysOpen(foldShape(project), b.t) : 0;
@@ -450,7 +472,7 @@ export function stand(project: Project, card: FoldedCard, shot: CardShot, lampAz
     return (x, y, z, nx, ny, nz, p, o) => {
       f(x, -y, z, nx, -ny, nz, a, m);
       run(rest, a, r, true);
-      p[0] = c * r[0] - s * r[1] - x0; p[1] = -(s * r[0] + c * r[1]) - y0; p[2] = r[2] + TABLE_Z + slit(r);
+      p[0] = c * r[0] - s * r[1] - x0; p[1] = -(s * r[0] + c * r[1]) - y0; p[2] = r[2] + TABLE_Z + slit(r) - (press ? pressed(r[2]) : 0);
       run(rest, m, r, false);
       o[0] = c * r[0] - s * r[1]; o[1] = -(s * r[0] + c * r[1]); o[2] = r[2];
     };

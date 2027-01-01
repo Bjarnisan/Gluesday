@@ -3,9 +3,10 @@
  * End-to-end checks of UI craft in the real app: the look, the pointers and the paper wave when skill changes
  * (SKL-50 to SKL-69, UI-34 to UI-40).
  *
- *   node tests/ui/craft.mjs [--base http://localhost:5173] [--chrome <path to a Chromium>] [--shots <dir>] [--only looks,drawn,still,pointers,wave,drag]
+ *   node tests/ui/craft.mjs [--base http://localhost:5173] [--chrome <path to a Chromium>] [--shots <dir>] [--only looks,drawn,still,pointers,wave,drag] [--no-draw]
  *
  * Run it from app/ with the Vite dev server running. Without --chrome it uses Microsoft Edge, like the other scripts here.
+ * --no-draw: the card is not drawn. Without a graphics card its drawing takes most of the time, and the checks of the wave fail for want of pictures.
  * Prints PASS or FAIL per check; the exit code is 1 on any FAIL. --shots writes screenshots (never into the repository).
  */
 import { chromium } from 'playwright-core';
@@ -29,6 +30,11 @@ const browser = await chromium.launch(launch);
 async function open(opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...opts.context });
   const page = await ctx.newPage();
+  if (args.includes('--no-draw'))
+    await page.addInitScript(() => {
+      const g = WebGL2RenderingContext.prototype;
+      for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) { const was = g[k]; g[k] = function (...a) { if (this.canvas?.className !== 'viewport-canvas') return was.apply(this, a); }; }
+    });
   page.on('pageerror', (e) => check('no page error', false, e.message));
   // no backend, and no hot reload while someone edits files
   await page.route('**/api/**', (r) => r.fulfill({ status: 503, body: '{}' }));
@@ -37,13 +43,13 @@ async function open(opts = {}) {
   await page.waitForFunction(() => document.documentElement.dataset.textures === 'ready' && window.__store && window.__toolPrefs, null, { timeout: 45000 });
   await page.evaluate(async () => {
     const [prefs, defaults] = await Promise.all([import('/src/ui/craft/craftPrefs.ts'), import('/src/state/pieceDefaults.ts')]);
-    const css = (n) => document.documentElement.style.getPropertyValue(n);
+    const css = (n) => document.documentElement.style.getPropertyValue(n) || document.body.style.getPropertyValue(n); // (what follows a drag: on <body>)
     window.__craft = {
       pin: (s) => prefs.useCraftPrefs.getState().set({ source: s === null ? { by: 'card' } : { by: 'fixed', skill: s } }),
       size: (pointerSize) => prefs.useCraftPrefs.getState().set({ pointerSize }),
       skill: (s) => defaults.setPieceDefault('skill', s),
       css,
-      moving: () => document.getAnimations().filter((a) => a.effect?.getKeyframes().some((k) => '--craft-tilt' in k)).length,
+      moving: () => document.getAnimations().filter((a) => a.id === 'craft-wave').length,
       // every box on screen that is not the card's own overlay
       boxes: () => JSON.stringify([...document.querySelectorAll('.pk-menubar *, .toolbar *, .statusbar *, .rightpanel *')].filter((e) => !e.closest('.pk-sheet, .pk-knob')).map((e) => { const r = e.getBoundingClientRect(); return r.width ? [e.className?.baseVal ?? e.className, r.x, r.y, r.width, r.height].join() : ''; }).filter(Boolean)),
     };
@@ -130,7 +136,10 @@ async function reallyDrawn() {
   check('SKL-50 their edges are cut deeper in small hands and straight at God-like', falls('depth', at[2].depth * 0.05) && at[2].depth > at[4].depth, `${list('depth')} px`);
   check('SKL-50 panel title strips sit askew only below Weekend crafter', at[0].strips > at[1].strips && at[1].strips > 0 && at.slice(2).every((x) => x.strips === 0), list('strips'));
   check('SKL-50 the tape on the front tab follows too', falls('tape'), list('tape'));
-  check('SKL-55 Weekend crafter is given the kit its own defaults', at[2].offset === '0px' && (await page.evaluate(() => { window.__craft.pin(0.5); return ['--pk-tilt', '--pk-rough', '--pk-tape-mess'].map((n) => document.documentElement.style.getPropertyValue(n)).join(); })) === '1,1,1');
+  // (the root takes the new look half way through the wave)
+  await page.evaluate(() => window.__craft.pin(0.5));
+  await settle(page);
+  check('SKL-55 Weekend crafter is given the kit its own defaults', at[2].offset === '0px' && (await page.evaluate(() => ['--pk-tilt', '--pk-rough', '--pk-tape-mess'].map((n) => document.documentElement.style.getPropertyValue(n)).join())) === '1,1,1');
   await ctx.close();
 }
 
@@ -203,11 +212,15 @@ async function dragging() {
   const b = await slider.boundingBox();
   await page.evaluate(() => {
     window.__log = [];
-    new MutationObserver(() => {
+    const seen = new MutationObserver(() => {
       const c = window.__craft;
       window.__log.push({ t: performance.now(), live: c.css('--craft-smudge'), cut: c.css('--craft-tilt'), cursor: c.css('--craft-cursor-hand').length, moving: c.moving() });
-    }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    });
+    for (const el of [document.documentElement, document.body]) seen.observe(el, { attributes: true, attributeFilter: ['style'] });
     window.addEventListener('pointerup', () => (window.__up = performance.now()), true);
+    // (the first piece that moves; the root takes the new look half way)
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (k, o) { if (o?.id === 'craft-wave') window.__first ??= performance.now(); return animate.call(this, k, o); };
   });
   const y = b.y + b.height / 2;
   await page.mouse.move(b.x + b.width / 2, y);
@@ -219,18 +232,18 @@ async function dragging() {
   const thumb = await slider.boundingBox();
   await page.mouse.up();
   await page.waitForTimeout(1100);
-  const after = await page.evaluate(() => ({ log: window.__log, up: window.__up, moving: window.__craft.moving() }));
+  const after = await page.evaluate(() => ({ log: window.__log, up: window.__up, first: window.__first, moving: window.__craft.moving() }));
   const gaps = during.slice(1).map((x, i) => x.t - during[i].t);
   check('UI-38 only looks without a shape follow a drag', during.length > 2 && new Set(during.map((x) => x.live)).size > 2 && new Set(during.map((x) => x.cut)).size === 1 && new Set(during.map((x) => x.cursor)).size === 1 && during.every((x) => x.moving === 0), `${during.length} updates`);
   check('UI-37 at most one update per 50 ms', gaps.every((g) => g > 40), `closest ${Math.round(Math.min(...gaps))} ms`);
-  const first = after.log.find((x) => x.cut !== during[0]?.cut);
+  const first = after.first && { t: after.first };
   check('UI-37 the wave starts about 150 ms after letting go', first && first.t - after.up >= 145 && first.t - after.up < 300, first ? `${Math.round(first.t - after.up)} ms` : 'no wave');
   const now = await slider.boundingBox();
   check('UI-37 the slider in use does not move', now.x === thumb.x && now.y === thumb.y && after.moving === 0);
 
   // what an update costs the page (style work for the whole app, one live step and one full step)
   const cost = await page.evaluate(() => {
-    const root = document.documentElement;
+    const root = document.body; // (where the live ones stand: craftRuntime.ts)
     const run = (names) => { const t = []; for (let i = 0; i < 20; i++) { const t0 = performance.now(); for (const n of names) root.style.setProperty(n, String((i % 2) + 0.5)); getComputedStyle(document.querySelector('.statusbar')).color; document.body.offsetWidth; t.push(performance.now() - t0); } return t.sort((a, b) => a - b)[10]; };
     return run(['--craft-ink-mottle', '--craft-smudge', '--craft-shadow-uneven', '--craft-lift']);
   });

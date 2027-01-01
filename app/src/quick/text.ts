@@ -79,6 +79,9 @@ export const T = {
   pieces: 'Things on the card. Arrow keys go from one to the next, Enter picks.',
   picked: (what: string) => `${what}, picked. Arrow keys move it, plus and minus change the size, Escape lets go.`,
 
+  older: 'This card was made some time ago. Gluesday draws a few things better now.',
+  olderShow: 'Show me',
+
   changedTitle: 'Make a new card?',
   changedAsk: 'This makes a new card. The one you worked on is kept on the left.',
   changedYes: 'Make a new one',

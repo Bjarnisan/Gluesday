@@ -1,7 +1,7 @@
 /**
- * What a piece went through after it was cut, put on it in a piece worker: crumpled, torn on the desk (keptPiece.ts). Burnt
- * pieces go by burn/ask.ts. Going over every texel of a piece a few times held the page up for a twentieth of a second and more, for every
- * such piece of a card that opens or a page that is turned to. The worker runs the same functions, so every byte is the same; without one, or for a piece that
+ * What a piece went through on the desk, put on it in a piece worker: crumpled, torn (keptPiece.ts). What fire does goes its own way (burn/ask.ts).
+ * Going over every texel of a piece a few times held the page up for a tenth to a quarter of a second, for every such piece of a card
+ * that opens or a page that is turned to. The worker runs the same functions, so every byte is the same; without one, or for a piece that
  * cannot be sent whole, the page does it as before.
  */
 import { getPaperType } from '../model/papers';

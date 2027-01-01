@@ -34,7 +34,9 @@ export interface ToolContext {
   paper: PaperType;
   look: PieceLook;
   /** Decorative scissors: the hand shows where the snips join (CutParams.snipJoins). */
-  snipJoins?: boolean;
+  snipJoins?: true | 2;
+  /** The line goes round the subject of a photo: patterned scissors keep their pattern out of it (PieceSource.cutOut, from drawV 11). */
+  keepOut?: true;
   /** Burned edge: the fire eats in unevenly (CutParams.eaten). */
   eaten?: boolean;
   /** Burned edge: a child's scoops (CutParams.held). */

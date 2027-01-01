@@ -260,7 +260,7 @@ function follow(worker: Worker, survey: Survey, seed: number, project: Project, 
   worker.onerror = (e) => (s.failed = new Error(e.message || 'the crumple worker stopped'));
   const { w, h, solid, sight, core } = survey;
   const { paper } = project.background;
-  worker.postMessage({ do: 'story', w, h, seed, thicknessMm: paper.thicknessMm ?? getPaperType(paper.type).thicknessMm, solid, sight, core, hurry } satisfies StoryJob);
+  worker.postMessage({ do: 'story', w, h, seed, thicknessMm: paper.thicknessMm ?? getPaperType(paper.type).thicknessMm, stiffness: getPaperType(paper.type).stiffness, solid, sight, core, hurry } satisfies StoryJob);
   return s;
 }
 

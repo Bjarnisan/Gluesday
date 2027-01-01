@@ -305,7 +305,12 @@ export class GLKit {
       }
       if (KEEP_PROGRAMS && readied) this.mark();
     } else {
-      this.tryFinish(due[0]);
+      // (without the question there is no telling which are linked; the mark behind all of them says that they are: as many answers as there is time for)
+      const end = performance.now() + ASK_MS;
+      for (const p of due) {
+        this.tryFinish(p);
+        if (performance.now() > end) break;
+      }
     }
     this.schedulePoll();
   }

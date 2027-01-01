@@ -55,10 +55,10 @@ function useCardPictures(before: Project): { before: string | null; after: strin
   return made;
 }
 
-/** The button that opened the window goes with the older look: the focus moves on to the version beside it, not to nowhere. */
+/** The button that opened the window goes with the older look: the focus moves on to the version beside it (in the quick view: to the button under the card), not to nowhere. */
 const holdFocus = (): void => {
   setTimeout(() => {
-    if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.pk-version-btn')?.focus({ preventScroll: true });
+    if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('.pk-version-btn, .q-row button')?.focus({ preventScroll: true });
   }, 700);
 };
 

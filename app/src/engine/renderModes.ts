@@ -87,10 +87,10 @@ export interface EngineRenderer {
   /** Prepare without blocking; no frame is asked for before it settles. */
   warmUp?(): Promise<void>;
   /** Before warmUp() is through: when the card that `card` gives can be drawn, whole. Absent: when warmUp() is through. */
-  warmFor?(card: () => { project: Project; beside: readonly Layer[] } | null): Promise<void>;
-  /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, sheetFor). */
-  stillFor?(project: Project, beside?: readonly Layer[]): Promise<unknown>[];
-  sheetFor?(project: Project): Promise<unknown> | null;
+  warmFor?(card: () => { project: Project; beside: readonly Layer[]; S?: number } | null): Promise<void>;
+  /** What this card would have to be drawn without for now, or cannot be drawn without (Renderer.stillFor, sheetFor). `S`: zoom x dpr. */
+  stillFor?(project: Project, beside?: readonly Layer[], S?: number): Promise<unknown>[];
+  sheetFor?(project: Project, beside?: readonly Layer[], S?: number): Promise<unknown> | null;
   /** Drawing in software, programs wait for their turn (render/programSteps.ts): this card needs its own now; so does
    * this tool; somebody waits for all. */
   wantFor?(project: Project, beside?: readonly Layer[]): void;
@@ -98,6 +98,8 @@ export interface EngineRenderer {
   hurry?(): Promise<void> | null;
   /** Are some still waiting for their turn (the page out of sight, a hand at work)? Then a long warm-up is no fault. */
   takesTurns?(): boolean;
+  /** Another card was opened: what its first picture needs beside the pieces is begun. */
+  foresee?(project: Project): void;
   /** The picture on screen may be drawn by stand-ins: nothing is to be kept of it. */
   standsIn?(): boolean;
   /** What is still being made after the start, and who wants to hear when something of it has come. */
@@ -182,6 +184,8 @@ export interface RenderModeHost {
   progressChanged(): void;
   /** A hand holds something right now (Engine.setInteracting). */
   interacting?(): boolean;
+  /** Pieces of the card are still being cut and printed (LayerBuilder.isBusy). */
+  building?(): boolean;
   /** Only photos are taken with it (raytrace/photo): nothing for a view has to be made. */
   photo?: boolean;
 }

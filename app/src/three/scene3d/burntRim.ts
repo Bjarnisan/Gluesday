@@ -43,30 +43,55 @@ export function fireDistance(rings: readonly Ring[], own: (x: number, y: number)
       if (own((ax + bx) / 2, (ay + by) / 2) > BY_FIRE_MM) segs.push(ax, ay, bx, by);
     }
   if (!segs.length) return () => most;
-  // segments by the cells of `most` they touch
-  const cell = most, grid = new Map<string, number[]>();
+  // segments by the cells of `most` they touch; the cells in rows over the box of them all
+  const cell = most;
+  let left = Infinity, low = Infinity, right = -Infinity, high = -Infinity;
+  for (let k = 0; k < segs.length; k += 2) {
+    left = Math.min(left, segs[k]);
+    right = Math.max(right, segs[k]);
+    low = Math.min(low, segs[k + 1]);
+    high = Math.max(high, segs[k + 1]);
+  }
+  const I0 = Math.floor(left / cell), J0 = Math.floor(low / cell), wide = Math.floor(right / cell) - I0 + 1, tall = Math.floor(high / cell) - J0 + 1;
+  const grid: (number[] | undefined)[] = new Array(wide * tall);
   for (let k = 0; k < segs.length; k += 4) {
     const i0 = Math.floor(Math.min(segs[k], segs[k + 2]) / cell), i1 = Math.floor(Math.max(segs[k], segs[k + 2]) / cell);
     const j0 = Math.floor(Math.min(segs[k + 1], segs[k + 3]) / cell), j1 = Math.floor(Math.max(segs[k + 1], segs[k + 3]) / cell);
     for (let i = i0; i <= i1; i++)
       for (let j = j0; j <= j1; j++) {
-        const key = `${i},${j}`;
-        const l = grid.get(key);
+        const key = (j - J0) * wide + i - I0, l = grid[key];
         if (l) l.push(k);
-        else grid.set(key, [k]);
+        else grid[key] = [k];
       }
   }
+  /** The least of `d2` and what the segments of a cell are away from x, y (squared). */
+  const inCell = (l: readonly number[], x: number, y: number, d2: number): number => {
+    for (let n = 0; n < l.length; n++) {
+      const k = l[n], ax = segs[k], ay = segs[k + 1], dx = segs[k + 2] - ax, dy = segs[k + 3] - ay, l2 = dx * dx + dy * dy;
+      const t = l2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
+      const ex = ax + t * dx - x, ey = ay + t * dy - y;
+      d2 = Math.min(d2, ex * ex + ey * ey);
+    }
+    return d2;
+  };
   return (x, y) => {
+    const ci = Math.floor(x / cell), cj = Math.floor(y / cell), i0 = ci - I0, j0 = cj - J0;
+    if (!(i0 >= -1 && j0 >= -1 && i0 <= wide && j0 <= tall)) return most;
     let d2 = most * most;
-    const ci = Math.floor(x / cell), cj = Math.floor(y / cell);
-    for (let i = ci - 1; i <= ci + 1; i++)
-      for (let j = cj - 1; j <= cj + 1; j++)
-        for (const k of grid.get(`${i},${j}`) ?? []) {
-          const ax = segs[k], ay = segs[k + 1], dx = segs[k + 2] - ax, dy = segs[k + 3] - ay, l2 = dx * dx + dy * dy;
-          const t = l2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
-          const ex = ax + t * dx - x, ey = ay + t * dy - y;
-          d2 = Math.min(d2, ex * ex + ey * ey);
-        }
+    const own = i0 >= 0 && j0 >= 0 && i0 < wide && j0 < tall ? grid[j0 * wide + i0] : undefined;
+    if (own) d2 = inCell(own, x, y, d2);
+    // (how far the cells beside it are at least, a hair less for the rounding: a segment's nearest place lies in a cell that lists it, so one whose
+    // cells are all further away than what is found is not nearer)
+    const w = Math.max(0, x - ci * cell - 1e-6), e = Math.max(0, (ci + 1) * cell - x - 1e-6), s = Math.max(0, y - cj * cell - 1e-6), n = Math.max(0, (cj + 1) * cell - y - 1e-6);
+    for (let j = Math.max(0, j0 - 1); j <= j0 + 1 && j < tall; j++) {
+      const v = j < j0 ? s : j > j0 ? n : 0;
+      for (let i = Math.max(0, i0 - 1); i <= i0 + 1 && i < wide; i++) {
+        const l = grid[j * wide + i];
+        if (!l || l === own) continue;
+        const u = i < i0 ? w : i > i0 ? e : 0;
+        if (u * u + v * v < d2) d2 = inCell(l, x, y, d2);
+      }
+    }
     return Math.sqrt(d2);
   };
 }

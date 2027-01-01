@@ -120,9 +120,12 @@ export function getAssetUrl(id: ID): string | undefined {
   return e.url;
 }
 
+/** A picture is asked for that is not here: it was never in the card, or its card has just been closed. */
+export class AssetMissing extends Error {}
+
 export function getAssetBitmap(id: ID): Promise<ImageBitmap> {
   const e = entries.get(id) ?? lent.get(id);
-  if (!e) return Promise.reject(new Error(`asset ${id} missing`));
+  if (!e) return Promise.reject(new AssetMissing(`asset ${id} missing`));
   if (!e.bitmap) e.bitmap = createImageBitmap(e.blob);
   return e.bitmap;
 }
@@ -130,7 +133,7 @@ export function getAssetBitmap(id: ID): Promise<ImageBitmap> {
 /** Decodes a mask asset into one byte per pixel (uses the red channel, or alpha if the image has transparency). */
 export function getMaskData(id: ID): Promise<MaskData> {
   const e = entries.get(id) ?? lent.get(id);
-  if (!e) return Promise.reject(new Error(`mask ${id} missing`));
+  if (!e) return Promise.reject(new AssetMissing(`mask ${id} missing`));
   if (!e.mask) {
     e.mask = (async () => {
       const bmp = await getAssetBitmap(id);
@@ -146,6 +149,15 @@ export function getMaskData(id: ID): Promise<MaskData> {
     })();
   }
   return e.mask;
+}
+
+const decoded = new WeakMap<Promise<MaskData>, MaskData>();
+/** The mask if it is decoded already; if not, null, and the decoding is on its way. */
+export function peekMaskData(id: ID): MaskData | null {
+  if (!hasAsset(id)) return null;
+  const going = getMaskData(id), m = decoded.get(going);
+  if (!m) going.then((d) => decoded.set(going, d), () => {});
+  return m ?? null;
 }
 
 /** Encodes a single-channel mask into a PNG blob. */

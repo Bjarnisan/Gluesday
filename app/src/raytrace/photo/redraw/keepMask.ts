@@ -24,21 +24,25 @@ export const printedCard = (p: Project): boolean =>
   [p.background, ...Object.values(p.opening?.parked ?? {}).map((c) => (c as { background?: Project['background'] }).background)].some((b) => !!b?.imageAssetId);
 
 /** The corners of the triangles of every sheet by itself ('card': the card), nine numbers each, where they lie in the scene. */
-export function sheetTriangles(meshes: readonly RtMesh[]): Map<string, Float32Array> {
+export function* sheetTriangles(meshes: readonly RtMesh[]): Generator<void, Map<string, Float32Array>> {
   const mine = new Map<string, RtMesh[]>();
   for (const m of meshes) {
     if (m.layerId === undefined) continue;
     if (!mine.has(m.layerId)) mine.set(m.layerId, []);
     mine.get(m.layerId)!.push(m);
   }
-  return new Map(
-    [...mine].map(([id, list]) => {
-      const out = new Float32Array(list.reduce((n, m) => n + m.indices.length * 3, 0));
-      let at = 0;
-      for (const m of list) for (const i of m.indices) for (let c = 0; c < 3; c++) out[at++] = m.positions[3 * i + c];
-      return [id, out];
-    }),
-  );
+  const all = new Map<string, Float32Array>();
+  let some = 0;
+  for (const [id, list] of mine) {
+    const out = new Float32Array(list.reduce((n, m) => n + m.indices.length * 3, 0));
+    let at = 0;
+    for (const m of list) {
+      if ((some += m.indices.length) > 600000) { some = 0; yield; }
+      for (const i of m.indices) for (let c = 0; c < 3; c++) out[at++] = m.positions[3 * i + c];
+    }
+    all.set(id, out);
+  }
+  return all;
 }
 
 /** The corner as the camera sees it, in pixels; null = behind it. */
