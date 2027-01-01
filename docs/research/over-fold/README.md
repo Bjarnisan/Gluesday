@@ -7,6 +7,7 @@ after below; every piece is on the right inside page and reaches 30 to 44 mm pas
 | --- | --- |
 | `standing-inside.png` | The card half open, in 3D paper. **Look at this one first.** From the top: cord, pipe cleaner, tissue, construction paper, card stock. Tissue follows the fold, card stock spans it with a round bend. Before, cord and pipe cleaner went on through the left leaf, and paper was cut off |
 | `open.png` | The same card lying open, with a strip of clear tape as well |
+| `hole-mended.png` | **Not a photo:** the photo's own bodies close up at the fold, without light. Above standing, below open. The white wedge in the blue strip and its cure |
 | `*-before.gluesday`, `*-after.gluesday` | The same card with its fold at the side and at the top, to open and to photograph |
 
 There is no real photo here: the ray tracer needs more memory than the machine without a graphics card has. That a photo places every piece on the other leaf is held by a
