@@ -84,6 +84,20 @@ describe('a crease on a folded card', () => {
     });
   }
 
+  it('a page looked at on its own lies on its valleys, not down in the table, and its crease runs to the edge by the fold', async () => {
+    const p = card('side', true);
+    p.pinches = { v: 1, list: [{ ...p.pinches!.list[0], across: 1 }] };
+    const { W, H } = pageSize(p), sheetOf = async (q: Project) => buildScene3D(await build(q), {}).sheets.find((s) => s.kind === 'card')!;
+    for (const page of ['front', 'back', 'inside-left', 'inside-right'] as const) {
+      const now = await sheetOf(pageProject(p, page)), was = await sheetOf(pageProject(card('side', false), page)), low = (s: Sheet3D): number => { let z = Infinity; for (let i = 2; i < s.mesh.position.length; i += 3) z = Math.min(z, s.mesh.position[i]); return z; };
+      expect(low(now), page).toBeGreaterThan(low(was) - 0.02);
+      const dip = page === 'back' || page === 'inside-left', x = page === 'back' || page === 'inside-left' ? W - 0.5 : 0.5;
+      const high = (q: Sheet3D, far: number): number => { let m = dip ? Infinity : -Infinity; for (let y = -H / 2 - 4; y < -H / 2 + 4; y += 0.1) { const z = heightAt(q, far, y); if (Number.isFinite(z)) m = dip ? Math.min(m, z) : Math.max(m, z); } return m - heightAt(q, far, -H * 0.9); };
+      const by = (far: number): number => Math.abs(high(now, far) - high(was, far));
+      expect(by(x), page).toBeGreaterThan(0.75 * by(W / 2));
+    }
+  }, 120_000);
+
   it('lying open, the panel stands up there and what is glued across the crease goes with it', async () => {
     const lying = { theta: Math.PI, lag: 0, stand: 0, flip: 0 };
     const dented = await folded(card('side', true), 'side'), plain = await folded(card('side', false), 'side');

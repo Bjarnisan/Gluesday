@@ -4,8 +4,9 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { everyKind } from '../../../harness/scenes/everyKind';
+import { createCraftLayer } from '../../../craftbox/model';
 import { paperOver } from '../../../craftbox/underPaper';
-import { createCraftLayer, createShapeLayer } from '../../../model/factory';
+import { createShapeLayer } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import type { RenderInput } from '../../../render/contracts';
 import { SceneBuilder, type Scene3D } from '../../../three/scene3d';
