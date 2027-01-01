@@ -111,7 +111,7 @@ export function coherentFraction(sigmaUm: number, c: number): number {
 const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055, watercolor: 0.28 };
 
 /** Slope of the papers with a tile of their own (paperTiles.ts), RMS: crepe's folds are steep. */
-const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.1, kraft: 0.05 };
+const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.1, kraft: 0.05, felt: 0.12 };
 
 /**
  * Flocs (model/pulp.ts) in this renderer's cloud texture: all its octaves together against the strongest one, and its largest cell against the
@@ -162,7 +162,8 @@ export function paperPbr(paper: PaperType, side: PaperSide = 'front', opts: { th
   return {
     colorHex: side === 'front' ? paper.baseColor : side === 'back' ? paper.backColor : paper.coreColor,
     roughness: metal > 0 ? 0.13 : isGlitter ? 0.55 : clamp(0.92 - 0.5 * Math.pow(gloss, 0.6), 0.4, 0.95),
-    specular: side === 'wall' ? 0.35 : 0.55 + 0.45 * Math.sqrt(gloss),
+    // (felt: no face that could shine, only fibres)
+    specular: paper.id === 'felt' ? 0.08 : side === 'wall' ? 0.35 : 0.55 + 0.45 * Math.sqrt(gloss),
     metalness: metal,
     coatSigmaUm: plain || metal > 0 ? 0 : (COAT_SIGMA_UM[paper.id] ?? 0),
     coatRoughness: paper.id === 'glossy-photo' ? 0.07 : 0.16,

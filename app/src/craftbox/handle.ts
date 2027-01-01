@@ -36,6 +36,8 @@ export interface HandleLook {
   edge: [number | null, number | null];
   /** Is there a sheet to go down through? Else that leg only stands on what is there. */
   through: [boolean, boolean];
+  /** Its ends were left standing outwards (PipeHandle.endsV). */
+  endsOut?: true;
 }
 
 /** One stretch of the wire, a point every STEP mm, and two directions square to it that do not wind about it. */
@@ -133,11 +135,18 @@ function wound(o: HandleLook, leg: V3[], frame: Strand, v: P2, which: 0 | 1, han
   else first = Math.round((2 + 0.8 * R) / STEP);
   first = Math.min(most, first + Math.round((edge === null ? 1 : 2.5 + 10 * slop * rnd()) / STEP));
   // close neat turns from a sure hand; a child gets it round once
-  const turns = 0.75 + 2.4 * skill ** 4 + 0.5 * slop * rnd(), pitch = sizeMm * (1.02 + 3.4 * slop), count = Math.min(Math.round((turns * pitch) / STEP), Math.max(6, Math.floor(0.46 * n) - first));
+  const turns = 0.75 + 2.4 * skill ** 4 + 0.5 * slop * rnd(), pitch = sizeMm * (1.02 + 3.4 * slop), room = Math.max(6, Math.floor(0.46 * n) - first);
+  let count = Math.min(Math.round((turns * pitch) / STEP), room);
   const apart = TOUCH * sizeMm * (1 + 0.35 * slop * rnd());
   // it starts below the leg, for it comes from below
   const f0 = ix(first), start = Math.atan2(-frame.up[f0][2], -frame.side[f0][2]) + 0.7 * slop * (rnd() - 0.5);
   const spin = (k: number): V3 => { const q = ix(k), w = start + (hand * 2 * Math.PI * (k - first) * STEP) / pitch; return add([frame.side[q][0] * Math.cos(w), frame.side[q][1] * Math.cos(w), frame.side[q][2] * Math.cos(w)], frame.up[q], Math.sin(w)); };
+  // whoever winds it goes on until the end points away from where one takes hold: up to half a turn more, or less where there is no room
+  if (o.endsOut) {
+    const q = ix(first + count), d = gap([o.a[0], o.a[1], 0], [o.b[0], o.b[1], 0]) || 1, out = which ? 1 : -1, away: V3 = [(out * (o.b[0] - o.a[0])) / d, (out * (o.b[1] - o.a[1])) / d, 0];
+    const now = start + (hand * 2 * Math.PI * count * STEP) / pitch, more = ((hand * (Math.atan2(dot(away, frame.up[q]), dot(away, frame.side[q])) - now)) / (2 * Math.PI)) % 1, one = Math.round(pitch / STEP), plus = Math.round((((more + 1.5) % 1) - 0.5) * one);
+    count = Math.max(6, count + plus > room ? count + plus - one : count + plus);
+  }
   const mids = Array.from({ length: count + 1 }, (_, i) => [...leg[ix(first + i)]] as V3), ways = mids.map((_, i) => spin(first + i));
   const line = mids.map((m, i) => add(m, ways[i], apart * (1 - LEG_GIVES)));
   for (let k = Math.max(0, first - 10); k <= Math.min(Math.floor(0.55 * n), first + count + 10); k++) {
@@ -148,8 +157,8 @@ function wound(o: HandleLook, leg: V3[], frame: Strand, v: P2, which: 0 | 1, han
   const under: V3 = edge !== null ? [hole[0] + v[0] * side * (edge - 1.2) + hand * 0.8 * slop * R * v[1], hole[1] + v[1] * side * (edge - 1.2) - hand * 0.8 * slop * R * v[0], -0.75 * R] : [hole[0] + 0.5 * R * ways[0][0], hole[1] + 0.5 * R * ways[0][1], -1.5];
   const out: V3 = edge !== null ? [v[0] * side, v[1] * side, 0.25] : [0, 0, 1], to = line[0], run = unit(add(line[Math.min(line.length - 1, 2)], line[0], -1)), far = gap(under, to) * 0.5;
   const c1 = add(under, unit(out), far), c2 = add(to, run, -far), bend = Array.from({ length: 24 }, (_, i): V3 => { const t = i / 24; return mix(mix(mix(under, c1, t), mix(c1, c2, t), t), mix(mix(c1, c2, t), mix(c2, to, t), t), t); });
-  // what is left over stands off
-  const tail: V3[] = [], e = line[line.length - 1], along = unit(add(e, line[Math.max(0, line.length - 3)], -1)), away = ways[count], long = Math.min(1.8 + (6 + 20 * slop) * slop ** 0.35 * (0.6 + 0.8 * rnd()), 0.1 * n * STEP), off = 0.4 + 2.5 * Math.min(1, 1.6 * slop), droop = (rnd() - 0.6) * 0.5;
+  // what is left over stands off (outwards it is cut shorter and pressed on a little: in full it stood up like a horn)
+  const tail: V3[] = [], e = line[line.length - 1], along = unit(add(e, line[Math.max(0, line.length - 3)], -1)), away = ways[count], long = Math.min(1.8 + (6 + 20 * slop) * slop ** 0.35 * (0.6 + 0.8 * rnd()), 0.1 * n * STEP) * (o.endsOut ? 0.5 : 1), off = (0.4 + 2.5 * Math.min(1, 1.6 * slop)) * (o.endsOut ? 0.5 : 1), droop = (rnd() - 0.6) * 0.5;
   let p = e;
   for (let i = 1; i <= Math.ceil(long / STEP); i++) {
     const t = Math.min(1, (i * STEP) / (0.55 * sizeMm));

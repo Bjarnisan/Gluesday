@@ -9,8 +9,27 @@ import type { Spot } from './lighting';
 /** World mm: x0, y0, z0, x1, y1, z1. */
 export type Box = [number, number, number, number, number, number];
 
+/**
+ * As much of a card as changedBoxes reads. A sum is kept long after its card (that of another size, of the glare), and kept with all of it, it held
+ * the pictures of every piece of an earlier card: up to a gigabyte on a full one.
+ */
+export type Seen = Pick<Scene3D, 'widthMm' | 'heightMm' | 'cardThicknessMm' | 'topMm' | 'roomMm' | 'table' | 'flatGlow' | 'leaves' | 'cracks' | 'lights' | 'ambientSh' | 'rig' | 'camera' | 'solids'> & {
+  sheets: Pick<Scene3D['sheets'][number], 'id' | 'mesh' | 'meshVersion' | 'materialVersion' | 'castsShadow'>[];
+  inks: (Pick<Scene3D['inks'][number], 'id' | 'sheet' | 'above' | 'toUv' | 'opacity' | 'under'> & { piece: { version: string } })[];
+};
+export function seenOf(s: Scene3D): Seen {
+  const { widthMm, heightMm, cardThicknessMm, topMm, roomMm, table, flatGlow, leaves, cracks, lights, ambientSh, rig, camera, solids } = s;
+  return {
+    widthMm, heightMm, cardThicknessMm, topMm, roomMm, table, flatGlow, leaves, cracks, lights, ambientSh, rig, camera, solids,
+    sheets: s.sheets.map(({ id, mesh, meshVersion, materialVersion, castsShadow }) => ({ id, mesh, meshVersion, materialVersion, castsShadow })),
+    inks: s.inks.map(({ id, sheet, above, toUv, opacity, under, piece }) => ({ id, sheet, above, toUv, opacity, under, piece: { version: piece.version } })),
+  };
+}
+
+const boxes = new WeakMap<ArrayLike<number> & object, Box>();
 function boxOf(m: Pick<Mesh3D, 'position'>): Box | null {
-  const p = m.position;
+  const p = m.position, had = boxes.get(p);
+  if (had) return had;
   if (!p.length) return null;
   const b: Box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i += 3)
@@ -18,6 +37,7 @@ function boxOf(m: Pick<Mesh3D, 'position'>): Box | null {
       if (p[i + c] < b[c]) b[c] = p[i + c];
       if (p[i + c] > b[c + 3]) b[c + 3] = p[i + c];
     }
+  boxes.set(p, b);
   return b;
 }
 
@@ -28,20 +48,23 @@ const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) =
  * same ones (another index), all of both. Empty: the very same mesh.
  */
 export function changedParts(a: Mesh3D, b: Mesh3D): Box[] {
-  const had = known.get(b);
-  if (had?.of.deref() === a) return had.parts;
+  const all = known.get(b) ?? [], had = all.find((q) => q.of.deref() === a);
+  if (had) return had.parts;
   const parts = partsOf(a, b);
-  known.set(b, { of: new WeakRef(a), parts });
+  known.set(b, [...all.filter((q) => q.of.deref()), { of: new WeakRef(a), parts }]);
   return parts;
 }
 /** What was found between two meshes, by the later one: looked for ahead (changedAhead), it is there when the picture asks. (Neither mesh is ever written to.) */
-const known = new WeakMap<Mesh3D, { of: WeakRef<Mesh3D>; parts: Box[] }>();
+const known = new WeakMap<Mesh3D, { of: WeakRef<Mesh3D>; parts: Box[] }[]>();
 /** What changedBoxes will look through mesh by mesh, one a step, for a card that is not in the picture yet. */
-export function* changedAhead(was: Scene3D, now: Scene3D): Generator<void, void> {
-  const before = new Map([...was.sheets, ...was.solids].map((q) => [q.id, q]));
+export function* changedAhead(was: Seen, now: Scene3D): Generator<void, void> {
+  const before = new Map<string, Seen['sheets'][number] | Seen['solids'][number]>([...was.sheets, ...was.solids].map((q) => [q.id, q]));
   for (const b of [...now.sheets, ...now.solids]) {
     const a = before.get(b.id);
-    if (a && a.meshVersion !== b.meshVersion) yield void changedParts(a.mesh as Mesh3D, b.mesh as Mesh3D);
+    if (!a || a.mesh === b.mesh) continue;
+    // (what was painted anew counts with all of it)
+    if ('materialVersion' in a && 'materialVersion' in b && a.materialVersion !== b.materialVersion) yield void (boxOf(a.mesh), boxOf(b.mesh));
+    else if (a.meshVersion !== b.meshVersion) yield void changedParts(a.mesh as Mesh3D, b.mesh as Mesh3D);
   }
 }
 function partsOf(a: Mesh3D, b: Mesh3D): Box[] {
@@ -102,7 +125,7 @@ export function sameMesh(a: object, b: object): boolean {
  * (glue moves its own a little). Null: more than that differs (the lights, the card, the order of what is drawn), and the whole
  * sum is drawn again.
  */
-export function changedBoxes(was: Scene3D, now: Scene3D, wasLooks?: ReadonlyMap<string, string>, looks?: ReadonlyMap<string, string>): { box: Box; out: number }[] | null {
+export function changedBoxes(was: Seen, now: Seen, wasLooks?: ReadonlyMap<string, string>, looks?: ReadonlyMap<string, string>): { box: Box; out: number }[] | null {
   for (const k of ['widthMm', 'heightMm', 'cardThicknessMm', 'topMm', 'roomMm', 'table', 'flatGlow'] as const) if (was[k] !== now[k]) return null;
   if (was.leaves || now.leaves || was.cracks || now.cracks) return null;
   if (!same(was.lights, now.lights) || !same([...was.ambientSh], [...now.ambientSh]) || !same(was.rig, now.rig) || !same(was.camera, now.camera)) return null;
@@ -127,7 +150,7 @@ export function changedBoxes(was: Scene3D, now: Scene3D, wasLooks?: ReadonlyMap<
     else if (a.meshVersion !== b.meshVersion) part(a.mesh as Mesh3D, b.mesh as Mesh3D, true);
   });
   // (what is drawn on a sheet: where that sheet is, then and now)
-  const inks = (s: Scene3D) => new Map(s.inks.map((q) => [q.id, JSON.stringify([q.sheet, q.above, q.piece.version, q.toUv, q.opacity, q.under])]));
+  const inks = (s: Seen) => new Map(s.inks.map((q) => [q.id, JSON.stringify([q.sheet, q.above, q.piece.version, q.toUv, q.opacity, q.under])]));
   const a = inks(was), b = inks(now);
   for (const id of new Set([...a.keys(), ...b.keys()])) {
     if (a.get(id) === b.get(id)) continue;

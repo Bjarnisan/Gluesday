@@ -451,17 +451,17 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) glue.pressing = Math.min(1, Math.max(0, v));
     else delete glue.pressing;
   }
-  // the mark of paint that waves its sheet, on a hand-drawn stroke: any other value is dropped (= painted before: flat)
   // the mark of the hand that writes now (flow.ts): any other value is dropped (= written as before)
   if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1 && l.written.flow !== 2) delete l.written.flow;
   // (and of writing that takes hold of its sheet: absent = drawn as before, the same on every sheet)
   if (isObj(l.written) && l.written.bite !== undefined && l.written.bite !== 1) delete l.written.bite;
   // (whose handwriting: one this version does not know is written as the one there was before)
   if (isObj(l.written) && l.written.hand !== undefined && !isHand(l.written.hand)) delete l.written.hand;
+  // (the mark of paint that waves its sheet, on a hand-drawn stroke: any other value is dropped (= painted before: flat))
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
   if ('edgeV' in l && ((l as { kind?: string }).kind !== 'tape' || (l as { edgeV?: unknown }).edgeV !== 1)) delete (l as { edgeV?: unknown }).edgeV;
   if ('flakeV' in l && ((l as { kind?: string }).kind !== 'tape' || (l as { flakeV?: unknown }).flakeV !== 2)) delete (l as { flakeV?: unknown }).flakeV;
-  if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
+  if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2 && l.handV !== 3) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
   // (the letter height a line had before a wider font made it smaller, fonts/fitFont.ts: kept only while it can be right)
   if (l.fontFit !== undefined) {
@@ -609,11 +609,11 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.rimmedAs;
   if (json.rimmedAs === 1) p.rimmedAs = 1;
   delete p.mirroredAs;
-  if (json.mirroredAs === 1) p.mirroredAs = 1;
+  if (json.mirroredAs === 1 || json.mirroredAs === 2) p.mirroredAs = json.mirroredAs;
   delete p.fibredAs;
   if (json.fibredAs === 1) p.fibredAs = 1;
   delete p.measuredAs;
-  if (json.measuredAs === 1) p.measuredAs = 1;
+  if (json.measuredAs === 1 || json.measuredAs === 2) p.measuredAs = json.measuredAs;
   delete p.tracedAs;
   if (json.tracedAs === 1) p.tracedAs = 1;
   delete p.foiledAs;
@@ -903,7 +903,7 @@ function sanitizeCraft(l: CraftLayer): void {
   if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;
   if (l.cottonV !== undefined && (l.craft !== 'cotton' || l.cottonV !== 2)) delete l.cottonV;
-  if (l.bodyV !== undefined && ((l.craft !== 'eyes' && l.craft !== 'pompom' && (l.craft !== 'yarn' || l.yarn !== 'tinsel')) || l.bodyV !== 1)) delete l.bodyV;
+  if (l.bodyV !== undefined && ((l.craft !== 'eyes' && l.craft !== 'pompom' && (l.craft !== 'yarn' || l.yarn !== 'tinsel')) || (l.bodyV !== 1 && (l.craft !== 'eyes' || l.bodyV !== 2)))) delete l.bodyV;
   if (l.furV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.furV !== 1)) delete l.furV;
   if (l.stemV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.stemV !== 1)) delete l.stemV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
@@ -914,7 +914,7 @@ function sanitizeCraft(l: CraftLayer): void {
   const h = l.handle;
   if (h !== undefined) {
     if (!isPipe(l.yarn) || !isObj(h)) delete l.handle;
-    else l.handle = { heightMm: Math.min(HANDLE_MM.max, Math.max(HANDLE_MM.min, num(h.heightMm, 40))), lean: Math.min(LEAN_MAX, Math.max(-LEAN_MAX, num(h.lean, 40))), ends: h.ends === 'flat' ? 'flat' : 'twisted', ...(Array.isArray(h.holes) && h.holes.some(Number.isFinite) ? { holes: h.holes.filter(Number.isFinite).slice(0, 8).map((n) => n >>> 0) } : {}) };
+    else l.handle = { heightMm: Math.min(HANDLE_MM.max, Math.max(HANDLE_MM.min, num(h.heightMm, 40))), lean: Math.min(LEAN_MAX, Math.max(-LEAN_MAX, num(h.lean, 40))), ends: h.ends === 'flat' ? 'flat' : 'twisted', ...(h.endsV === 1 ? { endsV: 1 as const } : {}), ...(Array.isArray(h.holes) && h.holes.some(Number.isFinite) ? { holes: h.holes.filter(Number.isFinite).slice(0, 8).map((n) => n >>> 0) } : {}) };
   }
   if (l.craft === 'pompom') l.pom = l.pom === 'fluffy' ? 'fluffy' : 'tinsel';
   else delete l.pom;

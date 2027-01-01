@@ -416,7 +416,7 @@ export class RayTracer {
         scn.set([s.x / PAGE, s.y / PAGE, t.width / PAGE, t.height / PAGE], o + 4);
       }
       scnI[o + 8] = t ? slots[m.texture!].page : -1;
-      scn.set([m.thicknessMm, m.roughness, m.f0, m.paper?.own ? -8 - (m.paper.grain ?? 0) : m.tooth, m.metal ?? 0, m.netColor ? 1 : 0, !m.paper ? 0 : m.paper.own ? SHARED_LAYERS + 1 + 2 * [...this.owns.keys()].indexOf(m.paper.own) + (drawnOnce(m.paper.own) ? 0.25 : 0) + (warmSpecks(m.paper.own) ? 0.5 : feltTone(m.paper.own) ? 0.0625 : 0) : 1], o + 9);
+      scn.set([m.thicknessMm, m.roughness, m.f0, m.paper?.own ? -8 - (m.paper.grain ?? 0) : m.tooth, m.metal ?? 0, m.netColor ? 1 : 0, !m.paper ? 0 : m.paper.own ? SHARED_LAYERS + 1 + 2 * [...this.owns.keys()].indexOf(m.paper.own) + (drawnOnce(m.paper.own) ? 0.25 : 0) + (warmSpecks(m.paper.own) ? 0.5 : feltTone(m.paper.own) && m.paper.own !== 'felt' ? 0.0625 : 0) : 1], o + 9);
       const p = m.paper;
       if (p) scn.set([p.fibre.tileMm, p.fibre.slope, p.fibre.diffuse, p.fibre.cv, p.tooth.tileMm, p.tooth.slope, p.tooth.diffuse, p.crumple.slope,
         p.own ? p.ownTone ?? 1 : p.form.tileMm, p.form.mottleCv, p.form.blotchCv, p.form.glossMottle, p.lightFibres, p.darkFlecks, p.specks ?? 0, p.crumple.tileMm, ...(p.lain ?? p.fleckTint), p.seed], o + 16);
@@ -431,7 +431,7 @@ export class RayTracer {
       const i = m.print, c = m.coat;
       if (i) scn.set([i.absorption, i.floor, i.cellMm, i.dotGain, ...i.sheet, { ink: 1, photocopy: 2, screen: i.riso ? 4 : 3 }[i.kind]], o + 36);
       if (c) scn.set([c.sigmaUm, c.alpha, c.peelSlope, c.peelTileMm], o + 44);
-      scn.set([m.flakeMm || -(c?.smudge ?? 0), p?.cavity ?? m.grain ?? 0, m.mirrors ? -1 : m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
+      scn.set([m.flakeMm || -(c?.smudge ?? 0), p?.cavity ?? m.grain ?? 0, m.mirrors ? -m.mirrors : m.dome ?? 0, c?.waveSlope ?? 0], o + 48);
       // (behind.w: -2 = the same as this side, -1 = a plain colour, else the page of its picture)
       const h = m.behind, ht = h?.texture;
       scn.set(h ? [...h.color, ht === undefined ? -1 : slots[ht].page] : [0, 0, 0, -2], o + 52);

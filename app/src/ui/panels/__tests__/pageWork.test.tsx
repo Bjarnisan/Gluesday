@@ -139,6 +139,40 @@ describe('a crowded card: what is drawn anew in the list and the panel', () => {
     expect(row(held)).toBe(1);
   });
 
+  it('every piece burnt at once: no row (the picture in it is told of the new piece when that is built)', async () => {
+    const burn = { v: 1 } as unknown as Layer['burn'];
+    await count(() => st().updateProject((p) => void p.layers.forEach((l) => void (l.burn = burn)), { label: 'Burn' }));
+    expect(st().project.layers.every((l) => l.burn === burn)).toBe(true);
+    expect(page.rows).toEqual([]);
+  });
+
+  it('a piece more, and undone: only its own row, though every row now has another place among them', async () => {
+    const { listViewOf } = await import('../listView'); // (not before the page is there)
+    const places = (): Map<string, [string | null, string | null]> => {
+      const nodes = page.find((q) => 'data-node-id' in q) as unknown as { getAttribute(k: string): string | null }[];
+      return new Map(nodes.map((n) => [n.getAttribute('data-node-id')!, [n.getAttribute('aria-posinset'), n.getAttribute('aria-setsize')]]));
+    };
+    // (the last row drawn whole is pushed out of sight, and comes back: that one is drawn, as a slip and as itself)
+    const far = (): unknown[] => page.find((p) => p.className === 'lp-far').map((n) => page.propsOf(n)['data-node-id']);
+    const before = far();
+    await count(() => st().addLayer({ ...(st().project.layers.find((l) => l.id === TOP) as Layer), id: 'one more' } as Layer, { select: false }));
+    const pushed = far().filter((id) => !before.includes(id));
+    expect(pushed.length).toBeLessThanOrEqual(1);
+    expect([...page.rows].sort()).toEqual(['one more', ...pushed].sort());
+    const told = places(), rows = listViewOf(st().project).rows;
+    expect(rows.length).toBeGreaterThan(150);
+    for (const r of rows) expect(told.get(r.id), r.id).toEqual([`${r.posInSet}`, `${r.setSize}`]);
+    zero();
+    await act(async () => {
+      st().undo();
+      // (what was pushed comes back when the one that left has gone)
+      await new Promise((ok) => setTimeout(ok, 400));
+    });
+    expect(page.rows).toEqual(pushed);
+    expect(far()).toEqual(before);
+    for (const r of listViewOf(st().project).rows) expect(places().get(r.id), r.id).toEqual([`${r.posInSet}`, `${r.setSize}`]);
+  });
+
   it('a group closed: its own row, and the list twice (at once, and when what left has gone)', async () => {
     zero();
     await act(async () => {
