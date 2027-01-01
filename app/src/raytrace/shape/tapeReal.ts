@@ -7,6 +7,7 @@ import { fbm2D } from '../../geometry/noise';
 import { srgbToLinear } from '../../three/scene3d';
 import { toSrgb } from '../../three/render/mixing';
 import type { RtFilm } from '../films';
+import { CREPE_PALE } from '../matter/clear';
 import { FLAT } from '../skin';
 
 /** Clear tape: how far in from its outline the edge line reaches, mm, how far its skin leans there, and how opaque it is at least. */
@@ -93,3 +94,26 @@ function satin(film: RtFilm, widthMm: number, seed: number): RtFilm {
   }
   return { ...film, tex: { ...film.tex, data: tex }, ...(skin && tilt ? { skin: { ...skin, data: tilt } } : {}) };
 }
+
+/** Under this share of the light an unburnt strip gives back it is burnt, and from here on it only begins to be. */
+const BURNT = 0.65, SOUND = 0.9;
+/**
+ * Burnt masking tape. The shader takes some of the hue of creped paper (matter/clear.ts CREPE_PALE), which is right for the pale tape, but it made the brown of
+ * a scorched strip grey: here that much is put into the colour beforehand, where it is darker than the tape was. `tape`: its colour, linear.
+ */
+export function browned(film: RtFilm, tape: readonly number[]): RtFilm {
+  const { data: from } = film.tex, to = new Uint8Array(from), whole = light(tape[0], tape[1], tape[2]);
+  for (let i = 0; i < from.length; i += 4) {
+    const a = from[i + 3] / 255;
+    if (!a) continue;
+    // (times the opacity, as it is stored)
+    const r = LIN[from[i]], g = LIN[from[i + 1]], b = LIN[from[i + 2]], l = light(r, g, b), much = Math.min(1, Math.max(0, (SOUND - l / a / whole) / (SOUND - BURNT)));
+    if (!much) continue;
+    const back = (v: number): number => byte(v + (Math.max(0, (v - CREPE_PALE * l) / (1 - CREPE_PALE)) - v) * much);
+    to[i] = back(r);
+    to[i + 1] = back(g);
+    to[i + 2] = back(b);
+  }
+  return { ...film, tex: { ...film.tex, data: to } };
+}
+const light = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;

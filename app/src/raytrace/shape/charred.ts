@@ -12,7 +12,7 @@ import type { RtFilm } from '../films';
 import type { RtMesh, RtTexture, V3 } from '../scene';
 import type { Mesh3D, Scene3D, Sheet3D } from '../../three/scene3d/types';
 import { PEELS_ID } from '../../three/scene3d/ids';
-import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, RIM_SHARE, leftAt, thinned, thinSteps, THINS_MM, type Curl, type Fire } from '../../three/scene3d/burntSheet';
+import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, marksOver, RIM_SHARE, leftAt, thinned, thinSteps, THINS_MM, type Curl, type Fire } from '../../three/scene3d/burntSheet';
 import { toSrgb } from '../../three/render/srgb';
 import { finish } from '../../util/steps';
 
@@ -265,7 +265,7 @@ export function* edgeMarksSteps(face: RtMesh, fire: Fire, under: ReturnType<type
 export const liftKey = (s: Pick<Sheet3D, 'id' | 'meshVersion'>): string => `edge ${s.id} ${s.meshVersion}`;
 
 /** The bend of a card that lies flat on something (a folded card knows its own: standing.ts). */
-const lyingCurl = (sc: Scene3D, card: Sheet3D, fire: Fire): Curl | null => curlOf(fire, sc.widthMm, sc.heightMm, gluedOn(sc), true, `lies ${sc.version}`);
+const lyingCurl = (sc: Scene3D, card: Sheet3D, fire: Fire): Generator<void, Curl | null> => curlSteps(fire, sc.widthMm, sc.heightMm, gluedOn(sc), true, `lies ${sc.version}`);
 
 /**
  * The scene with its card, and the films on it, thin and bent at the rim of every burnt hole; and every sheet that was cut with fire thin at its edge.
@@ -277,7 +277,7 @@ export const thinBurnt = (sc: Scene3D): Scene3D => finish(thinBurntSteps(sc));
 export function* thinBurntSteps(sc: Scene3D, made?: (s: Sheet3D) => Generator<void, Mesh3D | null>): Generator<void, Scene3D> {
   const card = sc.sheets.find((s) => s.kind === 'card'), fire = card?.material.charred;
   if (!sc.sheets.some((s) => s.material.charred)) return sc;
-  const bent = card && fire ? (card.material.curl !== undefined ? card.material.curl : lyingCurl(sc, card, fire)) : null;
+  const bent = card && fire ? (card.material.curl !== undefined ? card.material.curl : yield* lyingCurl(sc, card, fire)) : null;
   // (the card's own burnt edge lifts from the table besides)
   const own_ = card?.material.freshEdge && card.material.burntEdge && card.material.curl === undefined ? edgeLift(card.material.burntEdge, boxOf(card.mesh), RIM_LIFT.card, `edge ${sc.version}`, gluedOn(sc)) : null;
   const curl: Curl | null = own_ ? { key: `${bent?.key}|${own_.key}`, at: (x, y) => Math.max(bent?.at(x, y) ?? 0, own_.at(x, y)) } : bent;

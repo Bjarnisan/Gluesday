@@ -110,6 +110,10 @@ export const EngineStatusOverlay = memo(function EngineStatusOverlay({ quiet = f
   const next = pending ?? (switching ? mode : null);
   const coming = useDebounced(!!next && (!s.warming || switching), 260, 0);
   const notYet = notReadyYet(useStore((u) => u.ui.tool), s.coming);
+  const inHand = notYet?.icon === 'tape' || notYet?.icon === 'glue' ? notYet.icon : null;
+  useEffect(() => {
+    if (inHand) engine.wantTool(inHand);
+  }, [inHand]);
   // fade the warm-up note out instead of popping it away
   const [leaving, setLeaving] = useState(false);
   const wasWarming = useRef(false);

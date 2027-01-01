@@ -313,6 +313,60 @@ describe('programs made ahead', () => {
     }
   });
 
+  it('what nobody waits for comes a few at a time with a rest between, and only one that is wanted jumps ahead', async () => {
+    const { kit, log, second } = await started();
+    for (const n of ['a', 'b', 'c', 'd', 'e']) void kit.programAsync(n, 'v', n, true);
+    const links = () => log.filter((l) => /^second \d+: link/.test(l)).map((l) => l.slice(-1)).join('');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(links()).toBe('ab');
+    const e = kit.programAsync('e', 'v', 'e');
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(links()).toBe('abe');
+    second[1].ready();
+    await vi.advanceTimersByTimeAsync(200);
+    expect((await e).name).toBe('e');
+    expect(links()).toBe('abe');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(links()).toBe('abecd');
+  });
+
+  it('out of sight nothing is begun ahead; what somebody waits for is', async () => {
+    const { kit, second } = await started();
+    Object.assign(document, { visibilityState: 'hidden' });
+    void kit.programAsync('later', 'v', 'later', true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(second).toHaveLength(0);
+    void kit.programAsync('now', 'v', 'now');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(second).toHaveLength(1);
+    Object.assign(document, { visibilityState: 'visible' });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(second).toHaveLength(2);
+  });
+
+  it('once the page is being left nothing is handed over or asked, wanted or not; it goes on if the page comes back', async () => {
+    vi.resetModules();
+    const on = new Map<string, () => void>();
+    vi.stubGlobal('window', { addEventListener: (k: string, f: () => void) => on.set(k, f) });
+    const fresh = (await import('../glkit')).GLKit;
+    const log: string[] = [], own = fakeGl(log, 'own'), kit = new fresh(own.gl);
+    const first = kit.programAsync('start', 'v', 'start');
+    on.get('pagehide')!();
+    own.ready();
+    const n = own.asked.length, start = vi.fn();
+    void first.then(start);
+    void kit.programAsync('more', 'v', 'more');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(log.filter((l) => l.includes('link'))).toEqual(['own: link start']);
+    expect(own.asked).toHaveLength(n);
+    expect(start).not.toHaveBeenCalled();
+    on.get('pageshow')!();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(log.filter((l) => l.includes('link'))).toEqual(['own: link start', 'own: link more']);
+    expect(start).toHaveBeenCalled();
+  });
+
   it('no second canvas to be had: our own context makes it', async () => {
     const done = vi.fn();
     void new ProgramsAhead(() => { throw new Error('not asked'); }, () => null).make('a', 'v', 'f').then(done);

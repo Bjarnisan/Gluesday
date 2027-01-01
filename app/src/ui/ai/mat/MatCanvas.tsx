@@ -505,7 +505,7 @@ export const MatCanvas = forwardRef<MatCanvasHandle, Props>(function MatCanvas(p
       g.font = `bold ${13 * px}px sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(String(i + 1), mk.x, mk.y + 0.5 * px);
+      g.fillText(String(d.numberOf(i)), mk.x, mk.y + 0.5 * px);
     });
 
     // what a click under the mouse would select: a light dashed outline over a dark one (seen on light and dark photos)

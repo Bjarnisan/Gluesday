@@ -9,13 +9,14 @@
  */
 import { edgeFire, FIRE_MM } from './edgeFire';
 import { PEELS_ID } from './ids';
+import { hexLinear, srgbToLinear } from './linear';
 import { handSkill } from '../../model/tasks';
 import { rimShare, rimWander } from '../../model/rimWander';
 import type { BuiltPiece } from '../../build/types';
 import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
-import { fireOf, decodeBurn, hasHoles, sampleBurn } from '../../model/burn';
+import { fireOf, decodeBurn, hasHoles, sampleBurn, type BurnMap } from '../../model/burn';
 import { cardHoles } from '../../holes/drawn';
 import { cutAway, distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
 import { ownEdgeAt } from '../../build/ownTear';
@@ -55,7 +56,9 @@ import { finish } from '../../util/steps';
 import type { SheetFolds } from '../../sheet/folds';
 import type { CreaseEdge } from '../../crumple/edge';
 import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
+import { foldShadows, ridgesOf } from '../foldShadows';
 import { paintSwell, type PaintSwell } from '../../spill/paintRelief';
+import { KeptFew } from './keptFew';
 import { bendRadiusMm, CELL_MM, clearOf, covered, type Covered, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
 import { askHotGlue, dropHotGlue, glueSolidsSteps, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
@@ -65,7 +68,7 @@ import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
-import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
+import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Beside, Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -148,13 +151,7 @@ const STICKER_MM = 0.08;
 const SHAPED: ReadonlySet<string> = new Set<LayerKind>(['image', 'text', 'shape', 'tape', 'glue', 'glitter']);
 const TAPE_MM: Record<string, number> = { clear: 0.05, masking: 0.13, washi: 0.08, duct: 0.25, electrical: 0.15, glitter: 0.12 };
 
-export const srgbToLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-export function hexLinear(hex: string): RGB3 {
-  const h = hex.replace('#', '');
-  const s = h.length === 3 ? h.replace(/./g, '$&$&') : h;
-  const n = parseInt(s.slice(0, 6), 16) || 0;
-  return [srgbToLinear(((n >> 16) & 255) / 255), srgbToLinear(((n >> 8) & 255) / 255), srgbToLinear((n & 255) / 255)];
-}
+export { hexLinear, srgbToLinear } from './linear';
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -485,6 +482,9 @@ export interface SceneOptions {
   dented?: { key: string; near(x: number, y: number): boolean };
   /** For a view that draws again: hot glue is worked out off the page, as it was until that has come (GlueSite.later). */
   later?(until: Promise<unknown>): void;
+  /** This is a picture of its own of layers that are on screen elsewhere too, with other things round them (popup/scene.ts): its hot glue is
+   *  worked out and settles under this name, or the two would each take the other's away. */
+  whose?: string;
   /** (photo) Workers that settle the sheets: those that do not lie on each other then go side by side (abreast.ts). The same scene. */
   beside?: Beside;
 }
@@ -496,6 +496,15 @@ const SAG_MM = 0.8, SAG_AT_MM = 40;
 
 /** The card's sheet (sheet/card.ts) is asked for its height this far apart, mm: its narrowest fold is some 13 mm wide. */
 const SHEET_STEP_MM = 2;
+
+/** The layers of a card that are seen, and how large they lie there, for what asks for their glue ahead of a build. */
+export function* glueSites(input: RenderInput): Generator<{ input: RenderInput; rl: RenderLayer; mmPer: number }, void> {
+  for (const rl of input.layers) {
+    if ((rl.layer.opacity ?? 1) <= 0.001) continue;
+    const F = frameOf(rl.layerMatrix, input.project.canvas.dpi / 25.4);
+    if (F.sx > 0 && F.sy > 0) yield { input, rl, mmPer: Math.sqrt(F.sx * F.sy) };
+  }
+}
 
 export class SceneBuilder {
   /** A card that fire burnt through: all that is left of it. `bare`: nothing lies under it. */
@@ -555,17 +564,13 @@ export class SceneBuilder {
   /** Asks for the hot glue of this card ahead of building it with `later`. When there is more to wait for; null: it is all there. */
   hotGlue(input: RenderInput): Promise<unknown> | null {
     let wait: Promise<unknown> | null = null;
-    for (const rl of input.layers) {
-      if ((rl.layer.opacity ?? 1) <= 0.001) continue;
-      const F = frameOf(rl.layerMatrix, input.project.canvas.dpi / 25.4);
-      if (F.sx > 0 && F.sy > 0) askHotGlue({ input, rl, mmPer: Math.sqrt(F.sx * F.sy) }, (until) => (wait = until));
-    }
+    for (const site of glueSites(input)) askHotGlue(site, (until) => (wait = until));
     return wait;
   }
 
   /** What hotGlue(input) asked for is not wanted any more. */
-  dropHotGlue(input: RenderInput): void {
-    dropHotGlue(input);
+  dropHotGlue(input: RenderInput, whose?: string): void {
+    dropHotGlue(input, whose);
   }
 
   build(input: RenderInput, opts: SceneOptions = {}): Scene3D {
@@ -578,8 +583,8 @@ export class SceneBuilder {
 
   /** What a build has in hand while it lays one sheet down. */
   private hand() {
-    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this;
-    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size };
+    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest } = this;
+    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest };
   }
   /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
   private *pause(): Generator<void, void> {
@@ -640,6 +645,7 @@ export class SceneBuilder {
     const rim = (this.rim = rimOf(project)), room = 2 + Math.ceil((beyondCard(project)?.px ?? 0) / ppm);
     this.air = hasHoles(project.burn) ? { key: `air|${hashSeed(project.burn!.data)}|${rim?.key ?? ''}`, rings: this.cardRings(project, W, H), bare: layoutOf(project).surround === 'cut' } : null;
     const size = (this.size = [W, H] as [number, number]);
+    if (this.air) yield* this.pause();
     const inCard = rim ? (x: number, y: number) => rim.inside(x, y) > 0 : (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
     // (the room round the card for what sticks out grows by whole cells of one lattice. What lies within 2 mm of the card is laid on the
     // ground of a card with no room, the same with room or without, and has no room in its keys: a piece taken over the edge, or put on the
@@ -748,7 +754,7 @@ export class SceneBuilder {
           if (!isSolidGlue(rl, piece, what, !!photo)) return [];
           yield* allLaid();
           const made = yield* builder.inParts(glueSolidsSteps({
-            input, what, photo: !!photo, rl, piece, later: opts.later, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H, rim: builder.glueEnds(),
+            input, what, photo: !!photo, rl, piece, later: opts.later, whose: opts.whose, mmPer: Math.sqrt(F.sx * F.sy), widthMm: W, heightMm: H, rim: builder.glueEnds(),
             toWorld: (x, y) => [F.a * x * F.sx - F.c * y * F.sy + F.e, F.b * x * F.sx - F.d * y * F.sy + F.f],
             ground: groundAt,
             version: String(hashSeed(F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy, cardThick, project.id, W, H, builder.lies, ...(crease ? [crease.key] : []), ...special, ...placed.map((p) => p.version))),
@@ -883,7 +889,15 @@ export class SceneBuilder {
     // (the rim of a burnt hole curls, and the films on the card with it. A photo does that itself, in finer triangles; the pages of a folded card are
     // made elsewhere, and stay flat there)
     const fire = photo || project.opening ? undefined : charredBy(project, W, H).charred;
-    const curl = fire && curlOf(fire, W, H, gluedOn({ sheets, solids }), true, [...sheets, ...solids].map((s) => s.meshVersion).join());
+    // (where the hole ends, how far every spot is from it, how it bends: each by itself, or the page stood still for all three)
+    if (fire) {
+      yield* this.pause();
+      const at = firedRings({ ...project, burn: fireOf(project.burn) }, W, H, true)?.[0]?.[0];
+      yield* this.pause();
+      if (at) fire(at[0], at[1]);
+      yield* this.pause();
+    }
+    const all = fire && [...sheets, ...solids].map((s) => s.meshVersion).join(), curl = fire && (yield* this.inParts(CURLS.steps(fire, all!, () => curlSteps(fire, W, H, gluedOn({ sheets, solids }), true, all!))));
     const bent = curl && sheets.find((s) => s.kind === 'card');
     // (thinned in steps: a large sheet cut up near a burn does not hold the page)
     if (curl && bent) bent.mesh = yield* this.inParts(thinSteps(bent.mesh, fire, 0, curl, BENT_MM, bent.material.thicknessMm));
@@ -910,6 +924,14 @@ export class SceneBuilder {
       for (let k = 2; k < s.mesh.position.length; k += 3) if (s.mesh.position[k] > topMm) topMm = s.mesh.position[k];
     }
 
+    // (three/foldShadows.ts: the ridges of a crumpled card stand higher than what is on it, and the maps cut them off)
+    let ridges: Scene3D['ridges'];
+    if (crease && project.crease && !photo && !opts.flat && foldShadows()) {
+      for (let k = 2, z = sheets[0].mesh.position; k < z.length; k += 3) if (z[k] > topMm) topMm = z[k];
+      ridges = ridgesOf(crease, W, H);
+      for (const s of sheets) if (s.kind === 'card' || (s.kind === 'paper' && project.layers.some((l) => l.id === s.layerId && crease.creased(l)))) s.ridged = true;
+    }
+
     const light = opts.light ?? computeLight(project, { cardThickMm: cardThick });
     const rig = light.rig!;
     const cam = cameraFor(project);
@@ -918,7 +940,7 @@ export class SceneBuilder {
     (globalThis as { __sceneSeen?: (sheets: Sheet3D[], solids: Solid3D[]) => void }).__sceneSeen?.(sheets, solids);
     return {
       version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), ...solids.map((s) => `${s.id}:${s.meshVersion}`), ...inks.map((q) => [q.id, q.above, q.piece.version, ...q.toUv, q.opacity, ...q.under].join(':')), rigKey(rig))),
-      widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm, ...(folds?.cracks ? { cracks: folds.cracks } : {}), ...(room > 2 ? { roomMm: room - 2 } : {}),
+      widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm, ...(ridges ? { ridges } : {}), ...(folds?.cracks ? { cracks: folds.cracks } : {}), ...(room > 2 ? { roomMm: room - 2 } : {}),
       table: layoutOf(project).surround === 'table' || hasHoles(project.burn) || this.holes.length > 0,
       sheets, solids, inks,
       lights: areaLights(rig, W, H, cardThick),
@@ -1327,7 +1349,7 @@ export class SceneBuilder {
       frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
       // (fire and creases make an outline of their own)
       rings: this.holes.reduce((r, q) => q.cut(r) ?? r, outline && !project.burn && !this.crease && !rim ? [outline] : this.cardRings(project, W, H)).map((r) => (ragKey ? ragged(r, wrinkles!) : r)),
-      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : this.lies ? '|bent' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}${this.holes.map((q) => `|${q.key}`).join('')}${rim ? `|${rim.key}` : ''}${ragKey}${this.marks ? '|pinched' : ''}`,
+      outlineKey: `card|${W}|${H}${this.crease ? '|creased' : this.lies ? '|bent' : ''}${project.burn ? `|${hashSeed(project.burn.data)}` : ''}${this.holes.map((q) => `|${q.key}`).join('')}${rim ? `|${rim.key}` : ''}${ragKey}${this.marks ? `|pinched ${hashSeed(JSON.stringify(project.pinches))}` : ''}`,
       spacing: this.crease || this.marks ? 1.3 : this.photo ? 2 : this.lies ? 3 : 6,
       edge: this.holes.length ? (u, v) => this.holes.reduce((d, q) => Math.min(d, q.outside(u, v)), toRim(u, v)) : toRim,
       uvScale: [1 / W, 1 / H],
@@ -1622,7 +1644,7 @@ export class SceneBuilder {
     // (where the card burnt away, glue would hang in the air, over a table too. A whole layer of it stays where a piece lies: openOf)
     const { rim, air } = this;
     if (air && what === 'under') {
-      const rings = keptInside(air.rings, spec.rings);
+      const rings = FILMS.get(air.rings, spec.outlineKey, () => keptInside(air.rings, spec.rings));
       return rings.length ? { ...spec, rings, outlineKey: `${spec.outlineKey}|${air.key}` } : null;
     }
     if (air && what === 'layer') {
@@ -2056,6 +2078,11 @@ function firedRings(project: Project, W: number, H: number, gone: boolean): Ring
     if (gone) return [...(firedRings(only, W, H, true) ?? []), ...holes];
     return without(holes, cardRings(only, W, H));
   }
+  return FIRED.get(burn, `${W} ${H} ${project.canvas.widthPx} ${project.canvas.heightPx} ${gone}`, () => fireTraced(burn, project, W, H, gone));
+}
+/** (four of them, for a card and a page: what is left and what is gone) */
+const FIRED = new KeptFew<Ring[] | null>(4);
+function fireTraced(burn: BurnMap, project: Project, W: number, H: number, gone: boolean): Ring[] | null {
   const g = decodeBurn(burn);
   if (!g.gone.some((v) => v > 127)) return null;
   const w = Math.max(2, Math.round(W / TRACE_MM)), h = Math.max(2, Math.round(H / TRACE_MM));
@@ -2098,9 +2125,16 @@ const BENT_MM = 0.9;
 /** How far a spot of the card is from what fire took of it (SheetMaterial.charred), worked out only when it is asked. */
 export function charredBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred'> {
   if (!hasHoles(fireOf(project.burn))) return {};
-  let near: ((x: number, y: number) => number) | null = null;
-  return { charred: (x, y) => (near ??= distanceTo(firedRings({ ...project, burn: fireOf(project.burn) }, W, H, true) ?? [], FIRE_MM))(x, y) };
+  return { charred: CHARRED.get(fireOf(project.burn)!, `${W} ${H} ${project.canvas.widthPx} ${project.canvas.heightPx}`, () => {
+    let near: ((x: number, y: number) => number) | null = null;
+    return (x, y) => (near ??= distanceTo(firedRings({ ...project, burn: fireOf(project.burn) }, W, H, true) ?? [], FIRE_MM))(x, y);
+  }) };
 }
+const CHARRED = new KeptFew<(x: number, y: number) => number>(3);
+/** How the rim bends (curlOf), by the fire, and the meshes of all that lies on the card. */
+const CURLS = new KeptFew<Curl | null>(3);
+/** Films of glue where they end at a hole (SceneBuilder.film). */
+const FILMS = new KeptFew<Ring[]>(64);
 
 /** Points this near to the fold lie on it, mm; and so far past it a page goes on when only its own edges are asked for. */
 /** A ground to lay sheets on (buildSteps): its grid, the bare card's heights on it, what is read off it, and the keys it adds. */

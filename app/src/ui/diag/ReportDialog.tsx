@@ -13,6 +13,7 @@ import { Setting } from '../level/Setting';
 import { browserName, buildId } from '../../diag/buildInfo';
 import { downloadText, loadSessionLog, type SessionLog } from '../../diag/logSource';
 import { reportDetails, reportText, reportUrl } from '../../diag/report';
+import { roundingLine } from '../../diag/rounding';
 import { currentSessionId, lastSessionAssessment, listSessions } from '../../diag/session';
 import type { ReportOptions } from './types';
 
@@ -25,7 +26,7 @@ export function knownCardNames(): string[] {
   }
 }
 
-const detailsOf = (records: SessionLog['records']) => reportDetails({ build: buildId(), browser: browserName(navigator.userAgent), records, names: knownCardNames() });
+const detailsOf = (records: SessionLog['records']) => reportDetails({ build: buildId(), browser: browserName(navigator.userAgent), rounding: roundingLine(), records, names: knownCardNames() });
 
 async function readDetails(session: string | undefined): Promise<string> {
   const me = currentSessionId();

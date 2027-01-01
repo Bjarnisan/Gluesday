@@ -11,9 +11,10 @@ import { leafPanel, placedPages, putDown, type Map3, type V3 } from '../../../ui
 import { bookFrom, nominalTarget, opened, reachOf } from '../../../ui/pages/card3d/folded';
 import { stand, type FoldedCard, type Pages } from '../standing';
 
-function folded(fold: FoldKind, shape: CardShape | null) {
+function folded(fold: FoldKind, shape: CardShape | null, id = 'stands', old = false) {
   const made = createProject({ styleId: 'cutglue' });
-  made.id = 'stands';
+  made.id = id;
+  if (old) delete made.leggedAs;
   made.background = { ...made.background, edge: 'scissors', ...(shape ? { shape } : {}) };
   const project = foldCard(made, fold);
   const of = Object.fromEntries(PAGE_IDS.map((p) => [p, pageProject(project, p)])) as Record<PageId, typeof project>;
@@ -91,6 +92,33 @@ describe('a standing card stands', () => {
       expect(on.inside, view).toBeGreaterThan(0.5);
       expect(on.broad, view).toBeGreaterThan(10);
     }
+  });
+  // (of 200 card numbers 78 stood on two corners, or as good as, opening upwards, and 3 hearts on a foot too narrow: some of each)
+  it.each([['top', null, [2, 6, 11, 17, 20, 23]], ['top', shape('star'), [6, 9]], ['side', shape('heart', 1), [15, 134, 174]]] as const)('whatever the card\'s own number is: %s fold, %o', (fold, s, ids) => {
+    const seen = { photo: 0, before: 0 };
+    for (const i of ids) for (const old of [false, true]) {
+      const { card, project } = folded(fold, s, `card_${i}`, old), on = standsOn(weighed(card, stand(project, card, { pose: 'standing' }, -2.5).place, true), 0.6), firm = on.inside > 0.5 && on.broad > 10;
+      if (old) { seen.before += firm ? 0 : 1; continue; }
+      expect(firm, `card_${i}: ${JSON.stringify(on)}`).toBe(true);
+      seen.photo++;
+      const theta = opened(reachOf(project, card.book), nominalTarget('standing', fold)), three = standsOn(settled(card, weighed(card, placedPages(card.book, { theta, lag: 0, stand: 1, flip: 0 }), false)), 2.5);
+      expect(three.inside > 0.5 && three.broad > 10, `3D paper, card_${i}: ${JSON.stringify(three)}`).toBe(true);
+    }
+    // (a card from before stands as it stood)
+    expect(seen).toEqual({ photo: ids.length, before: ids.length });
+  });
+  it('all four corners of a tent are on the table, however crooked its fold', () => {
+    for (const skill of [0, 0.25, 0.5, 1]) for (const i of [1, 2, 3]) {
+      const made = folded('top', null, `card_${i}`), project = { ...made.project, pieceDefaults: { ...made.project.pieceDefaults, skill } };
+      const of = Object.fromEntries(PAGE_IDS.map((p) => [p, pageProject(project, p)])) as Record<PageId, typeof project>;
+      const card = { ...made.card, book: { ...bookFrom(of, 'top', made.card.scenes, null), fine: true } }, z = weighed(card, stand(project, card, { pose: 'standing' }, -2.5).place, true).spots.map((p) => p[2]).sort((a, b) => a - b);
+      expect(z[3] - z[0], `skill ${skill}, card_${i}`).toBeLessThan(0.15);
+      expect(z[4] - z[0]).toBeGreaterThan(100);
+    }
+  });
+  it('a card without the mark has none of it', () => {
+    const { card } = folded('top', null, 'card_2', true);
+    expect([card.book.legs, card.book.rests]).toEqual([undefined, undefined]);
   });
   it('a pointed heart, as it was drawn before, has nothing but two tips', () => {
     const { card, project } = folded('side', shape('heart'));

@@ -27,7 +27,7 @@ import { wayOf, type Way } from './search';
 import { Walks } from './walks';
 import { TEST_SWITCHES } from '../testSwitches';
 import { fitOf, halvesOf, limitsOf, liveTooBig, splitAt, SPLIT_STORAGE_BUFFERS, TOO_BIG, type Limits } from './fit';
-import { denoiseWgsl, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
+import { denoiseWgsl, HAND_VEC4S, LIGHT_FLOATS, MATERIAL_FLOATS, MAX_LIGHTS, PARAMS_BYTES, PRESENT_WGSL, traceWgsl } from './shaders';
 
 export interface TraceOptions {
   bounces: number;
@@ -84,7 +84,8 @@ const roomFor = (sizes: number[]): Uint8Array<ArrayBuffer>[] => {
 
 const PAGE = 4096;
 /** Where the materials start in the scene buffer: after the lamps and the 9 room coefficients. */
-const MATS_AT = MAX_LIGHTS * LIGHT_FLOATS + 9 * 4;
+const HAND_AT = MAX_LIGHTS * LIGHT_FLOATS + 9 * 4;
+const MATS_AT = HAND_AT + HAND_VEC4S * 4;
 /** Bits of a triangle's material number (FILM and FILM_SHADE in shaders.ts). */
 const FILM_BIT = 0x80000000, FILM_SHADE_BIT = 0x40000000;
 
@@ -401,6 +402,7 @@ export class RayTracer {
     const scnI = new Int32Array(scn.buffer);
     if (scene.env.sh) for (let i = 0; i < 9; i++) scn.set(scene.env.sh.subarray(i * 3, i * 3 + 3), MAX_LIGHTS * LIGHT_FLOATS + i * 4);
     this.lightsInto(scn, scene);
+    if (scene.shade) scn.set(scene.shade, HAND_AT);
     this.bringOwn(scene.materials);
     this.matter?.setMaterials(scene.materials, (i) => [slots[i].x / PAGE, slots[i].y / PAGE, scene.textures[i].width / PAGE, scene.textures[i].height / PAGE, slots[i].page]);
     this.walks?.setMaterials(scene.materials);

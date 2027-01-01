@@ -2,8 +2,9 @@
 /**
  * How long the program takes to start: the BUILT program, served by the helper (never the dev server, which has other files).
  *
- *   node tests/perf/start.mjs --base http://127.0.0.1:8795 [--card empty,ordinary,crowded] [--starts cold,second] [--cpu 1]
- *                             [--reps 3] [--json out.json] [--film <dir>] [--why <dist dir>] [--name words] [--soft]
+ *   node tests/perf/start.mjs --base http://127.0.0.1:8795 [--card empty,ordinary,crowded,wrinkled,wrinkled-bare,flat,flat-knife] [--starts cold,second] [--cpu 1]
+ *                             [--reps 3] [--json out.json] [--film <dir>] [--why <dist dir>] [--name words]
+ *                             [--soft: without a graphics card] [--exe <a Chromium in place of Edge>]
  *   node tests/perf/start.mjs --helper [--tree <repo>] [--python <exe>] [--reps 3]     what happens before the page: start.ps1's steps
  *
  * All times are ms from the moment the address is opened:
@@ -48,6 +49,7 @@ const OUT = opt('json', '');
 const FILM = opt('film', '');
 const WHY = opt('why', '');
 const NAME = opt('name', '');
+const EXE = opt('exe', '');
 const SIZE = { width: 1440, height: 900 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const median = (v) => { const s = v.filter((x) => typeof x === 'number').sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
@@ -65,6 +67,16 @@ function cardRecord(kind) {
     for (let i = 0; i < 24; i++) add(like[i % like.length], `crowd_s${i}`, W * (0.12 + 0.15 * (i % 6)), H * (0.1 + 0.19 * Math.floor(i / 6)), 0.35, (i % 7) * 0.13);
     for (let i = 0; i < 2; i++) add(words[i % words.length], `crowd_t${i}`, W / 2, H * (0.3 + 0.4 * i), 0.8, 0);
     project.name = 'Crowded card';
+  }
+  // (a slightly wrinkled sheet as in Kindergarten, with a star and a photo cut with scissors: nothing on it needs
+  // the whole piece program. bare: only its glue, no piece. flat: the same pieces on a flat sheet, flat-knife: cut
+  // with a craft knife there)
+  if (/^wrinkled|^flat/.test(kind)) {
+    project.layers = project.layers.filter((l) => (kind === 'wrinkled-bare' ? l.kind === 'glue' : l.name === 'Gold star' || l.id === 'l3')).map((l) => ({ ...l, look: { ...l.look, cut: { ...l.look?.cut, tool: kind === 'flat-knife' ? 'knife' : 'scissors' }, glue: { ...l.look?.glue, type: 'none' } } }));
+    project.finish.showSurface = false;
+    project.background = { ...project.background, color: '#2f6d3f', paper: { ...project.background.paper, type: 'construction', tint: '#2f6d3f', wrinkle: /^flat/.test(kind) ? 0 : 0.1 } };
+    project.foldedAs = 2;
+    project.name = 'Wrinkled card';
   }
   const pictures = Object.entries(z).filter(([k]) => /^assets\/a_/.test(k)).map(([k, b]) => ({ id: path.basename(k).replace(/\.\w+$/, ''), type: k.endsWith('.jpg') ? 'image/jpeg' : 'image/png', b64: Buffer.from(b).toString('base64') }));
   return { project, pictures };
@@ -210,7 +222,7 @@ function whyOf(profile, stops, t0) {
 
 async function launch(dir) {
   const args = has('soft') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-proxy-server'] : ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--no-proxy-server'];
-  return chromium.launchPersistentContext(dir, { channel: 'msedge', headless: true, viewport: SIZE, args });
+  return chromium.launchPersistentContext(dir, { ...(EXE ? { executablePath: EXE } : { channel: 'msedge' }), headless: true, viewport: SIZE, args });
 }
 
 /** What the browser holds of our drawing programs on disk, KB: from the cache's own index (its files grow by megabytes, whatever is in them). */
@@ -293,7 +305,9 @@ async function tries(page, kind, card) {
     const t3 = await until(moved);
     return { answers: t1 && Math.round(t1 - t0), drag: t3 && Math.round(t3 - t2) };
   }
-  const star = card.project.layers.find((l) => l.name === 'Gold star').transform, [x, y] = at(star.x, star.y);
+  const star = card.project.layers.find((l) => l.name === 'Gold star')?.transform;
+  if (!star) return {};
+  const [x, y] = at(star.x, star.y);
   await page.mouse.move(x, y);
   const t0 = await begin();
   await page.mouse.down(); await page.mouse.up();

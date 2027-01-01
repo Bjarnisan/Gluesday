@@ -15,6 +15,7 @@ import type { Sheet3D } from '../three/scene3d';
 import { backPage } from './matter/backPage';
 import { looseOf, natureOf, whiteOf } from '../model/pulp';
 import { ageOf } from './matter/age';
+import { BOARD_FLECKS, flecksOf } from '../model/measuredPaper';
 import { dabsOf, marksOf, traced, yDown } from './matter/nature';
 import { matterOf } from './matter/table';
 import { paperDetailOf, withOwn } from './paper';
@@ -167,7 +168,15 @@ export function faceAsk(s: Sheet3D, o: LookOf): ReturnType<typeof facePlan> {
   if (s.kind === 'card') return facePlan(s, { ...ink, print: 'none' }, photo);
   return facePlan(s, ink, photo, shade, !!nature && !!own && !(m.tornBandMm > 0) && wideOf(boxOf(s)) > TRACED_MM && !o.drawnRemains && traced(m.seed, o.wear ?? 0));
 }
-type LookOf = { cardPicture?: RtTexture | null; /** The darkest a print on the card's picture gets, of its paper (cards with the mark printedAs); absent: the picture as it is. */ cardInk?: number; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number; mirrors?: boolean; fibred?: boolean; /** The card's pencil remains are in the pieces' pictures already (mark tracedAs): none is added here. */ drawnRemains?: boolean };
+/** How much of the surface sheen a colour (linear) is given: all of it on dark paper, none on paper light enough to drown it. */
+export function darkSheen(c: readonly number[]): number {
+  const t = Math.min(1, Math.max(0, (0.1 - (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])) / 0.08));
+  return t * t * (3 - 2 * t);
+}
+
+/** Of the slow clouds of a sheet, what a measured coloured one keeps (3 to 10 mm: real 0.5 to 1.5 %). */
+const MEASURED_CLOUDS = 0.25;
+type LookOf = { cardPicture?: RtTexture | null; /** The darkest a print on the card's picture gets, of its paper (cards with the mark printedAs); absent: the picture as it is. */ cardInk?: number; tape?: ReadonlyMap<string, string>; quality?: 'live' | 'photo'; card?: string; wear?: number; perfect?: boolean; bent?: number; aged?: number; wrinkled?: number; mirrors?: boolean; sheen?: boolean; fibred?: boolean; /** Coloured paper as measured (mark measuredAs). */ measured?: boolean; /** The card's pencil remains are in the pieces' pictures already (mark tracedAs): none is added here. */ drawnRemains?: boolean };
 export const sheetMaterials = (s: Sheet3D, o: LookOf, onPads = false): SheetLook => finish(sheetMaterialsSteps(s, o, onPads));
 /** sheetMaterials() in small parts. */
 export function* sheetMaterialsSteps(s: Sheet3D, o: LookOf, onPads = false): Generator<void, SheetLook> {
@@ -196,10 +205,24 @@ export function* sheetMaterialsSteps(s: Sheet3D, o: LookOf, onPads = false): Gen
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
     if (paper && stiff && side === 'front') paper.crumple.slope *= STIFF_CRUMPLE;
     if (paper && nature) (paper.nature = o.fibred ? { ...nature, loose: looseOf(o.card!, m.paper.id, sheet) } : nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && (paper.marks = marks);
+    // (measured coloured paper: a fine even grain in place of the streaked, uneven one, and its flecks by its colour)
+    const even = !!o.measured && o.quality === 'photo' && !!paper && m.paper.id === 'construction';
+    const board = !!o.measured && o.quality === 'photo' && !!paper && m.paper.id === 'greyboard';
+    if (board) { delete paper.own; paper.tooth = { ...paper.tooth, slope: 0 }; }
+    if (even || board) {
+      paper.flecks = board ? BOARD_FLECKS : flecksOf(sheet);
+      paper.darkFlecks = 0;
+      // (dark paper shows every unevenness of its dye many times over: a dark sheet takes it less)
+      const dark = Math.min(1, Math.max(0.3, (0.2126 * sheet[0] + 0.7152 * sheet[1] + 0.0722 * sheet[2]) / 0.45));
+      if (paper.nature) paper.nature = { ...paper.nature, loose: 0, grain: (paper.nature.grain ?? 1) * paper.flecks.rough, floc: paper.nature.floc * MEASURED_CLOUDS * dark, dye: (paper.nature.dye ?? 1) * dark * dark, clouds: (paper.nature.clouds ?? 1) * MEASURED_CLOUDS };
+    }
+    // (matte paper sends back some of the lamp off its surface whatever it was dyed: on dark paper that is most of what is seen towards the lamp)
+    const greyed = o.sheen && o.quality === 'photo' && side !== 'wall' && !coated && !(p.metalness > 0) ? darkSheen(own ?? v3(m.faceColor)) : 0;
     return {
       thicknessMm: m.thicknessMm, tooth: 0, metal: p.metalness * FOIL_METAL,
       // as in three/material/index.ts: a glossy coating's sheen is not part of the paper's colour
-      netColor: !(coated && p.coatSigmaUm < 0.3),
+      netColor: !(coated && p.coatSigmaUm < 0.3) && !greyed,
+      ...(greyed ? { sheen: greyed } : {}),
       roughness: p.roughness ** 2,
       f0: 0.04 * p.specular,
       coat: coated ? { sigmaUm: p.coatSigmaUm, alpha: p.coatRoughness ** 2, peelSlope: p.peelSlope, peelTileMm: TOOTH_CELLS * p.peelMm, waveSlope: p.waveSlope, ...(glossy && side === 'front' && o.quality === 'photo' ? { ...printCoat(p.waveSlope, s.piece!.look.cut.skill, m.seed), sigmaUm: PRINT_SIGMA_UM, alpha: PRINT_ALPHA, peelSlope: p.peelSlope * 0.2 } : {}) } : undefined,
@@ -207,7 +230,7 @@ export function* sheetMaterialsSteps(s: Sheet3D, o: LookOf, onPads = false): Gen
       ...(p.flakeMm > 0 ? { metal: GLITTER_METAL } : {}),
       ...(o.mirrors && o.quality === 'photo' && paper && p.metalness > 0 && !(p.flakeMm > 0) ? { mirrors: true as const } : {}),
       transmit: side === 'wall' || dense ? 0 : o.quality === 'photo' && m.paper.id === 'printer' ? Math.max(p.transmittance, COPY_T) : p.transmittance,
-      matter: matterOf(m.paper.id, side),
+      matter: even ? 'evened' : board ? 'board' : matterOf(m.paper.id, side),
       ...(age ? { age } : {}),
       ...(smoothed && side !== 'wall' ? { smoothed } : {}),
       paper,

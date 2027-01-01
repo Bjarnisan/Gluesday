@@ -524,6 +524,8 @@ export function hotStrings(
 
 /** Parametrisation of a stroke over the cells (see strokes.ts): distance to the polyline, arc length. */
 export interface HotStrokeParam {
+  /** Its threads are drawn out of the melt (GlueLayer.laid.thread). */
+  threads?: boolean;
   best: Float32Array;
   S: Float32Array;
   total: number;
@@ -615,7 +617,7 @@ export function paintHotStroke(f: GlueField, P: HotStrokeParam): void {
     for (let i = 1; i < chain.length; i++)
       addTail(f, acc, { x0: chain[i - 1][0], y0: chain[i - 1][1], x1: chain[i][0], y1: chain[i][1], r0: halfW * 0.55, r1: halfW * 0.52, T: Tm * 0.55 });
   if (pts) {
-    const ends = beadEnds(f, pts, halfW, total, Tm, hand, seed);
+    const ends = beadEnds(f, pts, halfW, total, Tm, hand, seed, P.threads);
     for (const L of ends.lobes) addLobe(f, acc, L);
     for (const t of ends.tails) addTail(f, acc, t);
   }

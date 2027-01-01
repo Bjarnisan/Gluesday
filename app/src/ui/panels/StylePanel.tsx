@@ -3,6 +3,7 @@
  * with: EveryPiece.tsx) and the background card (with a picture of your own: CardPictureRow.tsx). Light, room, camera, the table and the paper look are in the Render tab (scene/ScenePanel).
  * OWNER: panels/viewport agent.
  */
+import { MEASURED_GREY_BOARD } from '../../model/measuredPaper';
 import { PostRow } from '../../post/PostRow';
 import type { Draft } from 'immer';
 import { PAPER } from '../../model/paperColours';
@@ -211,7 +212,7 @@ function BackgroundSection(props: { project: Project }) {
             cardOffSheet(d);
             const b = d.background;
             b.paper.type = v as PaperTypeId;
-            if (getPaperType(b.paper.type).dyedThrough && !b.paper.tint) b.color = getPaperType(b.paper.type).baseColor;
+            if (getPaperType(b.paper.type).dyedThrough && !b.paper.tint) b.color = d.measuredAs && b.paper.type === 'greyboard' ? MEASURED_GREY_BOARD : getPaperType(b.paper.type).baseColor;
           }, 'Card paper');
         }}
       />

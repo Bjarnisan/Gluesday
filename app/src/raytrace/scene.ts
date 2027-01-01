@@ -9,6 +9,7 @@
  * Light that enters one face and is not reflected or absorbed leaves the OTHER face diffusely (RtMaterial.transmit),
  * which the tracer does by moving the ray through the sheet: the inside of the sheet is never traced.
  */
+import type { Flecks } from '../model/measuredPaper';
 import type { Mark } from './matter/nature';
 import type { Nature, White } from '../model/pulp';
 import type { PaperTypeId } from '../model/types';
@@ -45,6 +46,8 @@ export interface RtMaterial {
   metal?: number;
   /** Photo: foil that mirrors the room (matter/mirror.ts). */
   mirrors?: true;
+  /** Photo: 0..1, the surface sheen of dark paper (materials.ts darkSheen). */
+  sheen?: number;
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
   netColor?: boolean;
   paper?: RtPaper;
@@ -237,6 +240,8 @@ export interface RtPaper {
   seed: number;
   /** Photo quality: what this sheet is like, and what happened to it (matter/nature.ts). */
   nature?: Nature;
+  /** Measured coloured paper (model/measuredPaper.ts): the flecks on it. */
+  flecks?: Flecks;
   /** White paper: its own white (model/pulp.ts), and how much glue below shows through it (0..1). */
   white?: White & { dabs: number };
   marks?: Mark[];
@@ -263,6 +268,8 @@ export interface RtScene {
   room?: RtRoom;
   /** Photo quality: the room as a light source, instead of `env` and `room` (photo/light.ts). */
   sky?: Sky;
+  /** Photo quality: the hand of whoever takes it, for its shade on the finished light (photo/person/cast.ts). */
+  shade?: Float32Array;
   /** Fixed output gain; without it a flat white sheet in the middle of the view shows as white. */
   exposure?: number;
   /** What the straight-down picture shows, mm. */

@@ -40,7 +40,10 @@ export function uiSkillOf(o: { source: CraftSource; card: number | null; last?: 
 type Unit = '' | 'deg' | 'px';
 /**
  * When an amount may change:
- *  - 'live': also while the skill slider is being dragged (ink, marks, shadows: nothing changes shape);
+ *  - 'live': also while the skill slider is being dragged (ink, marks, shadows: nothing changes shape). They stand
+ *    on <body> and are not inherited (craftRuntime.ts, craftStyleText): written on <html>, or inherited, each step of the drag made the
+ *    browser work out the style of the whole page anew (40 to 70 ms), though nothing reads them yet. Who comes to use one gives it to
+ *    the elements that need it, not to all;
  *  - 'cut': only once the slider is let go (tilt, edges, tape: the paper is cut again).
  */
 type When = 'live' | 'cut';
@@ -184,17 +187,21 @@ export function craftCssVars(skill: number, part: 'all' | 'live' = 'all'): Recor
 export const FIXED_GEOMETRY = ['.vp-overlay', '.pk-knob', 'input', 'textarea', '.cm-mat', '.dg-cs', "[data-craft-geometry='fixed']"] as const;
 export const FIXED_GEOMETRY_SELECTOR = FIXED_GEOMETRY.join(', ');
 
+/** The shape amounts of this list that a style really reads (craftValues.test.ts looks). A piece that waits for the wave holds on to these. */
+export const READ_KNOBS: readonly CraftKnob[] = ['labelTilt'];
+
 /**
- * What a piece holds on to until the wave reaches it: the shape amounts that differ between two levels, before and after. (The live
- * ones have followed already, and the skill and the easing are not looks of their own.)
+ * What a piece holds on to until the wave reaches it: the shape amounts that differ between two levels and that something is drawn
+ * by, before and after. (Each one more is worked out again for every piece. The live ones have followed already, and the skill and the easing
+ * are not looks of their own.)
  */
 export function craftShapeChange(from: number, to: number): [Record<string, string>, Record<string, string>] {
   const [a, b] = [craftValues(from), craftValues(to)];
   const before: Record<string, string> = {};
   const after: Record<string, string> = {};
-  for (const k of CRAFT_KNOBS) {
+  for (const k of READ_KNOBS) {
     const d = DEFS[k];
-    if (d.when !== 'cut' || a[k] === b[k]) continue;
+    if (a[k] === b[k]) continue;
     before[d.css] = `${a[k]}${d.unit}`;
     after[d.css] = `${b[k]}${d.unit}`;
   }
@@ -212,7 +219,7 @@ export function craftStyleText(): string {
   const reg = CRAFT_VARS.map((v) =>
     v.knob === 'ease'
       ? `@property ${v.name} { syntax: '*'; inherits: true; }`
-      : `@property ${v.name} { syntax: '${v.unit === 'deg' ? '<angle>' : v.unit === 'px' ? '<length>' : '<number>'}'; inherits: true; initial-value: ${v.today}; }`,
+      : `@property ${v.name} { syntax: '${v.unit === 'deg' ? '<angle>' : v.unit === 'px' ? '<length>' : '<number>'}'; inherits: ${v.when !== 'live'}; initial-value: ${v.today}; }`,
   );
   const fixed = CRAFT_KNOBS.filter((k) => DEFS[k].when === 'cut').map((k) => `${DEFS[k].css}: ${DEFS[k].at[2]}${DEFS[k].unit};`);
   const paper = Object.entries(paperCssVars(TODAY_LOOK_SKILL)).map(([k, x]) => `${k}: ${x};`);

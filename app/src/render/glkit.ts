@@ -2,7 +2,9 @@
  * Minimal WebGL2 helpers shared by all render passes (renderer, glue/tape passes, viewport).
  * Keep this small and dependency-free.
  */
+import { softwareDrawing, type SoftwareDrawing } from '../gpu/software';
 import { TEST_SWITCHES } from '../testSwitches';
+import { pageGone, whileThere } from './pageSight';
 import { ProgramsAhead } from './programsAhead';
 import { screenShown } from './screenShown';
 
@@ -73,6 +75,8 @@ export class GLKit {
   readonly colorBufferFloat: boolean;
   /** KHR_parallel_shader_compile, to ask whether a program is ready without waiting for it (undefined: not asked for yet). */
   private parallelCompile: { COMPLETION_STATUS_KHR: number } | null | undefined;
+  /** Without a graphics card (null: with one): programs are handed over a few at a time (programSteps.ts). */
+  readonly software: SoftwareDrawing | null;
   /** EXT_texture_filter_anisotropic (or null). */
   readonly aniso: { TEXTURE_MAX_ANISOTROPY_EXT: number } | null;
 
@@ -84,6 +88,7 @@ export class GLKit {
     this.colorBufferFloat = !!gl.getExtension('EXT_color_buffer_float');
     this.floatLinear = !!gl.getExtension('OES_texture_float_linear');
     if (!KEEP_PROGRAMS) this.parallel();
+    this.software = softwareDrawing(gl);
     gl.getExtension('EXT_color_buffer_half_float');
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic') as { TEXTURE_MAX_ANISOTROPY_EXT: number } | null;
     // (the 3D paper mode's, on this same context. three.js's own ask for WEBGL_clip_cull_distance stays where it is: enabled
@@ -156,6 +161,7 @@ export class GLKit {
    * `ahead`: nobody waits for it yet, so it gives way to everything else. A later call without it takes that back.
    */
   programAsync(name: string, vs: string, fs: string, ahead = false): Promise<Program> {
+    const { gl } = this;
     const ready = this.programs.get(name);
     if (ready && ready.vs === vs && ready.fs === fs) return Promise.resolve(ready);
     const pend = this.pending.get(name);
@@ -182,16 +188,20 @@ export class GLKit {
     if (KEEP_PROGRAMS && this.parallelCompile) {
       const beside = ahead ? (this.ahead ??= this.beside()) : (this.wanted ??= this.beside());
       void beside.make(name, vs, fs, ahead).then(() => {
-        if (this.pending.get(name) !== p || p.made) return;
-        try {
-          this.link(p);
-        } catch (e) {
-          // (our own context is lost: whoever waits hears of it)
-          this.pending.delete(name);
-          reject(e instanceof Error ? e : new Error(String(e)));
-        }
+        whileThere(() => {
+          if (this.pending.get(name) !== p || p.made) return;
+          try {
+            this.link(p);
+          } catch (e) {
+            // (our own context is lost: whoever waits hears of it)
+            this.pending.delete(name);
+            reject(e instanceof Error ? e : new Error(String(e)));
+          }
+        });
       });
-    } else this.link(p);
+    } else if (!pageGone()) this.link(p);
+    // (the page is being left: nothing more is handed over, unless it comes back)
+    else whileThere(() => void (this.pending.get(name) === p && !p.made && !gl.isContextLost() && this.link(p)));
     return promise;
   }
 
@@ -202,7 +212,7 @@ export class GLKit {
       kit.hand = (pause) => this.hand(pause);
       return kit;
     };
-    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely));
+    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely), this.software ? 1 : undefined);
   }
 
   /** Hands a program to the driver, and asks about it from the next poll on. */
@@ -250,6 +260,8 @@ export class GLKit {
       }
       return;
     }
+    // (the page is being left: each question would hold it until the graphics process has got to it)
+    if (pageGone()) return this.schedulePoll();
     // (not before the page's first pictures are on the screen: the answer waited behind their painting, the page with it)
     if (!screenShown()) return this.schedulePoll();
     const now = performance.now();
@@ -293,7 +305,12 @@ export class GLKit {
       }
       if (KEEP_PROGRAMS && readied) this.mark();
     } else {
-      this.tryFinish(due[0]);
+      // (without the question there is no telling which are linked; the mark behind all of them says that they are: as many answers as there is time for)
+      const end = performance.now() + ASK_MS;
+      for (const p of due) {
+        this.tryFinish(p);
+        if (performance.now() > end) break;
+      }
     }
     this.schedulePoll();
   }

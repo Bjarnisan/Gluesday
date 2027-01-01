@@ -3,13 +3,15 @@ import { createProject, createShapeLayer, startLoose } from '../../../model/fact
 import { fixInPlace } from '../../../state/pieceDefaults';
 import { useStore } from '../../../state/store';
 import { nudgeSelection } from '../../panels/layerOps';
-import { AGAIN_MS, disarm, forgetTearNote, TEAR_NOTE, useMoveSign } from '../moveWords';
+import { noteSlotRef } from '../../panels/panelSlots';
+import { AGAIN_MS, disarm, forgetTearNote, TEAR_NOTE, TEAR_NOTE_MS, useMoveSign } from '../moveWords';
 
 const st = () => useStore.getState();
 const x = () => st().project.layers[0].transform.x;
 const sign = () => useMoveSign.getState().sign;
 const toasts = vi.hoisted((): string[] => []);
-vi.mock('../../project/overlays', () => ({ toast: (text: string) => (toasts.push(text), () => {}), confirmBox: async () => false }));
+const how = vi.hoisted((): { ms: number; aside?: boolean }[] => []);
+vi.mock('../../project/overlays', () => ({ toast: (text: string, _tone: string, ms: number, _action: unknown, o?: { aside?: boolean }) => (toasts.push(text), how.push({ ms, aside: o?.aside }), () => {}), confirmBox: async () => false }));
 const notes = () => toasts.filter((t) => t === TEAR_NOTE).length;
 
 function card(edit: 'stuck' | 'dry-fit'): void {
@@ -55,6 +57,25 @@ describe('the arrow keys and a stuck piece', () => {
     nudgeSelection(5, 0);
     expect(x()).toBe(from + 5);
     expect(notes()).toBe(0);
+  });
+
+  it('the note about a tear asks for a place beside the card, and is short where there is none', () => {
+    const tear = (): { ms: number; aside?: boolean } => {
+      forgetTearNote();
+      disarm();
+      how.length = 0;
+      card('stuck');
+      nudgeSelection(5, 0);
+      nudgeSelection(5, 0);
+      return how[0];
+    };
+    expect(tear()).toEqual({ ms: TEAR_NOTE_MS.over, aside: true });
+    noteSlotRef({} as HTMLElement);
+    expect(tear()).toEqual({ ms: TEAR_NOTE_MS.beside, aside: true });
+    noteSlotRef(null);
+    // (still long enough to read it once: 4 words a second)
+    expect(TEAR_NOTE_MS.over).toBeLessThan(TEAR_NOTE_MS.beside);
+    expect(TEAR_NOTE_MS.over).toBeGreaterThanOrEqual((TEAR_NOTE.split(' ').length / 4) * 1000);
   });
 
   it('a dry fit moves at the first press, with no sign and nothing said', () => {

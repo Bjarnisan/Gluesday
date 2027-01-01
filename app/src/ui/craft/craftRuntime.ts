@@ -2,7 +2,8 @@
  * Keeps the app root dressed for the current craft level. The only part of ui/craft that touches the page.
  *
  * ThemeProvider calls `useCraftLook()`; everything else follows from the stores. Reads the card's master skill
- * (never a single piece's own skill), the app-look preference and the theme; writes CSS custom properties on <html>.
+ * (never a single piece's own skill), the app-look preference and the theme; writes CSS custom properties on <html> (and, for
+ * what follows a drag, on <body>).
  * A change of level plays as a paper wave (wave.ts) at the moments makerSignal.ts allows.
  */
 import { useLayoutEffect } from 'react';
@@ -32,9 +33,12 @@ export function currentUiSkill(): number {
 
 const STYLE_ID = 'craft-look';
 
+const LIVE = new Set(CRAFT_VARS.filter((v) => v.when === 'live').map((v) => v.name as string));
+/** The amounts that follow a drag stand on <body>: any change on <html> makes the browser work out the style of the whole page anew. */
+const homeOf = (name: string): HTMLElement => (LIVE.has(name) ? document.body : document.documentElement);
+
 function writeVars(vars: Record<string, string>): void {
-  const root = document.documentElement;
-  for (const [k, v] of Object.entries(vars)) if (root.style.getPropertyValue(k) !== v) root.style.setProperty(k, v);
+  for (const [k, v] of Object.entries(vars)) if (homeOf(k).style.getPropertyValue(k) !== v) homeOf(k).style.setProperty(k, v);
 }
 
 /** A whole look: the craft amounts, and what the paper controls make of them. */
@@ -60,9 +64,9 @@ export function installCraftLook(): () => void {
   document.head.appendChild(style);
 
   // --- the look, and the wave between two looks
-  /** What the pointer is drawn for: it changes once per change of skill, half way through the wave (SKL-67). */
+  /** What the root wears and the pointer is drawn for: it changes once per change of skill, half way through the wave, with the rest of the root (SKL-67). */
   let pointerSkill = currentUiSkill();
-  let stopWave: (() => void) | null = null;
+  let stopWave: ((another?: boolean) => void) | null = null;
   const pointersNow = () => writePointers(pointerSkill);
   const setPointer = (skill: number) => {
     pointerSkill = skill;
@@ -72,19 +76,23 @@ export function installCraftLook(): () => void {
   const wear = (skill: number) => {
     stopWave?.();
     stopWave = null;
+    dress(skill);
+  };
+  const dress = (skill: number) => {
     writeLook(skill);
     setPointer(skill);
   };
-  const wave = (from: number, to: number) => {
+  const wave = (to: number) => {
     if (prefersReducedMotion() || document.hidden) {
       wear(to);
       return;
     }
-    // never two at once (UI-39): the running wave jumps to its end, and the new one starts from there
-    stopWave?.();
+    // never two at once (UI-39): the running wave ends, and the new one starts from what the root wears (one that is stopped before its middle
+    // never got there, and the pointer changes once for both)
+    stopWave?.(true);
     // (the drawings are made while nothing else is happening, so the change itself is only a few properties)
     window.requestIdleCallback?.(() => cursorSet(to, getUiTheme(useStore.getState().ui.theme), useCraftPrefs.getState().pointerSize), { timeout: 100 });
-    stopWave = playWave({ from, to, origin: waveOrigin(), wear: () => writeLook(to), onMidpoint: () => setPointer(to), onEnd: () => (stopWave = null) });
+    stopWave = playWave({ from: pointerSkill, to, origin: waveOrigin(), wear: () => dress(to), onEnd: () => (stopWave = null) });
   };
 
   const signal = createMakerSignal(
@@ -97,7 +105,7 @@ export function installCraftLook(): () => void {
       },
     },
     (s) => {
-      if (s.kind === 'wave') wave(s.from, s.to);
+      if (s.kind === 'wave') wave(s.to);
       else if (s.kind === 'snap') wear(s.to);
       else writeVars(craftCssVars(s.to, 'live'));
     },
@@ -172,7 +180,7 @@ export function installCraftLook(): () => void {
     for (const off of offs) off();
     style.remove();
     const root = document.documentElement;
-    for (const v of CRAFT_VARS) root.style.removeProperty(v.name);
+    for (const v of CRAFT_VARS) homeOf(v.name).style.removeProperty(v.name);
     for (const k of Object.keys(paperCssVars(0))) root.style.removeProperty(k);
     root.removeAttribute('data-craft-askew');
     for (const k of CURSOR_KINDS) root.style.removeProperty(cursorVarName(k));

@@ -109,6 +109,15 @@ export function besideShape(rings: readonly (readonly (readonly [number, number]
   return inside ? null : b;
 }
 
+/**
+ * The dots (target px) whose middle lies on the card's rectangle: those a rectangle drawn there covers, and so those that get their copy
+ * back. One more row, let in because the card's side runs through it, would keep whatever is drawn there.
+ */
+export function dotsOnCard(at: { cx0: number; cy0: number; scale: number; w: number; h: number }, w: number, h: number): Box4 {
+  const first = (v: number, from: number, most: number): number => Math.min(most, Math.max(0, Math.ceil((v - from) * at.scale - 0.5)));
+  return [first(0, at.cx0, at.w), first(0, at.cy0, at.h), first(w, at.cx0, at.w), first(h, at.cy0, at.h)];
+}
+
 /** How far (mm) inside the rectangle the edge of a straight card can lie: its tool, and the corner that stands up. */
 export const straightInMm = (tool: number, corner: LiftedCorner | null): number => (TOOL_IN_MM[tool] ?? 0.8) + (corner?.inMm ?? 0);
 

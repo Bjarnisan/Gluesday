@@ -11,6 +11,8 @@ export interface CreaseHeights {
   key: string;
   /** mm over the table; x = card mm from the left, y = card mm from the top. */
   at(x: number, y: number): number;
+  /** The slopes there (mm per mm along x and y), with the fine ridges that are in the light only: the heights do not have them. */
+  slope?(x: number, y: number): [number, number];
   /** The piece was on the card when it was crumpled, and is still there: its paper follows every crease. */
   creased(l: Layer): boolean;
 }
@@ -34,6 +36,7 @@ export function creaseHeights(p: Project, as?: (m: CreaseMap) => CreaseMap): Cre
   return {
     key: [folds?.key, waveId(waves)].join('|'),
     at: folds ? (x, y) => folds.at(x, y) + wave(x, y) : wave,
+    ...(folds?.slope ? { slope: folds.slope } : {}),
     creased: (l) => !!l.spill || !!folds?.creased(l),
   };
 }
@@ -61,11 +64,22 @@ function foldHeights(p: Pick<Project, 'crease' | 'canvas' | 'opening'>, as: (m: 
     }
     return z;
   };
+  const slope = (x: number, y: number): [number, number] => {
+    const u = fx ? 1 - x / W : x / W, v = fy ? 1 - y / H : y / H;
+    let gx = 0, gy = 0;
+    for (const { m, k } of layers) {
+      const o = 4 * (Math.min(m.height - 1, Math.max(0, Math.floor(v * m.height))) * m.width + Math.min(m.width - 1, Math.max(0, Math.floor(u * m.width))));
+      gx += k * m.data[o];
+      gy += k * m.data[o + 1];
+    }
+    return [gx * (fx ? -up : up), gy * (fy ? -up : up)];
+  };
   let top = 0;
   if (up < 0) for (let y = 0; y <= H; y += 2) for (let x = 0; x <= W; x += 2) top = Math.max(top, h(x, y));
   return {
     key: [c.sheets.join(), c.relief, fx, fy, up].join('|'),
     at: up > 0 ? h : (x, y) => Math.max(0, top - h(x, y)),
+    slope,
     creased: (l) => {
       const t = c.at[l.id], q = l.transform;
       return !!t && t.x === q.x && t.y === q.y && t.rotation === q.rotation && t.scale === q.scale;

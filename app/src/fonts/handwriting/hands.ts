@@ -4,6 +4,7 @@
  * own for (capitals, figures, signs, æ, ø, ß) it writes with the shapes all share, in its own lean and width. All drawn for this app, no font behind it.
  * Skill comes on top (flow.ts HAND): a small child prints, whatever hand it will have one day.
  */
+import { WRITTEN_BITE, WRITTEN_EDGE, WRITTEN_FLOW } from '../../model/newMarks';
 import type { HandId, Project } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
 
@@ -145,8 +146,10 @@ export const HAND_IDS: readonly HandId[] = ['round', 'narrow', 'school', 'capita
 /** Whose hand a new card is written in: drawn once from the card's own seed. */
 export const handOfCard = (projectId: string): HandId => HAND_IDS[Math.floor(mulberry32(hashSeed(0, projectId, 'whose'))() * HAND_IDS.length)];
 /** The hand of the next piece of writing on a card: whoever wrote on it last goes on (before there were hands that was the plain one), else the card's own. */
-export function nextHand(p: Project): HandId {
+export function nextHand(p: Pick<Project, 'id' | 'layers'>): HandId {
   for (const l of [...p.layers].reverse()) if (l.kind === 'text' && l.written && !l.written.strokes) return l.written.hand ?? 'plain';
   return handOfCard(p.id);
 }
+/** The marks of writing made now: the look of its lines, its shapes, how it takes hold of the paper, and whose hand it is. */
+export const newWriting = (p: Pick<Project, 'id' | 'layers'>) => ({ e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE, hand: nextHand(p) });
 export const isHand = (v: unknown): v is HandId => v === 'plain' || HAND_IDS.includes(v as HandId);

@@ -12,8 +12,8 @@ import { wearOf } from '../shape/outline';
 export { pencilAt } from './pencil';
 
 /** What a card says about its sheets. perfect: made by the best hands there are, from paper without a flaw. bent: the corner that shape/outline.ts bends (x + 2 y, y up), no second fold there. aged, wrinkled: the card's own sheet, 0..1. */
-export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number; fibred: boolean; drawnRemains: boolean } {
-  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle, fibred: p.fibredAs === 1, drawnRemains: p.tracedAs === 1 };
+export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number; fibred: boolean; measured: boolean; drawnRemains: boolean } {
+  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle, fibred: p.fibredAs === 1, measured: p.measuredAs === 1, drawnRemains: p.tracedAs === 1 };
 }
 export function bentCorner(id: string): number { const k = Math.floor(4 * mulberry32(hashSeed(id, 'tip'))()); return (k & 1) + 2 * (1 - (k >> 1)); }
 
@@ -233,6 +233,30 @@ fn looseFibres(M: Matter, p: vec2f, px: f32, amount: f32) -> vec2f {
   return o;
 }
 fn looseIn(M: Matter) -> f32 { return -1.0 - M.nature.w; }
+/** The flecks of measured coloured paper (model/measuredPaper.ts): short straight fibres, 0.25 to 0.7 mm long and about 0.12 wide, each
+ *  whole in its own square of 2 mm, in two layers that do not line up. Paler ones, darker ones, and on some colours orange ones. */
+fn flecked(M: Matter, c: vec3f, p: vec2f, px: f32) -> vec3f {
+  let r = p + 37.0 * fract(M.seed * vec2f(3.71, 8.53));
+  let chance = M.flecks.x * 0.02; let share = floor(M.flecks.w) * 0.01; let orange = fract(M.flecks.w);
+  var o = c;
+  for (var l = 0; l < 2; l++) {
+    var turn = mat2x2f(1.0, 0.0, 0.0, 1.0); if (l == 1) { turn = mat2x2f(0.8290376, 0.5591929, -0.5591929, 0.8290376); }
+    let q = turn * r / 2.0 + vec2f(11.3, 4.7) * f32(l); let id = floor(q);
+    let h = hash4(id + 43.0 * f32(l) + 7.0); if (h.w > chance) { continue; }
+    let k = hash4(id * 1.9 + 3.0);
+    let half_ = 0.14 + 0.2 * k.x * k.x;   // mm
+    let way = M.nature.z + 3.14159265 * floor(2.0 * fract(k.y * 7.3)) + 1.2 * (h.z - 0.5);
+    let a = select(6.2831853 * h.z, way, fract(k.y * 13.7) < 0.4); let u = turn * vec2f(cos(a), sin(a));
+    let v = (q - id - 0.25 - 0.5 * h.xy) * 2.0;
+    let along = dot(v, u); if (abs(along) > half_) { continue; }
+    let across = dot(v, vec2f(-u.y, u.x));
+    let wide = 0.062 + 0.025 * k.z; let w = max(wide, 0.6 * px);
+    let much = (wide / w) * exp(-across * across / (w * w)) * smoothstep(0.0, 0.45, 1.0 - along * along / (half_ * half_)) * (0.6 + 0.8 * fract(k.w * 7.3));
+    if (fract(k.w * 13.1) < orange) { o = mix(o, vec3f(0.8, 0.42, 0.2), clamp(0.7 * much, 0.0, 0.8)); }
+    else { o *= 1.0 + select(-M.flecks.z, M.flecks.y, fract(k.z * 17.0 + h.x) < share) * much; }
+  }
+  return min(o, vec3f(0.97));
+}
 /** The colour of a sheet with what looseFibres found there. g: how much this sheet shows them, 0..1. */
 fn loosened(c: vec3f, f: vec2f, g: f32) -> vec3f {
   let d = c * exp(clamp(f.x, -1.3, 1.0) * g);

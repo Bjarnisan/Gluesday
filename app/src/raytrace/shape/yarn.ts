@@ -28,6 +28,8 @@ export interface YarnLook {
   pipe?: number;
   /** A pipe cleaner or tinsel stem as made since 30 Dec 2026 (CraftLayer.pipeV 2): crisp bundles; a dyed film flashes in its dye. */
   crisp?: true;
+  /** A pipe cleaner with dense fur (CraftLayer.furV). */
+  dense?: true;
   /** That pipe cleaner is of tinsel (shape/tinsel.ts). */
   tinsel?: true;
   /** 0..1: a poor, worn material in a small hand's box: it swells and thins, its twist drifts, it is furred and splits. */
@@ -165,7 +167,8 @@ export function laidLines(lines: readonly YarnLine[], sizeMm: number, to: (x: nu
     const P = l.pts.map(([x, y]) => to(x, y)), n = P.length;
     // (of new glue `way` is a side of the line, not a direction: craftbox/seep.ts)
     const glue = l.dried ? l.glue : l.glue?.map((g) => { const [x, y] = l.pts[g.at],a = to(x + Math.cos(g.way), y + Math.sin(g.way)); return { ...g, way: Math.atan2(a[1] - P[g.at][1], a[0] - P[g.at][0]) }; });
-    if (q || n < 4) return { ...l, pts: P, glue };
+    // (one that has come to rest takes no tight bend as it is, craftbox/rest.ts: it lies as in the other views)
+    if (q || n < 4 || l.rest) return { ...l, pts: P, glue };
     const step = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) || 0.5, wide = (STIFF * sizeMm) / step, far = Math.min(n - 1, Math.ceil(3 * wide)), w = Array.from({ length: far + 1 }, (_, k) => Math.exp(-0.5 * (k / wide) ** 2)), all = 2 * w.reduce((a, v) => a + v, 0) - 1;
     const smooth = (A: readonly [number, number][]): [number, number][] => A.map((_, i) => [0, 1].map((c) => {
       let sum = 0;
@@ -178,11 +181,11 @@ export function laidLines(lines: readonly YarnLine[], sizeMm: number, to: (x: nu
   });
 }
 
-interface Axis { at: V3[]; long: V3[]; side: V3[]; up: V3[]; s: number[]; r: number[] }
+interface Axis { at: V3[]; long: V3[]; side: V3[]; up: V3[]; s: number[]; r: number[]; /** How broad and how low its round section is there (YarnLine.rest). */ wide?: number[]; low?: number[] }
 
 /** The middle of the yarn, every STEP_MM: `to` puts a point of the line on the card, `ground` says how high that is. */
 function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, rnd: () => number, sewn = false, fit = false): Axis {
-  const flat = l.pts.map(([x, y]) => to(x, y)), at: V3[] = [], s: number[] = [], r: number[] = [];
+  const flat = l.pts.map(([x, y]) => to(x, y)), at: V3[] = [], s: number[] = [], r: number[] = [], wide: number[] = [], low: number[] = [], high: number[] = [], rest = l.rest;
   let total = 0;
   for (let i = 1; i < flat.length; i++) total += Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]);
   const thick = waver(rnd, total, 2.6), fine = waver(rnd, total, 0.9), n = Math.max(6, Math.round(total / (sewn ? THREAD_STEP : STEP_MM))), step = total / n;
@@ -190,10 +193,11 @@ function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: numbe
     const [ax, ay] = flat[i - 1], [bx, by] = flat[i], d = Math.hypot(bx - ax, by - ay);
     for (; k <= n && (k * step <= done + d || i === flat.length - 1); k++) {
       const t = d ? Math.min(1, (k * step - done) / d) : 0, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, rr = R * l.thin * (1 + wavers * thick(k * step) + 0.5 * wavers * fine(k * step));
-      const up = ground(x, y) + l.lift[i - 1] + (l.lift[i] - l.lift[i - 1]) * t;
+      const own = l.lift[i - 1] + (l.lift[i] - l.lift[i - 1]) * t, up = ground(x, y) + (rest ? 0 : own);
+      if (rest) { wide.push(rest.wide[i - 1] + (rest.wide[i] - rest.wide[i - 1]) * t); low.push(rest.low[i - 1] + (rest.low[i] - rest.low[i - 1]) * t); high.push(own); }
       // (a stitch says where its middle is, and ends in the paper; a cut end lies on it)
       const hole = sewn ? Math.max(0, 1 - Math.min(k * step, l.fray ? Infinity : total - k * step) / (fit ? FIT_MM : DOWN_MM)) ** 2 : 0;
-      at.push([x, y, sewn ? up - (fit ? FIT_DOWN : DOWN) * R * hole : up + rr * (1 - SUNK)]);
+      at.push([x, y, sewn ? up - (fit ? FIT_DOWN : DOWN) * R * hole : up + rr * (rest ? low[low.length - 1] : 1) * (1 - SUNK)]);
       s.push(k * step);
       r.push(rr * (1 - (fit ? 0.1 : 0.35) * hole));
     }
@@ -203,8 +207,21 @@ function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: numbe
   if (!sewn) for (let i = 1; i < at.length; i++) at[i][2] = Math.max(at[i][2], at[i - 1][2] - STEEP * step);
   if (!sewn) for (let i = at.length - 2; i >= 0; i--) at[i][2] = Math.max(at[i][2], at[i + 1][2] - STEEP * step);
   for (let q = 0; q < (sewn ? 2 : 6); q++) for (let i = 1, was = at[0][2]; i + 1 < at.length; i++) { const z = at[i][2]; at[i][2] = Math.max(sewn ? -1e9 : z, (was + z + at[i + 1][2]) / 3); was = z; }
+  // (the bow it lies in over itself is worked out already: it comes on top, unsmoothed)
+  if (rest) {
+    at.forEach((p, i) => { p[2] += high[i]; });
+    // (and its twist goes by the way along the risen line, not along the flat one: else a ply is drawn long where it climbs)
+    for (let i = 1; i < at.length; i++) s[i] = s[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1], at[i][2] - at[i - 1][2]);
+  }
   const long = at.map((_, i) => unit(add(at[Math.min(at.length - 1, i + 1)], at[Math.max(0, i - 1)], -1))), side = long.map((t) => unit(cross([0, 0, 1], t))), up = long.map((t, i) => cross(t, side[i]));
-  return { at, long, side, up, s, r };
+  return { at, long, side, up, s, r, ...(rest ? { wide, low } : {}) };
+}
+
+/** A point of its round section where it is pressed broad and low. */
+function pressedAt(ax: Axis, i: number, v: V3): V3 {
+  if (!ax.wide) return v;
+  const d = add(v, ax.at[i], -1), a = dot(d, ax.side[i]) * (ax.wide[i] - 1), b = dot(d, ax.up[i]) * (ax.low![i] - 1);
+  return add(add(v, ax.side[i], a), ax.up[i], b);
 }
 
 /** A round thing along a line of points: three-sided, thin. */
@@ -270,7 +287,7 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
         turns.push(turned);
         for (let k = 0; k < M; k++) {
           const a = (k * 2 * Math.PI) / M, e = 0.03, g = (x: number): number => b * (1 + Y.groove * (bulge(x - turned, s) - 1)), r = g(a), dr = (g(a + e) - g(a - e)) / (2 * e);
-          const out = add(mul(e1, Math.cos(a)), e2, Math.sin(a)), round = add(mul(e2, Math.cos(a)), e1, -Math.sin(a)), v = add(mid[i], out, r), low = floor(v[0], v[1]) + 0.005;
+          const out = add(mul(e1, Math.cos(a)), e2, Math.sin(a)), round = add(mul(e2, Math.cos(a)), e1, -Math.sin(a)), v = pressedAt(ax, i, add(mid[i], out, r)), low = floor(v[0], v[1]) + 0.005;
           pos.push(v[0], v[1], Math.max(low, v[2]));
           nor.push(...unit(add(mul(out, r), round, -dr)));
           // (its fibres turn with the strands; there and back again, so that the picture has no seam)

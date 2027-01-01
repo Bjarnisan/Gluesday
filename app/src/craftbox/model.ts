@@ -3,17 +3,18 @@
  * layer is made of, what has to be rebuilt when it changes (craftSpec) and where it is (for picking and outlines).
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
-import { CORD_MARK, COTTON_MARK, PIPE_MARK, STITCH_MARKS } from '../model/newMarks';
+import { CORD_MARK, COTTON_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
-import { pointInRings } from '../geometry/polygon';
+import { marchingSquares } from '../geometry/contour';
+import { area, pointInRings, rdp } from '../geometry/polygon';
 import { groupIndex } from '../model/groups';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import type { CraftKind, CraftLayer, GoldMend, PipeHandle, Project, StitchKind, Vec2 } from '../model/types';
 import { wordLines, threadMm } from './stitches';
 import { NEEDLE_DEFAULT } from './pins';
-import { HANDLE_MM, handleForm, handleTopMm, ROUND_EDGE_MM, type HandleLook } from './handle';
+import { HANDLE_MM, handleForm, handleTopMm, ROUND_EDGE_MM, STEP, type HandleLook } from './handle';
 import { pomTopMm } from './pompom';
 import type { CottonLook } from './cotton';
 import { newId, randomSeed } from '../util/random';
@@ -86,7 +87,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     seed: opts.seed ?? randomSeed(),
     sizeMm: opts.sizeMm ?? newSizeMm(craft, opts.yarn),
     color: opts.color ?? d.color,
-    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : {}) } : {}),
+    ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : REST_MARK) } : {}),
     ...(craft === 'pompom' ? { pom: opts.pom ?? 'tinsel' } : {}),
     ...(craft === 'cotton' ? COTTON_MARK : {}),
     ...(opts.path ? { path: opts.path } : {}),
@@ -147,12 +148,17 @@ export interface CraftSpec {
   yarn?: 'cord' | 'wool' | 'pipe' | 'tinsel';
   /** Cord as it is made today (CraftLayer.cordV). */
   cord?: 2;
+  /** It comes to rest as a bundle of strands does (CraftLayer.cordSim, rest.ts); `held`: the strips of tape over it, build px. */
+  rests?: 1;
+  held?: Vec2[][];
   /** Needle and thread: the holes fit (CraftLayer.fitV). */
   fitV?: 1;
   /** Pipe cleaner or tinsel as made today (CraftLayer.pipeV). */
   pipeV?: 2;
   /** Cotton wool as made today (CraftLayer.cottonV). */
   cottonV?: 2;
+  /** Its fur stands dense in a photo (CraftLayer.furV). */
+  furV?: 1;
   /** Build px around the origin. */
   path?: [number, number][];
   /** A pipe cleaner that stands up. */
@@ -195,6 +201,23 @@ function paleCore(hex: string, dyed: boolean): string {
   return '#' + [16, 8, 0].map((s) => Math.round(((n >> s) & 255) * (1 - t) + 255 * t).toString(16).padStart(2, '0')).join('');
 }
 
+/** The strips of tape laid over a line of yarn later, in its own build px (to half a millimetre, so that a nudge builds nothing). */
+function tapeOver(project: Project, layer: CraftLayer, buildScale: number): Vec2[][] {
+  const t = layer.transform, mm = project.canvas.dpi / 25.4, [kx, ky] = layerScaleXY(t, 1), c = Math.cos(t.rotation), s = Math.sin(t.rotation), groups = groupIndex(project), path = layer.path ?? [], from = project.layers.findIndex((l) => l.id === layer.id), room = layer.sizeMm * mm;
+  const xs = path.map((p) => p[0]), ys = path.map((p) => p[1]), round = (v: number): number => Math.round((v / mm) * 2) * 0.5 * mm;
+  return from < 0 || !path.length ? [] : project.layers.slice(from + 1).flatMap((l) => {
+    if (l.kind !== 'tape' || !groups.visible(l)) return [];
+    const q = l.transform, [hx, hy] = [(l.lengthMm / 2) * mm * Math.abs(q.scale), (l.widthMm / 2) * mm * Math.abs(q.scale)], a = Math.cos(q.rotation), b = Math.sin(q.rotation);
+    const quad = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([x, y]): Vec2 => {
+      const X = q.x + a * x - b * y - t.x, Y = q.y + b * x + a * y - t.y, u = (c * X + s * Y) / (kx || 1), v = (c * Y - s * X) / (ky || 1);
+      return [round(t.flipX ? -u : u), round(v)];
+    });
+    const X = quad.map((p) => p[0]), Y = quad.map((p) => p[1]);
+    if (Math.max(...X) < Math.min(...xs) - room || Math.min(...X) > Math.max(...xs) + room || Math.max(...Y) < Math.min(...ys) - room || Math.min(...Y) > Math.max(...ys) + room) return [];
+    return [quad.map(([x, y]): Vec2 => [x * buildScale, y * buildScale])];
+  });
+}
+
 export function craftSpec(project: Project, layer: CraftLayer, buildScale: number): CraftSpec {
   const t = layer.transform;
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
@@ -204,6 +227,8 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
   if (spec.yarn === 'cord' && layer.craft === 'yarn' && layer.cordV === 2) spec.cord = 2;
   if (isPipe(spec.yarn) && layer.pipeV === 2) spec.pipeV = 2;
+  if (spec.yarn === 'pipe' && layer.furV === 1) spec.furV = 1;
+  if (layer.craft === 'yarn' && layer.cordSim === 1 && !isPipe(spec.yarn)) { spec.rests = 1; const held = tapeOver(project, layer, buildScale); if (held.length) spec.held = held; }
   if (layer.craft === 'post') {
     const { widthPx: W, heightPx: H } = project.canvas;
     spec.trip = layer.trip ?? 0.5;
@@ -295,7 +320,7 @@ export function handleLook(project: Project, layer: CraftLayer): HandleLook {
     const d = inside[i] ? toRim(p, [vx / long, vy / long], rings) / k / size : Infinity;
     return d <= ROUND_EDGE_MM ? Math.max(0.5, Math.round(2 * d) / 2) : null;
   });
-  return { a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
+  return { ...(layer.yarn === 'pipe' && layer.furV === 1 && { dense: true as const }), a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
 }
 
 /** What a wad of cotton wool is made from. `ppm`: px of its path to a mm. */
@@ -312,16 +337,29 @@ export function newHandle(project: Project, layer: CraftLayer): PipeHandle {
   return { heightMm: Math.round(Math.min(90, Math.max(HANDLE_MM.min, 0.72 * span))), lean: 45 * side, ends: 'twisted' };
 }
 
-const above = new WeakMap<CraftLayer, Vec2[]>();
+/**
+ * Something worked out from how a handle is bent, kept with its layer for as long as all of that is the same. The layer alone does not say
+ * it: the card's outline, its size, its resolution and its skill go into `handleLook` too, and they change without the layer.
+ */
+function keptOfHandle<T>(): (project: Project, layer: CraftLayer, pxPerMm: number, make: (look: HandleLook) => T) => T {
+  const kept = new WeakMap<CraftLayer, { key: string; made: T }>();
+  return (project, layer, pxPerMm, make) => {
+    const look = handleLook(project, layer), key = JSON.stringify([look, pxPerMm]), had = kept.get(layer);
+    if (had?.key === key) return had.made;
+    const made = make(look);
+    kept.set(layer, { key, made });
+    return made;
+  };
+}
+
+const above = keptOfHandle<Vec2[]>();
 /** The line a drawn thing covers, layer-local canvas px: as it was drawn, or for a handle its arch as it is seen from above. */
 function lineOf(project: Project, layer: CraftLayer, pxPerMm: number): Vec2[] {
   if (!layer.handle) return layer.path!;
-  let line = above.get(layer);
-  if (!line) {
-    const at = handleForm(handleLook(project, layer)).strands[0].at;
-    above.set(layer, (line = at.filter((_, i) => i % 5 === 0 || i === at.length - 1).map((p): Vec2 => [p[0] * pxPerMm, p[1] * pxPerMm])));
-  }
-  return line;
+  return above(project, layer, pxPerMm, (look) => {
+    const at = handleForm(look).strands[0].at;
+    return at.filter((_, i) => i % 5 === 0 || i === at.length - 1).map((p): Vec2 => [p[0] * pxPerMm, p[1] * pxPerMm]);
+  });
 }
 
 /** How far from `p` the outline is, going `v` (a unit). */
@@ -391,8 +429,36 @@ export function craftRings(project: Project, layer: CraftLayer, pxPerMm: number)
   return [circle(0, 0, S * 0.45)];
 }
 
-/** What is drawn round a picked thing: a sewn word (many short strokes) gets one simple box round all of it. */
+const round = keptOfHandle<Vec2[][]>();
+/**
+ * One line round everything one sees of a handle: the arch and its twisted ends, wherever they lie over each other. (Two lines beside its
+ * wire, as `craftRings` has them, cross each other in every tight bend, and leave out the ends.)
+ */
+const roundHandle = (project: Project, layer: CraftLayer, pxPerMm: number): Vec2[][] => round(project, layer, pxPerMm, (look) => {
+  const r = 0.6 * look.sizeMm + 0.4, cell = Math.min(1, look.sizeMm / 8);
+  // (a point every millimetre of what is not under the card)
+  const at = handleForm(look).strands.flatMap((s) => s.at.filter((p, i) => p[2] > -0.5 * look.sizeMm && (i % Math.ceil(1 / STEP) === 0 || i === s.at.length - 1)));
+  const x0 = Math.min(...at.map((p) => p[0])) - r - 2 * cell, y0 = Math.min(...at.map((p) => p[1])) - r - 2 * cell;
+  const w = Math.ceil((Math.max(...at.map((p) => p[0])) + r - x0) / cell) + 3, h = Math.ceil((Math.max(...at.map((p) => p[1])) + r - y0) / cell) + 3;
+  // how far inside the line each spot of a grid is, near the wire
+  const field = new Float32Array(w * h).fill(-r), n = Math.ceil(r / cell) + 2;
+  for (const [px, py] of at) {
+    const i0 = Math.round((px - x0) / cell), j0 = Math.round((py - y0) / cell);
+    for (let j = Math.max(0, j0 - n); j <= Math.min(h - 1, j0 + n); j++) for (let i = Math.max(0, i0 - n); i <= Math.min(w - 1, i0 + n); i++) {
+      const d = r - Math.hypot(x0 + i * cell - px, y0 + j * cell - py);
+      if (d > field[j * w + i]) field[j * w + i] = d;
+    }
+  }
+  return marchingSquares(field, w, h, 0, { ox: x0, oy: y0, cell }).filter((q) => area(q) > r * r).map((q) => rdp(q, 0.08).map(([x, y]): Vec2 => [x * pxPerMm, y * pxPerMm]));
+});
+
+/** How far the fur of a pom-pom stands out, share of its size from the middle: all but a few long hairs (pompom.ts `far`). */
+const FUR = 0.56;
+
+/** What is drawn round a picked thing: a sewn word (many short strokes) gets one simple box round all of it; what has fur is drawn round outside it. */
 export function craftSelectionRings(project: Project, layer: CraftLayer, pxPerMm: number): Vec2[][] {
+  if (layer.craft === 'pompom') return [circle(0, 0, (layer.sizeMm * FUR + 0.6) * pxPerMm, 48)];
+  if (layer.handle && layer.path?.length) return roundHandle(project, layer, pxPerMm);
   if (layer.craft !== 'thread' || !layer.word) return craftRings(project, layer, pxPerMm);
   const b = craftLocalBox(project, layer, pxPerMm);
   const c = 1.5 * pxPerMm;

@@ -10,7 +10,7 @@ import { framing, seen } from '../../popup/frame';
 import { point } from '../../popup/solver';
 import type { HandsOver } from '../../hands/over';
 import { lazyHands, whose } from '../../hands/who';
-import { popupScenes, type ScenePlan } from '../../popup/scene';
+import { popupScenes, type PopupScenes, type ScenePlan } from '../../popup/scene';
 import { Spinner } from '../kit';
 
 export interface ViewHandle {
@@ -37,7 +37,7 @@ const NO_3D = 'The 3D picture cannot be shown on this computer. The pieces and t
 export function PopupView({ plain, plan, open, handle }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<Engine | null>(null);
-  const scenes = useRef(popupScenes());
+  const scenes = useRef<PopupScenes | null>(null);
   const now = useRef({ plan, open, n: 0 });
   const eye = useRef({ ...EYE });
   const over = useRef<HTMLCanvasElement>(null);
@@ -60,8 +60,10 @@ export function PopupView({ plain, plan, open, handle }: Props) {
     const c = canvas.current!;
     const { W, D } = p!.solution;
     const f = framing(W, D, c.clientWidth / Math.max(1, c.clientHeight), eye.current.yawDeg, eye.current.tiltDeg);
-    e.setScenePose({ key, apply: (_scene, input, light) => {
-      const scene = scenes.current(input, light, p!, (o * Math.PI) / 2, key);
+    // (there at once; when more of its hot glue has come it is shown again)
+    scenes.current ??= popupScenes(() => pose());
+    e.setScenePose({ key, apart: true, apply: (_scene, input, light) => {
+      const scene = scenes.current!(input, light, p!, (o * Math.PI) / 2, key);
       return { ...scene, camera: { ...scene.camera, target: f.target } };
     } });
     e.setView({ orbit: { yawDeg: eye.current.yawDeg, tiltDeg: eye.current.tiltDeg, zoom: f.zoom } });
@@ -91,6 +93,8 @@ export function PopupView({ plain, plan, open, handle }: Props) {
     return () => {
       alive = false;
       engine.current = null;
+      scenes.current?.stop();
+      scenes.current = null;
       e.detach();
       e.builder.prune(new Set());
     };
@@ -135,6 +139,10 @@ export function PopupView({ plain, plan, open, handle }: Props) {
       now.current.open = 1;
       await e.whenIdle();
       await e.whenWarm();
+      pose();
+      // (a printed picture has all of its glue: asked for with the first picture, waited for, and drawn)
+      for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
+      await scenes.current?.settled();
       pose();
       // (until the light has added up)
       for (let i = 0; i < 400; i++) {

@@ -2,7 +2,7 @@
 import { engine, layerMatrix } from '../../engine/Engine';
 import type { BuiltPiece } from '../../build/types';
 import { useRenderMode } from '../../state/renderMode';
-import { eyeNow, useCardView } from '../../ui/pages/card3d/cardView';
+import { eyeNow, useCardView } from '../../ui/pages/card3d/cardSeen';
 import { groupIndex } from '../../model/groups';
 import type { Layer, Project } from '../../model/types';
 import { resolveLook } from '../../model/look';

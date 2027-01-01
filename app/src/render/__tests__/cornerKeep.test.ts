@@ -2,11 +2,30 @@ import { describe, expect, it } from 'vitest';
 import { cardTear } from '../../cut/cardTear';
 import { createProject } from '../../model/factory';
 import { cardSheet } from '../../sheet/card';
-import { CORNER_KEEP_FS, cornerStrips, straightInMm, tornStrips } from '../cornerKeep';
+import { CORNER_KEEP_FS, cornerStrips, dotsOnCard, straightInMm, tornStrips } from '../cornerKeep';
 import { EDGE_SCENE_FS } from '../shaders/creaseEdge';
 import { PIECE_FS } from '../shaders/piece';
 import { SHADOW_FS } from '../shaders/shadow';
 import { TABLE_FS, TABLE_LIT_FS } from '../shaders/surface';
+
+describe('glue on a card with nothing around it', () => {
+  it('is let in only where the card covers the middle of the dot, at every size', () => {
+    const W = 1500, H = 2100;
+    for (let scale = 0.2; scale < 2.1; scale += 0.0137) for (const room of [0, 120, 419.7, 420]) {
+      const w = Math.round((W + 2 * room) * scale), h = Math.round((H + 2 * room) * scale), [x0, y0, x1, y1] = dotsOnCard({ cx0: -room, cy0: -room, scale, w, h }, W, H);
+      const x = (i: number): number => (i + 0.5) / scale - room;
+      expect(x(x0)).toBeGreaterThanOrEqual(-1e-6);
+      expect(x(x0 - 1)).toBeLessThan(1e-6);
+      expect(x(x1 - 1)).toBeLessThan(W + 1e-6);
+      expect(x(x1)).toBeGreaterThanOrEqual(W - 1e-6);
+      expect(x(y1 - 1)).toBeLessThan(H + 1e-6);
+      expect(x(y0)).toBeGreaterThanOrEqual(-1e-6);
+    }
+    // (a tile that starts inside the card, or has none of it)
+    expect(dotsOnCard({ cx0: 100, cy0: 100, scale: 1, w: 64, h: 64 }, W, H)).toEqual([0, 0, 64, 64]);
+    expect(dotsOnCard({ cx0: 1600, cy0: 0, scale: 1, w: 64, h: 64 }, W, H)[2]).toBe(0);
+  });
+});
 
 describe('what lies on the card stays on it where a corner stands up', () => {
   it('the kept strips cover all that the lifted corner leaves bare', () => {

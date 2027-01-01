@@ -15,7 +15,11 @@ import { glueAffine } from '../follow';
 import { findSpots } from '../spots/detect';
 import { nearestInk, oklab, lin } from '../spots/colour';
 import { glitterBrightSpots, setSpotSliders, setSpotsEnv } from '../spots/make';
-import { duplicateSelection } from '../../ui/panels/layerOps';
+import { deleteSelection, duplicateSelection } from '../../ui/panels/layerOps';
+import { copySelection, pastePieces } from '../../ui/viewport/shortcuts';
+import { startDesk, stopDesk } from '../../desk/session';
+import { putBack, takeableScraps } from '../../desk/ui/actions';
+import { packProject, unpackProject } from '../../project/zip';
 import { foundFrom } from '../spots/pick';
 import { decodeLevels, encodeLevels, patchOf } from '../spots/patch';
 import { dabInks, dabShapes, readSpots, spotCount, type GlueSpots } from '../spots/record';
@@ -302,6 +306,82 @@ describe('the button', () => {
     expect(st().past).toHaveLength(2);
     st().undo();
     expect([glue().length, glitter().length]).toEqual([1, 1]);
+  });
+
+  /** Every photo has a pair of its own: its glue names it, its glitter lies on that glue and has been laid. */
+  const eachHasItsOwn = (n: number) => {
+    const photos = st().project.layers.filter((l) => l.kind === 'image').map((l) => l.id);
+    expect([photos.length, glue().length, glitter().length]).toEqual([n, n, n]);
+    expect(glue().map((g) => g.spots!.of).sort()).toEqual([...photos].sort());
+    expect(glitter().map((g) => g.follow!.glue[0]).sort()).toEqual(glue().map((g) => g.id).sort());
+    for (const g of glitter()) expect(st().project.assets[g.depositId!]?.kind).toBe('glitter');
+    for (const g of glue()) expect(g.transform).toEqual(st().project.layers.find((l) => l.id === g.spots!.of)!.transform);
+  };
+  const settledAt = (n: number) => vi.waitFor(() => (eachHasItsOwn(n), expect(useToolPrefs.getState().glitterBusy).toBeNull()));
+
+  it.each([['the photo', () => [photo().id]], ['all three', () => st().project.layers.map((l) => l.id)], ['photo and glitter', () => [photo().id, glitter()[0].id]]] as const)('a pasted photo brings it, again and again, whether what was picked is %s', async (_name, pick) => {
+    await glitterBrightSpots(photo().id);
+    const at = photo().transform;
+    st().select([...pick()]);
+    copySelection();
+    pastePieces();
+    await settledAt(2);
+    expect(st().past).toHaveLength(2);
+    expect(photo().transform).toEqual(at);
+    pastePieces();
+    await settledAt(3);
+    st().undo();
+    st().undo();
+    expect(st().project.layers.map((l) => l.kind)).toEqual(['image', 'glue', 'glitter']);
+  });
+
+  it('duplicating photo, glue and glitter together makes one pair for the copy, not one on the old photo', async () => {
+    await glitterBrightSpots(photo().id);
+    st().select(st().project.layers.map((l) => l.id));
+    duplicateSelection(20);
+    await settledAt(2);
+  });
+
+  it('a photo cut out of the card and pasted has it again', async () => {
+    await glitterBrightSpots(photo().id);
+    const seeds = [glue()[0].seed, glitter()[0].seed], { held } = glitter()[0].stats;
+    st().select([photo().id]);
+    copySelection(true);
+    expect(st().project.layers).toEqual([]);
+    pastePieces(undefined, true);
+    await settledAt(1);
+    expect([glue()[0].seed, glitter()[0].seed]).toEqual(seeds);
+    expect(Math.abs(glitter()[0].stats.held / held - 1)).toBeLessThan(0.1);
+  });
+
+  it('a photo thrown on the desk brings it back, also from a saved card, and one that had none brings none', async () => {
+    startDesk();
+    try {
+      for (const had of [true, false]) {
+        if (had) await glitterBrightSpots(photo().id);
+        const seeds = [glue()[0]?.seed, glitter()[0]?.seed];
+        st().select([photo().id]);
+        deleteSelection();
+        expect(st().project.layers).toEqual([]);
+        const file = unpackProject(packProject(st().project, [])).project;
+        expect(file.desk).toEqual(st().project.desk);
+        st().setProject({ ...file, assets: st().project.assets });
+        // (every scrap of it: a half brings what lay on that half)
+        const [scrap] = takeableScraps(st().project);
+        expect(putBack(scrap.key)).toBe(true);
+        if (!had) {
+          await new Promise((r) => setTimeout(r, 50));
+          expect(glue()).toEqual([]);
+          continue;
+        }
+        await settledAt(1);
+        expect([glue()[0].seed, glitter()[0].seed]).toEqual(seeds);
+        expect(st().past).toHaveLength(1);
+        st().setProject({ ...st().project, layers: [photo()], desk: undefined });
+      }
+    } finally {
+      stopDesk();
+    }
   });
 
   it('Remove takes the made glue with the glitter', async () => {

@@ -17,7 +17,8 @@ import type { Ring } from '../../../geometry/polygon';
 import { foldShape } from '../foldLine';
 import { pageDents } from './dents';
 import { leafBend } from './leafBend';
-import { bentOf, crumpleOf, restAngle, type Book, type Crease } from './book';
+import { alongFold, bentOf, crumpleOf, placedPages, putDown, restAngle, type Book, type Crease, type V3 } from './book';
+import { byTheFold } from './legs';
 
 export type CardPose = 'closed' | 'open' | 'standing';
 
@@ -56,6 +57,39 @@ export function pageSize(front: Project): { W: number; H: number; t: number } {
   return { W: (front.canvas.widthPx / front.canvas.dpi) * 25.4, H: (front.canvas.heightPx / front.canvas.dpi) * 25.4, t: paper.thicknessMm ?? getPaperType(paper.type).thicknessMm };
 }
 
+/**
+ * How unequal the legs of a tent are (Book.legs): so much that, with it given way, its four feet, one at either end of either leg, are level.
+ * Asked of the card as it stands usually; the give grows and shrinks with the opening by itself.
+ */
+function legsOf(b: Book): number {
+  const first = byTheFold(b), now = b.crumple && !b.crumple.gentle ? b.crumple.at : null;
+  if (!b.rims && !now) return first;
+  // (the foot of a crumpled leg is where its creases have put it: up, down and along the leg)
+  const footOf = (page: 'front' | 'back'): readonly (readonly [number, number])[] => b.rims?.[page].rings[0] ?? Array.from({ length: 129 }, (_, i) => [(b.W * i) / 128, -b.H] as const);
+  // (a foot: the lowest spot of the outline of that half of the leg)
+  const uneven = (legs: number): number => {
+    const posed = placedPages({ ...b, legs }, { theta: nominalTarget('standing', 'top'), lag: 0, stand: 1, flip: 0 }), n: V3 = [0, 0, 0], spots: { p: V3; at: number }[] = [];
+    for (const page of ['front', 'back'] as const) {
+      const place = posed(page);
+      for (const [x, y] of footOf(page)) {
+        const p: V3 = [0, 0, 0], [h, dx, dy] = now ? now[page](x, y) : [0, 0, 0];
+        place(x + dx, y + dy, h, 0, 0, 1, p, n);
+        spots.push({ p, at: (page === 'front' ? 0 : 2) + (alongFold(b, page, x, y) < -b.W / 2 ? 1 : 0) });
+      }
+    }
+    const up = putDown(spots.map((s) => s.p))[2], low = [Infinity, Infinity, Infinity, Infinity];
+    for (const { p, at } of spots) low[at] = Math.min(low[at], up[0] * p[0] + up[1] * p[1] + up[2] * p[2]);
+    return low[0] + low[3] - low[1] - low[2];
+  };
+  let [a, c] = [0, first || 0.5], fa = uneven(a), fc = uneven(c);
+  for (let i = 0; i < 6 && Math.abs(fc) > 0.02 && Math.abs(fc - fa) > 1e-6; i++) {
+    const next = Math.max(-30, Math.min(30, c - (fc * (c - a)) / (fc - fa)));
+    [a, fa, c] = [c, fc, next];
+    fc = uneven(c);
+  }
+  return Math.abs(fc) <= Math.abs(uneven(first)) ? c : first;
+}
+
 /** `of`: the pages as single cards (pageProject); `pages`: their scenes, made on a flat card; `sheet`: how one panel bends (panelSheet of the front). `read`: the creases of a page; `runMm`: how close to the crease they come (absent: as on screen). */
 export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Record<PageId, Scene3D>, sheet: SheetAtRest | null, read: (p: Project) => CreaseHeights | null = creaseHeights, runMm?: number): Book {
   const { W, H, t } = pageSize(of.front);
@@ -65,11 +99,13 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   const crease = { off: line.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
   const rims = of.front.background.shape || of.front.background.edge === 'torn' || of.front.background.edge === 'burned' ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
   const cut = rims.length && rims.every((r) => r) ? { rims: Object.fromEntries(PAGE_IDS.map((page, i) => [page, rims[i]])) as Record<PageId, Rim> } : {};
-  const burnt = burntOf(of, fold, W, H), shape = of.front.background.shape, rests = !!cut.rims && !!shape && (!!shape.foot || shape.kind === 'star');
+  const burnt = burntOf(of, fold, W, H), shape = of.front.background.shape, legs = !!of.front.leggedAs && fold === 'top', rests = (!!cut.rims && !!shape && (!!shape.foot || shape.kind === 'star')) || (legs && !shape);
   const poked = PAGE_IDS.flatMap((page) => { const d = pokedEdge(of[page]); return d ? [[page, d] as const] : []; });
   const dents = pageDents(of, fold, W, H);
   const bend = of.front.curledAs ? leafBend(of.front, { fold, W, H, t }, pages.front) : undefined;
-  return { ...cut, ...(bend ? { bend } : {}), ...(dents ? { dents } : {}), ...(rests ? { rests } : {}), ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
+  const book: Book = { ...cut, ...(bend ? { bend } : {}), ...(dents ? { dents } : {}), ...(rests ? { rests } : {}), ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
+  if (legs) book.legs = legsOf(book);
+  return book;
 }
 
 /** Within this of the fold, mm, a burnt outline traced anew lies on it: the two panels meet there, without a wall between them. */

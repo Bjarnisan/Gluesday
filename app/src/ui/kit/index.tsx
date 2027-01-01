@@ -19,6 +19,7 @@ import './paper.css';
 import './surfaces.css';
 import './thumbFx.css';
 import { setClosing, useExit } from './useExit';
+import { useAnew } from './anew';
 import { DialogHostContext } from './useDialogHost';
 import { thumbFxOf, thumbFxProps, type ThumbFxKey } from './thumbFx';
 import { chipRadius, paperVars } from './paperCraft';
@@ -349,6 +350,17 @@ export function parseTypedValue(text: string, min: number, max: number, step?: n
 }
 
 /**
+ * Whether a number field still says what it said when it was entered (typed and typed back counts as the same, and so do 19,1 and 19.10
+ * for 19.1). A field shows its value rounded: one that is only visited must not write the rounded number, which moved a piece by a hair
+ * and left a mark where it was stuck.
+ */
+export function saysTheSame(text: string, entered: string): boolean {
+  const plain = (s: string): string => s.trim().replace(/[−–—]/g, '-').replace(',', '.').replace(/^\+/, '');
+  const a = plain(text), b = plain(entered);
+  return a === b || (/^-?(\d+\.?\d*|\.\d+)$/.test(a) && b !== '' && Number(a) === Number(b));
+}
+
+/**
  * Keyboard stepping for a Slider (CLR-22): arrows ±step, Shift+arrow / PageUp / PageDown ±10 steps, Home / End to the ends,
  * '0' back to `defaultValue` (when given). Returns the new value, or null when the key is not one of ours.
  * The result is snapped to the step grid (from min) and clamped.
@@ -392,6 +404,7 @@ export function keyboardSliderValue(key: string, shift: boolean, value: number, 
 function TypedValue(props: { value: number; shown: string; min: number; max: number; step?: number; label: string; onChange: (v: number) => void }) {
   const [text, setText] = useState<string | null>(null);
   const done = useRef(false);
+  const entered = useRef('');
   if (text === null) {
     return (
       <span className="pk-slider-value">
@@ -402,7 +415,8 @@ function TypedValue(props: { value: number; shown: string; min: number; max: num
           aria-label={`${props.label} value, ${props.shown}. Activate to type a number`}
           onClick={() => {
             done.current = false;
-            setText(String(Math.round(props.value * 100) / 100));
+            entered.current = String(Math.round(props.value * 100) / 100);
+            setText(entered.current);
           }}
         >
           {props.shown}
@@ -413,7 +427,7 @@ function TypedValue(props: { value: number; shown: string; min: number; max: num
   const finish = (commit: boolean) => {
     if (done.current) return;
     done.current = true;
-    if (commit) {
+    if (commit && !saysTheSame(text, entered.current)) {
       const v = parseTypedValue(text, props.min, props.max, props.step);
       if (v !== null && v !== props.value) props.onChange(v);
     }
@@ -496,14 +510,22 @@ export function Slider(props: {
     endDrag(drag.current);
   };
   // a slider taken away while held (its panel closes, the pick changes, the layout switches) gets no pointer up: end its
-  // drag here, or the arrow keys on that setting would keep joining the drag's step (endDrag ignores a drag already ended)
-  useEffect(() => () => endDrag(drag.current), []);
+  // drag here, or the arrow keys on that setting would keep joining the drag's step (endDrag ignores a drag already ended).
+  // The same when the panel stays and shows another piece: the knob under the hand is then another element (anew.ts)
+  const anew = useAnew();
+  const about = useRef(anew);
+  useEffect(() => {
+    if (about.current !== anew) props.onGesture?.(false);
+    about.current = anew;
+    return () => endDrag(drag.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anew]);
   return (
     <div className={`pk-slider ${props.disabled ? 'is-disabled' : ''}`} title={props.hint} data-fx-key={props.fx} data-mixed={props.mixed ? 'true' : undefined}>
       <div className="pk-slider-top">
         <span className="pk-field-label">{props.label}</span>
         {props.typed && !props.disabled && !props.mixed ? (
-          <TypedValue value={props.value} shown={fmt(props.value)} min={props.min} max={props.max} step={props.step} label={textOf(props.label) || 'Value'} onChange={(v) => { props.onChange(v); props.onCommit?.(v); }} />
+          <TypedValue key={anew} value={props.value} shown={fmt(props.value)} min={props.min} max={props.max} step={props.step} label={textOf(props.label) || 'Value'} onChange={(v) => { props.onChange(v); props.onCommit?.(v); }} />
         ) : (
           <span className="pk-slider-value">{fmt(props.value)}</span>
         )}
@@ -515,6 +537,7 @@ export function Slider(props: {
           {markPct !== null && <span className="pk-range-mark" style={{ ['--mark' as string]: markPct } as React.CSSProperties} />}
         </span>
         <input
+          key={anew}
           type="range"
           min={props.min}
           max={props.max}
@@ -635,13 +658,14 @@ export function ChoiceChips<T extends string>(props: {
 }
 
 export function Toggle(props: { label: React.ReactNode; checked: boolean; onChange: (v: boolean) => void; hint?: string; disabled?: boolean }) {
+  const anew = useAnew(); // (another piece's box has its tick at once: it is not drawn stroke by stroke)
   const seed = useSeed(textOf(props.label) || undefined);
   const r = (i: number) => (hash32(seed, i) - 0.5) * 1.6;
   // a wobbly hand-drawn box and tick
   const box = `M${3 + r(1)} ${3.4 + r(2)} C ${8 + r(3)} ${2.6 + r(4)}, ${14 + r(5)} ${3.2 + r(6)}, ${19.2 + r(7)} ${2.8 + r(8)} C ${19.6 + r(9)} ${8 + r(10)}, ${19 + r(11)} ${14 + r(12)}, ${19.4 + r(13)} ${19.3 + r(14)} C ${14 + r(15)} ${19.8 + r(16)}, ${8 + r(17)} ${19 + r(18)}, ${3.1 + r(19)} ${19.5 + r(20)} C ${2.6 + r(21)} ${14 + r(22)}, ${3.4 + r(23)} ${8 + r(24)}, ${2.8 + r(25)} ${3.8 + r(26)}`;
   const tick = `M${5 + r(30)} ${11.5 + r(31)} L ${9.4 + r(32)} ${16.4 + r(33)} L ${21.5 + r(34)} ${1.6 + r(35)}`;
   return (
-    <label className={`pk-toggle ${props.checked ? 'is-checked' : ''} ${props.disabled ? 'is-disabled' : ''}`} title={props.hint}>
+    <label key={anew} className={`pk-toggle ${props.checked ? 'is-checked' : ''} ${props.disabled ? 'is-disabled' : ''}`} title={props.hint}>
       <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
       <span className="pk-toggle-box" aria-hidden>
         <svg viewBox="0 0 24 22" width="22" height="20">
@@ -748,7 +772,7 @@ const SWATCH_NAV_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Hom
  * (they are one Tab stop); Tab goes on to "Mix your own" and the footer; leaving the popover by Tab, Escape or
  * picking a colour closes it and puts the focus back on the chip.
  */
-export function ColorSwatch(props: {
+interface ColorSwatchProps {
   color: string;
   onChange: (c: string) => void;
   swatches?: string[];
@@ -759,7 +783,13 @@ export function ColorSwatch(props: {
   title?: string;
   footer?: (close: () => void) => React.ReactNode;
   style?: React.CSSProperties;
-}) {
+}
+
+export function ColorSwatch(props: ColorSwatchProps) {
+  return <ColorSwatchBox key={useAnew()} {...props} />;
+}
+
+function ColorSwatchBox(props: ColorSwatchProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -1032,7 +1062,7 @@ export function useDialogClose(): () => void {
   return useContext(DialogCloseContext)?.requestClose ?? (() => undefined);
 }
 
-export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName; /** The owner already removed this sheet (a store-driven host keeps it for the exit): play the exit now. */ closing?: boolean; /** Called when the sheet's own controls (Esc, backdrop, X) start closing it, before the exit: the answer is given first. */ onCloseStart?: () => void }) {
+export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; /** Asked before the sheet starts to leave; false = it stays (its owner has something to ask first). */ mayClose?: () => boolean; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName; /** The owner already removed this sheet (a store-driven host keeps it for the exit): play the exit now. */ closing?: boolean; /** Called when the sheet's own controls (Esc, backdrop, X) start closing it, before the exit: the answer is given first. */ onCloseStart?: () => void }) {
   const theme = useUiTheme();
   const seedKey = props.seed ?? (textOf(props.title) || undefined);
   const seed = useSeed(seedKey);
@@ -1051,7 +1081,7 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
   const removed = !!props.closing || hostClosing;
   const { mounted, closing } = useExit(open && !removed);
   const requestClose = () => {
-    if (removed) return;
+    if (removed || props.mayClose?.() === false) return;
     props.onCloseStart?.();
     setOpen(false);
   };

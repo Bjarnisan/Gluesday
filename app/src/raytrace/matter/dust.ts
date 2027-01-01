@@ -19,6 +19,12 @@ export function dustStrength(p: Pick<Project, 'dustedAs' | 'finish'>): number {
   return p.dustedAs ? Math.min(2, Math.max(0, p.finish.handling ?? 0) / 0.25) : 0;
 }
 
+/**
+ * The number the dust of one sheet of the card goes by (`where`: its page, or a sheet that stands on it). The front of every card and all of a
+ * card from before the mark was 2 go by the card's own number alone.
+ */
+export const dustSeed = (p: Pick<Project, 'dustedAs'>, seed: number, where: string): number => (p.dustedAs === 2 && where !== 'front' ? hashSeed(seed, 'dust', where) : seed);
+
 /** How many marks there are at strength 1, before the card's own luck. */
 const PER_MM_OF_EDGE = 0.0009, LOW_CORNER = 0.12, HIGH_CORNER = 0.05, OPEN_PAPER = 0.1;
 /** Millimetres of a piece's edge that one possible mark stands for. */

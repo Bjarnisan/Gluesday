@@ -1,10 +1,10 @@
 /** LayerBuilder: build keys, coalescing, previews during bursts, ensure() semantics (main-thread path, node). */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LayerBuilder, bucketScale, buildKey, buildScaleFor, hashString, lightKey } from '../builder';
-import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
+import { createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
 import { captureFor, withCapture } from '../../model/capture';
 import type { BuiltLayer } from '../types';
-import type { Project, ShapeLayer } from '../../model/types';
+import type { ImageLayer, Project, ShapeLayer } from '../../model/types';
 
 function setup(): { p: Project; shape: ShapeLayer } {
   // low dpi: small pieces, fast builds
@@ -206,5 +206,41 @@ describe('LayerBuilder', () => {
     expect(again?.version).toBe(ra?.version);
     expect(await b.ensure(p, a)).toBe(again);
     expect(n).toBe(1);
+  });
+});
+
+describe('a photo piece whose picture is gone', () => {
+  const photo = (p: Project): ImageLayer => createImageLayer(p, { sourceAssetId: 'gone', maskAssetId: 'gone-mask', crop: { x: 0, y: 0, w: 100, h: 100 } });
+  const told = (say: { mock: { calls: unknown[][] } }): string[] => say.mock.calls.filter((c) => c[0] === 'build failed').map((c) => String(c[2]));
+
+  it('says nothing when the piece goes too: another card has been opened over this one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const say = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const p = createProject({ dpi: 60 }), b = new LayerBuilder({ workers: false }), l = photo(p);
+      expect(await b.ensure(p, l)).toBeNull();
+      b.prune(new Set());
+      vi.advanceTimersByTime(10_000);
+      expect(told(say)).toEqual([]);
+    } finally {
+      say.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('is told, a little later, when the piece is still on the card', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const say = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const p = createProject({ dpi: 60 }), b = new LayerBuilder({ workers: false }), l = photo(p);
+      expect(await b.ensure(p, l)).toBeNull();
+      expect(told(say)).toEqual([]);
+      vi.advanceTimersByTime(10_000);
+      expect(told(say)).toHaveLength(1);
+      expect(told(say)[0]).toMatch(/gone.* missing/);
+    } finally {
+      say.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

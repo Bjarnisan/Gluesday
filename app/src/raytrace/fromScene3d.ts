@@ -29,7 +29,7 @@ import { roughOf } from '../build/marks/bite';
 import { bubbleMesh, threadMesh } from './matter/field';
 import { driedStick } from './matter/stick';
 import { glueMatter, tapeMatter } from './matter/table';
-import { realTape } from './shape/tapeReal';
+import { browned, realTape } from './shape/tapeReal';
 import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
 import { dustSteps } from './matter/dust';
@@ -58,8 +58,12 @@ export interface AdapterOptions {
   beside?: SheetsBeside;
   /** A trace of dust on a photographed card (matter/dust.ts); absent or 0: none. */
   dust?: number;
+  /** The number it goes by; absent: `seed`. */
+  dustSeed?: number;
   /** Photo: foil mirrors the room (matter/mirror.ts); absent: as on cards made before that. */
   mirrors?: boolean;
+  /** Photo: dark paper shows the sheen of its surface (cards with the mark sheenAs). */
+  sheen?: boolean;
   /** How much the card was handled (shape/outline.ts wearOf). */
   wear?: number;
   /** Id of the card: which sheets of paper it was made from (model/pulp.ts). */
@@ -75,8 +79,12 @@ export interface AdapterOptions {
   tape?: ReadonlyMap<string, string>;
   /** The strips among them drawn as real tape lies (glue/tapeSkill.ts tapeReal). */
   tapeReal?: ReadonlySet<string>;
+  /** The strips of creped paper among them that burnt as paper (burn/tape.ts). */
+  tapeBurnt?: ReadonlySet<string>;
   /** ... and which way it runs, radians. */
   tapeTurn?: ReadonlyMap<string, number>;
+  /** Which strips of tape have the flakes of today (TapeLayer.flakeV). */
+  tapeFlakes?: ReadonlySet<string>;
   /** Which layers are loose (poured) glitter. */
   glitter?: ReadonlySet<string>;
   /** Yarn by its layer: how it is made, and where on the card (canvas axes) a point of it lies, mm. For a photo. */
@@ -321,7 +329,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   const tapeFilm = (s: Sheet3D, painted: RtFilm): RtFilm => {
     const wideMm = painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0]);
     const kind = o.tape?.get(s.layerId ?? '');
-    return realTape(withoutPaintedHairs(painted, wideMm, kind === 'clear'), kind, wideMm, s.material.seed);
+    const film = realTape(withoutPaintedHairs(painted, wideMm, kind === 'clear'), kind, wideMm, s.material.seed);
+    return o.tapeBurnt?.has(s.layerId ?? '') ? browned(film, s.material.faceColor) : film;
   };
   /** Felt pen and ballpoint: ink in the paper, with no skin of its own (that of a pen with a bite says how hard it bore down). */
   const soaks = (film: RtFilm): boolean => !film.skin || film.grip === 'felt';
@@ -363,7 +372,10 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     // other film is multiplied by its colour)
     if (photo && !ink && s.kind === 'tape' && material.matter) { const rim = rimOf(film.tex.data, 3, 4, o.tape?.get(s.layerId ?? '') === 'clear') / 255; material.color = [rim, rim, rim]; }
     // (glitter tape makes its own flakes in the shader, out of the tape's colour: the painted ones are only its outline)
-    if (photo && !ink && s.kind === 'tape' && material.matter === 'tape-glitter') material.color = s.material.faceColor;
+    if (photo && !ink && s.kind === 'tape' && material.matter === 'tape-glitter') {
+      material.color = s.material.faceColor;
+      if (o.tapeFlakes?.has(s.layerId ?? '')) material.matter = 'tape-glitter-2';
+    }
     if (!ink && s.layerId && o.glitter?.has(s.layerId)) {
       const [x0, , x1] = s.material.decal!.rect;
       material.skin = { texture: tex(flakeSkin(film.tex, cw * (x1 - x0))), relief: 'painted' };
@@ -527,7 +539,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   yield;
   yield* addInks(Infinity);
   // (hot glue that knows its own threads: not the live view's as well)
-  const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.strands?.length ? [s.layerId] : [])) : []);
+  const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.look !== 'thread' && s.mesh.strands?.length ? [s.layerId] : [])) : []);
   for (const s of sc.solids) {
     yield;
     if (spun.has(s.layerId) && isGlueMesh(s.mesh) && s.mesh.look === 'thread') continue;
@@ -553,6 +565,12 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       continue;
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
+    // (threads drawn out of the glue of a piece: the bead's own clear matter, not a white solid)
+    if (photo && glue?.drawn && glue.strands) {
+      const its = { ...glue, look: 'hot' as const };
+      if (glue.strands.length) out.push(threadMesh(glue.strands.map((p) => ({ pts: p.map(([x, y, ...rest]) => [x, -y, ...rest]) })), { x0: 0, y0: 0, z0: 0 }, materials.push({ transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: 0.05, f0: ((s.ior - 1) / (s.ior + 1)) ** 2, color: v3(s.color), ...glueMaterial(its, v3(s.color), s.opacity, 0.2), matter: 'glue-hot' }) - 1));
+      continue;
+    }
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
     materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glue.set && glue.look === 'hot' ? (glue.foot === undefined ? 'glue-hot-set' as const : glue.shade ? 'glue-hot-shade' as const : 'glue-hot-foot' as const) : glue.look === 'pva' && beside.has(s) ? 'glue-seep' as const : glue.film && glue.look === 'pva' ? 'glue-film' as const : glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
     // (what a point of glue needs to know: glueUvs)
@@ -567,7 +585,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   }
 
   // (a trace of dust, where it would come to lie: matter/dust.ts)
-  if (photo && o.dust) for (const d of yield* dustSteps(sc, o.dust, o.seed)) out.push({ ...d.mesh, material: materials.push(d.material) - 1, layerId: 'card' });
+  if (photo && o.dust) for (const d of yield* dustSteps(sc, o.dust, o.dustSeed ?? o.seed)) out.push({ ...d.mesh, material: materials.push(d.material) - 1, layerId: 'card' });
 
   const rigLights: RtRigLight[] = sc.lights
     .filter((l) => luminance(v3(l.color)) > 1e-5)

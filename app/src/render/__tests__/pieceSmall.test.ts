@@ -23,6 +23,12 @@ describe('the small stand-ins for the piece program', () => {
       }
   });
 
+  it('are made in one go over the text: each line of uniforms is replaced as if they were fixed one by one', () => {
+    const piece = (fixed: Record<string, number>) => ({ name: 'x', fixed });
+    expect(smallSource('  uniform float u_a, u_b, u_c;\nuniform highp vec4 u_clip;\nuniform int u_n;\nfloat f;', piece({ u_c: 0, u_a: 2, 'u_clip.z': 0, u_n: 3 })).split('\n'))
+      .toEqual(['  const float u_a = 2.0;', '  const float u_c = 0.0;', '  uniform float u_b;', 'uniform highp vec4 u_clip_;', '#define u_clip vec4(u_clip_.x, u_clip_.y, 0.0, u_clip_.w)', 'const int u_n = 3;', 'float f;']);
+  });
+
   it('leave every other uniform as it was', () => {
     const names = (src: string) => [...src.matchAll(/^[ \t]*uniform[ \t]+(?:\w+[ \t]+)?\w+[ \t]+([^;]+);/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim()));
     const before = names(PIECE_FS_LEAN);
@@ -33,7 +39,11 @@ describe('the small stand-ins for the piece program', () => {
   });
 
   it('are chosen by the values a sheet really has, the smallest that will do', () => {
-    expect(pick(CARD)).toBe('render-piece-card');
+    expect(pick(CARD)).toBe('render-piece-blank');
+    // (each thing that makes it more than a blank sheet)
+    for (const k of ['u_hasImg', 'u_print', 'u_aging', 'u_transmit', 'u_seeThru', 'u_metal', 'u_own', 'u_felt', 'u_warm', 'u_flocDye', 'u_lip', 'u_fresh', 'u_foilEdge', 'u_rimWander', 'u_foldMarks', 'u_liftMm']) expect([k, pick({ ...CARD, [k]: 1 })]).toEqual([k, 'render-piece-card']);
+    for (const more of [{ u_tool: 2 }, { u_pattern: [1, 1, 0] }, { u_tearA: [1, 1, 0, 0] }] as Record<string, number | number[]>[]) expect(pick({ ...CARD, ...more })).toBe('render-piece-card');
+    expect(pick({ ...CARD, u_pattern: [0, 1, 0], u_tearA: [0, 1, 0, 0] })).toBe('render-piece-blank');
     expect(pick({ ...CARD, u_clip: [1500, 2100, 1, 8] })).toBe('render-piece-card-8');
     expect(pick(ORDINARY)).toBe('render-piece-plain-0');
     expect(pick({ ...ORDINARY, u_tool: 2 })).toBe('render-piece-plain-2');
@@ -42,9 +52,17 @@ describe('the small stand-ins for the piece program', () => {
     expect(pick({ ...ORDINARY, u_hotShow: 0.01 })).toBe('render-piece-extras-0');
   });
 
-  it('are not used where none is right: clear film, and a card that is crumpled', () => {
+  it('have one for a wrinkled sheet, wrinkled as in earlier versions or as folds', () => {
+    expect(pick({ ...CARD, u_wrinkle: 0.2 })).toBe('render-piece-wrinkled');
+    expect(pick({ ...CARD, u_foldAmt: [0.04, 0.2, 0] })).toBe('render-piece-wrinkled');
+  });
+
+  it('are not used where none is right: clear film, foil or crepe for a card, and a wrinkled one whose cut edge is seen', () => {
     expect(pick({ ...ORDINARY, u_clear: 1 })).toBeNull();
-    expect(pick({ ...CARD, u_wrinkle: 0.2 })).toBeNull();
+    for (const w of [{ u_wrinkle: 0.2 }, { u_foldAmt: [0.04, 0.2, 0] }] as Record<string, number | number[]>[]) {
+      expect(pick({ ...CARD, ...w, u_clip: [1500, 2100, 1, 8] })).toBeNull();
+      for (const rare of ['u_foil', 'u_crinkle', 'u_clear', 'u_char', 'u_hasGlue']) expect(pick({ ...CARD, ...w, [rare]: 1 })).toBeNull();
+    }
   });
 
   it('say so when the piece program no longer has a uniform they build on', () => {

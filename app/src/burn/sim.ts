@@ -6,6 +6,7 @@
  *   pyrolysis: above the material's browning temperature paper chars (c 0..1)
  *   combustion: charred paper above ignition eats its fuel (f 1..0) and gives off heat; f = 0 is a hole
  */
+import { finish } from '../util/steps';
 import { fbm, vnoise } from './noise';
 
 export const LEVELS = 4;
@@ -52,29 +53,36 @@ export interface SimState {
   goneCells: number;
 }
 
+/** What the marks of a fire are read from: no more than this goes to a worker (burn/result.ts). */
+export interface SimParts {
+  mat: Uint8Array[];
+  c: Float32Array[];
+  f: Float32Array[];
+  had: Float32Array[];
+  Tmax: Float32Array;
+  melt: Float32Array;
+}
+
 /** A part cut loose that is smaller than this share of the card is a scrap and falls away. */
 export const SCRAP = 1 / 8;
 
 /** Each cell becomes the least (`most` = 0) or the greatest (1) within a square of `r` cells; off the card there is nothing. */
 function spread(a: Uint8Array, w: number, h: number, r: number, most: 0 | 1): Uint8Array {
-  const pass = (from: Uint8Array, dx: number, dy: number): Uint8Array => {
-    const to = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        let v = most ? 0 : 1;
-        for (let k = -r; k <= r; k++) {
-          const xx = x + dx * k, yy = y + dy * k;
-          const u = xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : from[yy * w + xx];
-          if (u === most) {
-            v = most;
-            break;
-          }
-        }
-        to[y * w + x] = v;
+  const pass = (from: Uint8Array, dx: 0 | 1): Uint8Array => {
+    // (how many of the 2r + 1 cells round each one are there, counted along the line)
+    const to = new Uint8Array(w * h), lines = dx ? h : w, len = dx ? w : h, step = dx ? 1 : w, next = dx ? w : 1, enough = most ? 1 : 2 * r + 1;
+    for (let l = 0; l < lines; l++) {
+      let there = 0;
+      for (let i = 0; i < Math.min(r, len); i++) there += from[l * next + i * step];
+      for (let i = 0; i < len; i++) {
+        if (i + r < len) there += from[l * next + (i + r) * step];
+        to[l * next + i * step] = there >= enough ? 1 : 0;
+        if (i - r >= 0) there -= from[l * next + (i - r) * step];
       }
+    }
     return to;
   };
-  return pass(pass(a, 1, 0), 0, 1);
+  return pass(pass(a, 1), 0);
 }
 
 export class Sim {
@@ -105,27 +113,35 @@ export class Sim {
   private x1 = -1;
   private y1 = -1;
 
-  /** @param cell side of one cell, mm */
-  constructor(readonly w: number, readonly h: number, readonly cell: number, seed = 7) {
-    const n = w * h;
-    this.T = new Float32Array(n);
-    this.next = new Float32Array(n);
-    this.heat = new Float32Array(n);
-    this.Tmax = new Float32Array(n);
-    this.melt = new Float32Array(n);
-    this.grain = new Float32Array(n);
-    this.tough = new Float32Array(n);
-    this.allow = new Uint8Array(n);
+  /** @param cell side of one cell, mm. `seed` null: `uneven` must be run before anything burns. `was`: a fire that is out, to read its
+   *  marks and let what hangs loose fall: it cannot burn on. */
+  constructor(readonly w: number, readonly h: number, readonly cell: number, seed: number | null = 7, was?: SimParts) {
+    const n = w * h, none = new Float32Array(0), burns = was ? 0 : n;
+    this.T = new Float32Array(burns);
+    this.next = new Float32Array(burns);
+    this.heat = new Float32Array(burns);
+    this.Tmax = was?.Tmax ?? new Float32Array(n);
+    this.melt = was?.melt ?? new Float32Array(n);
+    this.grain = new Float32Array(burns);
+    this.tough = new Float32Array(burns);
+    this.allow = new Uint8Array(burns);
     for (let l = 0; l < LEVELS; l++) {
-      this.mat.push(new Uint8Array(n));
-      this.rate.push(new Float32Array(n).fill(1));
-      this.c.push(new Float32Array(n));
-      this.f.push(new Float32Array(n).fill(1));
-      this.had.push(new Float32Array(n));
-      this.ember.push(new Float32Array(n));
+      this.mat.push(was?.mat[l] ?? new Uint8Array(n));
+      this.c.push(was?.c[l] ?? new Float32Array(n));
+      this.f.push(was?.f[l] ?? new Float32Array(n).fill(1));
+      this.had.push(was?.had[l] ?? new Float32Array(n));
+      this.rate.push(was ? none : new Float32Array(n).fill(1));
+      this.ember.push(was ? none : new Float32Array(n));
     }
+    if (!was && seed !== null) finish(this.uneven(seed));
+  }
+
+  /** How the paper burns from spot to spot. */
+  *uneven(seed: number): Generator<void, void> {
+    const { w, h, cell } = this;
     // paper is never even: thin spots, clumps, sizing. Heat evens out what is small, so the fire's edge runs in long arcs (its fine teeth: burn/rag.ts).
-    for (let y = 0; y < h; y++)
+    for (let y = 0; y < h; y++) {
+      if (y % 8 === 0) yield;
       for (let x = 0; x < w; x++) {
         const i = y * w + x, mx = x * cell, my = y * cell;
         // (and weak lines here and there, along which it runs ahead: a notch, a corner)
@@ -135,6 +151,7 @@ export class Sim {
         this.grain[i] = Math.max(0.12, 0.95 + 0.4 * fbm(mx / 2.2, my / 2.2, seed) + (0.8 + 4 * lobed) * (fbm(mx / 7, my / 7, seed + 4) - 0.5) + (0.4 + 2.4 * lobed) * weak);
         this.tough[i] = Math.max(0.3, -0.55 + 3 * fbm(mx / 9, my / 9, seed + 9) - 0.45 * weak);
       }
+    }
   }
 
   /** Lets the cells within `r` mm of a point burn (all of them for r = Infinity). */
@@ -281,8 +298,10 @@ export class Sim {
     const solid = new Uint8Array(n);
     let holes = 0;
     for (let i = 0; i < n; i++) {
-      solid[i] = this.mat.some((_, l) => there(l, i)) ? 1 : 0;
-      if (!solid[i]) holes++;
+      let any = false;
+      for (let l = 0; l < LEVELS && !any; l++) any = there(l, i);
+      if (any) solid[i] = 1;
+      else holes++;
     }
     if (!holes) return 0;
     let off = 0;

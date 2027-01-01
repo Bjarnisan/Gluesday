@@ -6,11 +6,13 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../../model/types';
 import { createProject } from '../../model/factory';
+import { keepOldLook, updateCard } from '../../project/updateCard';
 import { useStore } from '../../state/store';
 import { replaceCard, setAskFirst, startCard } from '../actions';
 import { composeCard, type QuickPhoto } from '../composeCard';
 import { photosOf, quickOf } from '../meta';
 import { QuickApp } from '../QuickApp';
+import { useQuickEntry } from '../entry';
 import { T } from '../text';
 import { themeById } from '../themes';
 import { textOf, useFakeDom } from './fakeDom';
@@ -18,7 +20,7 @@ import { textOf, useFakeDom } from './fakeDom';
 const h = vi.hoisted(() => ({ keepable: true, exportBitmap: vi.fn(), takePhoto: vi.fn(), exportPng: vi.fn(), saveProjectAs: vi.fn(), listBackendProjects: vi.fn(), toast: vi.fn() }));
 vi.mock('../note', () => ({ ensureNote: () => Promise.resolve() })); // it draws, and there is no canvas here
 vi.mock('../photo', () => ({ takePhoto: h.takePhoto }));
-vi.mock('../../engine/Engine', () => ({ engine: { attach() {}, detach() {}, setRenderOn() {}, exportPng: h.exportPng, exportBitmap: h.exportBitmap } }));
+vi.mock('../../engine/Engine', () => ({ engine: { attach() {}, detach() {}, setRenderOn() {}, getStatus: () => ({ warming: false, building: 0 }), onStatus: () => () => {}, exportPng: h.exportPng, exportBitmap: h.exportBitmap } }));
 vi.mock('../QuickStage', async () => {
   const { useImperativeHandle } = await import('react');
   const meta = await import('../meta');
@@ -230,5 +232,42 @@ describe('saving the picture', () => {
     expect(h.exportPng.mock.calls[0][2]).toBe(clicked);
     expect(h.saveProjectAs).toHaveBeenCalledTimes(1);
     expect(buttons(T.makeAnother)).toHaveLength(1);
+  });
+});
+
+describe('a quick card with an older look', () => {
+  const quick = (old: boolean): Project => {
+    const p = composeCard({ theme: 'birthday', skill: 'weekend', lang: 'en', id: `p_quick_${old ? 'old' : 'new'}`, now: 1 }) as Project;
+    return old ? { ...p, layers: p.layers.map((l) => ({ ...l, drawV: undefined, handV: undefined })) as Project['layers'] } : p;
+  };
+  const told = (): boolean => dom.find((p, n) => n.tag === 'p' && textOf(p.children) === T.older).length > 0;
+  const rested = (): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, 350)); });
+
+  it('is told in this view too, with the window that shows it before and after; a new one, and one that is to stay, say nothing', async () => {
+    const box = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v), removeItem: (k: string) => void box.delete(k) });
+    useQuickEntry.setState({ view: 'quick' });
+    st().setProject(quick(true), { kind: 'file' } as never);
+    await dom.mount(<QuickApp />);
+    await rested();
+    expect(told()).toBe(true);
+    await click(T.olderShow);
+    expect(st().ui.dialog).toBe('update-card');
+    keepOldLook(card().id);
+    await act(async () => st().closeDialog());
+    expect(told()).toBe(false);
+    // brought up to date
+    box.clear();
+    await act(async () => updateCard());
+    await rested();
+    expect(told()).toBe(false);
+    expect(quickOf(card())).toBeTruthy(); // (still a card of this view)
+    st().undo();
+    await rested();
+    expect(told()).toBe(true);
+    await act(async () => st().setProject(quick(false), { kind: 'file' } as never));
+    await rested();
+    expect(told()).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

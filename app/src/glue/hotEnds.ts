@@ -16,6 +16,10 @@ import { hash1 } from './noise';
 import type { BeadHand } from './strokeHand';
 import type { HotLobe, HotTail } from './hotGlue';
 import { taskSkill } from '../model/skillTasks';
+import { threadAlong } from './strings/thread';
+
+/** How much a thread bends (rad / mm), as those of the pieces (hotStringMap.ts STRING_CURL): a poor hand's more. */
+const lerpCurl = (skill: number): number => 0.16 - 0.12 * Math.min(1, Math.max(0, skill));
 
 export type EndKind = 'plain' | 'stub' | 'peak' | 'curl' | 'blob';
 
@@ -80,7 +84,7 @@ export interface EndShapes {
 }
 
 /** The extra glue of both ends, plus the lift-off's string (pushed to the field's stamps). */
-export function beadEnds(f: GlueField, pts: readonly (readonly [number, number])[], halfW: number, total: number, Tm: number, hand: BeadHand, seed: number): EndShapes {
+export function beadEnds(f: GlueField, pts: readonly (readonly [number, number])[], halfW: number, total: number, Tm: number, hand: BeadHand, seed: number, threads = false): EndShapes {
   const lobes: HotLobe[] = [];
   const tails: HotTail[] = [];
   const r01 = (i: number) => hash1(i, seed);
@@ -162,7 +166,10 @@ export function beadEnds(f: GlueField, pts: readonly (readonly [number, number])
       if (nx < 1 || ny < 1 || nx > f.widthMm - 1 || ny > f.heightMm - 1) a += Math.PI * 0.6;
       else path.push([nx, ny]);
     }
-    f.stamps.push({ kind: 'hotstring', pts: path, widthMm: 0.1 + 0.08 * r01(119) });
+    // (GlueLayer.laid.thread: along the same line, as the melt draws out)
+    const t = threads ? threadAlong(path, Math.floor(r01(131) * 4294967296), lerpCurl(hand.skill)) : null;
+    if (t) f.stamps.push({ kind: 'hotstring', pts: t.pts, widthMm: 0.1 + 0.08 * r01(119), thread: { r: t.r, bent: t.bent, firm: t.firm, rise: t.rise } });
+    else f.stamps.push({ kind: 'hotstring', pts: path, widthMm: 0.1 + 0.08 * r01(119) });
   }
   return { lobes, tails };
 }

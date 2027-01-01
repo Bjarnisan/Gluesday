@@ -307,7 +307,17 @@ normal = normalize(normal + gsHit * (viewMatrix * vec4(gsTilt * ${num(GG.tilt)},
 /** A hair of glue: pale, seen by the light it scatters. */
 function threadLook(s: Solid3D, m: GlueMesh, pass: { value: number }): Look {
   const mat = new THREE.MeshPhysicalMaterial({ ...NEARER, color: linear(s.color), roughness: s.roughness, ior: s.ior, transparent: true, opacity: s.opacity * m.opacity, depthWrite: false });
-  mat.customProgramCacheKey = () => 'gluesday-glue-thread';
+  mat.customProgramCacheKey = () => (m.drawn ? 'gluesday-glue-thread-drawn' : 'gluesday-glue-thread');
+  // (the thick foot of a drawn thread is as clear as the bead: one sees its rim and its shine, the rest is what lies under it)
+  if (m.drawn) mat.onBeforeCompile = (sh) => {
+    vertex(sh, m);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${VARY}\n${TOOLS}`)
+      .replace('#include <opaque_fragment>', `float gsPale = clamp(vGlue.z, 0.0, 1.0), gsEdge = 1.0 - saturate(abs(dot(normal, normalize(vViewPosition))));
+diffuseColor.a *= mix(0.1 + 0.4 * gsEdge * gsEdge, 1.0, gsPale);
+diffuseColor.a = max(diffuseColor.a, (1.0 - gsPale) * saturate(0.8 * dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.6)))) * gsRamp(0.0, 1.0, vGlue.w);
+#include <opaque_fragment>`);
+  };
   return { materials: [mat], caster: glueCaster(pass, m), dispose: () => park(mat) };
 }
 
@@ -364,7 +374,7 @@ void main() {
 ${TOOLS}
 void main() {
   float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))) + 0.61803399 * gdPass);
-  float dense = ${m.sparse ? '0.25 * gsRamp(0.0, 0.1, vGlue.x)' : DENSE[m.look]};${m.shade ? `
+  float dense = ${m.sparse ? '0.25 * gsRamp(0.0, 0.1, vGlue.x)' : m.drawn ? '(0.15 + 0.35 * vGlue.z) * vGlue.w' : DENSE[m.look]};${m.shade ? `
   if (gl_FrontFacing && vDown < 0.5) dense = 0.0;
   if (vDown < 0.5) dense = max(dense, ${GLUE_SHADE.share} * gsRamp(${GLUE_SHADE.fromMm}, ${GLUE_SHADE.toMm.toFixed(2)}, vGlue.x) * gsRamp(${GLUE_SHADE.awayFrom}, ${GLUE_SHADE.awayTo}, vAway));` : ''}
   if (n >= dense * gsBody.z) discard;

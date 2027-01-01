@@ -39,6 +39,15 @@
 .rp-tabs .pk-tab { padding-left: 9px; padding-right: 9px; min-width: 0; white-space: nowrap; }
 /* the typewriter face is wide: "History" ran off the right edge of the flag row */
 html[data-theme='newsprint'] .rp-tabs .pk-tab { padding-left: 4px; padding-right: 4px; font-size: 13px; letter-spacing: -0.08em; }
+/* the options of a tool one paints with (panelSlots.ts): over the list, never more than half the panel */
+.rp-tool { flex: none; max-height: 55%; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.rp-tool:empty { display: none; }
+/* a note about what just happened to the card, at the foot: the list above gets shorter, nothing in it is covered */
+.rp-note { flex: none; position: relative; z-index: 4; padding: 4px 14px 12px; }
+.rp-note:empty { display: none; }
+.rp-note .pp-toasts { position: static; align-items: stretch; }
+.rp-note .pp-toast { position: relative; max-width: none; }
+.rp-tool .pk-panel-title { font-size: 16px; }
 .rp-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 24px; scrollbar-width: thin; }
 .rp-body[data-tab='layers'] { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 .rp-layers { flex: none; }

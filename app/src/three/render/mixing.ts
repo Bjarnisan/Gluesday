@@ -1,7 +1,7 @@
 import { toSrgb } from './srgb';
 import type { RGB3 } from '../../model/types';
 import type { RenderInput } from '../../render/contracts';
-import { hexLinear, srgbToLinear } from '../scene3d';
+import { hexLinear, srgbToLinear } from '../scene3d/linear';
 
 export { toSrgb };
 

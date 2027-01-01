@@ -1,4 +1,5 @@
 /** Heavy work beside the page: every job in a worker of its own, which ends with it or when the photo is given up. */
+import { stir } from '../../diag/awake';
 import type { HeavyJob, HeavyJobs } from './heavyRun';
 import type { PaperTypeId } from '../../model/types';
 import { keepTile, tilesToMake } from '../../three/material/paperTiles';
@@ -95,6 +96,7 @@ let since = 0;
 export const breathe = (): Promise<void> =>
   new Promise((res) => {
     if (performance.now() - since < STRETCH_MS) return res();
+    stir();
     const go = (): void => {
       since = performance.now();
       res();
