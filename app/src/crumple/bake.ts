@@ -26,6 +26,8 @@ export interface CreaseRim {
   width: number;
   height: number;
   data: Float32Array;
+  /** Of a sheet that was told its paper (format.ts `feel`): its corners may go a long way, and edge.ts sees to that. */
+  felt?: boolean;
 }
 const RIM_PX_PER_MM = 2;
 
@@ -181,7 +183,7 @@ export function bakeRim(s: CreaseSheet, off: Float32Array): CreaseRim {
         data[o + 2] = u * s.z[a] + v * s.z[b] + w * s.z[c];
       }
   }
-  return { width: W, height: H, data };
+  return { width: W, height: H, data, ...(s.feel === undefined ? {} : { felt: true }) };
 }
 
 /** A small Gaussian over slope and height: the round back of a fold. */
