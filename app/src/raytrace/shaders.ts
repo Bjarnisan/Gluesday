@@ -38,6 +38,9 @@ import { SURFACE_WGSL } from './surface';
 
 export const MATERIAL_FLOATS = 72;
 export const MAX_LIGHTS = 8;
+/** The hand of whoever takes a photo, as its shade is worked out (photo/person/cast.ts): so many capsules, in so many fours of numbers. */
+export const HAND_CAPSULES = 40;
+export const HAND_VEC4S = 5 + 2 * HAND_CAPSULES;
 
 const COMMON = /* wgsl */ `
 struct Params {
@@ -137,7 +140,7 @@ struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32,
  * shows (render/light.ts falloff, tempered by tau). kind 2: the same at infinity, u.x = sine of its half-angle.
  */
 struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };   // (p1: shape of a lamp of a photo)
-struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, mats: array<Mat> };
+struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, hand: array<vec4f, ${HAND_VEC4S}>, mats: array<Mat> };
 
 @group(0) @binding(1) var<storage, read> nodes: array<vec4u>;   // 4 a node, wide.ts (the old way: bvh.ts)
 @group(0) @binding(2) var<storage, read> tris: array<Tri>;
@@ -246,6 +249,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32${photo(', much: f32')}) -> vec4f {
 }
 ${photo(PHOTO_WGSL)}
 ${quality === 'photo' ? SURFACE_WGSL.replace('/*PRINTS*/', ' && m.sheet.w < 1.5').replace(/\/\*AGED\*\/.*?\/\*DEGA\*\//, '') : SURFACE_WGSL}${photo(way === 'ahead' ? BODY_WGSL.replace('/*walks*/', WALKS_TAKE) : BODY_WGSL)}
+${photo(HAND_WGSL)}
 fn tent(x: f32) -> f32 { return select(1.0 - sqrt(2.0 - 2.0 * x), sqrt(2.0 * x) - 1.0, x < 0.5); }
 
 @compute @workgroup_size(8, 8)
@@ -268,7 +272,7 @@ ${photo(`  // (where two parts of a picture overlap both of them see the very sa
     } else if (P.camHeight > 0.0) { o = vec3f(P.view.xy + P.view.zw * 0.5, P.camHeight); d = normalize(vec3f(xy, 0.0) - o); }
     var thr = vec3f(1.0); var L = vec3f(0.0); var pdfPrev = 0.0;/*?leaf*/ leafNo = 0.0; leafR = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0); leafT = vec3f(0.0);/*!*/
     var away = vec3f(0.0);       // how far a mirror seen from the camera above the card looks past straight up
-    var soft = false;            // a photo print: its broad reflection takes in less of a bright window than a mirror would
+${photo('    let eyeO = o; let eyeD = d; var firstT = -1.0;\n')}    var soft = false;            // a photo print: its broad reflection takes in less of a bright window than a mirror would
     var mirrored = vec3f(0.0);   // share of the ray that left a sharp reflection: it sees the room as a mirror does
     for (var b = 0u; b <= P.bounces; b++) {
       var h = Hit(0.0, NONE, 0.0, 0.0);
@@ -321,7 +325,7 @@ ${photo(CLEAR_MEET)}        let c = filmAt(h.tri, h.u, h.v); let clear = 1.0 - c
           thr *= clear * (1.0 - shine) / (1.0 - q);
         }
       }
-      if (b > 0u) {
+${photo('      if (b == 0u && h.tri != NONE) { firstT = h.t; }\n')}      if (b > 0u) {
         let l = lampHit(o/*?leaf*/W/*!*/, d/*?leaf*/W/*!*/, h.t${photo(', pdfPrev')});
         if (l.w > 0.0) { let w = pdfPrev * pdfPrev / (pdfPrev * pdfPrev + l.w * l.w); L += min(thr * l.rgb * w, vec3f(P.clampL)); }
         if (l.w > 0.0) { break; }
@@ -391,7 +395,7 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
       o = select(down, up, dot(wi, ng) > 0.0); d = wi;
     }
     L *= P.exposure;
-    if (!(L.x + L.y + L.z < 1e6)) { L = vec3f(0.0); }
+${photo('    if (firstT >= 0.0) { L *= handShade(eyeO + eyeD * firstT); }\n')}    if (!(L.x + L.y + L.z < 1e6)) { L = vec3f(0.0); }
     let y = dot(L, vec3f(0.2126, 0.7152, 0.0722));
     ${photo('sN.w += 1.0; ')}sum += vec4f(L, y * y);
   }
@@ -400,6 +404,38 @@ ${photo(BODY_BOUNCE)}      if (b >= 2u) { let q = clamp(max(thr.x, max(thr.y, th
 }
 `, quality === 'photo' ? needs : LIVE_NEEDS);
 }
+
+/**
+ * The shade of whoever takes the photo (photo/person/cast.ts, the same sums): 1 where nothing is between `p` and their soft light, less where hand or phone is.
+ * scn.hand: (way to the light, half its width as a tangent), (the share of each colour that is gone, how many capsules), the phone (middle, corner radius;
+ * side, half width; side, half height), then two fours a capsule (end, radius).
+ */
+const HAND_WGSL = /* wgsl */ `
+fn handShade(p: vec3f) -> vec3f {
+  let count = u32(scn.hand[1].w);
+  if (count == 0u) { return vec3f(1.0); }
+  let u = rand2(); let r = scn.hand[0].w * sqrt(u.x); let a = 6.2831853 * u.y;
+  let d = normalize(scn.hand[0].xyz + basis(scn.hand[0].xyz) * vec3f(r * cos(a), r * sin(a), 0.0));
+  var hit = false;
+  let c = scn.hand[2]; let x = scn.hand[3]; let y = scn.hand[4];
+  let n = cross(x.xyz, y.xyz); let down = dot(d, n);
+  if (abs(down) > 1e-6) {
+    let t = dot(c.xyz - p, n) / down;
+    let q = p + d * t - c.xyz; let e = vec2f(abs(dot(q, x.xyz)) - (x.w - c.w), abs(dot(q, y.xyz)) - (y.w - c.w));
+    hit = t > 0.0 && length(max(e, vec2f(0.0))) <= c.w && max(e.x, e.y) <= c.w;
+  }
+  for (var i = 0u; i < ${HAND_CAPSULES}u; i++) {
+    if (i >= count || hit) { break; }
+    let from_ = scn.hand[5u + 2u * i]; let to = scn.hand[6u + 2u * i];
+    let along = to.xyz - from_.xyz; let w = p - from_.xyz;
+    let B = dot(along, d); let D = dot(d, w);
+    let s = clamp((dot(along, w) - B * D) / max(1e-6, dot(along, along) - B * B), 0.0, 1.0); let t = max(0.0, s * B - D);
+    let q = w + d * t - along * s; let rad = mix(from_.w, to.w, s);
+    hit = t > 0.0 && dot(q, q) < rad * rad;
+  }
+  return select(vec3f(1.0), 1.0 - scn.hand[1].xyz, hit);
+}
+`;
 
 /**
  * Edge-stopping a-trous wavelet filter (the spatial half of SVGF, Schied 2017) on light divided by paper colour, so
