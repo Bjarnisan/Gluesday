@@ -9,6 +9,7 @@ function books() {
   const make = (...keys: string[]) => {
     const m = new THREE.ShaderMaterial({ uniforms: { picture: { value: new Uint8Array(9) } } });
     m.userData = { big: new Uint8Array(9) };
+    m.customProgramCacheKey = m.customProgramCacheKey.bind(m.userData);
     all.set(m, { programs: new Map(keys.map((k) => [k, {}])), uniforms: m.uniforms });
     m.addEventListener('dispose', () => freed.push(...keys));
     return m;
@@ -22,6 +23,7 @@ it('one of each is kept, emptied; the next with the same program goes as ever', 
   drop(b, one);
   expect(b.freed).toEqual([]);
   expect([one.userData, one.uniforms, Object.keys(b.of(one))]).toEqual([{}, {}, ['programs']]);
+  expect(one.customProgramCacheKey()).toBe('');
   drop(b, two);
   expect(b.freed).toEqual(['a']);
   drop(b, one);

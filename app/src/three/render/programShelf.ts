@@ -7,6 +7,7 @@ import * as THREE from 'three';
 
 /** So many are kept: a full card has about 90 in use, and some 50 others when it burns. */
 const MOST = 96;
+const NOTHING = (): void => {};
 type Props = Record<string, unknown> & { programs?: Map<string, unknown> };
 
 export class ProgramShelf {
@@ -32,7 +33,8 @@ export class ProgramShelf {
     if (!wanted) return;
     for (const k of Object.keys(props)) if (k !== 'programs') delete props[k];
     m.dispose = () => {};
-    m.onBeforeCompile = () => {};
+    // (each of these closes over the pictures of its sheet; the program goes by the key that three has noted, this is not asked again)
+    Object.assign(m, { onBeforeCompile: NOTHING, onBeforeRender: NOTHING, customProgramCacheKey: () => '' });
     m.userData = {};
     if (m instanceof THREE.ShaderMaterial) m.uniforms = {};
     for (const k of keys) if (!this.held.has(k)) this.held.set(k, m);
