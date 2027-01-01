@@ -3,7 +3,10 @@ import { BuildCancelledError } from '../build/pieceJobs';
 import type { PieceWorkerPool } from '../build/worker/pool';
 import type { CraftSpec } from './model';
 import { type Sprite } from './canvas';
-import { buildSprite } from './sprites';
+import { laterCode } from '../util/later';
+
+/** What draws them, for when there is no worker, or one has failed. */
+const sprites = laterCode(() => import('./sprites'));
 
 /** The coarse first look of a new thing is built at this fraction of the size (a twelfth of the px). */
 export const CRAFT_PREVIEW_FACTOR = 0.3;
@@ -29,6 +32,8 @@ export async function buildCraft(spec: CraftSpec, pxPerMm: number, fine: number,
       signal.removeEventListener('abort', stop);
     }
   }
+  if (signal.aborted) throw new BuildCancelledError();
+  const { buildSprite } = await sprites();
   if (signal.aborted) throw new BuildCancelledError();
   return { sprite: buildSprite(spec, pxPerMm, fine), path: pool ? 'main-fallback' : 'main' };
 }

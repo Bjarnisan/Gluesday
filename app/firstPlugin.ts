@@ -1,22 +1,33 @@
 import type { Plugin } from 'vite';
 
 /**
- * The page is told at once which files the program (src/program.tsx) is made of. main.tsx asks for it with import(), and without this the
- * browser would hear of those files only when main.tsx runs. They are read beside each other, and run when they are asked for. Their names wait in a
- * <template> that public/frame.js empties when it is done: read from the very beginning, they kept the first page back by 45 ms.
- * Its styles are on the page from the beginning: the frame kept from the last start (public/frame.js) is shown in them before any of it runs.
+ * The start in two files: what a new browser shows first (src/main.tsx) and the program (src/program.tsx), each with all it needs. One file each, and
+ * not one for every part that is shared with something that comes later, as the bundler would have it (eighteen): a browser reads a file on one
+ * thread, so the others stay free to paint what is on the page already, and the page has two answers to deal with and not eighteen.
  */
-export function programAhead(entry = /\/src\/program\.tsx$/): Plugin {
+export const START_FILES = {
+  groups: [
+    // (what every import() goes through, and the bundler's own few lines. In the first part, src/start.ts would bring that whole part in with it)
+    { name: 'ask', test: /vite[\\/]preload-helper|rolldown[\\/]runtime/, priority: 3 },
+    { name: 'first', test: /\/src\/main\.tsx$/, priority: 2 },
+    { name: 'program', test: /\/src\/program\.tsx$/, priority: 1 },
+  ],
+};
+
+/**
+ * Both are asked for with import() (src/start.ts, src/main.tsx), so the browser would hear of them only when those run. Here the page names them from
+ * the beginning: they are read at once, beside each other, and run when they are asked for. Their styles are on the page from the beginning too: the
+ * frame kept from the last start (public/frame.js) is shown in them before any of it runs.
+ */
+export function startAhead(parts: readonly RegExp[] = [/\/src\/main\.tsx$/, /\/src\/program\.tsx$/]): Plugin {
   return {
-    name: 'gluesday-program-ahead',
+    name: 'gluesday-start-ahead',
     apply: 'build',
     transformIndexHtml: {
       order: 'post',
       handler(html, { bundle, filename }) {
         if (!bundle || !/[\\/]index\.html$/.test(filename)) return html;
         const chunks = Object.values(bundle).filter((c) => c.type === 'chunk'), by = new Map(chunks.map((c) => [c.fileName, c]));
-        const program = chunks.find((c) => c.facadeModuleId && entry.test(c.facadeModuleId.replaceAll('\\', '/')));
-        if (!program) throw new Error('the program (src/program.tsx) is not a file of its own any more: the first page would wait for all of it');
         const js = new Set<string>(), css = new Set<string>();
         /** (the styles of what a file imports come before its own, as they would without this) */
         const walk = (f: string): void => {
@@ -26,12 +37,15 @@ export function programAhead(entry = /\/src\/program\.tsx$/): Plugin {
           c.imports.forEach(walk);
           for (const s of c.viteMetadata?.importedCss ?? []) css.add(s);
         };
-        walk(program.fileName);
+        for (const part of parts) {
+          const c = chunks.find((x) => Object.keys(x.modules).some((m) => part.test(m.replaceAll('\\', '/'))));
+          if (!c || js.has(c.fileName)) throw new Error(`${part.source} is not in a file of its own: the first page would wait for the whole program`);
+          walk(c.fileName);
+        }
         const fresh = (f: string): boolean => !html.includes(`/${f}"`);
         return [
-          // (the styles first: six files are fetched at a time, and the frame of the last start waits for these)
           ...[...css].filter(fresh).map((f) => ({ tag: 'link', attrs: { rel: 'stylesheet', crossorigin: true, href: `/${f}` }, injectTo: 'head' as const })),
-          { tag: 'template', attrs: { id: 'program' }, children: [...js].filter(fresh).map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `/${f}` } })), injectTo: 'body-prepend' as const },
+          ...[...js].filter(fresh).map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `/${f}` }, injectTo: 'head' as const })),
         ];
       },
     },

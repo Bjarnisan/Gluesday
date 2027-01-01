@@ -124,7 +124,10 @@ async function start(kind) {
     await p.goto(`${BASE}/api/projects`); await p.evaluate(SEED, card); await c.close();
     if (has('again')) {
       c = await launch(); p = c.pages()[0] ?? (await c.newPage());
-      await p.goto(`${BASE}/`); await p.waitForFunction(() => document.querySelector('.app .toolbar, .q-ask'), null, { timeout: 60000 }); await sleep(6000); await p.goto('about:blank').catch(() => {}); await sleep(1000); await c.close();
+      await p.goto(`${BASE}/`); await p.waitForFunction(() => document.querySelector('.app .toolbar, .q-ask'), null, { timeout: 60000 });
+      // (until the frame for the next start is kept, however long the card takes to draw: without it that start has nothing to paint before the real page)
+      if (kind !== 'question') await p.waitForFunction(() => localStorage.getItem('gluesday.frame'), null, { timeout: 60000, polling: 200 }).catch(() => console.log('NO FRAME KEPT: the next start paints only with the real page'));
+      await sleep(6000); await p.goto('about:blank').catch(() => {}); await sleep(1000); await c.close();
     }
     c = await launch(); p = c.pages()[0] ?? (await c.newPage()); p.setDefaultTimeout(120000);
     if (!has('helper')) await p.route('**/api/**', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));

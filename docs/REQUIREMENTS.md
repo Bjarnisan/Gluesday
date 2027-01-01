@@ -12820,31 +12820,35 @@ Said on the review page about our 16 cards of the two blind tests.
 - Check: ARM computer, time between pictures, new against before: whole card in view 8 to 16 ms on the packed card (was 114 to 164), 8 on the demo card (was 12 to 13), 8 to 16 on a card with much glue (was 88 to 395); at 100 % 9 to 14 packed (was 237 to 322), 23 to 38 with much glue (was 108 to 133). Known: on a card with few pieces the slowest picture at the start is 34 to 99 ms (was 22 to 78).
 - Evidence: `app/src/render/heldAbove.ts`, `app/src/render/__tests__/heldAbove.test.ts`, `app/src/render/__tests__/heldStrip.test.ts`, `app/tests/perf/heldabove.mjs`. Off for one visit with `?heldabove=0`.
 
-**NFR-207 - What a new browser shows first does not wait for the program behind it** - *Partly met* (the start question is there after 0.09 s in place of 0.22; the card view still needs 1.20 MB packed, our ceiling for a first part is 350 KB) - stated (owner: "well under a second")
+**NFR-207 - What a new browser shows first does not wait for the program behind it** - *Partly met* (the start question is there after 0.07 s in place of 0.21; the card view still needs 1.07 MB packed, our ceiling for a first part is 350 KB) - stated (owner: "well under a second")
 
-- The first page, "How do you want to start?", is read by itself: `main.tsx`, 283 KB (95 packed), of which React is three quarters. The program is `program.tsx`, 3.25 MB (1.20 packed). `index.html` names all its files (`app/firstPlugin.ts`), so they are read side by side, and run once the question has been painted. Whoever presses before that keeps the question until what was chosen can be shown, never an empty page.
+- A start is two files (`app/firstPlugin.ts`): the first page, "How do you want to start?" (`main.tsx`, 283 KB, 96 packed, of which React is three quarters), and the program (`program.tsx`, 2.93 MB, 1.07 packed). `index.html` names both, so they are read side by side; the program is run once the question has been painted. Whoever presses before that keeps the question until what was chosen can be shown, never an empty page.
+- One file each, not the eighteen the bundler makes of it. A browser reads a file on one thread, and paints on the same few threads: with four large files at once the kept frame of a second start was painted 40 ms later, and the question's pictures and letters came 50 ms later.
+- At a second start nothing of the program runs until the kept frame is on the screen (`start.ts`), not even the small first part: 11 ms of it made the painting 12 to 20 ms later.
+- What is not in the program any more, 290 KB, is fetched as soon as the card stands (`util/later.tsx`), so it is there also when the helper has gone: the properties of a piece and the right-click menu first, the reference library, Arrange, and what the page does itself only when a worker has failed (craft things, fire, ink, the glitter run).
 - Nothing moves when the program comes: the question stays the same elements. The row of the card that was open last has its place and its name from the beginning (before, it pushed the two others down by 104 px a moment after the page was there); it takes a press when the program is there.
-- `frame.js`, which puts up the frame of the last start, is asked for first: it waited behind the large files, as a browser fetches six at a time. It lets the program's files come when it is done (their names wait in a `<template>`), and where it put up a frame, when that has been painted. The program's styles are on the page from the beginning, or that frame would stand there without them.
+- `frame.js`, which puts up the frame of the last start, is asked for first: it waited behind the large files, as a browser fetches six at a time. The program's styles are on the page from the beginning, or that frame would stand there without them.
 - Where the time goes. A browser reads a program on other threads before its first line runs, about 33 ms for each MB, and no recording of the page shows it: one file of 3.5 MB kept the first line back until 0.15 s. What is run once (all files): 40 ms, at 4 times slower 164. React putting the page together: 0.145 s, the same with less program.
 - Times, ms, middle of five starts and in brackets the slowest; cloud container with 4 processors, a new profile each, the card's drawing left out (`tests/perf/firstparts.mjs --clock`); "4 x" is with the page's own thread 4 times slower. Before is main of 1 Jan (0261c0cf), now the same with this, both built as people get them:
 
   | | before | now | before, 4 x | now, 4 x |
   |---|---|---|---|---|
-  | the start question is there | 223 (233) | 86 (93) | 478 (501) | 252 (297) |
-  | ... and painted | 284 (524) | 144 (164) | 552 (584) | 324 (372) |
-  | ... the card, "All the tools" pressed at once | 1145 (1201) | 1083 (1158) | 2034 (2153) | 2260 (2319) |
-  | empty card, chosen before: the frame | 324 (340) | 295 (297) | 920 (939) | 933 (957) |
-  | ... a press on the first menu has opened it | 375 (385) | 343 (349) | 1068 (1125) | 1134 (1187) |
-  | ... the card | 1317 (1392) | 1314 (1331) | 2395 (2417) | 2458 (2518) |
-  | a card with pieces, Restore pressed at once: the frame | 328 (332) | 286 (294) | 903 (948) | 887 (937) |
-  | ... the card | 2155 (2247) | 2126 (2178) | 3621 (3781) | 3520 (3638) |
-  | second start, empty card: the kept frame is painted | 148 (528) | 196 (204) | 372 (1076) | 944 (1052) |
-  | ... the frame can be used | 309 (313) | 323 (329) | 943 (955) | 878 (969) |
-  | ... the card | 611 (642) | 479 (672) | 1550 (1584) | 1593 (1635) |
+  | the start question is there | 212 (219) | 66 (80) | 487 (503) | 262 (276) |
+  | ... and painted | 292 (552) | 120 (128) | 564 (572) | 332 (344) |
+  | ... the card, "All the tools" pressed at once | 1081 (1111) | 1006 (1098) | 2109 (2198) | 2203 (2253) |
+  | empty card, chosen before: the frame | 311 (320) | 290 (309) | 917 (930) | 894 (911) |
+  | ... a press on the first menu has opened it | 347 (386) | 338 (354) | 1084 (1116) | 1050 (1138) |
+  | ... the card | 1305 (1339) | 1274 (1324) | 2221 (2448) | 2284 (2382) |
+  | a card with pieces, Restore pressed at once: the frame | 318 (331) | 301 (318) | 939 (958) | 943 (981) |
+  | ... the card | 2158 (2176) | 2124 (2255) | 3686 (3857) | 3780 (3859) |
+  | second start, empty card: the card | 585 (671) | 603 (654) | 1570 (1616) | 1648 (1654) |
+  | ... the kept frame is painted (15 by turns) | 148 (160) | 156 (172) | 352 (376) | 352 (388) |
+  | ... it can be used (15 by turns) | 304 (322) | 306 (336) | 950 (980) | 978 (1008) |
 
   Only the start question is clearly sooner. The rest moved by less than it does from run to run.
-- Weak: pressed within 0.3 s of the question on a page that runs 4 times slower, the card came 0.05 to 0.23 s later in most runs. Its programs are handed over sooner, but they are asked about only when the page's frames come calmly (`render/screenShown.ts`), and the page's papers then arrive within that wait. Pressed after 1.5 s there is no difference. Open: whether the kept frame of a second start is painted later (by 50 ms in this table, by much more on a page 4 times slower, where it is painted early in some starts and late in others, before and now); four processors read, run and paint at once here, and a graphics card does the painting itself.
-- Tried and left out, each under 20 ms. Taking out of the start the properties panel, the right-click menu, the reference library, the log viewer and the crash note (290 KB): 11 ms. Everything that cuts and builds pieces besides (520 KB more): 17 ms. At 4 times slower neither gained anything. Setting the look before React begins, so that the page is not styled twice: nothing at normal speed, 40 ms for the frame at 4 times slower, and the card 80 ms later. No file costs more than 3 ms to run once, but for the work the card needs anyway.
+- Weak: pressed within 0.3 s of the question on a page that runs 4 times slower, the card came 0.05 to 0.23 s later in most runs. Its programs are handed over sooner, but they are asked about only when the page's frames come calmly (`render/screenShown.ts`), and the page's papers then arrive within that wait. Pressed after 1.5 s there is no difference. The kept frame of a second start is painted 4 to 8 ms later than in main (half a screen frame), on a page 4 times slower at the same time.
+- An earlier figure for that, 372 against 944 ms, was of the script and not of the program: it ended the first start before a frame was kept, and then there was none to paint. `firstparts.mjs --again` waits for it now.
+- Less to read gains little. Tried in builds without it: taking out of the start the properties panel, the right-click menu, the reference library, the log viewer and the crash note (290 KB): 11 ms. Everything that cuts and builds pieces besides (520 KB more): 17 ms. At 4 times slower neither gained anything. Setting the look before React begins, so that the page is not styled twice: nothing at normal speed, 40 ms for the frame at 4 times slower, and the card 80 ms later. No file costs more than 3 ms to run once, but for the work the card needs anyway.
 - The size is held by `tests/budget/first.mjs` (built files, packed and unpacked, and that none is missing in `index.html`) and by `util/__tests__/later.test.tsx` (which files the first page may bring in).
 
 **NFR-204 · On a crowded card the page does only what changed** — *Partly met* (a piece of another kind takes two to three times as long; not timed on the ARM computer) · deduced

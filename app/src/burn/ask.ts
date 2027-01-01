@@ -10,7 +10,12 @@ import type { Sprite } from '../craftbox/canvas';
 import { decodeBurn } from '../model/burn';
 import { shadowSize } from '../render/shadowMap';
 import { SOON } from '../util/stepRunner';
-import { copySteps, fireSteps, type FireAsk, type FireMade } from './work';
+import { laterCode } from '../util/later';
+import { copySteps } from './copy';
+import type { FireAsk, FireMade } from './work';
+
+/** The work itself, for when there is no worker, or one has failed. */
+const work = laterCode(() => import('./work'));
 
 export interface AskOptions {
   signal: AbortSignal;
@@ -53,6 +58,7 @@ export async function askFire<W extends FireAsk['what']>(ask: Extract<FireAsk, {
     }
     if (signal.aborted) throw new BuildCancelledError();
   }
+  const { fireSteps } = await work();
   return (await sliced(fireSteps(ask), signal, SOON)) as FireMade[W];
 }
 

@@ -19,12 +19,11 @@ const read = (): Promise<Program> => import('./program').then((p) => (program = 
 const late = (): Promise<typeof import('./quick/AskLast')> => read().then(() => import('./quick/AskLast'));
 
 /** Once what is on the page has been painted (or the page is out of sight, where nothing is). */
-function painted(then: () => void, frames = 2): () => void {
+function painted(then: () => void): () => void {
   let off = false;
   const go = (): void => void (off || ((off = true), then()));
   const timer = setTimeout(go, 300);
-  const next = (left: number): void => void requestAnimationFrame(() => (left > 1 ? next(left - 1) : setTimeout(go, 0)));
-  next(frames);
+  requestAnimationFrame(() => requestAnimationFrame(go));
   return () => void ((off = true), clearTimeout(timer));
 }
 
@@ -66,12 +65,8 @@ if (useQuickEntry.getState().view === 'ask' && !new URLSearchParams(location.sea
   dress(theme);
   void dressPapers(theme).catch(() => {}); // (the program asks again)
   root.render(<StrictMode><FirstPage /></StrictMode>);
-} else {
-  const begin = (): void => void read().then(async (p) => {
+} else
+  void read().then(async (p) => {
     await p.prepare();
     root.render(<StrictMode><p.Program /></StrictMode>);
   }).catch(plainError);
-  // (the frame of the last start is seen first: run at once, the program took the page's time before the browser had painted it, in one start of two)
-  if (document.querySelector('[data-shell]')) painted(begin, 1);
-  else begin();
-}
