@@ -345,6 +345,32 @@ export class LayerBuilder {
     return want?.key === key ? want.promise.then(() => this.give(id, key, cutKey)) : null;
   }
 
+  /**
+   * Another builder whose finished builds are used here too, where the key is the same (so it is the same build): the small pictures of the pages and of
+   * the history cut and held every piece of the card on screen a second time.
+   */
+  lender: LayerBuilder | null = null;
+  private borrow(id: string, key: string): void {
+    if (!this.lender) return;
+    const had = this.done.get(id);
+    if (had && had.key === key && !had.preview) return;
+    const d = this.lender.done.get(id), built = d && d.key === key && !d.preview ? d.built : this.lender.past.get(id, key);
+    if (!built) return;
+    this.retire(id, had);
+    this.done.set(id, { key, built, gen: ++this.generation, preview: false });
+    queueMicrotask(() => {
+      if (this.done.get(id)?.built === built) this.listeners.forEach((f) => f(id, built));
+    });
+  }
+
+  /** (asked by who borrows) The build of exactly this state once it is there, if it is being made here or waits to be; null: not here. */
+  private async soon(id: string, key: string): Promise<BuiltLayer | null> {
+    const st = this.states.get(id), want = [st?.want, st?.running?.want].find((w) => w?.key === key);
+    await want?.promise;
+    const d = this.done.get(id);
+    return d && d.key === key && !d.preview ? d.built : null;
+  }
+
   /** Takes over what was made ahead of exactly this state. */
   private takeAhead(id: string, project: Project, layer: Layer, key: string): void {
     if (!ahead || ahead === this || this.states.get(id)?.running?.key === key) return;
@@ -367,6 +393,8 @@ export class LayerBuilder {
   /** The build of a state: taken over if it is being made ahead already, else made. */
   private async made(id: string, w: Want, run: Running): Promise<BuiltLayer> {
     const cutKey = cutKeyOf(w.project, w.layer);
+    const lent = await this.lender?.soon(id, w.key);
+    if (lent) return lent;
     const g = await (ahead && ahead !== this ? ahead.giveSoon(id, w.key, cutKey) : null);
     if (!g) return this.build(id, w.project, w.layer, w.key, false, run.ctl.signal);
     this.keepGiven(id, cutKey, g);
@@ -516,6 +544,7 @@ export class LayerBuilder {
       }
     }
     this.recall(layer.id, key);
+    this.borrow(layer.id, key);
     this.takeAhead(layer.id, project, layer, key);
     const d = this.done.get(layer.id);
     if (d && d.key === key && !d.preview) {
@@ -706,7 +735,7 @@ export class LayerBuilder {
     const run: Running = { key: w.key, preview, gen, ctl, want: preview ? null : w, started: nowMs() };
     if (side) st.side = run;
     else st.running = run;
-    (preview || !ahead ? this.build(id, w.project, w.layer, w.key, preview, ctl.signal) : this.made(id, w, run)).then(
+    (preview || (!ahead && !this.lender) ? this.build(id, w.project, w.layer, w.key, preview, ctl.signal) : this.made(id, w, run)).then(
       (built) => this.finish(id, st, run, built, null),
       (err) => this.finish(id, st, run, null, err),
     );

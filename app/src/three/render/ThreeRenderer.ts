@@ -33,13 +33,13 @@ import { followSteps } from '../scene3d/follow';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY, TILE, spotsOf, glowSpot } from './lighting';
-import { changedAhead, changedBoxes, rect, shadowOf, sumFor } from './sumMask';
+import { changedAhead, changedBoxes, rect, type Seen, seenOf, shadowOf, sumFor } from './sumMask';
 import { EdgeRing, facesOf, type RingLight } from './ring';
 import { SheetSet, type Held } from './sheets';
 import { canHold, liftNeeded, movedShape, movedSince, muchChanged, sameSheet, underOf, type Under } from './held';
 import { hashSeed } from '../../util/random';
 import { unpark } from './solidLook';
-import { DecalPainter } from './decals';
+import { DecalPainter, type DecalSource } from './decals';
 import { HoleShade } from './holeShade';
 import { FlatPainter } from './flat';
 import { Table } from './table';
@@ -118,7 +118,7 @@ interface Sum {
   /** It holds the one pass of a moving card (MOVING_SKY): a still picture starts afresh. */
   moving?: boolean;
   /** What it was summed from: where that card and the next one are the same, the sum is kept (sumMask.ts). */
-  from?: { scene: Scene3D; view: string; lit: Bounds2; looks: Map<string, string>; shade: unknown; light: string };
+  from?: { scene: Seen; view: string; lit: Bounds2; looks: Map<string, string>; shade: unknown; light: string };
   /** Pieces in the hand (their meshes moved where they are drawn): the card at rest keeps its own sum meanwhile. */
   held?: boolean;
   /** Kept in part from the sum of another card (a mask): never for a file. */
@@ -475,6 +475,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   private dropAhead(): void {
     this.sheets.dropSpare();
     this.flats.dropSpare();
+    this.decals.dropSpare();
   }
   /**
    * What the first picture of a card on its way would otherwise do in one go: the pictures its glue is painted from go to the graphics card, its papers get
@@ -498,10 +499,22 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       return wanted() && !this.gone && !gl.isContextLost();
     };
     if (from) {
-      // (first, as in a picture: the standard renderer paints these)
+      // (the films first, each in the light of this card: pictures of the one before come in between)
+      const { paper } = input.project.background, thick = paper.thicknessMm ?? getPaperType(paper.type).thicknessMm, { lastFilms } = this;
+      const k = input.project.canvas.dpi / 25.4, fires = input.layers.map(({ layer }) => (layer.kind === 'tape' ? this.glue.tapeReady?.(layer, k) : null)).filter(Boolean);
+      if (fires.length) {
+        await Promise.all(fires);
+        if (!wanted() || this.gone || gl.isContextLost()) return;
+        at = performance.now();
+      }
+      const source = (): DecalSource => { const { light, cam } = this.sceneLight(input, thick); return this.filmSource(input, input, light, cam, this.roomIn(light), lastFilms!.seen); };
+      if (lastFilms) for (const _ of this.decals.ahead(built, source, lastFilms.pxPerMm)) if (!(await turn())) return;
+      this.glue.trim?.();
+      // (then those that the standard renderer paints)
       for (const _ of this.flats.ahead(built, input)) if (!(await turn())) return;
       t3.resetState();
-      for (const _ of changedAhead(from, built)) if (!(await turn())) return;
+      // (each sum that is kept may be of another card: that of another size, of the glare)
+      for (const s of [...this.sums]) if (s.from) for (const _ of changedAhead(s.from.scene, built)) if (!(await turn())) return;
     }
     for (const s of built.sheets) {
       if (!s.piece || !s.material.decal) continue;
@@ -573,6 +586,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.sheets.dropSpare();
     // (something else is made since: whoever asked puts this away)
     if (this.posing !== job || this.gone) return done.made;
+    // (a job that is over still holds all it was made from)
+    this.posing = null;
     this.ahead = { key, built: done.built };
     return done.made;
   }
@@ -1068,6 +1083,22 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return super.pieceWait() ?? this.calm.wait;
   }
 
+  private roomIn(light: LightInfo) {
+    return light.rig!.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig!.envM } : undefined;
+  }
+  /** What the films of tape, glue and glitter are painted from. */
+  private filmSource(input: RenderInput, drawn: RenderInput, light: LightInfo, camera: [number, number, number], env: ReturnType<ThreeRenderer['roomIn']>, seen?: readonly number[]): DecalSource {
+    return {
+      input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env, seen, small: this.small,
+      gpu: (rl, piece) => {
+        const t = this.pieceTex(input, piece);
+        return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
+      },
+    };
+  }
+  /** How sharp the films of the last picture on screen were asked for, and which part of the card it showed. */
+  private lastFilms: { pxPerMm: number; seen?: readonly number[] } | null = null;
+
   /** The scene, its painted films as sharp as `pxPerMm` asks for, and the light on it. */
   private sceneFor(input: RenderInput, light: LightInfo, camera: [number, number, number], pxPerMm: number, seen?: readonly number[]): Scene3D {
     const t0 = performance.now();
@@ -1090,19 +1121,10 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     if (glue) this.lack('the shape of the hot glue', glue);
     const scene = held ? held.scene : same && old!.pose === pose?.key ? old!.scene : pose ? pose.apply(built, input, light) : built;
     const drawn = pose?.layers?.length ? { ...input, layers: [...input.layers, ...pose.layers] } : input;
-    const env = light.rig!.envOn > 0.5 && this.envFrame ? { tex: this.envFrame.tex, floor: this.envFrame.floor, m: light.rig!.envM } : undefined;
+    const env = this.roomIn(light);
     const painted = this.decals.painted + this.flats.painted;
-    const films = this.decals.sync(
-      scene,
-      {
-        input: drawn, light, camera, noise: this.noise, fibreK: this.fibreStrength(input.project), env, seen, small: this.small,
-        gpu: (rl, piece) => {
-          const t = this.pieceTex(input, piece);
-          return { albedo: t.albedo, fields: t.fields, glue: t.glue, matrix: mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), width: piece.width, height: piece.height };
-        },
-      },
-      pxPerMm,
-    );
+    const films = this.decals.sync(scene, this.filmSource(input, drawn, light, camera, env, seen), pxPerMm);
+    if (this.want.spread && !this.filing && !pose && !this.small) this.lastFilms = { pxPerMm, seen };
     this.flats.sync(scene, drawn, pxPerMm, films, pose?.pages && { ...pose.pages, [openPage(input.project)]: input }, this.small);
     // (the standard renderer painted those, in a room without the photographer: the map of the room is one for both, and the first passes of this picture
     // were lit by that one. A file is left as it always was)
@@ -1166,9 +1188,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       const off = this.putOff(), job = runInSteps(this.builder.buildSteps(this.toBuild(input), { light, swell, later: off.later }), { urgency: SOON });
       const next: NonNullable<ThreeRenderer['again']> = { job, key, shapes, built: null };
       this.again = next;
-      void job.done.then((built) => {
+      void job.done.then(async (built) => {
         if (this.again !== next || this.gone) return;
         if (!built) return void (this.again = null);
+        if (!this.pose) await this.dress(input, built, () => this.again === next, old!.built);
+        if (this.again !== next || this.gone) return;
         next.built = off.note(built);
         this.invalidate();
       }, (e: unknown) => {
@@ -1220,7 +1244,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       }
       s.key = key;
       // (a pose or a hand draws its meshes elsewhere than the scene has them)
-      s.from = held || this.pose ? undefined : { scene, view, lit, looks: this.sheets.looks(), shade: this.holeShade.of, light: this.lightKey() };
+      s.from = held || this.pose ? undefined : { scene: seenOf(scene), view, lit, looks: this.sheets.looks(), shade: this.holeShade.of, light: this.lightKey() };
     }
     s.used = ++this.clock;
     if (s.moving && !moving) (s.n = 0), this.dropMask(s);
@@ -1552,6 +1576,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.pending = null;
     // (another view: what was built for the straight one in the meantime is not shown)
     this.letGoOfHeld();
+    this.dropEarlier(input);
     // (a card that is opening is another scene in every frame: one pass each, or it stutters)
     if (opts.interacting && this.pose) this.want.first = 1;
     const tilt = this.drawTilted(input, view.orbit, w, h, w / h, 12, view.desk);

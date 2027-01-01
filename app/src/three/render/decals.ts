@@ -34,6 +34,10 @@ const FADE_MM = 4;
 /** Dots painted for one picture on screen before the rest waits for the next (at least one film each time). */
 const BUDGET_PX = 4e6;
 
+/** Films painted ahead hold no more than this together, bytes. */
+const SPARE_BYTES = 192 * 1024 * 1024;
+const lightOf = (light: LightInfo): string => [...light.dir, light.intensity, light.ambient, light.softness].map((v) => v.toFixed(3)).join();
+
 const VS = `#version 300 es
 layout(location=0) in vec2 a_unit;
 void main() { gl_Position = vec4(a_unit * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -144,30 +148,20 @@ export class DecalPainter {
     const want = LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1];
     const { light, seen } = src;
     const card = cardLinear(src.input);
-    const lightKey = [...light.dir, light.intensity, light.ambient, light.softness].map((v) => v.toFixed(3)).join();
+    const lightKey = lightOf(light);
     type Job = { px: number; far: number; must: boolean; paint: () => void };
     const jobs: Job[] = [];
     const changed: (() => void)[] = [];
     for (const s of scene.sheets) {
-      const d = s.material.decal;
-      if (!d || d.what === 'flat') continue;
-      const rl = src.input.layers.find((l) => l.layer.id === s.layerId);
-      const piece = d.what === 'layer' ? null : rl?.built?.pieces.find((p) => s.id === `${s.layerId}/${p.key}#${d.what}`);
-      if (!rl || (d.what !== 'layer' && !piece)) continue;
-      const [x0, y0, x1, y1] = d.rect;
-      const m = SEEN_MARGIN_MM;
-      const unseen = !!seen && (x1 + m < seen[0] || y1 + m < seen[1] || x0 - m > seen[2] || y0 - m > seen[3]);
-      const of = [this.id(rl.layer), piece?.version ?? '', this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), card.join(), lightKey, src.fibreK, this.id(src.env?.tex), rl.layer.kind === 'glitter' ? glitterEpoch() : 0, src.skin ? 1 : 0].join('|');
+      const ask = this.asked(s, scene, src, want, card, lightKey);
+      if (!ask) continue;
+      const { d, rl, piece, of, unseen, ppm, w, h, win, basePpm } = ask, [x0, y0, x1, y1] = d.rect;
       const e = this.made.get(s.id);
       // (the small picture for the glare is content with whatever is there)
       if (e && src.small && e.whole.of === of) {
         out.set(s.id, e);
         continue;
       }
-      const ppm = Math.min(unseen ? Math.min(want, UNSEEN_PPM) : want, MAX_SIDE / Math.max(x1 - x0, y1 - y0));
-      const w = Math.max(2, Math.round((x1 - x0) * ppm)), h = Math.max(2, Math.round((y1 - y0) * ppm));
-      const win = seen && !unseen && !src.skin && ppm > LEVELS[0] && w * h > LARGE_PX ? partSeen(d.rect, seen, w, h) : null;
-      const basePpm = win ? Math.min(LEVELS[0], ppm) : ppm;
       // (what it has will do while it is not looked at, sharp or not: a zoom step paints only what it shows)
       const wholeDone = !!e && e.whole.of === of && (e.whole.ppm === basePpm || unseen || (!!win && e.whole.ppm <= UNSEEN_PPM));
       const partDone = !win || !area(win) || (!!e?.part && e.part.of === of && e.part.ppm === ppm && within(win, e.part.win) && area(e.part.win) <= 3 * area(win));
@@ -193,7 +187,7 @@ export class DecalPainter {
         const paint = () => {
           const old = this.made.get(sheet);
           if (old) this.free(old.whole);
-          const whole: Whole = { ...this.paint(s, rl, piece ?? null, src, basePpm, scene.cardThicknessMm), ppm: basePpm, of };
+          const whole: Whole = this.spareOf(sheet, of, basePpm) ?? { ...this.paint(s, rl, piece ?? null, src, basePpm, scene.cardThicknessMm), ppm: basePpm, of };
           this.painted++;
           if (old) old.whole = whole;
           else this.made.set(sheet, { whole, tex: whole.tex, key: '', bytes: 0 });
@@ -238,6 +232,54 @@ export class DecalPainter {
       px += j.px;
     }
     return out;
+  }
+  /** What the film of a sheet has to be for this picture: what it is made of by name (`of`), how sharp, and which part of it sharper. Null: it is none of ours. */
+  private asked(s: Sheet3D, scene: Scene3D, src: DecalSource, want: number, card: ReturnType<typeof cardLinear>, lightKey: string) {
+    const { seen } = src;
+    const d = s.material.decal;
+    if (!d || d.what === 'flat') return null;
+    const rl = src.input.layers.find((l) => l.layer.id === s.layerId);
+    const piece = d.what === 'layer' ? null : rl?.built?.pieces.find((p) => s.id === `${s.layerId}/${p.key}#${d.what}`);
+    if (!rl || (d.what !== 'layer' && !piece)) return null;
+    const [x0, y0, x1, y1] = d.rect;
+    const m = SEEN_MARGIN_MM;
+    const unseen = !!seen && (x1 + m < seen[0] || y1 + m < seen[1] || x0 - m > seen[2] || y0 - m > seen[3]);
+    const of = [this.id(rl.layer), piece?.version ?? '', this.id(rl.built), Array.from(rl.layerMatrix).join(), d.rect.join(), card.join(), lightKey, src.fibreK, this.id(src.env?.tex), rl.layer.kind === 'glitter' ? glitterEpoch() : 0, src.skin ? 1 : 0].join('|');
+    const ppm = Math.min(unseen ? Math.min(want, UNSEEN_PPM) : want, MAX_SIDE / Math.max(x1 - x0, y1 - y0));
+    const w = Math.max(2, Math.round((x1 - x0) * ppm)), h = Math.max(2, Math.round((y1 - y0) * ppm));
+    const win = seen && !unseen && !src.skin && ppm > LEVELS[0] && w * h > LARGE_PX ? partSeen(d.rect, seen, w, h) : null;
+    const basePpm = win ? Math.min(LEVELS[0], ppm) : ppm;
+    return { d, rl, piece, of, unseen, ppm, w, h, win, basePpm };
+  }
+  /** Films of a card that is on its way, painted one a step while the one before is in the picture; sync() finds them. `src`: asked anew for each, as another picture may have been drawn in between. */
+  private spare = new Map<string, Whole>();
+  *ahead(scene: Scene3D, source: () => DecalSource, pxPerMm: number): Generator<void, void> {
+    this.dropSpare();
+    const want = LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1];
+    let bytes = 0;
+    for (const s of scene.sheets) {
+      if (!s.material.decal || s.material.decal.what === 'flat') continue;
+      const src = source(), { light } = src, card = cardLinear(src.input), lightKey = lightOf(light);
+      const ask = this.asked(s, scene, src, want, card, lightKey), e = this.made.get(s.id);
+      // (only what would hold up the picture: another film, or none yet. Sharper ones come after it, a few at a time)
+      if (!ask || e?.whole.of === ask.of) continue;
+      const whole: Whole = { ...this.paint(s, ask.rl, ask.piece ?? null, src, ask.basePpm, scene.cardThicknessMm), ppm: ask.basePpm, of: ask.of };
+      this.spare.set(s.id, whole);
+      // (each lies beside the one it will replace: not more than so much)
+      if ((bytes += whole.bytes) > SPARE_BYTES) return;
+      yield;
+    }
+  }
+  private spareOf(id: string, of: string, ppm: number): Whole | null {
+    const w = this.spare.get(id);
+    if (!w || w.of !== of || w.ppm !== ppm) return null;
+    this.spare.delete(id);
+    return w;
+  }
+  /** That card is not shown after all, or it is and these were not wanted. */
+  dropSpare(): void {
+    for (const w of this.spare.values()) this.free(w);
+    this.spare.clear();
   }
   /** `rect` (mm) and `size` (dots): a part of the film. */
   private paint(s: Sheet3D, rl: RenderLayer, piece: BuiltPiece | null, src: DecalSource, ppm: number, cardThick: number, rect: readonly number[] = s.material.decal!.rect, size?: [number, number]): Painted {
@@ -326,6 +368,7 @@ export class DecalPainter {
   get bytes(): number {
     let n = 0;
     for (const e of this.made.values()) n += e.bytes;
+    for (const w of this.spare.values()) n += w.bytes;
     return n;
   }
 

@@ -5,9 +5,11 @@
  *
  * It never touches the live engine, the store or the history: the snapshot project only goes to this engine's setProject.
  * Costs: one extra shader warm-up in the background (its own GL context cannot share programs), the pieces of a step are built
- * by the shared piece workers (cached per layer inside this engine, so neighbouring steps rebuild only what differs).
+ * by the shared piece workers (cached per layer inside this engine, so neighbouring steps rebuild only what differs; what the card on screen has or had is used
+ * as it is).
  */
 import { cutOut } from '../../crumple/record';
+import { engine } from '../../engine/Engine';
 import { createOffscreenEngine } from '../../engine/offscreen';
 import { exportSize } from '../../render/capture/caps';
 import type { Project } from '../../model/types';
@@ -17,6 +19,7 @@ export function createLivePreviewEngine(): PreviewEngine<Project, ImageBitmap> {
   const off = createOffscreenEngine(); // throws without WebGL2: the service then keeps the layout thumbnail
   const eng = off.engine;
   eng.shapes = true;
+  eng.builder.lender = engine.builder;
   return {
     async render(project, width) {
       await off.follow();

@@ -1241,6 +1241,15 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       }
     },
 
+    tapeReady(layer: TapeLayer, pxPerMm: number) {
+      if (!layer.burn || !burnsAsPaper(layer)) return null;
+      const kid = TAPE_KIND_ID[layer.tape], name = `glue-tape-${kid}-fire`, fs = tapeFS(kid, 0, true);
+      const made = (tapeFire ??= new TapeFire(kit, hotAnew)).ready(layer.id, layer.burn, hexToRgb(layer.color), pxPerMm);
+      // (its program too; what is wrong with one is said when it is drawn)
+      const program = kit.isReady(name, TAPE_VS, fs) ? null : kit.programAsync(name, TAPE_VS, fs).then(() => {}, () => {});
+      return made || program ? Promise.all([made, program]) : null;
+    },
+
     drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer) {
       if (!GLUE_TYPE_ID[layer.glue] || !layer.strokes.length) return;
       enter();

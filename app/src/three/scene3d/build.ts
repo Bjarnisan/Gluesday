@@ -75,7 +75,7 @@ import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulat
 import type { Ask, Beside, Creases, Folds, Hole, Kept, Lies, PhotoShape, Tear } from './photo';
 import { Abreast, placeOf } from './abreast';
 import { cardEdgeTool } from '../../cut/cardOutline';
-import { singe, singeSteps } from './singed';
+import { singeSteps } from './singed';
 import { packRim, rimOf, unpackRim, type Rim } from './rim';
 import { cornerChance, knocked } from './corners';
 import { foldIn } from '../../raytrace/shape/creases';
@@ -1567,7 +1567,7 @@ export class SceneBuilder {
       folds: this.cardFolds(project, W, H, spec.grain),
     };
     // (3D paper has no shader that draws a burnt edge, as Standard does: it is painted into the card's picture)
-    if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = singedCard(W, H, material.burntEdge, !!project.background.shape, bg.color);
+    if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = yield* this.inParts(singedCard(W, H, material.burntEdge, !!project.background.shape, bg.color));
     const { painted: marks } = this;
     if (marks && picture) {
       const painted = printedPicture(img!, picture.offset, picture.scale, W, H, marks);
@@ -2142,14 +2142,14 @@ function* singedAlbedo(piece: BuiltPiece, F: Frame, edge: (x: number, y: number)
 }
 
 /** What is printed on a card whose own edge was burnt: nothing (white), but the brown along the edge. Row 0 at the top, as a piece's picture. */
-function singedCard(W: number, H: number, edge: (x: number, y: number) => number, shaped: boolean, colour: string): Picture {
+function* singedCard(W: number, H: number, edge: (x: number, y: number) => number, shaped: boolean, colour: string): Generator<void, Picture> {
   const paper = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) || 0) as [number, number, number];
   const k = Math.min(5, Math.sqrt(1.6e6 / (W * H))), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
   const data = new Uint8ClampedArray(w * h * 4);
   data.fill(255);
   const at = (i: number, j: number): [number, number] => [((i + 0.5) * W) / w, ((j + 0.5) * H) / h];
   // (a rectangle's edge is never far from the card's sides: its middle is not asked)
-  singe(data, w, h, (i, j) => { const [x, y] = at(i, j); return !shaped && Math.min(x, W - x, y, H - y) > 25 ? 99 : edge(x, -y); }, at, paper);
+  yield* singeSteps(data, w, h, (i, j) => { const [x, y] = at(i, j); return !shaped && Math.min(x, W - x, y, H - y) > 25 ? 99 : edge(x, -y); }, at, paper);
   return { width: w, height: h, data } as Picture;
 }
 
