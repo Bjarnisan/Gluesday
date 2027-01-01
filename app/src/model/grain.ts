@@ -44,7 +44,6 @@ const G = (strength: number, longFibre: boolean, tearRatio: number, fringeFactor
 export const PAPER_GRAIN: Readonly<Record<PaperTypeId, PaperGrain>> = {
   cardstock: G(0.4, false, 1.5, 1.3, 1.8, 2),
   construction: G(0.5, true, 1.6, 1.4, 1.8, 2.2),
-  felt: G(0.5, true, 1.6, 1.4, 1.8, 2.2),
   printer: G(0.5, false, 1.3, 1.2, 1.6, 2),
   'glossy-photo': G(0.15, false, 1.05, 1.05, 1.2, 1.3),
   'matte-photo': G(0.2, false, 1.1, 1.1, 1.3, 1.5),
