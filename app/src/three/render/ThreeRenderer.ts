@@ -1724,6 +1724,23 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return n;
   }
 
+  /**
+   * The last picture was made and the next may be long in coming (the small pictures of the pages, ui/panels/historyEngine.ts): the card in it, its sheets on the
+   * graphics card and its sums go. What the builder knows of the meshes stays.
+   */
+  putAway(): void {
+    this.again?.job.cancel();
+    this.dropAnew();
+    this.letGoOfHeld();
+    this.again = this.scene = this.ahead = null;
+    this.three.resetState();
+    this.sheets.empty();
+    this.decals.empty();
+    this.flats.dispose();
+    this.freeTargets();
+    unpark();
+  }
+
   override dispose(): void {
     this.gone = true;
     this.leaving.abort();

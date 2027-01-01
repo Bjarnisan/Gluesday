@@ -30,7 +30,7 @@ export function createLivePreviewEngine(keep = true): PreviewEngine<Project, Ima
       const blob = await eng.exportPng(scale, 'preview'); // (3D paper: fewer passes; the flat renderer draws the same)
       const bmp = await createImageBitmap(blob);
       eng.releaseGpu(); // textures of the pieces are freed after each render
-      if (!keep) eng.builder.prune(new Set());
+      if (!keep) eng.putAway();
       return bmp;
     },
     dispose() {

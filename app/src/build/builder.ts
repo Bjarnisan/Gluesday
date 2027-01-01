@@ -1010,6 +1010,8 @@ export class LayerBuilder {
     const of = this.states.get(id);
     if (of && !preview && stats.workerMs) of.work = stats.workerMs;
     // (seen from behind there is no piece, only its thread)
+    // (the map of a shadow is good only for the fields it was made from; kept past that, it held those too: 400 MB on a full card that burnt)
+    pieces = pieces.map((p) => { if (!p.shade || p.shade.of === p.fields) return p; const { shade: _, ...rest } = p; return rest; });
     const made: BuiltLayer = { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
     if (fresh && holds(made, fresh)) own.set(made, { key: cutKey, cut: fresh }), this.cuts.take(id, cutKey);
     else if (fresh && !signal.aborted) this.cuts.put(id, cutKey, fresh);

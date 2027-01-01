@@ -130,7 +130,7 @@ function redraw(v: Live): void {
 }
 
 /** The four page scenes, and the card of them. In steps: it takes seconds on a full card (engine.poseSoon). */
-function* makeSteps(v: Pick<Live, 'project' | 'inputs' | 'builders'> & { /** what the open page was made flat with before */ flat?: SceneBuilder }, open: Scene3D, input: RenderInput, light: LightInfo): Generator<void, NonNullable<Live['made']>> {
+function* makeSteps({ flat: before, ...v }: Pick<Live, 'project' | 'inputs' | 'builders'> & { /** what the open page was made flat with before */ flat?: SceneBuilder }, open: Scene3D, input: RenderInput, light: LightInfo): Generator<void, NonNullable<Live['made']>> {
   const front = v.inputs.front.project;
   const fold = v.project.opening!.fold;
   const shownPage = openPage(v.project);
@@ -140,7 +140,7 @@ function* makeSteps(v: Pick<Live, 'project' | 'inputs' | 'builders'> & { /** wha
   const of = Object.fromEntries(PAGE_IDS.map((page) => [page, v.inputs[page].project])) as Record<PageId, Project>;
   // (a card with a crease put on it: the book bends the pages, so their scenes are made on a flat card)
   const size = pageSize(front), dents = pageDents(of, fold, size.W, size.H);
-  const sheet = panelSheet(front), flat: Flat = { builder: v.flat ? new SceneBuilder().startFrom(v.flat) : new SceneBuilder(), of: '', scene: null, dented: dents?.[shownPage] };
+  const sheet = panelSheet(front), flat: Flat = { builder: before ? new SceneBuilder().startFrom(before) : new SceneBuilder(), of: '', scene: null, dented: dents?.[shownPage] };
   let whole = false;
   try {
     for (const page of PAGE_IDS)

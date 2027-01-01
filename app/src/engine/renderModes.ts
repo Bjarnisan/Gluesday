@@ -147,6 +147,8 @@ export interface EngineRenderer {
   /** Is something that a picture did without still on its way (Renderer.lack)? Such a whole drawing waits for it: it would be drawn once more when it has come. */
   awaits?(): boolean;
   gc(keep: Set<string>): void;
+  /** Nothing is drawn for a while: what only the last picture needed goes. */
+  putAway?(): void;
   /** Uploads the pieces of a layer that is not on the card yet, in steps (Engine.readyAhead). Absent: they upload when they are drawn. */
   piecesAhead?(built: BuiltLayer, pxPerMm: number): Generator<void, void>;
   /** A layer was built (whole, not a quick look): what this view will have to work out for it can be begun beside the page. */

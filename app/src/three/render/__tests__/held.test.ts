@@ -75,6 +75,16 @@ const expectAt = (got: { x: number; drawn: number; of: number }, was: number, dx
   expect(got.of).toBeGreaterThan(0);
 };
 
+it('put away after its last picture, a view keeps nothing of the card in it, and makes the next one as ever', async () => {
+  const h = (await HAND())(), was = h.picture(start), { scene } = h.r, gone: string[] = [], free = (name: string) => ({ empty: () => gone.push(name), dispose: () => gone.push(name), dropSpare: () => {} });
+  Object.assign(h.r, { sheets: h.set, decals: free('films'), flats: free('flat films'), sums: [{ mean: free('sum'), z: free('depth') }], one: null, three: { resetState: () => {} }, ahead: {} });
+  h.r.putAway();
+  expect([h.r.scene, h.r.ahead, h.r.sums]).toEqual([null, null, []]);
+  expect([gone.sort(), h.set.group.children.length, h.set.casters.children.length]).toEqual([['depth', 'films', 'flat films', 'sum'], 0, 0]);
+  h.r.scene = scene;
+  expect(h.picture(start)).toEqual(was);
+});
+
 describe('a piece in the hand', () => {
   it('a press with no move changes nothing', async () => {
     const h = (await HAND())();

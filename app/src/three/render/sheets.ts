@@ -519,13 +519,18 @@ export class SheetSet {
     this.entries.delete(id);
   }
 
-  dispose(): void {
+  /** Nothing is shown any more for now: no sheet, no picture of one. */
+  empty(): void {
     this.dropSpare();
     for (const [id, e] of [...this.inks]) this.dropInk(id, e);
     for (const t of this.inkTex.values()) [t.ink, t.map].forEach((q) => q.dispose());
     this.inkTex.clear();
-    this.nothing.dispose();
     for (const [id, e] of [...this.entries]) this.drop(id, e);
+  }
+
+  dispose(): void {
+    this.empty();
+    this.nothing.dispose();
     this.blocks.dispose();
     this.shelf?.clear();
     this.ridgesNow(undefined);

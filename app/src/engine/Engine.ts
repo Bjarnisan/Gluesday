@@ -1291,6 +1291,12 @@ export class Engine {
   releaseGpu(): void {
     this.renderer?.gc(new Set());
   }
+  /** After the last picture of an engine off screen for now: all that only this picture needed, the card in it too. The next one makes it anew. */
+  putAway(): void {
+    this.releaseGpu();
+    this.builder.prune(new Set());
+    this.renderer?.putAway?.();
+  }
 
   /** The card is in the air (crumple/show): the viewport shows the bare desk where it lay. Exports are not touched. */
   liftCard(up: boolean): void {
