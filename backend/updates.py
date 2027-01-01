@@ -265,6 +265,7 @@ class Updates:
 
     def _look(self) -> dict | None:
         """One look, noted. Raises nothing: silence and one line in the log."""
+        self._clean_temp()  # (the setup file of the last update is not kept)
         state = self._read()
         state["checked"] = self.clock()
         self._write(state)  # (noted before the answer: a helper that is closed meanwhile does not ask again today)

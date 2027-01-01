@@ -199,7 +199,7 @@ namespace Gluesday
         {
             var code = "import sys; sys.path.insert(0, 'backend'); import fastapi, uvicorn, starlette, pydantic, multipart, psutil, PIL.Image; "
                 + "import guard, applog, updates; compile(open('backend/server.py', encoding='utf-8').read(), 'server.py', 'exec')";
-            var psi = new ProcessStartInfo(Common.Python(dir), "-B -c \"" + code + "\"");
+            var psi = new ProcessStartInfo(Common.Python(dir), "-c \"" + code + "\""); // (what it compiles makes the first start quick)
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
             psi.WorkingDirectory = dir;
@@ -490,6 +490,7 @@ namespace Gluesday
             go.Click += delegate { Go(); };
             AcceptButton = go;
             CancelButton = close;
+            ActiveControl = go; // (else the path starts selected from end to end)
             ClientSize = new Size(P(W), P(354));
         }
 
@@ -571,7 +572,7 @@ namespace Gluesday
                 done = true;
                 go.Enabled = true;
                 go.Text = "Start Gluesday";
-                status.Text = "Installed." + (installer.CardsCopied > 0 ? " " + installer.CardsCopied + " card(s) copied." : "");
+                status.Text = "Installed." + (installer.CardsCopied > 0 ? " " + installer.CardsCopied + (installer.CardsCopied == 1 ? " card copied." : " cards copied.") : "");
                 if (installer.Warning != null) MessageBox.Show(this, installer.Warning, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             };
             worker.RunWorkerAsync();
