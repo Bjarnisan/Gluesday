@@ -7,6 +7,7 @@ import type { Decal3D } from './decals';
 import { litBy } from './litMaterial';
 import { casterFor, FILM_AT, glowFor, sharpUniforms, type FaceColour, type Look } from './look';
 import { inkMaterial, inkTextures, type InkTextures } from './inks';
+import type { ProgramShelf } from './programShelf';
 import { park, solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
 import { flawless, sheetNature } from '../../sheet/nature';
@@ -468,7 +469,9 @@ export class SheetSet {
   private dropGlow(e: Entry): void {
     if (!e.glow) return;
     this.glows.remove(e.glow);
-    if (e.glow.material !== this.blocks) e.glow.material.dispose();
+    if (e.glow.material === this.blocks) return;
+    this.shelf?.keep(e.glow.material);
+    e.glow.material.dispose();
   }
 
   /**
@@ -496,7 +499,10 @@ export class SheetSet {
     return n;
   }
 
+  /** Keeps the programs of what goes (programShelf.ts). */
+  shelf: ProgramShelf | null = null;
   private freeLook(l: Look): void {
+    for (const m of l.caster ? [...l.materials, l.caster] : l.materials) this.shelf?.keep(m);
     l.dispose();
     // (kept a while as the looks are: glue that settles or is dragged has a new caster in each frame, compiled again if freed)
     if (l.caster) park(l.caster);
@@ -521,6 +527,7 @@ export class SheetSet {
     this.nothing.dispose();
     for (const [id, e] of [...this.entries]) this.drop(id, e);
     this.blocks.dispose();
+    this.shelf?.clear();
     this.ridgesNow(undefined);
     this.letGoOfTextures();
   }

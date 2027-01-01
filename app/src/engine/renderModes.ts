@@ -76,6 +76,8 @@ export interface ScenePose {
   /** Each page as drawn on its own: what its own marks (burn, peels, spills) are painted from. */
   readonly pages?: Partial<Record<PageId, RenderInput>>;
   apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
+  /** What `apply` will have to make of a scene that is not in the picture yet, in steps. The picture goes on being of the one before. */
+  ready?(scene: Scene3D, input: RenderInput, light: LightInfo): Generator<void, void>;
   /** The card has changed and its pages are still being made ready: the picture stays of the card from before. */
   readonly late?: boolean;
   /** The picture is put together from scenes of its own (the pop-up card): `scene` is the bare card, no piece of it is built for nothing. */
