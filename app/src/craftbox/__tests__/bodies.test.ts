@@ -15,10 +15,15 @@ import { buildSprite } from '../sprites';
 import type { CraftLayer } from '../../model/types';
 
 const K = 300 / 25.4, PPM = 6;
+/** The picture of a thing, painted once: many bodies here are asked of the same one on other ground. */
+const painted = new Map<string, ReturnType<typeof buildSprite>>();
 function site(layer: CraftLayer, ground: (x: number, y: number) => number = () => 0.3): CraftSite {
   const project = { ...createProject(), pieceDefaults: { skill: 1 } } as ReturnType<typeof createProject>, mm = project.canvas.dpi / 25.4;
   const spec = { ...craftSpec(project, layer, PPM / mm), skill: 1 };
-  return { layer, sprite: buildSprite(spec, PPM, 1), spriteVersion: 'v', at: [1 / PPM, 0, 0, -1 / PPM, 0, 0], ground, version: 'g', skill: 1, pxPerMm: mm };
+  const key = JSON.stringify(spec), sprite = painted.get(key) ?? buildSprite(spec, PPM, 1);
+  painted.set(key, sprite);
+  // (an object of its own for each: what is worked out of a picture is kept by it)
+  return { layer, sprite: { ...sprite }, spriteVersion: 'v', at: [1 / PPM, 0, 0, -1 / PPM, 0, 0], ground, version: 'g', skill: 1, pxPerMm: mm };
 }
 const body = (s: Solid3D[]) => s.find((q) => q.skin?.part === 'body')!;
 const spots = (q: Solid3D) => Array.from({ length: q.mesh.position.length / 3 }, (_, i) => [...q.mesh.position.subarray(3 * i, 3 * i + 3)]);

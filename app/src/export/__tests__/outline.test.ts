@@ -157,7 +157,7 @@ describe('clear tape that sticks out over the edge', () => {
     p.data.set([10, 20, 30, 60], 0); // (a soft dot far from the strip)
     filmOnWhite(p, filmsOut(card, scale));
     expect(at(p, 0, 0)).toEqual([10, 20, 30, 60]);
-    for (let i = 4; i < was.data.length; i += 4) if (was.data[i + 3] !== 38) expect(p.data[i + 3]).toBe(was.data[i + 3]);
+    for (let i = 4; i < was.data.length; i += 4) if (was.data[i + 3] !== 38 && p.data[i + 3] !== was.data[i + 3]) expect(p.data[i + 3], `place ${i / 4}`).toBe(was.data[i + 3]);
   });
 });
 

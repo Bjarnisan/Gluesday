@@ -33,7 +33,8 @@ describe('the form of a hole', () => {
       const q = poke(t, d, value, n), p = paper(q), f = holeForm(q, p, COARSE);
       for (const net of [f.front, f.back, f.side]) {
         for (const v of net.pos) if (!Number.isFinite(v)) throw new Error(`${t} ${value} ${n}: not a number`);
-        for (let i = 2; i < net.pos.length; i += 3) expect(net.pos[i]).toBeGreaterThan(-Math.max(p.roomMm, 1.35 * p.thickMm + 0.05) - 1e-3);
+        const floor = -Math.max(p.roomMm, 1.35 * p.thickMm + 0.05) - 1e-3;
+        for (let i = 2; i < net.pos.length; i += 3) if (!(net.pos[i] > floor)) expect(net.pos[i], `${t} ${value} ${n}`).toBeGreaterThan(floor);
       }
       for (let i = 0; i < f.front.cols; i++) expect(Math.abs(f.front.pos[3 * i + 2])).toBeLessThan(0.01);
     }

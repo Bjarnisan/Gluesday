@@ -15,8 +15,15 @@ import { seenOf } from '../places/shade';
 const W = 127, H = 178, MID: V3 = [W / 2, H / 2, 0.3], SHEET = { w: W, h: H, mid: MID };
 const COLOURS: V3[] = [[0.85, 0.85, 0.82], [0.03, 0.09, 0.5], [0.02, 0.02, 0.02], [0.8, 0.3, 0.4]];
 
+/** A photo's lamps are placed once, and everyone gets a list of them of their own: the guard puts another lamp in the place of one that is too near, and changes none. */
+const placed = new Map<string, ReturnType<typeof place>>();
+function shot(...a: Parameters<typeof place>): ReturnType<typeof place> {
+  const key = a.join(), s = placed.get(key) ?? place(...a);
+  placed.set(key, s);
+  return { ...s, lamps: { ...s.lamps, lamps: [...s.lamps.lamps] } };
+}
 /** The lamps of one photo of a card, as RayRenderer places them, and what the guard needs to know. */
-function shot(id: string, n: number, preset: string) {
+function place(id: string, n: number, preset: string) {
   const p = createProject();
   p.id = id;
   p.lighting = presetLighting(preset);

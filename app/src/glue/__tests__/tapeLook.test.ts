@@ -394,11 +394,8 @@ describe('duct tape lengthwise rip (GLU-118, CPU side)', () => {
       const { off } = ductLongEdge(LONG_EDGE_N, 120, s);
       let risers = 0;
       for (let i = 0; i < off.length; i++) {
-        expect(off[i]).toBeGreaterThanOrEqual(0);
         const lv = Math.round(off[i] / DUCT_WARP_MM);
-        expect(lv).toBeGreaterThanOrEqual(0);
-        expect(lv).toBeLessThanOrEqual(3);
-        expect(Math.abs(off[i] - lv * DUCT_WARP_MM)).toBeLessThan(0.2);
+        if (!(off[i] >= 0 && lv >= 0 && lv <= 3 && Math.abs(off[i] - lv * DUCT_WARP_MM) < 0.2)) expect.fail(`seed ${s}, sample ${i}: ${off[i]} mm, level ${lv}`);
         if (i > 0 && Math.abs(off[i] - off[i - 1]) > 0.5 * DUCT_WARP_MM) {
           risers++;
           const k = Math.abs(off[i] - off[i - 1]) / DUCT_WARP_MM;

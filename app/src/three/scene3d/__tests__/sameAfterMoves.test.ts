@@ -19,7 +19,10 @@ const LINES: Record<string, [number, number][]> = { line: [[0.25, 0.42], [0.5, 0
 
 function card(w: Program, places: Places, order: readonly string[]): Project {
   w.setSeededRandom(1);
-  const p = w.createProject({ dpi: 100 }), { widthPx: W, heightPx: H } = p.canvas;
+  const p = w.createProject({ dpi: 100 });
+  // (half as wide and high as a card is: whether it is the same again does not go by its size)
+  p.canvas = { ...p.canvas, widthPx: Math.round(p.canvas.widthPx / 2), heightPx: Math.round(p.canvas.heightPx / 2) };
+  const { widthPx: W, heightPx: H } = p.canvas;
   p.id = 'same';
   p.background = { ...p.background, overEdge: 'out' };
   p.layers = order.map((id) => {

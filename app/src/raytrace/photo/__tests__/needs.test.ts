@@ -58,11 +58,12 @@ describe('what a card needs of the shader', () => {
       const guess = new Set(NEEDS.filter((_, i) => bits & (1 << i))), put = { away: 0 };
       const make = (needs: ReadonlySet<Need>) => ({ needs, tracer: Promise.resolve({ dispose: () => void put.away++ }) });
       const first = make(guess), held = tracerFor(first, needsOf(on), make);
-      expect(missing(held.needs, on)).toEqual([]);
-      for (const n of guess) expect(held.needs.has(n)).toBe(true);
-      expect(held === first).toBe(missing(guess, on).length === 0); // (built once more only if it must be)
+      // (a hundred thousand of them: `expect` only where it would fail)
+      if (missing(held.needs, on).length) expect(missing(held.needs, on)).toEqual([]);
+      for (const n of guess) if (!held.needs.has(n)) expect(held.needs.has(n), n).toBe(true);
+      if ((held === first) !== (missing(guess, on).length === 0)) expect(held === first).toBe(missing(guess, on).length === 0); // (built once more only if it must be)
       await held.tracer;
-      expect(put.away).toBe(held === first ? 0 : 1);
+      if (put.away !== (held === first ? 0 : 1)) expect(put.away).toBe(held === first ? 0 : 1);
     }
     expect(missing(set('foil'), [every.clear])).toEqual(['clear']); // (the tracer itself refuses such a scene)
   });

@@ -11,9 +11,13 @@ import { planBlow } from '../breath';
 import { layBead, layRect, makeCard, type Card2 } from '../card';
 import { Shelter, dirBin } from '../shelter';
 import { SURF, SURFACES, flakeKind, holdOf } from '../surfaces';
-import { patchCard, sprinkle } from '../testCards';
+import { patchCard, sprinkle as sprinkleAnew } from '../testCards';
+import { keptAnswers } from '../../../util/__tests__/keptAnswers';
 import { GridWind } from '../wind';
 import { hash4 } from '../../sim/rng';
+
+/** Glitter over the same card falls the same way every time: it is worked out once, and each blow gets a copy. */
+const sprinkle = keptAnswers(sprinkleAnew);
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
 const small = (surf: string): Card2 => makeCard(40, 40, SURF[surf]);

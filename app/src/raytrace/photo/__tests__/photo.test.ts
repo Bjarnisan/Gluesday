@@ -255,9 +255,10 @@ describe('the lamps', () => {
         const x = withRoomLight(s, set, at);
         // (the share of the light that a shadow keeps is what comes from the room)
         const by = (rig: string): number => placeLamps(rigOf(rig), [74, 105, 0.3], x).room;
-        expect(by('daylight-window')).toBeGreaterThan(had);
-        expect(by('candlelight')).toBeGreaterThan(dusk);
-        [had, dusk] = [by('daylight-window'), by('candlelight')];
+        const now = by('daylight-window'), dim = by('candlelight');
+        expect(now).toBeGreaterThan(had);
+        expect(dim).toBeGreaterThan(dusk);
+        [had, dusk] = [now, dim];
         if (stands) expect(x.room!).toBeGreaterThan(x.lying!);
       }
       expect(had).toBeLessThan(0.92);

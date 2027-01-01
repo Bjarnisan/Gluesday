@@ -52,7 +52,8 @@ describe('its shape', () => {
         expect(volume).toBeGreaterThan(0);
         for (const [p, over] of [[inside, 0], [fur, 2]] as const) {
           expect(p.position.every(Number.isFinite) && p.normal.every(Number.isFinite)).toBe(true);
-          for (let i = 2; i < p.position.length; i += 3) expect(p.position[i] > -0.05 && p.position[i] < craftTopMm('cotton', look2.sizeMm) + over).toBe(true);
+          const top = craftTopMm('cotton', look2.sizeMm) + over;
+          for (let i = 2; i < p.position.length; i += 3) if (!(p.position[i] > -0.05 && p.position[i] < top)) expect.fail(`a point at ${p.position[i]} mm, of ${top}`);
         }
       }
     });
