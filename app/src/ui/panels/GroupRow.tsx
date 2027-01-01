@@ -11,7 +11,7 @@ import { memo } from 'react';
 import { Icon } from '../kit';
 import { renameGroup, toggleGroupLocked, toggleGroupVisible } from '../../state/groupOps';
 import type { VisibleRow } from '../../state/groupUi';
-import { Cell, FarRow, RowButton, RowName, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
+import { Cell, FarRow, RowButton, RowName, samePlaced, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
 import type { PickState, TreeKeyAction } from './treeKeys';
 import { useToolPrefs } from './toolPrefs';
 import { caretTitle, eyeAriaLabel, eyeTitle, groupRowTitle, lockAriaLabel, lockTitle, nickText, rowAriaLabel } from './treeWords';
@@ -50,7 +50,7 @@ const labelOf = (row: VisibleRow): string =>
 
 export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
   return props.whole ? <WholeGroupRow {...props} /> : <FarRow row={props.row} name={props.row.name} label={labelOf(props.row)} pick={props.pick} />;
-});
+}, (a, b) => samePlaced(a.row, b.row) && (['pick', 'renaming', 'tabbable', 'drop', 'hiddenBy', 'lockedBy', 'handlers', 'whole'] as const).every((k) => a[k] === b[k]));
 
 function WholeGroupRow(props: GroupRowProps) {
   const { row, pick } = props;

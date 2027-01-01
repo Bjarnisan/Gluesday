@@ -348,6 +348,49 @@ export class LayerBuilder {
     return want?.key === key ? want.promise.then(() => this.give(id, key, cutKey)) : null;
   }
 
+  /**
+   * Another builder whose builds are used here too, where the key is the same (so it is the same build): the small pictures of the pages and of the
+   * history cut and held every piece of the card on screen a second time. It uses what is finished here in turn, and never waits for it.
+   */
+  private lender: LayerBuilder | null = null;
+  private readonly borrowers = new Set<LayerBuilder>();
+  /** null: no more. */
+  borrowFrom(lender: LayerBuilder | null): void {
+    this.lender?.borrowers.delete(this);
+    this.lender = lender;
+    lender?.borrowers.add(this);
+  }
+  /** The finished build of exactly this state that another builder has, and how long it took. */
+  private twin(id: string, key: string): { built: BuiltLayer; ms: number } | null {
+    for (const o of this.lender ? [this.lender] : this.borrowers) {
+      const d = o.done.get(id), built = d && d.key === key && !d.preview ? d.built : o === this.lender ? o.past.get(id, key) : null;
+      if (built) return { built, ms: o.states.get(id)?.fullMs ?? 0 };
+    }
+    return null;
+  }
+  private borrow(id: string, key: string): void {
+    if (!this.lender && !this.borrowers.size) return;
+    const had = this.done.get(id);
+    if (had && had.key === key && !had.preview) return;
+    const t = this.twin(id, key);
+    if (!t) return;
+    this.retire(id, had);
+    this.done.set(id, { key, built: t.built, gen: ++this.generation, preview: false });
+    // (what it took: a layer slow to build gets quick looks while it is dragged)
+    if (t.ms) this.stateOf(id).fullMs = t.ms;
+    queueMicrotask(() => {
+      if (this.done.get(id)?.built === t.built) this.listeners.forEach((f) => f(id, t.built));
+    });
+  }
+
+  /** (asked by who borrows) The build of exactly this state once it is there, if it is being made here or waits to be; null: not here. */
+  private async soon(id: string, key: string): Promise<BuiltLayer | null> {
+    const st = this.states.get(id), want = [st?.want, st?.running?.want].find((w) => w?.key === key);
+    await want?.promise;
+    const d = this.done.get(id);
+    return d && d.key === key && !d.preview ? d.built : null;
+  }
+
   /** Takes over what was made ahead of exactly this state. */
   private takeAhead(id: string, project: Project, layer: Layer, key: string): void {
     if (!ahead || ahead === this || this.states.get(id)?.running?.key === key) return;
@@ -370,6 +413,8 @@ export class LayerBuilder {
   /** The build of a state: taken over if it is being made ahead already, else made. */
   private async made(id: string, w: Want, run: Running): Promise<BuiltLayer> {
     const cutKey = cutKeyOf(w.project, w.layer);
+    const lent = await this.lender?.soon(id, w.key);
+    if (lent) return lent;
     const g = await (ahead && ahead !== this ? ahead.giveSoon(id, w.key, cutKey) : null);
     if (!g) return this.build(id, w.project, w.layer, w.key, false, run.ctl.signal);
     this.keepGiven(id, cutKey, g);
@@ -519,6 +564,7 @@ export class LayerBuilder {
       }
     }
     this.recall(layer.id, key);
+    this.borrow(layer.id, key);
     this.takeAhead(layer.id, project, layer, key);
     const d = this.done.get(layer.id);
     if (d && d.key === key && !d.preview) {
@@ -711,7 +757,7 @@ export class LayerBuilder {
     const run: Running = { key: w.key, preview, gen, ctl, want: preview ? null : w, started: nowMs() };
     if (side) st.side = run;
     else st.running = run;
-    (preview || !ahead ? this.build(id, w.project, w.layer, w.key, preview, ctl.signal) : this.made(id, w, run)).then(
+    (preview || (!ahead && !this.lender) ? this.build(id, w.project, w.layer, w.key, preview, ctl.signal) : this.made(id, w, run)).then(
       (built) => this.finish(id, st, run, built, null),
       (err) => this.finish(id, st, run, null, err),
     );
@@ -722,6 +768,8 @@ export class LayerBuilder {
     const current = this.states.get(id) === st && st.running === run;
     if (current) st.running = null;
     const cancelled = err instanceof BuildCancelledError || run.ctl.signal.aborted;
+    // (both made it at the same time: one of the two is kept)
+    if (built && !run.preview && !cancelled) built = this.twin(id, run.key)?.built ?? built;
     if (built && !cancelled && this.states.get(id) === st) {
       const d = this.done.get(id);
       const isTarget = run.key === st.target;

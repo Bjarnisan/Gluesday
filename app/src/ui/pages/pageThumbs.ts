@@ -71,7 +71,7 @@ export function usePageThumbs(): Thumbs {
             await idle();
             if (stale) return;
             try {
-              engine.current ??= createLivePreviewEngine();
+              engine.current ??= createLivePreviewEngine(false); // (each page is drawn once, and its pieces are as many as the card's own)
               const bmp = await engine.current.render(flat(pageProject(project, page)), RENDER_WIDTH);
               made.current[page] = key;
               setThumbs((t) => ({ ...t, [page]: bmp }));
