@@ -11,8 +11,13 @@ import { useStore } from '../../state/store';
 import { copyText } from '../diag/LogViewer';
 import { APP_NAME } from '../kit';
 import { useEngineStatus } from '../viewport/EngineStatus';
+import { later } from '../../util/later';
+import { scheduleLook, useUpdates } from '../update/updates';
 import { looksOlder } from './older';
 import './version.css';
+
+// (only once there is a newer version, and never at the start: updates.ts asks long after the card stands there)
+const UpdateSlip = later(() => import('../update/UpdateSlip').then((m) => m.UpdateSlip), true);
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -59,6 +64,8 @@ export function VersionLine() {
   // (read again when the window has closed: "Keep the old look" may just have been said there)
   useStore((s) => s.ui.dialog);
   const pointing = usePointing((s) => s.of !== null);
+  const update = useUpdates((s) => !!s.info?.newer);
+  useEffect(scheduleLook, []);
   const full = buildId();
   const copy = (): void =>
     void copyText(`${APP_NAME} ${full}`).then((ok) => useStore.getState().setUi({ status: ok ? `Copied: ${APP_NAME} ${full}` : `This is ${APP_NAME} ${full}` }));
@@ -77,6 +84,7 @@ export function VersionLine() {
           </button>
         </span>
       )}
+      {update && <UpdateSlip />}
     </div>
   );
 }

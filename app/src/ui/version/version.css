@@ -4,6 +4,9 @@
 .pk-version-btn:hover, .pk-version-btn:focus-visible { opacity: 1; text-decoration: underline; }
 .pk-older { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; padding: 3px 8px 4px; background: var(--ui-note, #fff6a8); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); font-size: 13px; color: var(--ui-ink, #2b2119); }
 .pk-older-btn { padding: 1px 9px 2px; border: 1.5px solid var(--ui-ink-soft, #6b5a48); background: var(--ui-chip, #fdf8ea); color: var(--ui-chip-ink, #2b2119); font: inherit; cursor: pointer; }
+/* a newer version (UpdateSlip.tsx): a slip like the older-look one; its words may take two lines */
+.pk-update { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; max-width: 22em; padding: 3px 8px 4px; background: var(--ui-note, #fff6a8); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); font-size: 13px; color: var(--ui-ink, #2b2119); text-align: right; }
+.pk-update-problem { display: block; }
 .pk-version :focus-visible { outline: 2px dashed var(--ui-focus, #2b2119); outline-offset: 2px; }
 
 /* a narrow window: below the paper tab that opens the panel (PanelFold.tsx, the same width) */

@@ -31,7 +31,8 @@ import fullspeed  # noqa: E402
 
 _FULL_SPEED = fullspeed.full_speed()
 
-# The server never goes online by itself: what it needs was fetched by download_models.py. This also stops the
+# The server goes online for one thing only, asking whether there is a newer Gluesday (updates.py). What the AI needs
+# was fetched by download_models.py. This also stops the
 # libraries' own look-ups (a newer version, a converted file). Set before any of them is imported.
 if os.environ.get("CCC_ALLOW_DOWNLOAD", "0") != "1":
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -84,6 +85,7 @@ from pydantic import BaseModel, Field  # noqa: E402
 import heic  # noqa: E402
 import projects  # noqa: E402
 import references  # noqa: E402
+import updates  # noqa: E402
 
 # The AI part needs PyTorch and more (requirements.txt). A computer without a suitable graphics card has only
 # requirements-light.txt: then everything but the AI works, above all saving and opening cards.
@@ -204,6 +206,9 @@ guard.install(app, APP_ORIGINS, {
 # Requests that carry an Origin must come from the app itself.
 applog.configure(LOG_DIR, APP_ORIGINS)
 app.include_router(applog.router)
+
+# a newer version? GET /api/update, POST /api/update/start (updates.py, NFR-305; nothing goes online until the page asks)
+app.include_router(updates.router(updates.Updates(BACKEND_DIR.parent, LOG_DIR / "update-check.json")))
 
 
 # ------------------------------------------------------------------------------------------------

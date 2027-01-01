@@ -57,6 +57,7 @@ import { aliveMenuItems } from './aliveItems';
 import { useAlive } from '../../alive/choice';
 import { siblingMenuItems } from './siblingItems';
 import { siblingPieces, useSibling } from '../../sibling/choice';
+import { lookNow, toggleLook, useUpdates } from '../update/updates';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
 const MENUS = [
@@ -101,6 +102,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const siblingMade = useStore((s) => siblingPieces(s.project).length);
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
+  const lookForNew = useUpdates((s) => s.look);
   // (only while the File menu is open: a drag never asks)
   const older = useStore((s) => id === 'file' && open && looksOlder(s.project));
   switch (id) {
@@ -249,6 +251,9 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'crashlog', label: 'Crash log…', icon: 'file', action: () => void A.crashLog(), description: 'What happened, so a crash can be fixed' },
         { id: 'raytest', label: 'Ray tracing speed test', action: A.rayTest, description: 'How fast this computer draws cards with real light' },
         { id: 'logfolder', label: 'Open log folder', icon: 'open', action: () => void A.openLogFolder(), hint: 'Shows the log files on this computer' },
+        { id: 'sep-new', label: '', separator: true },
+        { id: 'lookauto', label: 'Look for new versions', checked: lookForNew, action: toggleLook, hint: 'Once a day. Nothing about you or this computer is sent' },
+        { id: 'looknow', label: 'Look now', action: () => void lookNow(), hint: 'Is there a newer Gluesday?' },
       ];
   }
   return [];
