@@ -1,0 +1,30 @@
+# Red until the author of a pull request has ticked the box of the contributor agreement (CONTRIBUTING.md).
+#
+# It fetches nothing, runs nothing from the pull request and has no permissions. The text of the pull request comes in as a variable,
+# never written into the script. (It is `pull_request`: GitHub blocks `pull_request_target` in public repositories unless told
+# otherwise. So a pull request could change this file for itself: look at that before merging one that touches `.github`.)
+name: Contributor agreement
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  agreement:
+    name: The agreement is accepted
+    if: github.event.pull_request.author_association != 'OWNER'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Look for the ticked box
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s\n' "$BODY" | grep -Eq '^[[:space:]]*[-*] \[[xX]\] I accept the contributor agreement'; then
+            echo "The contributor agreement is accepted."
+          else
+            echo "::error::Please tick the box 'I accept the contributor agreement' in the text of this pull request (see CONTRIBUTING.md). If the line is gone, add it: - [x] I accept the contributor agreement"
+            exit 1
+          fi

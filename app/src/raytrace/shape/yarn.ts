@@ -241,10 +241,12 @@ function hairs(p: number[], n: number[], index: number[], line: readonly V3[], r
 /** Its plies as one body, and its hairs as another. The same every time for a seed. */
 export const yarnMeshes = (...a: Parameters<typeof yarnMeshesSteps>): { body: RtMesh; hairs: RtMesh } => finish(yarnMeshesSteps(...a));
 /** yarnMeshes() in small parts. */
-export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, material: number): Generator<void, { body: RtMesh; hairs: RtMesh }> {
+export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, material: number, under?: (x: number, y: number) => boolean): Generator<void, { body: RtMesh; hairs: RtMesh }> {
   const sewn = !!look.thread, poor = look.poor ?? 0, base = sewn ? (look.sizeMm > 1.3 ? LACING : THREAD) : look.soft ? (look.v ? WOOL2 : WOOL) : look.cotton ? COTTON : CORD, Y = { ...base, drift: base.drift * (1 + 1.2 * poor), swell: base.swell * (1 + 1.2 * poor), wavers: base.wavers * (1 + poor), hairs: base.hairs * (1 + 0.8 * poor), nap: base.nap * (1 + 0.4 * poor) }, floor = sewn ? (): number => -1e9 : ground, R = (look.sizeMm / 2) * (look.soft ? 1.12 : 1), rnd = mulberry32(look.seed), cord = !sewn && !look.soft && !!look.cotton;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], index: number[] = [], hp: number[] = [], hn: number[] = [], hi: number[] = [];
   const halo = isHalo(look);
+  // (`under`: where paper was glued on over it. A hair any part of which lies there was pressed flat with it, and is not seen)
+  const stand = (line: readonly V3[], r: number): void => { if (!under || !line.some(([x, y]) => under(x, y))) hairs(hp, hn, hi, line, r); };
   let some = 0;
   const M = Y.strands * (sewn ? 3 : PER_STRAND), turns = (2 * Math.PI) / (Y.plies * Y.ridge * look.sizeMm);
   for (const l of lines) {
@@ -314,12 +316,14 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
         }
         // (none where it lies against the next ply)
         const c = ax.at[i], d = add(line[0], c, -1);
-        if (Math.hypot(...add(d, ax.long[i], -dot(d, ax.long[i]))) > 0.72 * ax.r[i] && furred(ax.s[i])) hairs(hp, hn, hi, line, Y.hairR * (0.7 + 0.7 * rnd()));
+        if (Math.hypot(...add(d, ax.long[i], -dot(d, ax.long[i]))) > 0.72 * ax.r[i] && furred(ax.s[i])) stand(line, Y.hairR * (0.7 + 0.7 * rnd()));
       }
     }
     yield;
     // where it was cut the plies are closed, and what lies between them
     const caps = pos.length / 3 - Y.plies * n * M;
+    // (under paper the middle of a cut ply is pressed down with its rim)
+    const down = (i: number, v: V3): V3 => (under ? pressedAt(ax, i, v) : v);
     for (const [i, back] of [[0, -1], [n - 1, 1]] as const) {
       const face = mul(ax.long[i], back), close = (centre: V3, ring: readonly number[]): void => {
         const c = pos.length / 3;
@@ -328,10 +332,10 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
         uv.push(0.5, 0.5);
         ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length]; if (back > 0) index.push(c, a, b); else index.push(c, b, a); });
       };
-      for (let q = 0; q < Y.plies; q++) close(add(mids[q][i], face, 0.12 * ax.r[i]), Array.from({ length: M }, (_, k) => caps + (q * n + i) * M + k));
+      for (let q = 0; q < Y.plies; q++) close(down(i, add(mids[q][i], face, 0.12 * ax.r[i])), Array.from({ length: M }, (_, k) => caps + (q * n + i) * M + k));
       if (cord) continue; // (its plies are undone there: nothing closes between them)
       const core = pos.length / 3;
-      for (let k = 0; k < 12; k++) { const a = (k * Math.PI) / 6, [x, y, z] = add(add(add(ax.at[i], ax.side[i], 0.62 * ax.r[i] * Math.cos(a)), ax.up[i], 0.62 * ax.r[i] * Math.sin(a)), face, -0.25 * ax.r[i]); pos.push(x, y, Math.max(z, floor(x, y) + 0.005)); nor.push(...face); uv.push(k / 11, 0.3); }
+      for (let k = 0; k < 12; k++) { const a = (k * Math.PI) / 6, [x, y, z] = down(i, add(add(add(ax.at[i], ax.side[i], 0.62 * ax.r[i] * Math.cos(a)), ax.up[i], 0.62 * ax.r[i] * Math.sin(a)), face, -0.25 * ax.r[i])); pos.push(x, y, Math.max(z, floor(x, y) + 0.005)); nor.push(...face); uv.push(k / 11, 0.3); }
       close(add(ax.at[i], face, -0.25 * ax.r[i]), Array.from({ length: 12 }, (_, k) => core + k));
     }
     // hairs: they start in the yarn, run along it for a while, come off it and turn back
@@ -347,7 +351,7 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
         at = onCard(add(at, w, step));
         line.push(at);
       }
-      hairs(hp, hn, hi, line, (sewn || halo || cord ? Y.hairR : HAIR_R) * (0.7 + 0.6 * rnd()));
+      stand(line, (sewn || halo || cord ? Y.hairR : HAIR_R) * (0.7 + 0.6 * rnd()));
     };
     const mix = ([a, b]: readonly [number, number] | readonly number[], t: number): number => a + (b - a) * t;
     for (let owed = long * Y.hairs * l.thin; owed > 1; owed--) {

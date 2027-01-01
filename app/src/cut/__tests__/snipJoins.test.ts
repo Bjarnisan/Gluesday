@@ -4,10 +4,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { cutPiece } from '..';
+import { cardOutline, cardOutlineKey } from '../cardOutline';
 import { trimThorns } from '../snipJoins';
+import { CARD_SHAPE_VERSION } from '../../model/cardShapes';
+import { OPENING_VERSION, type FoldKind } from '../../model/pages';
+import { packProject, unpackProject } from '../../project/zip';
 import { createProject, createShapeLayer } from '../../model/factory';
 import { resolveLook } from '../../model/look';
-import type { CutParams, CutToolId, Vec2 } from '../../model/types';
+import type { CutParams, CutToolId, Project, Vec2 } from '../../model/types';
 import { hashSeed } from '../../util/random';
 import { circleRing, lookFor, maskFromRings, MM, source } from './fixtures';
 
@@ -180,4 +184,51 @@ describe('patterned scissors from drawV 11: the blades are set in again in the l
         }
     expect(before).toBeGreaterThan(1);
   }, 120000);
+});
+
+describe("the card's own edge (Project.snippedAs)", () => {
+  const card = (kind: 'circle' | 'heart', edge: 'pinking' | 'deckle', skill: number, id: string, old = false, fold?: FoldKind) => {
+    const p = createProject({ styleId: 'cutglue' });
+    p.id = id;
+    p.background.edge = edge;
+    p.background.shape = { v: CARD_SHAPE_VERSION, kind };
+    p.pieceDefaults = { skill };
+    if (old) delete p.snippedAs;
+    if (fold) p.opening = { v: OPENING_VERSION, fold, open: 'front', parked: {} };
+    return p;
+  };
+  /** Its line in the scale of `sharp`. */
+  const edgeOf = (p: Project): Vec2[] => {
+    const o = cardOutline(p)!;
+    return outer({ rings: o.rings.map((r) => r.map(([x, y]) => [(x / o.pxPerMm) * MM, (y / o.pxPerMm) * MM] as Vec2)) });
+  };
+  it('is cut as a new piece is: no splinter and no lone spike, where it had some before', () => {
+    let before = 0;
+    for (const kind of ['circle', 'heart'] as const) for (const edge of ['pinking', 'deckle'] as const) for (const skill of [0, 0.25, 0.5]) for (const id of ['one', 'two']) {
+      // (the notch and the tip of a heart are as narrow as they were drawn)
+      if (kind === 'circle') expect(sharp(edgeOf(card(kind, edge, skill, id))), `${edge} ${skill} ${id}`).toBe(0);
+      before += sharp(edgeOf(card(kind, edge, skill, id, true)));
+      expect(crossings(edgeOf(card(kind, edge, skill, id)))).toBe(0);
+    }
+    expect(before).toBeGreaterThan(20);
+  }, 120000);
+  it('on a card that folds the edge is the new one too, and both leaves still meet in the whole fold', () => {
+    const p = card('circle', 'pinking', 0.25, 'fold', false, 'side'), was = card('circle', 'pinking', 0.25, 'fold', true, 'side');
+    /** How long the paper is along the fold, mm. */
+    const along = (q: Project): number => { const o = cardOutline(q)!, r = o.rings[0]; return r.reduce((t, [x, y], i) => { const [u, v] = r[(i + 1) % r.length]; return x < 0.01 && u < 0.01 ? t + Math.abs(v - y) / o.pxPerMm : t; }, 0); };
+    expect(along(was)).toBeGreaterThan(20);
+    expect(Math.abs(along(p) - along(was))).toBeLessThan(3);
+    expect(edgeOf(p)).not.toEqual(edgeOf(was));
+  });
+  it('a card of before, one cut with another tool and one of a God-like hand keep their line; the mark is saved', () => {
+    const was = card('heart', 'deckle', 0.5, 'old', true);
+    expect(cardOutlineKey(was)).not.toContain('snips');
+    expect(hashSeed(line(cardOutline(was)!.rings as Vec2[][]).join('#'))).toBe(2813009202);
+    expect(edgeOf(card('circle', 'pinking', 1, 'x'))).toEqual(edgeOf(card('circle', 'pinking', 1, 'x', true)));
+    const p = card('heart', 'deckle', 0.5, 'old'), knife = { ...p, background: { ...p.background, edge: 'knife' as const } };
+    expect(cardOutlineKey(knife)).toBe(cardOutlineKey({ ...knife, snippedAs: undefined }));
+    expect(p.snippedAs).toBe(1);
+    expect(unpackProject(packProject(p, [])).project.snippedAs).toBe(1);
+    expect('snippedAs' in unpackProject(packProject(was, [])).project).toBe(false);
+  });
 });

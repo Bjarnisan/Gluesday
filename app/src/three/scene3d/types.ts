@@ -104,6 +104,8 @@ export interface SheetMaterial {
   tornBandMm: number;
   /** Foil with a cut edge of its own (sheet/foilEdge.ts): no core shows beside it. 'back' = a bit of it folded over, bare metal. */
   foil?: 'cut' | 'back';
+  /** Photo, foil since Project.foiledAs 2: how the piece lies (build.ts lainAs), so that its creases go with it. */
+  lain?: [number, number, number];
   /** 0..1: how far a dull knife or punch pushed the top face down along the cut (cut/scale.ts bladeLip). Absent = not at all. */
   lip?: number;
   /** The template line a child drew and did not quite cut along (render/imperfections.ts): a wandering line beside the cut. */

@@ -5,13 +5,11 @@
  * a touch darker; tiny dents catch the light; and hair marks by the thousand, every way, none of which one could point at. On some cards part
  * of the ring of a cup. It all follows from the card's id. (Crumbs, specks of glue and pencil lines were tried: the eye went to them first.)
  */
+import type { Project } from '../../model/types';
 import { hashSeed, Rng } from '../../util/random';
 
-/**
- * Off until the owner has said yes to the worn surface (RND-232): the tables of birch.ts and acacia.ts are as new. Cards with `woodAs: 1` are
- * made meanwhile and keep their table, so the wear then needs a mark of its own (`woodAs: 2`).
- */
-export const WORN = { on: 0 };
+/** Is this card's wooden table a used one: 1 or 0. Cards with `woodAs: 1` were made before the wear was, and keep their table as new. */
+export const wornOn = (project: Pick<Project, 'woodAs'>): number => (project.woodAs === 2 ? 1 : 0);
 
 /** Nothing one would notice lies nearer to the card than this (mm). */
 const CLEAR_MM = 14;

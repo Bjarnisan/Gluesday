@@ -27,6 +27,8 @@ const UNEVEN = [[0.2, 7, 34], [0.05, 2.6, 12]] as const;
 const GROOVE = 0.024, GROOVE_MM = 0.55, WANDER_MM = 0.35;
 /** How high the knots beside it stand, against the thickness of the board, and where they are highest, mm from the crease. */
 const SWELL = 0.22, SWELL_MM = 0.6;
+/** They are worked out every so many mm along the fold, and how softly each of them begins and ends, mm (1 SD). */
+const KNOT_STEP = 0.1, KNOT_SOFT = 0.5;
 /** One tuft and one crack at the most in so many mm of the fold. */
 const TUFT_MM = 0.8, CRACK_MM = 2.1;
 /** A tuft stands up here and there only: as many as may be, in a row down a standing card, they were a string of pale beads. */
@@ -87,6 +89,18 @@ export function foldMark(shape: FoldShape, fold: FoldKind, long: number, t: numb
     }
     return z;
   };
+  // How high the knots are along either half (0..1), and how far off the crease. Each comes up and goes down over a mm or so and is level nowhere: cut off
+  // within a quarter of a mm they stood along the fold of an opened card as a row of small square blocks.
+  const knots = ([0, 1] as const).map((side) => {
+    const n = Math.ceil(long / KNOT_STEP) + 2, pad = Math.ceil((2.5 * KNOT_SOFT) / KNOT_STEP), raw = Float32Array.from({ length: n + 2 * pad }, (_, i) => {
+      const y = (pad - i) * KNOT_STEP, one = fbm2D(y, 7 * side, seed ^ 31, 2.3, 2) + 0.6 * fbm2D(y, 7 * side, seed ^ 47, 9, 1) - 0.12;
+      return one > 0 ? Math.min(1, 4 * one) * (0.75 + 0.7 * fbm2D(y, 5 + 7 * side, seed ^ 61, 1.9, 1)) : 0;
+    });
+    const share = Array.from({ length: 2 * pad + 1 }, (_, i) => Math.exp(-((((i - pad) * KNOT_STEP) / KNOT_SOFT) ** 2) / 2)), all = share.reduce((a, b) => a + b, 0);
+    const up = Float32Array.from({ length: n }, (_, i) => share.reduce((v, w, k) => v + w * raw[i + k], 0) / all);
+    // (narrow where it begins)
+    return { up, off: Float32Array.from(up, (v, i) => SWELL_MM * (0.7 + 0.35 * Math.min(1, v)) * (1 + 0.5 * fbm2D(-i * KNOT_STEP, 3 + 7 * side, seed ^ 53, 4, 1))) };
+  });
   return {
     turn,
     soft,
@@ -97,10 +111,10 @@ export function foldMark(shape: FoldShape, fold: FoldKind, long: number, t: numb
       let z = -deep * Math.max(0.1, 0.3 + 0.6 * worn(y) + 0.6 * fbm2D(y, 0, seed ^ 11, 9, 2)) * Math.exp(-(((x - line(y)) / GROOVE_MM) ** 2));
       if (s < 0.9) z += torn(y, x);
       // (each half has its own, and it is not everywhere equally near; on the crease itself there is none, so both halves agree there)
-      const one = fbm2D(y, 7 * side, seed ^ 31, 2.3, 2) + 0.6 * fbm2D(y, 7 * side, seed ^ 47, 9, 1) - 0.12;
-      if (one > 0) {
-        const q = s / (SWELL_MM * (1 + 0.5 * fbm2D(y, 3 + 7 * side, seed ^ 53, 4, 1)));
-        z += SWELL * t * less * Math.min(1, 4 * one) * q * q * Math.exp(1 - q * q);
+      const k = (Math.min(long, Math.max(0, -y)) / KNOT_STEP), i = Math.min(Math.floor(k), knots[0].up.length - 2), { up, off } = knots[side], high = up[i] + (up[i + 1] - up[i]) * (k - i);
+      if (high > 1e-3) {
+        const q = s / (off[i] + (off[i + 1] - off[i]) * (k - i));
+        z += SWELL * t * less * high * q * q * Math.exp(1 - q * q);
       }
       return Math.max(-0.33 * t, z);
     },

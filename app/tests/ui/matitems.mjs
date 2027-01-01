@@ -238,7 +238,9 @@ try {
   await page.keyboard.press('Enter');
   await sleep(200);
   s = await state(page);
-  check(`Enter selects piece 1 again, the selection takes its place in the strip (${JSON.stringify(s)})`, s.sel === '0' && s.items.join() === '2,1');
+  // (UI-130: the piece taken up keeps its own place, the selection so far is kept as the third, and no number changes)
+  const numbers = await page.$$eval('.cm-items .cm-item-n', (e) => e.map((x) => x.textContent).join());
+  check(`Enter selects piece 1 again, the selection so far is kept as piece 3, the others keep their numbers (${JSON.stringify(s)}, list ${numbers})`, s.sel === '0' && s.items.join() === '1,2' && numbers === '3,2');
   await page.locator('.cm-dialog [aria-label="Remove piece 2"]').click();
   await sleep(200);
   s = await state(page);
@@ -246,7 +248,7 @@ try {
   await page.keyboard.press('Control+z');
   await sleep(200);
   s = await state(page);
-  check(`Ctrl+Z gives it back (${JSON.stringify(s)})`, s.items.join() === '2,1');
+  check(`Ctrl+Z gives it back (${JSON.stringify(s)})`, s.items.join() === '1,2');
   await page.keyboard.press('Control+z');
   await sleep(200);
   s = await state(page);

@@ -46,7 +46,7 @@ import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getAssetBlob } from '../assets/assetStore';
-import { asBackSide } from '../model/pages';
+import { asBackSide, creasesDrawn } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
@@ -1511,6 +1511,8 @@ export class Engine {
    * rectangle (the interface says so, ui/cardShape/words.ts). From a card that opens nothing sticks out: it could not be shut.
    */
   asDrawn(p: Project): Project {
+    // (creases that came through from the other pages)
+    p = creasesDrawn(p);
     // (holes poked through the card: every way of drawing it looks through them, holes/drawn.ts)
     // (last, the inside of a gold card: its holes go by the sheet's own paper, model/pages.ts)
     return asBackSide(withHoles(!this.shapes ? asRectangle(p) : p.opening ? asCut(p) : p));

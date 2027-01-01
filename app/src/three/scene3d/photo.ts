@@ -7,6 +7,7 @@ import type { Ring } from '../../geometry/polygon';
 import type { PieceLook, Project, TapeLayer } from '../../model/types';
 import type { CreaseHeights } from '../../crumple/heights';
 import type { Plate } from '../../raytrace/shape/plate';
+import type { LayAsk, LayGot } from './apart';
 import type { Grid } from './heightfield';
 
 /** A torn edge as a shape, at sheet mm. */
@@ -81,9 +82,9 @@ export interface Hole extends Opening {
 }
 
 /** Something a worker was asked for. `got`: null when it could not: then it is done on the spot. */
-export interface Ask {
+export interface Ask<T = Float32Array> {
   done: boolean;
-  got: Float32Array | null;
+  got: T | null;
 }
 /** Settling sheets beside the page (raytrace/shape/beside.ts). */
 export interface Beside {
@@ -91,7 +92,15 @@ export interface Beside {
   /** Worked out on the spot after all: to be known the next time. */
   keep(of: Ask, z: Float32Array): void;
   /** What the work that runs in steps waits for now, or null. Whoever runs the steps need not go on before it is `done`. */
-  waits: Ask | null;
+  waits: Ask<unknown> | null;
+  /** Lays a whole sheet (apart.ts). Absent: the page lays it, and only its settling is asked for. `bytes`: about how large the question is. */
+  lay?(ask: () => Omit<LayAsk, 'settled'>, id: string, bytes: number): Ask<LayGot>;
+  /** For a page with nothing else to do: true if nobody has begun this one. It is the page's then: done, with nothing got. */
+  take?(of: Ask<unknown>): boolean;
+  /** All of a card is to be laid: workers may load meanwhile. */
+  soon?(): void;
+  /** All there is has been asked: a worker with nothing left to do may go. */
+  noMore?(): void;
 }
 
 export interface PhotoShape {
@@ -123,7 +132,7 @@ export interface PhotoShape {
   /** A piece crosses the edge of what it lies on in a bend so many times wider than in the live picture: long and faint. */
   over: number;
   /** The underside of a piece pressed down on `support`, in place of drape(): it spans what it cannot bend into. */
-  lay(support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number; beside?: Beside }): Generator<void, Grid>;
+  lay(support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number; rubbed?: number; beside?: Beside }): Generator<void, Grid>;
   /** All its swells and puckers as paper has them: flat faces and ridges, no round hills. In place. */
   asPaper(b: Grid, support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number; beside?: Beside }): Generator<void, void>;
   /** Height of a loose edge or corner from what the piece's own field says, mm: faint lift everywhere is none. */

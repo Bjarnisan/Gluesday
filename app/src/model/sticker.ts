@@ -23,16 +23,17 @@ export interface StickerAttr {
   liner?: boolean;
   /**
    * The look. Absent = as in 1.0.0 (the border follows every point of the outline, glued like paper). 2 = a die-cut rim
-   * that is smooth and joins what lies close, its own adhesive, and air under it where the hand was clumsy. New stickers only.
+   * that is smooth and joins what lies close, its own adhesive, and air under it where the hand was clumsy. 3 = that, and in 3D paper
+   * an even sheen over the whole of it, for it lies flat on its paper (2: the waves of a loose photo print, in patches). New stickers only.
    */
-  v?: 2;
+  v?: 2 | 3;
 }
 
 export const STICKER_OUTLINE_MAX_MM = 10;
 /** Liner margin beyond the die-cut (mm). */
 export const STICKER_LINER_MARGIN_MM = 1.5;
 /** Default sticker (the shop-sticker look of DECISIONS sticker-look: white border, glossy). */
-export const DEFAULT_STICKER: StickerAttr = { outlineMm: 2.5, backing: 'white', gloss: 0.7, v: 2 };
+export const DEFAULT_STICKER: StickerAttr = { outlineMm: 2.5, backing: 'white', gloss: 0.7, v: 3 };
 
 /** Whether a layer kind may carry the sticker attribute. */
 export function canBeSticker(kind: string): boolean {
@@ -49,7 +50,7 @@ export function normalizeSticker(v: unknown): StickerAttr | undefined {
   const g = s.gloss;
   if (typeof g !== 'number' || !Number.isFinite(g) || g < 0 || g > 1) return undefined;
   // liner: kept only when true (false / junk = absent, so an old project round-trips unchanged)
-  return { outlineMm: o, backing: s.backing, gloss: g, ...(s.liner === true ? { liner: true } : {}), ...(s.v === 2 ? { v: 2 as const } : {}) };
+  return { outlineMm: o, backing: s.backing, gloss: g, ...(s.liner === true ? { liner: true } : {}), ...(s.v === 2 || s.v === 3 ? { v: s.v } : {}) };
 }
 
 /** Grid cell (mm) for the offset field: fine enough for the width, capped so big cards stay cheap. */

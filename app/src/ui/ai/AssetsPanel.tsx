@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { useStore } from '../../state/store';
-import { Button, IconButton, Panel, Spinner } from '../kit';
+import { Button, IconButton, Panel, PrintButton, Spinner, StickyNote } from '../kit';
 import { hasAsset } from '../../assets/assetStore';
 import type { AssetMeta } from '../../model/types';
 import { openCuttingMat, openGenerate } from './actions';
@@ -118,9 +118,9 @@ function AssetItem(props: { meta: AssetMeta; usedBy: number; isBackground: boole
   };
   return (
     <div className="as-item" title={meta.prompt ? `AI prompt: ${meta.prompt}` : meta.name}>
-      <button type="button" className="as-img" onClick={openMat} disabled={!loaded} aria-label={`Cut out ${meta.name}`}>
+      <PrintButton bare className="as-img" onClick={openMat} disabled={!loaded} aria-label={`Cut out ${meta.name}`}>
         {url ? <img src={url} alt="" draggable={false} /> : loaded ? <Spinner /> : <span className="as-empty">missing</span>}
-      </button>
+      </PrintButton>
       <span className="as-kind">{meta.kind === 'generated' ? '✦ AI' : 'photo'}</span>
       <div className="as-name" title={meta.name}>
         {meta.name.replace(/\.(png|jpe?g|webp)$/i, '')}

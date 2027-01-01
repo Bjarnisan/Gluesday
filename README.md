@@ -80,3 +80,12 @@ crash or if you closed it without saving. That copy is in the browser on this co
 - Dev server: `powershell -NoProfile -File scripts\dev.ps1` (http://localhost:5173/, `?demo=1` loads the demo card);
   backend only: `powershell -File backend\dev.ps1`.
 - Checks: `cd app; npx tsc --noEmit -p .; npx vitest run`. Backend project storage: `backend\.venv\Scripts\python.exe backend\tests\projects_test.py`.
+
+## Licence
+
+Gluesday is free software under the [GNU Affero General Public License, version 3](LICENSE): you may use, change and share it, and
+whoever passes on a changed version, or lets others use one over a network, must share its source code under the same licence. The
+name "Gluesday" and its logo are not part of that. The additional terms, and the work of others in it, are in
+[`NOTICE.md`](NOTICE.md).
+
+Want to help? Who sends a pull request accepts a short agreement first: see [`CONTRIBUTING.md`](CONTRIBUTING.md).

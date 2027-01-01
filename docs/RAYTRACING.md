@@ -524,7 +524,11 @@ with the processor almost fully taken by other programs; they have not been repe
 - **Nothing stands still while it gets ready.** The frame shows the card at once, as the program draws it but seen from the camera
   (`sketch.ts`). The search tree, the fibre mats and the paper's textures are made by workers (`heavy.ts`, same bytes as on the page; the
   page does it itself where no worker starts). Sheets are built in steps (`buildSteps`, `fromScene3DSteps`), films and textures go one by
-  one, with a pause every 16 ms (`breathe`; what is in hand is finished first, so a step should stay under 30). What the tracer needs of each
+  one, with a pause every 16 ms (`breathe`; what is in hand is finished first, so a step should stay under 30; a frame is waited
+  for only when none was drawn for a while). The sheets of the scene are laid by workers and the page together (`shape/sceneBeside.ts`): a worker gets
+  the piece, its layer and the heights under it as plain data and lays it with the same builder (`three/scene3d/apart.ts`, `layApart`); which
+  sheets may be laid at the same time says `three/scene3d/abreast.ts`. Not for a card with a shape or creases: those the page lays, and workers only
+  settle them. What the tracer needs of each
   sheet (`shape/sheetWork.ts`: its face, its cut side, what fire did to it) is made by workers and the page together, whoever is free, longest first
   (`shape/sheetsBeside.ts`, `shape/crew.ts`); the scene is the same to the last bit whoever made what. Before a picture is read back from the graphics card, `painted` waits until it is finished, and
   all films are read into one buffer: both used to stop the page for a second and more (waiting, and collecting garbage). To see what stops
@@ -770,7 +774,7 @@ a mm wide, wanders and comes and goes. Plain paper keeps its faint shine there: 
 **Torn edges** (`tornBand()` in `materials.ts`): the pale band lies where the build says the printed skin ends (`cut/tornLine.ts`), as in
 Standard: wide on one side of a tear, nearly gone on the other. No coating there. The live picture still guesses its width.
 
-**Foil** (`foilSlope()`): the facet field of the live picture, blurred, for the large turns, and over it folds in three sizes
+**Foil** (`foilSlope()`; on cards with `foiledAs` 2 its creases are looked up where they are on the piece, `foilOwn()`): the facet field of the live picture, blurred, for the large turns, and over it folds in three sizes
 (`creases()`) that are pinched where they start and run out smoothly. Slow bows, and a clear lacquer that mirrors 4 % white.
 
 **Glitter** (`glitter.ts`): six-sided chips that lie as they fell, each a small mirror. No glint is painted. Glitter card has them all over,

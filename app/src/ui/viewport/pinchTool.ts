@@ -2,6 +2,7 @@
  * Placing one crease or one pucker (model/pinches.ts): the panel's button arms it, a drag (crease) or a click (pucker) on the card puts it where
  * the hand says, and it is put away again. Each change is one undo step.
  */
+import { CREASE_ACROSS } from '../../model/newMarks';
 import { create } from 'zustand';
 import { engine, layerMatrix } from '../../engine/Engine';
 import { boxRound, edgeToEdge, MOST_PINCHES, PINCH_MUCH, withPinch, type Pinch, type PinchKind, type Pinches } from '../../model/pinches';
@@ -97,7 +98,7 @@ export function placePinch(a: Vec2, b: Vec2): boolean {
   }
   const skill = layer ? effectiveLook(p, layer).cut.skill : effectiveDefault(p, 'skill');
   const r = (v: number): number => Math.round(v * 100) / 100;
-  const one: Pinch = { kind, x: r(from[0]), y: r(from[1]), ...(kind === 'crease' ? { x2: r(to[0]), y2: r(to[1]) } : {}), much: PINCH_MUCH, skill, n: randomSeed() >>> 0 };
+  const one: Pinch = { kind, x: r(from[0]), y: r(from[1]), ...(kind === 'crease' ? { x2: r(to[0]), y2: r(to[1]) } : {}), much: PINCH_MUCH, skill, n: randomSeed() >>> 0, ...(kind === 'crease' && target === 'card' ? { across: CREASE_ACROSS } : {}) };
   usePinchTool.setState({ armed: null });
   change(target, (had) => withPinch(had, one), kind === 'crease' ? 'Add a crease' : 'Add a pucker');
   s.setUi({ status: `${kind === 'crease' ? 'A crease' : 'A pucker'} is there. Ctrl+Z takes it back.` });

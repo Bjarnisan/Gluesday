@@ -459,6 +459,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   // (whose handwriting: one this version does not know is written as the one there was before)
   if (isObj(l.written) && l.written.hand !== undefined && !isHand(l.written.hand)) delete l.written.hand;
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
+  if ('edgeV' in l && ((l as { kind?: string }).kind !== 'tape' || (l as { edgeV?: unknown }).edgeV !== 1)) delete (l as { edgeV?: unknown }).edgeV;
   if ('flakeV' in l && ((l as { kind?: string }).kind !== 'tape' || (l as { flakeV?: unknown }).flakeV !== 2)) delete (l as { flakeV?: unknown }).flakeV;
   if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
@@ -616,13 +617,15 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.tracedAs;
   if (json.tracedAs === 1) p.tracedAs = 1;
   delete p.foiledAs;
-  if (json.foiledAs === 1) p.foiledAs = 1;
+  if (json.foiledAs === 1 || json.foiledAs === 2) p.foiledAs = json.foiledAs;
   delete p.leggedAs;
   if (json.leggedAs === 1 || json.leggedAs === 2) p.leggedAs = json.leggedAs;
   delete p.creasedAs;
   if (json.creasedAs === 1) p.creasedAs = 1;
+  delete p.snippedAs;
+  if (json.snippedAs === 1) p.snippedAs = 1;
   delete p.woodAs;
-  if (json.woodAs === 1) p.woodAs = 1;
+  if (json.woodAs === 1 || json.woodAs === 2) p.woodAs = json.woodAs;
   delete p.backedAs;
   if (json.backedAs === 1) p.backedAs = 1;
   delete p.sheenAs;
@@ -849,7 +852,7 @@ function kindDefaults(p: Project, raw: Record<string, unknown>): Record<string, 
       return rest;
     }
     case 'tape': {
-      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, flakeV: _f, ...rest } = createTapeLayer(p, 0, 0);
+      const { id: _i, name: _n, transform: _t, look: _l, seed: _s, flakeV: _f, edgeV: _e, ...rest } = createTapeLayer(p, 0, 0);
       return rest;
     }
     case 'glue': {
@@ -895,10 +898,11 @@ function sanitizeCraft(l: CraftLayer): void {
   l.v = 1;
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
   if (l.cordSim !== undefined && (l.craft !== 'yarn' || l.cordSim !== 1)) delete l.cordSim;
+  if (l.underV !== undefined && (l.cordSim !== 1 || l.underV !== 1)) delete l.underV;
   if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;
   if (l.cottonV !== undefined && (l.craft !== 'cotton' || l.cottonV !== 2)) delete l.cottonV;
-  if (l.bodyV !== undefined && ((l.craft !== 'eyes' && l.craft !== 'pompom') || l.bodyV !== 1)) delete l.bodyV;
+  if (l.bodyV !== undefined && ((l.craft !== 'eyes' && l.craft !== 'pompom' && (l.craft !== 'yarn' || l.yarn !== 'tinsel')) || l.bodyV !== 1)) delete l.bodyV;
   if (l.furV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.furV !== 1)) delete l.furV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
   if (l.fitV !== undefined && (l.craft !== 'thread' || l.fitV !== 1)) delete l.fitV;

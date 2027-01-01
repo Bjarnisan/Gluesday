@@ -91,7 +91,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(isPipe(opts.yarn) ? PIPE_MARK : REST_MARK) } : {}),
     ...(craft === 'pompom' ? { pom: opts.pom ?? 'tinsel' } : {}),
     ...(craft === 'cotton' ? COTTON_MARK : {}),
-    ...(craft === 'pompom' || craft === 'eyes' ? BODY_MARK : {}),
+    ...(craft === 'pompom' || craft === 'eyes' || (craft === 'yarn' && opts.yarn === 'tinsel') ? BODY_MARK : {}),
     ...(opts.path ? { path: opts.path } : {}),
     ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', ...STITCH_MARKS } : {}),
     ...(opts.word ? { word: opts.word } : {}),
@@ -193,7 +193,7 @@ export interface CraftSpec {
   bare?: { r: number; line: Vec2[] }[];
   /** Pom-pom: with strips of film, or plain. */
   pom?: 'tinsel' | 'fluffy';
-  /** ... and what fire left of it, where that is a ball still (CraftLayer.bodyV); `pxPerMm`: of the map. */
+  /** ... and what fire left of it, where that is a ball still, or a stem of bare wire (CraftLayer.bodyV); `pxPerMm`: of the map. */
   fire?: { map: BurnMap; pxPerMm: number };
   /** Eyes: the way "down" lies in the sprite (radians), for the loose pupils. */
   down?: number;
@@ -227,7 +227,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
   if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
   if (layer.craft === 'pompom') spec.pom = layer.pom ?? 'tinsel';
-  if (layer.craft === 'pompom' && layer.burn && layer.bodyV === 1) spec.fire = { map: layer.burn, pxPerMm: project.canvas.dpi / 25.4 };
+  if ((layer.craft === 'pompom' || (layer.craft === 'yarn' && layer.yarn === 'tinsel' && !layer.handle)) && layer.burn && layer.bodyV === 1) spec.fire = { map: layer.burn, pxPerMm: project.canvas.dpi / 25.4 };
   if (layer.craft === 'cotton' && layer.cottonV === 2) spec.cottonV = 2;
   if (layer.craft === 'yarn' && layer.sewV === 2) spec.v = 2;
   if (spec.yarn === 'cord' && layer.craft === 'yarn' && layer.cordV === 2) spec.cord = 2;

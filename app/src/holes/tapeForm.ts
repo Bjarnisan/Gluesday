@@ -27,10 +27,12 @@ const THICK = 0.06;
 
 export const isPaperTape = (kind: TapeKind): boolean => kind === 'masking' || kind === 'washi' || kind === 'glitter';
 
-/** The tape over the hole `under` in the sheet it sticks to; both in the frame of the push. */
-export interface TapeForm extends HoleForm { /** How far its own small creases stand up at a place, mm. */ creaseAt(x: number, y: number): number }
-export function tapeForm(q: Poke, kind: TapeKind, under: HoleForm): TapeForm {
-  const u = mulberry32((q.n ^ 0x3c6ef372) >>> 0), seed = (q.n % 99991) + 311, r = under.r, paper = isPaperTape(kind), punch = q.t === 'punch', c = 1 - q.s, rim = Array.from({ length: COLS }, (_, i) => under.rimAt((i / COLS) * TAU));
+/** The tape over the hole `under` in the sheet it sticks to; both in the frame of the push. `on`: so many strips of tape lie under it there (Poke.onTape), and `under` is the
+ * uppermost of them. */
+export interface TapeForm extends HoleForm { /** How many strips it lies on. */ on: number; /** How far its own small creases stand up at a place, mm. */ creaseAt(x: number, y: number): number }
+export function tapeForm(q: Poke, kind: TapeKind, under: HoleForm, on = 0): TapeForm {
+  // (each strip tears and creases by itself)
+  const u = mulberry32((q.n ^ 0x3c6ef372 ^ Math.imul(on, 0x9e3779b1)) >>> 0), seed = (q.n % 99991) + 311 + 17 * on, r = under.r, paper = isPaperTape(kind), punch = q.t === 'punch', c = 1 - q.s, rim = Array.from({ length: COLS }, (_, i) => under.rimAt((i / COLS) * TAU));
   // plastic does not follow the corners: what it does goes round in two slow waves
   const wave = (i: number): number => { let v = 0; for (let k = 0; k <= 2; k++) { let a = 0, b = 0; rim.forEach(([h], n) => { a += h * Math.cos((k * n * TAU) / COLS); b += h * Math.sin((k * n * TAU) / COLS); }); v += ((k ? 2 : 1) / COLS) * (a * Math.cos((k * i * TAU) / COLS) + b * Math.sin((k * i * TAU) / COLS)); } return v; };
   const lip = punch ? 0 : clamp((kind === 'duct' ? 0.08 : 0.12) + (kind === 'duct' ? 0.08 : 0.15) * r, 0.08, 0.42), turn = u() * TAU;
@@ -54,7 +56,8 @@ export function tapeForm(q: Poke, kind: TapeKind, under: HoleForm): TapeForm {
     const v = (((a / TAU) % 1) + 1) % 1 * COLS, i = Math.floor(v) % COLS, f = v - Math.floor(v), n = (i + 1) % COLS, h = ends[i][0] * (1 - f) + ends[n][0] * f, s = h - rho;
     let z = under.dent(rho * Math.cos(a), rho * Math.sin(a)) + crease(a, -s, rho);
     // over the rim: tape of paper folds down with the tongue, plastic is drawn into a round lip
-    if (s > 0) z -= paper ? 0.75 * s + 0.6 * s * s : 0.25 * s + (1.1 * s * s) / Math.max(0.1, lip);
+    // (not on another strip: that has gone down there already, and this one lies on it)
+    if (s > 0 && !on) z -= paper ? 0.75 * s + 0.6 * s * s : 0.25 * s + (1.1 * s * s) / Math.max(0.1, lip);
     return z;
   };
   const net = (cols: number, rows: number): Net => ({ cols, rows, was: new Float32Array(2 * cols * rows), pos: new Float32Array(3 * cols * rows) });
@@ -80,29 +83,36 @@ export function tapeForm(q: Poke, kind: TapeKind, under: HoleForm): TapeForm {
   if (paper && !punch) for (let i = 0; i < COLS; i++) { const f = 3 * (last + i), l = Math.hypot(side.pos[3 * i], side.pos[3 * i + 1]) || 1, by = 0.03 + 0.03 * fbm2D(side.pos[3 * i], side.pos[3 * i + 1], seed + 7, 0.3, 2); front.pos[f] *= 1 + by / l; front.pos[f + 1] *= 1 + by / l; side.pos[3 * i] = front.pos[f]; side.pos[3 * i + 1] = front.pos[f + 1]; }
   const fibres = paper && !punch ? shag(side, { perMm: kind === 'washi' ? 7 : 4, mm: 0.035, most: 0.22, r: 0.006 }, seed, u) : [];
   return {
+    on,
     creaseAt: (x, y) => { const a = Math.atan2(y, x), rho = Math.hypot(x, y), v = (((a / TAU) % 1) + 1) % 1 * COLS; return crease(a, rho - ends[Math.floor(v) % COLS][0], rho); },
     r, reach: under.reach, front, back, side, rimAt: (a) => ends[Math.floor(((((a / TAU) % 1) + 1) % 1) * COLS) % COLS], frontDirt: new Float32Array(COLS * ROWS), sideDirt: new Float32Array(COLS * SIDE), dirtAt: null, dot: null, fibres,
     dent: (x, y) => { const rho = Math.hypot(x, y); return rho >= under.reach ? 0 : at(Math.atan2(y, x), rho); }, gone: null,
   };
 }
 
-const made = new WeakMap<Poke, { under: HoleForm; kind: TapeKind; shape: TapeShape }>();
+const made = new WeakMap<Poke, { under: HoleForm; kind: TapeKind; on: number; shape: TapeShape }>();
 /** The same as something to draw, made once. */
-export function tapeShapeOn(q: Poke, kind: TapeKind, under: HoleForm): TapeShape {
+export function tapeShapeOn(q: Poke, kind: TapeKind, under: HoleForm, on = 0): TapeShape {
   const had = made.get(q);
-  if (had?.under === under && had.kind === kind) return had.shape;
-  const form = tapeForm(q, kind, under), ring = outlineOf(form), roomMm = Math.max(0.1, THICK - Math.min(0, ...ring.map(([x, y]) => form.dent(x, y))));
+  if (had?.under === under && had.kind === kind && had.on === on) return had.shape;
+  const form = tapeForm(q, kind, under, on), ring = outlineOf(form), roomMm = Math.max(0.1, THICK - Math.min(0, ...ring.map(([x, y]) => form.dent(x, y))));
   const shape: TapeShape = { ring, r: form.r, far: Math.max(...ring.map(([x, y]) => Math.hypot(x, y))), tears: [], flap: null, lean: { a: 0, by: 0 }, rough: 1 - q.s, form, roomMm };
-  made.set(q, { under, kind, shape });
+  made.set(q, { under, kind, on, shape });
   return shape;
 }
 
 export interface TapeShape extends FormShape { form: TapeForm }
-/** The hole that the same push made in the sheet right under the strip: a piece below it, else the card. */
+/** The hole that the same push made in the sheet right under the strip: another strip, a piece below it, else the card. (A hole without `onTape` passes over strips.) */
 export function tapeShape(p: Project, l: TapeLayer, q: Poke): TapeShape {
   const shown = groupIndex(p);
   for (let i = p.layers.findIndex((v) => v.id === l.id) - 1; i >= 0; i--) {
-    const v = p.layers[i], hole = v.kind === 'tape' || !shown.visible(v) ? undefined : v.pokes?.list.find((h) => h.n === q.n && h.f === 2);
+    const v = p.layers[i];
+    if (v.kind === 'tape' && q.onTape && shown.visible(v)) {
+      const below = v.pokes?.list.find((h) => h.n === q.n && h.f === 2);
+      if (below) { const { form } = tapeShape(p, v, below); return tapeShapeOn(q, l.tape, form, form.on + 1); }
+      continue;
+    }
+    const hole = v.kind === 'tape' || !shown.visible(v) ? undefined : v.pokes?.list.find((h) => h.n === q.n && h.f === 2);
     if (hole) { const paper = getPaperType(resolveLook(p, v).paper.type); return tapeShapeOn(q, l.tape, asForm(hole, shapeIn(hole, grainOf(paper, 0), sheetOf(paper)))); }
   }
   const card = p.pokes?.list.find((h) => h.n === q.n && h.f === 2), bg = p.background.paper;
