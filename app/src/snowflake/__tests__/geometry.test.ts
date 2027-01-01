@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { counted } from '../../util/__tests__/workOf';
 import type { Vec2 } from '../../model/types';
 import { cutStroke, normalizeSnow, onPacket, unfold, wedgeMask, type Snip, type SnowRecipe } from '../geometry';
 import { surpriseKind, surpriseSnips } from '../surprise';
@@ -97,7 +98,7 @@ describe('a folded, snipped and opened-out sheet', () => {
     expect(surpriseSnips(4100, 90, 0).length).toBeLessThanOrEqual(4);
   });
 
-  it('Surprise me mostly holds together, and in the best hands always', () => {
+  describe('Surprise me mostly holds together, and in the best hands always', () => {
     const whole = (skill: number, size = 90) => {
       let n = 0;
       for (let seed = 4100; seed < 4112; seed++) {
@@ -109,30 +110,23 @@ describe('a folded, snipped and opened-out sheet', () => {
       }
       return n;
     };
-    for (const size of [60, 90, 120]) expect(whole(1, size), `God-like, ${size} mm`).toBe(12);
-    expect(whole(0.5)).toBeGreaterThanOrEqual(10);
-    expect(whole(0.25)).toBeGreaterThanOrEqual(8);
-    expect(whole(0)).toBeGreaterThanOrEqual(8);
+    it.each([60, 90, 120])('God-like, %i mm: all of them', (size) => expect(whole(1, size)).toBe(12));
+    it.each([[0.5, 10], [0.25, 8], [0, 8]])('at skill %f: %i of twelve at least', (skill, least) => expect(whole(skill)).toBeGreaterThanOrEqual(least));
   });
 
-  it('takes forty snips without becoming slow', () => {
+  it('takes forty snips without becoming slow', async () => {
     let snips: Snip[] = [];
     for (let seed = 1; snips.length < 40; seed++) snips = [...snips, ...surpriseSnips(seed, 180, 0.5)];
     snips = snips.slice(0, 40);
     const r: SnowRecipe = { v: 1, id: 't', seed: 3, sizeMm: 180, skill: 0.5, snips };
-    const t0 = performance.now();
-    wedgeMask(180, snips);
-    const t1 = performance.now();
-    const u = unfold(r);
-    const t2 = performance.now();
-    const rings = u.parts.flatMap((p) => p.rings);
-    console.log(`40 snips, 180 mm sheet: cut mask ${(t1 - t0).toFixed(0)} ms, unfold + trace ${(t2 - t1).toFixed(0)} ms, ${u.parts.length} pieces, ${rings.length} rings, ${rings.reduce((s, q) => s + q.length, 0)} outline points`);
-    // one more snip costs one snip
-    const more = [...snips, cut([edge(10, 1, 3), [14, 0], edge(18, 1, 3)])];
-    const t3 = performance.now();
-    wedgeMask(180, more);
-    console.log(`a 41st snip: ${(performance.now() - t3).toFixed(0)} ms`);
-    expect(t2 - t0).toBeLessThan(8000);
+    // (rounds of its loops, not seconds: util/__tests__/workOf.ts; 250 million when written, in about a second)
+    await counted(() => import('../geometry'), (m, workOf) => {
+      const mask = workOf(() => m.wedgeMask(180, snips)), open = workOf(() => m.unfold(r));
+      // one more snip costs one snip
+      const more = workOf(() => m.wedgeMask(180, [...snips, cut([edge(10, 1, 3), [14, 0], edge(18, 1, 3)])]));
+      expect(more).toBeLessThan(1.1 * mask);
+      expect(mask + open).toBeLessThan(4e8);
+    });
   });
 
   it('nothing on the folded packet outside the wedge', () => {

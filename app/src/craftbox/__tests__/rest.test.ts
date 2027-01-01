@@ -1,5 +1,6 @@
 /** How cord and wool come to rest (craftbox/rest.ts, CraftLayer.cordSim), and that yarn without the mark is as it was. */
 import { describe, expect, it } from 'vitest';
+import { counted } from '../../util/__tests__/workOf';
 import { createProject, createTapeLayer } from '../../model/factory';
 import type { CraftLayer, Vec2 } from '../../model/types';
 import { normalizeProject } from '../../project/zip';
@@ -76,11 +77,12 @@ describe('a cord that comes to rest', () => {
     const s = even(Array.from({ length: 30 }, (_, k): P => [k * 1.2, k % 2 ? 25 : 0]));
     expect(Math.max(...rest(s).lift)).toBeLessThan(5);
   });
-  it('rests the same way each time, and in well under 0.3 s across a card', () => {
+  it('rests the same way each time, and in well under 0.3 s across a card', async () => {
     expect(rest(loop)).toEqual(rest(loop));
-    const long = even(Array.from({ length: 200 }, (_, k): P => [k, 20 + 12 * Math.sin(k / 9)])), t = performance.now();
-    rest(long);
-    expect(performance.now() - t).toBeLessThan(300);
+    const long = even(Array.from({ length: 200 }, (_, k): P => [k, 20 + 12 * Math.sin(k / 9)]));
+    // (rounds of its loops for each point, whatever else the computer does: util/__tests__/workOf.ts; 2,600 when written)
+    const work = await counted(() => import('../rest'), (m, workOf) => workOf(() => m.comeToRest(long, STEP, 1.2, false, long.map(() => 0))));
+    expect(work / long.length).toBeLessThan(5200);
   });
 });
 
