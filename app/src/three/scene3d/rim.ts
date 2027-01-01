@@ -3,9 +3,9 @@
  * these outlines, pieces and films end at them, the ground they lie on ends there too. Null = the plain rectangle, which build.ts knows
  * by itself: such a card has the meshes it always had.
  */
-import { cardEdgeAt, type FieldAt } from '../../build/cardEdgeAt';
+import { cardEdgeAt, cardEdgeAtSteps, type FieldAt } from '../../build/cardEdgeAt';
 import { cardOutline, type CardOutline } from '../../cut/cardOutline';
-import { distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
+import { distanceTo, insideOf, keptInsideSteps, liesWithin } from '../../geometry/cutAway';
 import type { Ring } from '../../geometry/polygon';
 import type { Project } from '../../model/types';
 import { mulberry32 } from '../../util/random';
@@ -17,10 +17,10 @@ export interface Rim {
   rings: Ring[];
   /** Distance to the edge, mm: + on the card. */
   inside(X: number, Y: number): number;
-  /** Makes what inside() reads, in steps. */
-  ready(): Generator<void, void>;
-  /** Paper with these outlines, trimmed at the edge; null = it does not reach over. */
-  cut(paper: Ring[]): Ring[] | null;
+  /** Makes ready what inside() needs, in small parts; `tear`: and the lines of the tear. */
+  soon(tear: boolean): Generator<void, void>;
+  /** Paper with these outlines, trimmed at the edge, in small parts; null = it does not reach over. */
+  cut(paper: Ring[]): Generator<void, Ring[] | null>;
   /** The edge was torn: the lines of the tear. (Megabytes: they are made when the first number is asked for.) */
   tear?: SheetTear;
 }
@@ -34,9 +34,32 @@ function tearOf(o: CardOutline): SheetTear {
 }
 
 /** A rim from outlines in mm (y up). */
-function rimAt(key: string, rings: Ring[], tear?: SheetTear): Rim {
+function rimAt(key: string, rings: Ring[], tear?: SheetTear, tearSoon?: () => Iterable<void>): Rim {
   const away = distanceTo(rings, FAR_MM);
-  return { key, rings, inside: (X, Y) => -away(X, Y), ready: away.ready, cut: (paper) => (liesWithin(paper, rings) ? null : keptInside(rings, paper)), ...(tear ? { tear } : {}) };
+  let within: ReturnType<typeof insideOf> | undefined;
+  return { key, rings, *soon(tear) {
+    yield* away.soon();
+    if (tear) yield* tearSoon?.() ?? [];
+  }, inside: (X, Y) => -away(X, Y), *cut(paper) {
+    if (liesWithin(paper, rings, (within ??= insideOf(rings)))) return null;
+    yield;
+    return yield* keptInsideSteps(rings, paper);
+  }, ...(tear ? { tear } : {}) };
+}
+
+/** A rim as plain numbers, for a worker (apart.ts). */
+export interface PackedRim { key: string; rings: Float64Array[] }
+const packed = new WeakMap<Rim, PackedRim>();
+export function packRim(r: Rim): PackedRim {
+  let p = packed.get(r);
+  if (!p) packed.set(r, (p = { key: r.key, rings: r.rings.map((q) => Float64Array.from(q.flat())) }));
+  return p;
+}
+/** ... and there: the same edge, kept from one sheet to the next. */
+let here: Rim | null = null;
+export function unpackRim({ key, rings }: PackedRim): Rim {
+  if (here?.key !== key) here = rimAt(key, rings.map((q) => Array.from({ length: q.length / 2 }, (_, i) => [q[2 * i], q[2 * i + 1]]) as Ring));
+  return here!;
 }
 
 /** The white noise the flat view samples (render/resources.ts createNoiseTexture). */
@@ -99,7 +122,7 @@ export function rimOf(project: Project): Rim | null {
   let r = made.get(o);
   if (!r) {
     const rings = o.rings.map((q) => q.map(([x, y]) => [x / o.pxPerMm, -y / o.pxPerMm]) as Ring);
-    made.set(o, (r = rimAt(o.key, rings, o.torn ? tearOf(o) : undefined)));
+    made.set(o, (r = rimAt(o.key, rings, o.torn ? tearOf(o) : undefined, () => (o.torn ? cardEdgeAtSteps(o) : [].values()))));
   }
   return r;
 }

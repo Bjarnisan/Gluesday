@@ -34,7 +34,7 @@ import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
 import { dustSteps } from './matter/dust';
 import { finish } from '../util/steps';
-import { barePaper, withoutBand } from './shape/bare';
+import { barePaper, withoutBandSteps } from './shape/bare';
 import { CHAR, FACE_MM, THROUGH_MM, WALL_MM, byFire, charredFilm, colourOn, edgeMarksSteps, offWhite, overSide, singed, thinBurntSteps, toEdges, unmarked, type InMarks } from './shape/charred';
 import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSideSteps, rimOf, withoutPaintedHairs } from './shape/film';
@@ -501,7 +501,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     const ms = sheetMeshes(s);
     const uvs = pic ? ms[0].uvs!.map((u, i) => u * pic.scale[i & 1] + pic.offset[i & 1]) : ms[0].uvs;
     // (where the card's own skin was torn off there is no picture and no coating)
-    const [skin, bare] = photo ? withoutBand(s, ms[0], sc.widthMm, sc.heightMm) : [ms[0], null];
+    const [skin, bare] = photo ? yield* withoutBandSteps(s, ms[0], sc.widthMm, sc.heightMm) : [ms[0], null];
     // (no sheen on char: it is as dull as soot)
     const fire = photo ? m.charred : undefined, char = fire ? add({ ...look.wall, transmit: 0, color: CHAR, matter: undefined, roughness: 1, f0: 0 }) : -1;
     for (const [face, is] of [[{ ...skin, uvs }, front], [{ ...ms[1], uvs }, back]] as const) {

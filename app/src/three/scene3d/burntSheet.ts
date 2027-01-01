@@ -133,7 +133,7 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
       // (`ends`: the points where a side to be halved ends. A triangle with fewer than two of them has none)
       const cut = new Map<number, number>(), ends = new Uint8Array(n);
       for (let k = 0; k < t.length; k += 3) {
-        if (k % (3 * STEP) === 3 * STEP - 3 || (!round && k % 1536 === 1533)) yield;
+        if (k % (3 * STEP) === 3 * STEP - 3 || (!round && k % 768 === 765)) yield;
         if (calm[k / 3] & 1) continue;
         let any = false;
         for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1), (ends[i] = ends[j] = 1), (any = true); }

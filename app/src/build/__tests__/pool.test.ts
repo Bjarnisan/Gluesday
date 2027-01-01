@@ -41,6 +41,32 @@ describe('PieceWorkerPool', () => {
     expect(pool.getStats()).toMatchObject({ size: 2, ready: 2, busy: 0, queued: 0, jobs: 3, workerMs: 7 });
   });
 
+  it('sends its workers home when they have been idle for a while, and fetches new ones for the next job', async () => {
+    const { pool, workers } = makePool(2);
+    expect(pool.goHome(0)).toBe(false);
+    pool.warm();
+    workers.forEach((w) => w.ready());
+    await settle();
+    const a = pool.submit(job('a'));
+    await settle();
+    // (not while one is at work, nor right after: a piece is made in two goes)
+    expect(pool.goHome(0)).toBe(false);
+    workers.find((w) => w.received.length)!.done(a.id);
+    const { slot } = await a.promise;
+    expect(pool.goHome()).toBe(false);
+    expect(pool.goHome(0)).toBe(true);
+    expect([workers.length, pool.getStats().ready]).toEqual([2, 0]);
+    // (what was pinned to one that is gone fails over, as after a crash; any other job gets a worker)
+    await expect(pool.submit(job('pinned'), { pin: slot }).promise).rejects.toBeInstanceOf(WorkerUnavailableError);
+    const b = pool.submit(job('b'));
+    expect(workers.length).toBe(3);
+    workers[2].ready();
+    await settle();
+    workers[2].done(b.id);
+    await expect(b.promise).resolves.toBeTruthy();
+    expect(pool.usable).toBe(true);
+  });
+
   it('runs pinned jobs on their worker only', async () => {
     const { pool, workers } = makePool(2);
     pool.warm();
