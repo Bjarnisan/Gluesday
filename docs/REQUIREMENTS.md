@@ -6629,6 +6629,17 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: `build/marks/__tests__/bite.test.ts` (older writing by fingerprint, gaps where the bumps are low), `build/__tests__/settle.test.ts` (the edge of a piece), `fonts/handwriting/__tests__/hands.test.ts` (every character in every hand).
 - Evidence: `app/src/build/marks/bite.ts`, `relief.ts`, `app/src/build/settle.ts`, `app/src/raytrace/matter/grip.ts`, `app/src/fonts/handwriting/hands.ts`. Missing: in 3D paper the gaps have the right share and size but not the very bumps drawn there (it has its own); writing on the envelope and behind the doors of the calendar is as before; no new blind comparison yet.
 
+**TXT-22 · A pen leaves a dent in the paper** — *Partly met* (on its branch, a question to the owner; photos still to be looked at on a graphics card) · owner, 1 Jan: "Writing and drawing on a card also leaves an imprint that deforms the paper where the pen had passed over it"
+
+- A ballpoint presses a groove about 0.4 mm wide: some hundredths of a mm deep in card, up to a tenth in soft paper. A pencil a third of that. A felt pen, wax and paint none: their tips are soft, or lie on top.
+- The sheet decides: construction and watercolour paper take most, glossy card least; thin firm paper (printer, letter paper, magazine) shows a faint raised line at both sides. Glitter card and felt take nothing.
+- It follows the weight of the hand, is deeper where a line begins, turns and ends, and no two strokes are pressed alike. Where the ball slipped there is no ink but still a groove.
+- It is seen in light from the side and next to nothing under a high lamp: a trace, never a carved letter.
+- Only writing and pencil strokes made from now on (`written.dent`, `StoredStroke.dent`); older ones are drawn as they were until Update card.
+- How: laid in the ink's own worker and kept in the third channel of the ink's map, so no view has a picture or a pass more. Standard shades the ink's own rectangle by it, 3D paper lamp by lamp with the shadows, a photo turns the paper under the ink. A message of seven lines takes 160 ms to draw in place of 144 (software, in the worker), a pencil stroke 217 in place of 213.
+- Check: `build/marks/__tests__/dent.test.ts`, `render/__tests__/penDent.test.ts` (each view), `project/__tests__/penDentFile.test.ts`.
+- Evidence: `app/src/build/marks/dent.ts`, `app/src/render/inkPass.ts`, `app/src/three/render/inks.ts`, `app/src/raytrace/matter/clear.ts`, `body.ts`. Missing: the live ray traced view has none; a pencil drawing that runs over sheets of several papers is pressed everywhere as in the one under its middle (writing asks each sheet).
+
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
 - Free drawing on the card and over pieces with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and tip width. One undo step per stroke; strokes stored compactly with a version field; a new stroke renders only itself. Crayon is dragged along the stroke, wax and paint relief follows the lamp.

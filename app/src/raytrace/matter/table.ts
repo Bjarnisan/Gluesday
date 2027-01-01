@@ -183,6 +183,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
       const c = CLEAR[m.matter];
       out.set([{ clear: 2, film: 3, dye: 4, wax: 5, chips: 6, gel: 7, wool: 8 }[c.kind], c.ior, c.milk, c.rough, ...c.eat, c.touch, c.relief, c.spread, c.thick, c.crepe], k * MATTER_FLOATS);
       if (m.grip) out.set([m.grip.on + 1, m.grip.rough, GRIP_TOOLS.indexOf(m.grip.tool)], k * MATTER_FLOATS + 12);
+      if (m.dent) out[k * MATTER_FLOATS + 15] = 1;
       return;
     }
     const q = MATTER[m.matter];

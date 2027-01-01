@@ -87,6 +87,8 @@ export interface RtMaterial {
   };
   /** Writing that catches on the bumps of its sheet (matter/grip.ts, photo): the material of that sheet's face, the tool, and how rough the sheet is to it. */
   grip?: { on: number; tool: 'crayon' | 'pencil' | 'felt'; rough: number };
+  /** Ink whose pen pressed its sheet: its skin is the slope of the groove (skin.ts pressedTexel). */
+  dent?: true;
   print?: RtPrint;
   coat?: RtCoat;
   /** Size of the glitter flakes, mm; 0 or none = no glitter. */

@@ -7,6 +7,7 @@
  */
 import type { PaperType } from '../../model/types';
 import { mulberry32 } from '../../util/random';
+import { intoMap, layDent, takes } from './dent';
 import { handStroke, noise1, type Sample } from './hand';
 import { PAPER_ROUGH, clamp01, corners, deeper, footprint, handOf, hexLin, noise2, penDepth, resting, smooth, weigh, type Ctx, type Foot, type Ink } from './media';
 import type { MarkStroke, MarkTool } from './types';
@@ -18,6 +19,9 @@ export interface Grip {
   rgba: Uint8ClampedArray;
   /** How hard the tip bears down, 0..255. */
   press: Uint8ClampedArray;
+  /** The groove it presses, whatever the sheet (dent.ts layDent), and by which pen. */
+  dent?: Uint8ClampedArray;
+  pen?: MarkTool;
 }
 /** A felt pen's full stroke is this byte of `rgba`'s fourth. */
 export const FELT_FULL = 0.5;
@@ -223,8 +227,9 @@ export function layGrip(w: number, h: number, ox: number, oy: number, pxPerMm: n
     rgba: new Uint8ClampedArray(n * 4), press: new Uint8ClampedArray(n),
     col: new Float32Array(n * 3), laid: new Float32Array(n), bear: new Float32Array(n),
   };
+  const paths = strokes.map(handStroke);
   strokes.forEach((st, index) => {
-    const path = handStroke(st, index), seed = (st.seed ?? 1) * 977 + index * 53;
+    const path = paths[index], seed = (st.seed ?? 1) * 977 + index * 53;
     if (!path.length) return;
     if (pen === 'felt') felt(b, st, path, seed, paper.inkAbsorption);
     else if (pen === 'ballpoint') ballpoint(b, st, path, seed);
@@ -236,12 +241,15 @@ export function layGrip(w: number, h: number, ox: number, oy: number, pxPerMm: n
     b.rgba[i * 4 + 3] = b.laid[i] * (tool === 'felt' ? FELT_FULL : 1) * 255;
     b.press[i] = b.bear[i] * 255;
   }
-  return { tool, rgba: b.rgba, press: b.press };
+  const dent = layDent(w, h, ox, oy, pxPerMm, strokes, paths);
+  return { tool, rgba: b.rgba, press: b.press, ...(dent ? { dent, pen } : {}) };
 }
 
-/** The ink as Standard and 3D paper draw it: what is held by a sheet this rough, this high at each dot. */
-export function heldInk(g: Grip, n: number, of: (i: number) => { rough: number; high: number }): Ink {
-  const rgba = new Uint8ClampedArray(n * 4), map = new Uint8ClampedArray(n * 4), pencil = g.tool === 'pencil';
+/** The ink as Standard and 3D paper draw it: what is held by a sheet this rough, this high at each dot. `presses`: what that sheet takes of the pen's dent. */
+export function heldInk(g: Grip, n: number, of: (i: number) => { rough: number; high: number }, presses?: (i: number) => Uint8ClampedArray): Ink {
+  const rgba = new Uint8ClampedArray(n * 4), map = new Uint8ClampedArray(n * 4), pencil = g.tool === 'pencil', { dent } = g;
+  if (dent && presses) intoMap(map, dent, presses);
+  const dented = dent && presses ? { dent: true as const } : {};
   if (g.tool === 'felt') {
     // (it filters the light: what it lets through, as media.ts renderInk gives it)
     rgba.fill(255);
@@ -253,7 +261,7 @@ export function heldInk(g: Grip, n: number, of: (i: number) => { rough: number; 
       for (let q = 0; q < 3; q++) rgba[i * 4 + q] = 255 * Math.pow(g.rgba[i * 4 + q] / 255, d);
       rgba[i * 4 + 3] = 255 - Math.min(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
     }
-    return { rgba, map, multiply: true };
+    return { rgba, map, multiply: true, ...dented };
   }
   for (let i = 0; i < n; i++) {
     map[i * 4 + 3] = 255;
@@ -265,11 +273,11 @@ export function heldInk(g: Grip, n: number, of: (i: number) => { rough: number; 
     map[i * 4] = pencil ? 6 * on : 34 * on * (0.5 + 0.5 * high);
     map[i * 4 + 1] = (pencil ? 0.42 : 0.26) * on * g.press[i];
   }
-  return { rgba, map, multiply: false, dry: true };
+  return { rgba, map, multiply: false, dry: true, ...dented };
 }
 
 /** Writing on one sheet of this paper, lying nowhere in particular (what is shown until the engine knows its sheets, build/settle.ts). */
 export function onPaper(g: Grip, w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, high: (x: number, y: number) => number): Ink {
-  const rough = roughOf(paper.id);
-  return heldInk(g, w * h, (i) => ({ rough, high: high((ox + (i % w) + 0.5) / pxPerMm, (oy + Math.floor(i / w) + 0.5) / pxPerMm) }));
+  const rough = roughOf(paper.id), press = g.dent && takes(g.pen!, paper.id);
+  return heldInk(g, w * h, (i) => ({ rough, high: high((ox + (i % w) + 0.5) / pxPerMm, (oy + Math.floor(i / w) + 0.5) / pxPerMm) }), press && (() => press));
 }

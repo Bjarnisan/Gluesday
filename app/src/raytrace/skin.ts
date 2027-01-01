@@ -17,3 +17,18 @@ export function skinTexel(out: Uint8Array, i: number, x: number, y: number, much
   out[i + 2] = Math.round(255 * toSrgb(Math.min(1, 0.5 * much)));
   out[i + 3] = Math.round(255 * Math.min(1, alpha));
 }
+
+/** Graphite: grey flakes that lie flat and mirror a little. */
+export const GRAPHITE = { shine: 1.7, rough: 0.6 } as const;
+/** The steepest side of a pen's groove that is kept. */
+export const PRESSED_MOST = 0.8;
+/**
+ * One texel of ink whose pen pressed its sheet (build/marks/dent.ts): `first` is how hard the tip bore down, or how much the line mirrors (as `much`), the
+ * next two are the slope of the groove (mm up per mm, canvas axes), the last is GGX alpha. matter/clear.ts turns the line and the paper under it by it.
+ */
+export function pressedTexel(out: Uint8Array, i: number, sx: number, sy: number, first: number, alpha: number): void {
+  out[i] = Math.round(255 * toSrgb(first));
+  out[i + 1] = tiltByte(sx / PRESSED_MOST);
+  out[i + 2] = tiltByte(sy / PRESSED_MOST);
+  out[i + 3] = Math.round(255 * Math.min(1, alpha));
+}

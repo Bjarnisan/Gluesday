@@ -4,6 +4,7 @@
  */
 import { hash01 } from '../render/util';
 import type { InkResult } from './inkRun';
+import { DENT } from './marks/dent';
 
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
@@ -142,7 +143,7 @@ function part(ink: InkResult, keep: (i: number) => boolean): InkResult | null {
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (!ink.rgba[i * 4 + 3] || !keep(i)) continue;
+      if ((!ink.rgba[i * 4 + 3] && !(ink.dent && ink.map[i * 4 + 2] !== DENT.rest)) || !keep(i)) continue;
       x0 = Math.min(x0, x);
       x1 = Math.max(x1, x);
       y0 = Math.min(y0, y);
@@ -151,6 +152,7 @@ function part(ink: InkResult, keep: (i: number) => boolean): InkResult | null {
   if (x1 < 0) return null;
   const pw = x1 - x0 + 1, ph = y1 - y0 + 1;
   const rgba = new Uint8ClampedArray(pw * ph * 4), map = new Uint8ClampedArray(pw * ph * 4);
+  if (ink.dent) for (let i = 2; i < map.length; i += 4) map[i] = DENT.rest;
   for (let y = 0; y < ph; y++)
     for (let x = 0; x < pw; x++) {
       const i = (y + y0) * w + x + x0, o = (y * pw + x) * 4;
@@ -160,7 +162,7 @@ function part(ink: InkResult, keep: (i: number) => boolean): InkResult | null {
       } else if (ink.multiply) rgba.set([255, 255, 255, 0], o);
     }
   const x = ink.x + x0, y = ink.y + y0;
-  return { rgba, map, multiply: ink.multiply, dry: ink.dry, x, y, width: pw, height: ph, box: [x, y, x + pw, y + ph] };
+  return { rgba, map, multiply: ink.multiply, dry: ink.dry, ...(ink.dent ? { dent: true as const } : {}), x, y, width: pw, height: ph, box: [x, y, x + pw, y + ph] };
 }
 
 /**

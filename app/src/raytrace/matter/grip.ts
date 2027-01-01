@@ -4,6 +4,7 @@
  * pebble of watercolour paper, the felt of toothed and smooth paper (felt.ts), a paper's own tile, and its fibres. The rest is `held` of bite.ts.
  */
 import { GRIP } from '../../build/marks/bite';
+import { FLAT, GRAPHITE, PRESSED_MOST } from '../skin';
 
 /** Order of RtMaterial.grip.tool in the shader's table. */
 export const GRIP_TOOLS = ['crayon', 'pencil', 'felt'] as const;
@@ -11,6 +12,9 @@ const f = (v: number): string => v.toFixed(4);
 
 /** matter row, nature: x the material of the sheet's face + 1 (0: none), y how rough it is to a pen, z the tool. */
 export const GRIP_WGSL = /* wgsl */ `
+/** The slope of a pen's groove where the ray went through its line (clear.ts meetClear); the paper below is turned by it (body.ts). */
+var<private> pressedIn: vec2f;
+const PRESS_LEVEL = ${FLAT.toFixed(6)}; const PRESS_MOST = ${(PRESSED_MOST / 0.98).toFixed(6)}; const LEAD_SHINE = ${(0.5 * GRAPHITE.shine).toFixed(4)};
 /** How high the sheet stands at a point: mean 0, spread about 1. */
 fn sheetHigh(ix: u32, p: vec2f, fine: f32) -> f32 {
   let M = matter[ix]; if (M.kind > 1.5 || M.kind < 0.5) { return 0.0; }

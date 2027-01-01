@@ -68,6 +68,7 @@ export function writeJob(project: Project, layer: TextLayer, skill: number, pxPe
     paper,
     ...(layer.written!.e ? { edge: layer.written!.e } : {}),
     ...(layer.written!.bite ? { bite: layer.written!.bite } : {}),
+    ...(layer.written!.dent ? { dent: layer.written!.dent } : {}),
   };
 }
 
@@ -93,6 +94,6 @@ export async function buildWritten(project: Project, layer: TextLayer, ctx: Sour
     rings: [[[a, b], [c, b], [c, d], [a, d]]],
     seed: layer.seed,
     version: `ink:${layer.id}:${hash}:${pxPerMm.toFixed(3)}`,
-    ink: { multiply: ink.multiply, map: ink.map, dry: ink.dry, ...(ink.grip ? { grip: ink.grip } : {}) },
+    ink: { multiply: ink.multiply, map: ink.map, dry: ink.dry, ...(ink.grip ? { grip: ink.grip } : {}), ...(ink.dent ? { dent: true } : {}) },
   };
 }
