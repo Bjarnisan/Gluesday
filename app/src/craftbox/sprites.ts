@@ -384,6 +384,9 @@ function resample(pathPx: [number, number][], ppm: number, step: number): [numbe
  *  glue came out beside it: at which point, in which direction, how much (0..1). */
 export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number; long?: number; lean?: number }[]; /** New white glue under it, dried clear (seep.ts); else the puddles of before. */ dried?: true; /** A thread: its last point is a cut end. */ fray?: boolean; /** It has come to rest (rest.ts): its half width and half height at each point, 1: round. */ rest?: { wide: number[]; low: number[] }; /** Tinsel that burnt (tinsel.ts burntStem): how far at each point, 0..1, how high its wires lie there, and how far along the stem that was, mm. */ burnt?: { char: number[]; rest: number[]; was: number[] } }
 
+/** How a strand lies, by what it is made from: asked for its picture and for its lines. */
+const rested = new WeakMap<CraftSpec, { ppm: number; rest: Rest }>();
+
 /** The lines of a yarn (its bows are lines of their own), for who makes it another way (raytrace/shape/yarn.ts). `ppm`: px per mm of its path. */
 export function yarnLines(it: CraftSpec, ppm: number): YarnLine[] {
   const out: YarnLine[] = [];
@@ -437,7 +440,9 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   // stretches that never touched the glue stand off the card and throw their own shadow
   const liftAs = (s: number) => slop * slop * it.sizeMm * 1.1 * Math.max(0, noise(s / 14, 2.2, it.seed + 4) * 1.6 - 0.45) + slop * it.sizeMm * 1.2 * smooth(drawnMm - 14, drawnMm, s) ** 2;
   // (CraftLayer.cordSim: a bundle of strands, not a drawn line)
-  const rest = it.rests ? comeToRest(drawn.map(([x, y]) => [x / ppm, y / ppm]), 0.5, r / ppm, soft, drawn.map((_, i) => liftAs(i * 0.5)), it.held?.map((q) => q.map(([x, y]) => [x / ppm, y / ppm]))) : null;
+  const known = it.rests ? rested.get(it) : undefined;
+  const rest = known?.ppm === ppm ? known.rest : it.rests ? comeToRest(drawn.map(([x, y]) => [x / ppm, y / ppm]), 0.5, r / ppm, soft, drawn.map((_, i) => liftAs(i * 0.5)), it.held?.map((q) => q.map(([x, y]) => [x / ppm, y / ppm]))) : null;
+  if (rest && rest !== known?.rest) rested.set(it, { ppm, rest });
   const laid = rest ? rest.pts.map(([x, y]): [number, number] => [x * ppm, y * ppm]) : drawn, total = (laid.length - 1) * 0.5;
   const restAt = (v: readonly number[], s: number): number => { const f = clamp(s * 2, 0, v.length - 1), i = Math.max(0, Math.min(v.length - 2, Math.floor(f))); return v[i] + ((v[i + 1] ?? v[i]) - v[i]) * (f - i); };
   const liftAt = rest ? (s: number) => restAt(rest.lift, s) : liftAs;
@@ -901,7 +906,7 @@ export function buildSprite(it: CraftSpec, pxPerMm: number, fine = 1): Sprite {
       return eyes(it, pxPerMm);
     case 'yarn':
       if (it.handle) return handleSprite(it, it.handle, pxPerMm, fine);
-      return yarn(it, pxPerMm, fine);
+      return it.rests ? { ...yarn(it, pxPerMm, fine), lines: yarnLines(it, pxPerMm) } : yarn(it, pxPerMm, fine);
     case 'cotton':
       return it.cottonV === 2 ? cottonSprite(it, pxPerMm, fine, glueSquish) : cotton(it, pxPerMm, fine);
     case 'pin':

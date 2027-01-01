@@ -24,7 +24,8 @@ export function strandOf(input: Pick<RenderInput, 'project' | 'layers'>, rl: Ren
   const to = (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px];
   return {
     lines: () => {
-      const own = yarnLines(spec, px * by), lines = over ? pressedLines(own, l as CraftLayer, over, (x, y) => { const [X, Y] = to(x, y); return [X, -Y]; }) : own;
+      // (from the worker that painted it, where it has come to rest)
+      const own = rl.built?.craft?.lines ?? yarnLines(spec, px * by), lines = over ? pressedLines(own, l as CraftLayer, over, (x, y) => { const [X, Y] = to(x, y); return [X, -Y]; }) : own;
       return lines.map((q) => ({ ...q, lift: q.lift.map((v) => v * big), ...(q.burnt && { burnt: { char: q.burnt.char, rest: q.burnt.rest.map((v) => v * big), was: q.burnt.was.map((v) => v * big) } }) }));
     },
     look: {

@@ -56,7 +56,10 @@ export function paperOver(layers: readonly RenderLayer[], strand: RenderLayer, p
   const s = strand.built?.craft, box = s && boxOf(strand.layerMatrix, s.x0, s.y0, s.x0 + s.w, s.y0 + s.h);
   const over = layers.slice(n + 1).flatMap((rl) => ((rl.layer.opacity ?? 1) <= 0.001 || rl.layer.kind === 'craft' ? [] : (rl.built?.pieces ?? []).flatMap((p) => {
     if (!isPaper(rl, p)) return [];
-    const [a, b, , c, d, , e, f] = rl.layerMatrix, det = a * d - b * c, room = (4 - FROM_MM) * pxMm, q = boxOf(rl.layerMatrix, p.x, p.y, p.x + p.width, p.y + p.height);
+    const [a, b, , c, d, , e, f] = rl.layerMatrix, det = a * d - b * c, room = -FROM_MM * pxMm, line = p.rings.flat(), xs = line.map((v) => v[0]), ys = line.map((v) => v[1]);
+    if (!line.length) return [];
+    // (by its outline: its picture has an empty rim of some mm, and a piece that far off would have the strand made again for nothing)
+    const q = boxOf(rl.layerMatrix, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
     if (!det || (box && (q[0] > box[2] + room || q[2] < box[0] - room || q[1] > box[3] + room || q[3] < box[1] - room))) return [];
     const mm = Math.sqrt(Math.abs(det)) / pxMm;
     return [{ piece: p, key: `${p.version}|${rl.layerMatrix.join()}`, in: (x: number, y: number): number => { const X = x - e, Y = y - f; return mm * edgeAt(p, (d * X - c * Y) / det - p.x, (a * Y - b * X) / det - p.y); } }];

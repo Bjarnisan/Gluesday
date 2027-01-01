@@ -15,11 +15,11 @@ interface Maps {
   surf: THREE.DataTexture;
   users: number;
 }
-/** Uploads by picture: body and fuzz share them, and a thing that is only moved keeps them. */
+/** Uploads by picture (that of its surface: it says what of the same colours is body and what is not, and a strand that becomes round has another): body and fuzz share them, and a thing that is only moved keeps them. */
 const maps = new WeakMap<Uint8Array, Maps>();
 
 function mapsOf(s: Skin3D): Maps {
-  let m = maps.get(s.albedo);
+  let m = maps.get(s.surface);
   if (m) return m;
   const tex = (data: Uint8Array, color = false) => {
     const t = new THREE.DataTexture(data as Uint8Array<ArrayBuffer>, s.width, s.height, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -32,7 +32,7 @@ function mapsOf(s: Skin3D): Maps {
     return t;
   };
   m = { alb: tex(s.albedo, true), nrm: tex(s.normal), ext: tex(s.light), surf: tex(s.surface), users: 0 };
-  maps.set(s.albedo, m);
+  maps.set(s.surface, m);
   return m;
 }
 
@@ -42,7 +42,7 @@ function release(s: Skin3D, m: Maps): void {
   queueMicrotask(() => {
     if (m.users > 0) return;
     for (const t of [m.alb, m.nrm, m.ext, m.surf]) t.dispose();
-    if (maps.get(s.albedo) === m) maps.delete(s.albedo);
+    if (maps.get(s.surface) === m) maps.delete(s.surface);
   });
 }
 

@@ -1,6 +1,6 @@
 """Is there a newer Gluesday, and (for a copy made by the setup program) fetching and starting the new setup.
 
-The one thing the helper asks the internet for (requirement NFR-207): the latest release of the one repository, at most
+The one thing the helper asks the internet for (requirement NFR-212): the latest release of the one repository, at most
 once in 24 hours, in a thread of its own, with a short time limit. It sends nothing about the user or the computer: the
 plain name "Gluesday" as User-Agent, no id, no version, no cookie. No release, no network or an odd answer: nothing is
 said and one line goes into the log.
@@ -8,7 +8,7 @@ said and one line goes into the log.
 A release carries Gluesday-Setup-x64.exe, Gluesday-Setup-arm64.exe and latest.json (scripts/installer/README.md):
     {"version": "1.1.0", "files": {"x64": {"name": "Gluesday-Setup-x64.exe", "sha256": "...", "size": 123}, ...}}
 
-What is fetched (NFR-208): only files of that repository's releases over https, redirects only to GitHub's own file
+What is fetched (NFR-213): only files of that repository's releases over https, redirects only to GitHub's own file
 hosts, never more than the size latest.json names, into a temporary folder, and it is started only when its SHA-256
 is the one in latest.json. Nothing here is taken from the page: both routes have no input but "look now".
 

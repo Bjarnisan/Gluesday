@@ -1,4 +1,4 @@
-"""Unit test of the check for updates (backend/updates.py, NFR-207, NFR-208): no network, no GPU.
+"""Unit test of the check for updates (backend/updates.py, NFR-212, NFR-213): no network, no GPU.
 
     backend\\.venv\\Scripts\\python.exe -I backend\\tests\\updates_test.py
 

@@ -29,6 +29,8 @@ function card({ yarn = 'cord', marked = true, paper = 'over', crossing = false }
   const line = crossing ? Array.from({ length: 61 }, (_, k): [number, number] => { const a = 2 * Math.PI * (1.5 * (k / 60) - 0.25); return [(40 + 50 * (k / 60 - 0.5) + 9 * Math.cos(a)) * MM - 40 * MM, 9 * Math.sin(a) * MM]; }) : Array.from({ length: 33 }, (_, k): [number, number] => [(k * 2 - 32) * MM, 0]);
   const l: CraftLayer = { ...createCraftLayer('yarn', 40 * MM, 30 * MM, { yarn, sizeMm: 3, color: '#b3262c', seed: 5, path: line }), id: 'strand' };
   if (!marked) delete l.underV;
+  // (its raised picture in 3D paper; a round one is asked in three/scene3d/__tests__/strand.test.ts)
+  delete l.roundV;
   const s = createShapeLayer(p, 'rect', '#f4efe2'), sheet = { ...s, id: 'sheet', seed: 3, width: 30 * MM, height: 30 * MM, transform: { ...s.transform, x: 40 * MM, y: 30 * MM, rotation: 0 }, ...(paper === 'pads' ? { elevationMm: 2, look: { ...s.look, glue: { ...s.look?.glue, type: 'foam-pads' as const } } } : {}) } as typeof s;
   p.layers = paper === 'none' ? [l] : paper === 'alone' ? [sheet] : paper === 'under' ? [sheet, l] : [l, sheet];
   return p;

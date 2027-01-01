@@ -20,6 +20,8 @@ export interface Sprite {
   drape: boolean;
   /** Holes through the paper, x, y, radius in the sprite's px space (build px): a candle shines through them. */
   holes?: Float32Array;
+  /** Cord or wool that has come to rest (rest.ts): the lines it lies along, as yarnLines() gives them, so that who makes a body of it need not work them out on the page. */
+  lines?: import('./sprites').YarnLine[];
 }
 
 export type Rgb = [number, number, number];

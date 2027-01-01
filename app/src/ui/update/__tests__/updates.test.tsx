@@ -1,5 +1,5 @@
 /**
- * A newer version (NFR-207, NFR-209): the notice under the version line, "Later" once per version, the switch, and that
+ * A newer version (NFR-212, NFR-214): the notice under the version line, "Later" once per version, the switch, and that
  * "Update" saves the card first and does nothing when that fails.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
