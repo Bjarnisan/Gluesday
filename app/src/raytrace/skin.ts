@@ -2,8 +2,8 @@
  * Skin of a film or a craft box thing: which way each point of the surface leans, how much it mirrors and how sharply. A texture beside
  * the coloured one, in the same atlas, so its bytes are sRGB-encoded.
  */
-import { toSrgb } from '../three/render/mixing';
-import { srgbToLinear } from '../three/scene3d';
+import { toSrgb } from '../three/render/srgb';
+import { srgbToLinear } from '../three/scene3d/linear';
 
 /** No tilt: a byte that reads back as exactly FLAT. */
 const FLAT_BYTE = 188;
