@@ -154,6 +154,16 @@ now[0] += U.DAY + 1
 ask(u)
 check("after a day it asks again", len(net.asked) > second)
 
+print("the note of it")
+net = Net()
+u = copy("held", net=net)
+u.state_file.parent.mkdir(parents=True, exist_ok=True)
+u.state_file.write_text("{}", "utf-8")
+held = open(u.state_file, "rb")  # (as a virus scanner does: Windows lets nobody put another in its place)
+threading.Timer(0.3, held.close).start()
+check("held for a moment: the newer version is still told", ask(u)["newer"] == "1.1.0")
+check("and noted", json.loads(u.state_file.read_text("utf-8")).get("found", {}).get("version") == "1.1.0")
+
 print("addresses")
 ok = FILES + "v1.1.0/Gluesday-Setup-x64.exe"
 check("a file of a release", U.allowed(ok))

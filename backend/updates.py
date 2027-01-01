@@ -37,6 +37,8 @@ from urllib.parse import urljoin, urlsplit
 
 from fastapi import APIRouter, HTTPException
 
+from swap import swap_in
+
 log = logging.getLogger("ccc.update")
 
 
@@ -198,7 +200,7 @@ def download(found: dict, folder: Path, arch: str, http=_http) -> Path:
                 f.write(chunk)
         if got != found["size"] or digest.hexdigest() != found["sha256"]:
             raise Refused("The downloaded file is not the one of the release. It was deleted and not started.")
-        os.replace(part, target)
+        swap_in(part, target)
     finally:
         part.unlink(missing_ok=True)
     return target
@@ -259,7 +261,7 @@ class Updates:
             self.state_file.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.state_file.with_suffix(".tmp")
             tmp.write_text(json.dumps(state), "utf-8")
-            os.replace(tmp, self.state_file)
+            swap_in(tmp, self.state_file)
         except OSError as e:
             log.info("the update check could not be noted: %s", e.strerror or e)
 

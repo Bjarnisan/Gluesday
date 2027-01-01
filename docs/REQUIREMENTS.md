@@ -13423,6 +13423,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 - Update saves the open card first (a card never saved is asked a name) and writes the autosave; if that fails, nothing is updated. The page says what happens and loads again when the new helper answers.
 - Check: `app/src/ui/update/__tests__/updates.test.tsx`, `scripts/installer/e2e.ps1`.
+- A file that a virus scanner or the search index holds for a moment is tried again for about 1.5 s (`backend/swap.py`): the note of a newer version, and every save of a card. Before, such a save failed at once, and a newer version was told a day late.
 
 **NFR-215 · One setup file installs Gluesday, without administrator and without anything else** - *Partly met* (x64 tried with the real Python 3.14.11 and packages, in test folders only: nothing was installed for real; the ARM64 setup is built and its file headers read, but it was never started; not signed) - stated (same words)
 
