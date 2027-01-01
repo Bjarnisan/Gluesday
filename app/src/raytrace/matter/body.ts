@@ -58,8 +58,17 @@ fn creases(p: vec2f, seed: f32) -> vec2f {
  * Slope of a sheet of foil. The app's field is flat facets, which mirror like broken glass; real foil is bent, not broken. So: the field
  * seen very blurred for the large turns, creases of two sizes over it, and slow bows.
  */
-fn foilSlope(m: Mat, p: vec2f, px: f32) -> vec2f {
-  let q = p + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0; // (the squares the field is laid in: their borders wander like creases do, and are round)
+/*?lain*/fn foilOwn(m: Mat) -> mat2x2f {
+  // (the axes of the piece, as its columns; mirrored: the second one the other way)
+  let t = select(m.fleck.x - 10.0, m.fleck.x - 20.0, m.fleck.x > 18.0); let x = vec2f(cos(t), sin(t));
+  return mat2x2f(x, select(vec2f(-x.y, x.x), vec2f(x.y, -x.x), m.fleck.x > 18.0));
+}
+// (a slope there is turned back to the card)
+fn foilBack(m: Mat, s: vec2f) -> vec2f { foilLain = false; if (m.fleck.x > 9.0) { return foilOwn(m) * s; } return s; }
+/*!*/fn foilSlope(m: Mat, p/*?lain*/At/*!*/: vec2f, px: f32) -> vec2f {
+/*?lain*/  // (its creases go with the piece: looked up where they are on it, and the same on any card)
+  var p = pAt; if (m.fleck.x > 9.0) { foilLain = true; p = (pAt - m.fleck.yz) * foilOwn(m); }
+/*!*/  let q = p + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0; // (the squares the field is laid in: their borders wander like creases do, and are round)
   let wander = 3.2 * vec2f(vnoise(q * 0.11 + 3.0), vnoise(q * 0.11 + 51.0)) + 0.9 * vec2f(vnoise(q * 0.45 + 7.0), vnoise(q * 0.45 + 77.0)) + 0.3 * (vec2f(walkRand(), walkRand()) - 0.5);
   let k = foilPatch((q + wander) / ${FOIL_PATCH_MM.toFixed(1)}); let fM = mat2x2f(k.x, k.y, -k.y, k.x);
   let at = fM * q + k.zw * m.incl.w * 4.0;
@@ -71,7 +80,7 @@ fn foilSlope(m: Mat, p: vec2f, px: f32) -> vec2f {
     c += select(select(0.5 * smoothstep(0.35, 0.75, vnoise(q * 0.16 + 13.0)) * f, f * MAT_TURN, i == 1), 1.35 * f, i == 0)/*?mirror*/ * select(1.0, MIRROR_CALM, i > 0 && calmFoil())/*!*/;
   }
   let e = 0.05; var h = vec3f(0.0); for (var i = 0; i < 3; i++) { h[i] = bows(q + vec2f(select(0.0, e, i == 1), select(0.0, e, i == 2))); }
-  return c * m.relief.w + (h.yz - h.x) / e;
+  return /*?lain*/foilBack(m, /*!*/c * m.relief.w + (h.yz - h.x) / e/*?lain*/)/*!*/;
 }
 const FOIL_ROUND = 0.6;    // mm: how round the large turns are
 const FOIL_ROUGH = 0.11;   // GGX alpha of rolled aluminium: a soft edge to what it mirrors

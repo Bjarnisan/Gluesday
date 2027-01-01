@@ -1321,8 +1321,8 @@ export interface Project {
   measuredAs?: 1;
   /** A card made since: of the pencil line round a template only short remains are left, running into the cut and out of it, in every view (cut/templateLine.ts, CUT-239). Absent = as before. */
   tracedAs?: 1;
-  /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). Absent = as before. */
-  foiledAs?: 1;
+  /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). 2: in a photo they belong to the piece and go with it, and its edge has the same bends there as in 3D paper (1: to the place on the table). Absent = as before. */
+  foiledAs?: 1 | 2;
   /**
    * A card made since it stands on both its legs: a tent whose fold is askew gives a little, so that all four corners are on the table, and an
    * unevenly cut foot that would touch on too narrow a line is pressed down (ui/pages/card3d/legs.ts, raytrace/shape/standing.ts). Absent = as it stood.

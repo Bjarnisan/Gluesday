@@ -211,6 +211,7 @@ const SAY = {
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
+  foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
   sheen: () => 'Dark paper in photos of the card shows the grey sheen of its surface.',
   crumple: () => 'The creases of the crumpled card catch the light.',
@@ -472,8 +473,8 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       }
     }
     if (d.foiledAs !== NEW_CARD_MARKS.foiledAs) {
+      if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) note(d.foiledAs ? 'foilGoes' : 'foilEdge', 'card');
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
-      if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) note('foilEdge', 'card');
     }
     const w = d.advent && (d.advent.written ??= {});
     if (w && (w.e !== N.WRITTEN_EDGE || w.flow !== N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE)) {
