@@ -82,6 +82,9 @@ each spot of a lamp is, which goes by its shape, is found out once (`raytrace/ph
 builder in the last two works out anew how the same bent card lies is not kept from one to the next: it would save 2 s of the one and nothing of the other, and the program never asks twice
 (its builder for photos stays, and the sheet itself is kept, `sheet/card.ts` cardSheet). A standing or a flat bent card is photographed in the time it took.
 
+**`cut/lettering`** 29 s instead of 34 (1 Jan, `cloud/quick-letters`). Half of what is left is the test's own (it fills every letter at three pixels a mm and counts its bays), the rest cutting.
+Tried, and no gain: plain sweeps down the columns in the distances that glue asks for (`glue/sdf.ts`).
+
 ## Each changed file still fails when its fault is put back
 
 | Test file | Fault put back | In |
