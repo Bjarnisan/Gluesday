@@ -20,6 +20,17 @@
 .lp-tree .lp-row.lp-ghost[data-state='closing'] { animation: lp-row-out var(--pk-motion-out) ease-in both; }
 /* (the lp-row-out keyframes live in kit.css: this file only holds rules scoped to the tree) */
 @media (prefers-reduced-motion: reduce) { .lp-tree .lp-row.lp-ghost[data-state='closing'] { animation: none; } }
+/* rows far from sight (listWindow.ts), a stretch of them in one block: slips of the height of a row with the name where it stands on a whole
+   row. Seen only when the list is rolled faster than the page can follow: no shadow, no cut corners. Each slip is painted by itself, so that
+   a list that rolls has only those to paint that change. (No `content-visibility`: what is passed over is missing for a picture when it comes
+   near, and no screen reader is told of it) */
+.lp-tree .lp-block { flex: none; overflow: clip; contain: strict; }
+.lp-tree .lp-far {
+  height: 50px; margin-bottom: 3px; box-sizing: border-box; overflow: clip; white-space: nowrap; cursor: pointer;
+  padding: 0 88px 0 calc(77px + var(--lp-depth, 0) * 10px); font-size: 15px; line-height: 37px;
+  background: var(--pk-slip, var(--ui-chip)); color: var(--ui-chip-ink);
+}
+.lp-tree.has-groups .lp-far { padding-left: calc(104px + var(--lp-depth, 0) * 10px); }
 .lp-tree .lp-grip { flex: none; }
 /* the name, and under it how the piece is held: the whole width is the name's */
 .lp-tree .lp-words { flex: 1 1 0; min-width: 0; height: 48px; display: flex; flex-wrap: wrap; align-content: center; gap: 1px 3px; overflow: hidden; }
