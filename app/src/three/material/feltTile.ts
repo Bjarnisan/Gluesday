@@ -15,7 +15,7 @@ export const FELT_TONE = 0.085;
  * The colour of the mat where its tile is `k` high (GLSL and WGSL alike): a thin place lies in its own shade, darker and deeper in colour, never grey.
  * The darker the felt, the more one sees of it (references/39-felt: white 2 %, red 5, dark blue 9).
  */
-export const FELT_LAW = { deeper: 0.4, least: 0.45, more: 0.6 };
+export const FELT_LAW = { deeper: 0.4, least: 0.2, more: 0.8 };
 /** Loose fibres on top of it, in the way of someone who looks straight down (optical depth), and how much less dye they have (exponent). By eye. */
 export const FELT_PILE = 0.14, FELT_PALE = 0.78;
 /** What the tile is wide, mm. */
@@ -24,6 +24,9 @@ export const FELT_TILE_MM = 38.4;
 const LAYERS = 4.5, COVERS = 0.75;
 /** Of the height: what single fibres, wisps (0.3 to 0.6 mm), and the clouds of the mat (2 to 6 mm) have in it, in standard deviations; and the pits. */
 const SHARES = { fibre: 1.7, wisp: 0.42, soft: 0.2, cloud: 0.5, pit: 0.35 };
+
+/** How high the loose ones on top lie, in standard deviations. */
+const HIGH = 2.3;
 
 /** `out` brought to mean 0 and standard deviation 1. */
 function unit(h: Float32Array): Float32Array {
@@ -70,7 +73,7 @@ function lay(out: Float32Array, n: number, o: { layers: number; len: readonly [n
   }
 }
 
-/** Height (mean 0, standard deviation 1), and what is paler (loose fibres on top) and darker (pits) than the mat, 0..1. `px`: per mm. */
+/** Height (mean 0, standard deviation 1), and what is darker (pits) than the mat, 0..1; nothing in it is of another colour. `px`: per mm. */
 export function feltTile(n: number, px: number): { h: Float32Array; pale: Float32Array; dark: Float32Array } {
   const r = mulberry32(149), size = n * n, field = (): Float32Array => new Float32Array(size);
   // the way the card combed them, which wanders over some millimetres
@@ -94,13 +97,13 @@ export function feltTile(n: number, px: number): { h: Float32Array; pale: Float3
       pits[q] = Math.max(pits[q], deep * Math.exp(-(u * u + v * v)));
     }
   }
-  const pit = unit(pits), h = field(), pale = field(), dark = field();
+  const pit = unit(pits), h = field(), pale = field(), loose = field(), dark = field();
   for (let i = 0; i < size; i++) {
     h[i] = SHARES.fibre * single[i] + SHARES.wisp * wisp[i] + SHARES.soft * soft[i] + SHARES.cloud * clouds[i] - SHARES.pit * pit[i];
     dark[i] = Math.min(1, 0.8 * pits[i]);
   }
   // a few loose ones on top, long and thin
-  for (let i = 0, count = Math.round(0.035 * cells * cells); i < count; i++) {
+  for (let i = 0, count = Math.round(0.03 * cells * cells); i < count; i++) {
     let x = r() * n, y = r() * n, a = 6.2831853 * r(), bend = gauss(r) * 0.012;
     const steps = Math.round((1.5 + 5 * r() * r()) * px), al = 0.15 + 0.6 * r() * r();
     for (let s = 0; s < steps; s++) {
@@ -111,9 +114,11 @@ export function feltTile(n: number, px: number): { h: Float32Array; pale: Float3
       const i0 = Math.floor(x), j0 = Math.floor(y), fx = x - i0, fy = y - j0, v = al * Math.min(1, (Math.min(s, steps - s) + 1) / 20);
       for (const [dx, dy, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]] as const) {
         const q = ((j0 + dy) & m) * n + ((i0 + dx) & m);
-        pale[q] = Math.max(pale[q], v * w);
+        loose[q] = Math.max(loose[q], v * w);
       }
     }
   }
-  return { h: unit(h), pale, dark };
+  const out = unit(h);
+  for (let i = 0; i < size; i++) out[i] += (HIGH - out[i]) * loose[i];
+  return { h: unit(out), pale, dark };
 }

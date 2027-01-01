@@ -1224,7 +1224,7 @@ export class SceneBuilder {
     const { foil } = spec, was = fine, edged = foil ? { mm: Math.min(was?.mm ?? FOIL_FINE_MM, FOIL_FINE_MM), at: (u: number, v: number) => foil.near(u, v) || !!was?.at(u, v) } : was;
     const { dented } = this, bent = dented && spec.kind !== 'card' && !folds ? (u: number, v: number) => dented.near(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : null;
     const close = bent ? { mm: Math.min(edged?.mm ?? FINE_MM, FINE_MM), at: edged ? (u: number, v: number) => edged.at(u, v) || bent(u, v) : bent } : edged;
-    const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, spec.round ? spec.round : foil ? (foil.bare ? 0 : FOIL_RIM_MM) : this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close));
+    const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, spec.round ? spec.round : foil ? (foil.bare ? 0 : FOIL_RIM_MM) : this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close, spec.round ? FELT_RIM_MM / 3 : 0));
     this.tris.set(spec.id, { key, value });
     return value;
   }

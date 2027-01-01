@@ -300,12 +300,12 @@ class Mesher {
 
 /**
  * Meshes `rings` (even-odd, cleaned by cleanRings, y up) with edges of about `spacing` mm. `inner(x, y)`: distance to the outline
- * in mm (+ inside); `rim`: a row of points this far in from the outline; lattice points closer than 0.45 spacing to it are left out. `fine`: where the lattice is that much finer. null when nothing is left to mesh.
+ * in mm (+ inside); `rim`: a row of points this far in from the outline; lattice points closer than 0.45 spacing to it are left out. `fine`: where the lattice is that much finer; `nearer`: a second row between the first and the outline, this far in. null when nothing is left to mesh.
  */
 export const triangulateSheet = (...a: Parameters<typeof triangulateSteps>): Tri2D | null => finish(triangulateSteps(...a));
 
 /** triangulateSheet() in small parts. */
-export function* triangulateSteps(rings: readonly Ring[], spacing: number, inner: (x: number, y: number) => number, rim = 0, fine?: { mm: number; at: (x: number, y: number) => boolean }): Generator<void, Tri2D | null> {
+export function* triangulateSteps(rings: readonly Ring[], spacing: number, inner: (x: number, y: number) => number, rim = 0, fine?: { mm: number; at: (x: number, y: number) => boolean }, nearer = 0): Generator<void, Tri2D | null> {
   if (!rings.length) return null;
   const depth = nestingDepths(rings);
   const xy: number[] = [];
@@ -338,6 +338,15 @@ export function* triangulateSteps(rings: readonly Ring[], spacing: number, inner
     for (let k = 0; k < b.length; k += 2) {
       const i = b[k], l = Math.hypot(nx[i], ny[i]), x = q[2 * i] + (nx[i] / l) * rim, y = q[2 * i + 1] + (ny[i] / l) * rim;
       if (l > 0.3 && inner(x, y) > 0.55 * rim) m.insert(x, y);
+    }
+    // (between the points of the first row: behind them they would lie on its very edges, and be left out)
+    if (nearer) for (let k = 0; k < b.length; k += 2) {
+      const i = 2 * b[k], j = 2 * b[k + 1], dx = q[j] - q[i], dy = q[j + 1] - q[i + 1], l = Math.hypot(dx, dy);
+      if (!(l > 0.5 * nearer)) continue;
+      for (const at of l > 2 * nearer ? [0.25, 0.75] : [0.5]) {
+        const x = q[i] + dx * at - (dy / l) * nearer, y = q[i + 1] + dy * at + (dx / l) * nearer;
+        if (inner(x, y) > 0.55 * nearer) m.insert(x, y);
+      }
     }
   }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

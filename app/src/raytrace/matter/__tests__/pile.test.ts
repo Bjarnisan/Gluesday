@@ -3,11 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { PAPER_TYPES, getPaperType } from '../../../model/papers';
 import { createPaperMaterials } from '../../../three/material';
 import { FELT_TILE_MM, feltTile } from '../../../three/material/feltTile';
-import { feltRound, FELT_RIM_MM } from '../../../three/scene3d/feltRim';
+import { packRelief } from '../../../three/material/noise';
+import { paperTile, reliefTile, standardTile } from '../../../three/material/paperTiles';
+import { readyTile } from '../../../three/material/textures';
+import { triangulateSheet } from '../../../three/scene3d/triangulate';
+import type { Mesh3D } from '../../../three/scene3d/types';
+import { addFuzz, feltRound, FELT_RIM_MM } from '../../../three/scene3d/feltRim';
 import { NEEDS, needsOf } from '../../photo/needs';
 import type { RtMaterial } from '../../scene';
 import { traceWgsl } from '../../shaders';
 import { hairColour } from '../feltHairs';
+
+const RING: [number, number][] = [[0, 0], [20, 0], [20, 12], [0, 12]];
+const inner = (x: number, y: number): number => Math.min(x, y, 20 - x, 12 - y);
 
 describe('felt', () => {
   it('only its own cards have its words in their shader', () => {
@@ -57,7 +65,49 @@ describe('felt', () => {
     expect(feltRound(5)).toBe(1);
     expect(feltRound(0)).toBeLessThan(0.7);
     expect(feltRound(0)).toBeGreaterThan(0.4);
-    for (let d = 0; d < FELT_RIM_MM; d += 0.05) expect(feltRound(d + 0.05)).toBeGreaterThan(feltRound(d));
+    for (let k = 0; k < 9; k++) expect(feltRound((FELT_RIM_MM * (k + 1)) / 9)).toBeGreaterThan(feltRound((FELT_RIM_MM * k) / 9));
+  });
+
+  it('what a worker made ready is what the page would have made; other papers are not made ready', () => {
+    const t = readyTile('felt')!;
+    const same = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => a.length === b.length && Array.prototype.every.call(a, (v: number, i: number) => v === b[i]);
+    expect(same(reliefTile(t), packRelief(t.h, t.n))).toBe(true);
+    expect(same(standardTile(t), standardTile({ ...t, ready: undefined }))).toBe(true);
+    expect(readyTile('kraft')).toBe(paperTile('kraft'));
+    expect(readyTile('kraft')!.ready).toBeUndefined();
+    expect(readyTile('construction')).toBeNull();
+  });
+
+  it('a sheet has a second row of points inside its outline only where it is asked for', () => {
+    const at = (nearer?: number): number => {
+      const { xy } = triangulateSheet([RING], 3, inner, 0.45, undefined, nearer)!;
+      let c = 0;
+      for (let i = 0; i < xy.length; i += 2) if (inner(xy[i], xy[i + 1]) > 0.05 && inner(xy[i], xy[i + 1]) < 0.3) c++;
+      return c;
+    };
+    expect(at()).toBe(0);
+    expect(at(0.15)).toBeGreaterThan(40);
+  });
+
+  it('the fuzz of 3D paper is part of the front, stays close to the outline, and is the same every time', () => {
+    const tri = triangulateSheet([RING], 3, inner)!, n = tri.xy.length / 2, position = new Float32Array(6 * n);
+    for (let i = 0; i < n; i++) {
+      position.set([tri.xy[2 * i], tri.xy[2 * i + 1], 0.6], 3 * i);
+      position.set([tri.xy[2 * i], tri.xy[2 * i + 1], 0], 3 * (n + i));
+    }
+    const m = { position, normal: new Float32Array(6 * n), uv: new Float32Array(4 * n), paperMm: new Float32Array(4 * n), edgeMm: new Float32Array(2 * n), index: new Uint32Array(tri.index), groups: [{ part: 'front', start: 0, count: tri.index.length }] } as unknown as Mesh3D;
+    const run = (): Mesh3D => {
+      const g = addFuzz(m, tri, 5);
+      for (;;) {
+        const r = g.next();
+        if (r.done) return r.value;
+      }
+    };
+    const a = run(), all = a.position.length / 3;
+    expect((all - 2 * n) / 64).toBeGreaterThan(40);
+    expect(a.groups[0].count).toBe(a.index.length);
+    for (let i = 2 * n; i < all; i++) expect(Math.abs(inner(a.position[3 * i], a.position[3 * i + 1]))).toBeLessThan(1.6);
+    expect(run().position).toEqual(a.position);
   });
 
   it('a loose fibre has the colour of its piece, a little paler, never another hue', () => {

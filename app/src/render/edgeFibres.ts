@@ -316,8 +316,8 @@ export const TOOL_ROWS: Readonly<Record<EdgeFibreTool, ToolRow>> = {
 };
 /** Felt is all loose fibres: however it is cut, a haze of them stands round it (references/39-felt; the same as three/scene3d/feltRim.ts, as near as this field can). */
 const FELT_ROW: ToolRow = {
-  S: { p: 0.9, n: 3, C: 0.3, lenMed: 0.15, lenMin: 0.04, lenMax: 0.28 }, L: { p: 1.6, med: () => 0.3, cap: () => 0.95 },
-  W: 0.03, maxAng: 0.85, opacity: 0.75, zoneRate: 0.3, zoneMult: 1.5, rimMm: 0.03, bandFrac: 0.05, bandMm: 0.35, colour: 'core', dullK: 'fixed',
+  S: { p: 0.95, n: 3, C: 0.2, lenMed: 0.11, lenMin: 0.03, lenMax: 0.189 }, L: { p: 1.3, med: () => 0.24, cap: () => 0.8 },
+  W: 0.026, maxAng: 0.85, opacity: 0.8, zoneRate: 0.3, zoneMult: 1.5, rimMm: 0.03, bandFrac: 0.05, bandMm: 0.35, colour: 'core', dullK: 'fixed',
 };
 const rowOf = (tool: EdgeFibreTool, paper: PaperTypeId): ToolRow => (paper === 'felt' && (tool === 'scissors' || tool === 'pinking' || tool === 'knife' || tool === 'laser') ? FELT_ROW : TOOL_ROWS[tool]);
 /** Ash grey of burned flakes (linear). */

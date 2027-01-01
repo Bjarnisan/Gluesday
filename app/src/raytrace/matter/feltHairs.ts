@@ -9,16 +9,18 @@ import type { RtMesh, V3 as Colour } from '../scene';
 type V3 = [number, number, number];
 
 /** Along a mm of the outline, and on a square mm of the face; `LONG`: on a square mm as well. */
-const ROUND = 75, ON_FACE = 2.5, LONG = 0.035;
+const ROUND = 140, ON_FACE = 2.5, LONG = 0.01;
+/** Of those round the outline so many belong to the close haze; the others reach further. */
+const CLOSE = 0.88;
 /** Mean and greatest length of the short ones, mm: many very short, few long (exponential). */
-const EDGE_MM = [0.2, 1.3] as const, FACE_MM = [0.3, 1.2] as const, LONG_MM = [2.5, 7] as const;
+const HAZE_MM = [0.11, 0.45] as const, EDGE_MM = [0.26, 1.3] as const, FACE_MM = [0.3, 1.2] as const, LONG_MM = [2.5, 7] as const;
 /** Wool and acrylic fibres are 0.02 to 0.03 mm thick. */
-const WIDE = [0.018, 0.032] as const;
+const WIDE = [0.015, 0.029] as const;
 /** The most on one piece: a larger one has fewer, each as much wider. */
-const MOST = 26000;
+const MOST = 30000;
 /** The shape of the rim (three/scene3d/feltRim.ts, shape/look.ts): how far down the side they come out, how far it stands out there, how far in and up its
  *  shoulder goes, mm. */
-const DEEP = 0.42, OUT = 0.13, SHOULDER = 0.4, RISE = 0.34;
+const DEEP = 0.56, OUT = 0.2, SHOULDER = 0.4, RISE = 0.34;
 /** None reaches further past the outline than this, mm. */
 const REACH = 1.6;
 
@@ -34,14 +36,14 @@ export const hairColour = (c: Colour): Colour => c.map((v) => Math.max(v, 1e-4) 
 export function feltHairs(face: Pick<RtMesh, 'positions' | 'normals' | 'indices'>, seed: number): RtMesh {
   const { positions: P, normals: N, indices: I } = face, rnd = mulberry32(seed), p: number[] = [], n: number[] = [], index: number[] = [];
   const at = (i: number): V3 => [P[3 * i], P[3 * i + 1], P[3 * i + 2]], any = (): V3 => [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
-  const long = (q: readonly [number, number]): number => Math.min(q[1], 0.05 - q[0] * Math.log(1 - rnd()));
+  const long = (q: readonly [number, number]): number => Math.min(q[1], 0.04 - q[0] * Math.log(1 - rnd()));
   // (no two places have alike many: slow waves over the piece, 0..2)
   const turn = [rnd(), rnd(), rnd(), rnd()].map((v) => v * 2 * Math.PI);
   const thick = (q: V3): number => 1 + Math.sin(q[0] * 1.9 + turn[0]) * Math.sin(q[1] * 1.6 + turn[1]) * 0.5 + Math.sin((q[0] + q[1]) * 0.8 + turn[2]) * Math.sin((q[0] - q[1]) * 1.1 + turn[3]) * 0.4;
   let wider = 1;
   /** From a root, first along `way`; `curl`: how far it turns on a mm, rad; `floor`: it does not go below this (mm along `up`, from the root); `free`: it ends so far from its root. */
   const hair = (from: V3, way: V3, up: V3, mm: number, curl: number, floor: number, free: number): void => {
-    const steps = Math.max(2, Math.min(28, Math.ceil(mm / 0.13))), step = mm / steps, w = wider * (WIDE[0] + (WIDE[1] - WIDE[0]) * rnd());
+    const steps = Math.max(mm < 0.12 ? 1 : 2, Math.min(24, Math.ceil(mm / 0.17))), step = mm / steps, w = wider * (WIDE[0] + (WIDE[1] - WIDE[0]) * rnd());
     let q = from, d = unit(way), bend = unit(cross(d, any())), last = -1;
     for (let s = 0; s <= steps; s++) {
       const side = unit(cross(d, up)), half = 0.5 * w * (s === steps ? 0.3 : 1), lit = unit(add(up, side, 0.5 * Math.sin(3 * s + w * 1e3))), first = p.length / 3;
@@ -98,17 +100,32 @@ export function feltHairs(face: Pick<RtMesh, 'positions' | 'normals' | 'indices'
       hair(from, add(unit(cross(up, any())), up, 0.15), up, LONG_MM[0] + (LONG_MM[1] - LONG_MM[0]) * rnd() ** 2, 1.3, 0.03, inside(from) + REACH);
     }
   }
+  // (the rim is round: the way up is that of the sheet farther in, past its shoulder)
+  const beside = new Map<number, Set<number>>();
+  for (const { c } of rim) beside.set(c, new Set());
+  const inwards = (i: number, from: V3, along: V3): number => {
+    const a = unit(along);
+    let best = i, far = 0;
+    for (const k of beside.get(i) ?? []) { const d = Math.hypot(...cross(add(at(k), from, -1), a)); if (d > far) { far = d; best = k; } }
+    return best;
+  };
+  for (let t = 0; t + 2 < I.length; t += 3) for (let k = 0; k < 3; k++) {
+    const set = beside.get(I[t + k]);
+    if (set) set.add(I[t + ((k + 1) % 3)]).add(I[t + ((k + 2) % 3)]);
+  }
   owed = rnd();
   for (const { a, b, c } of rim) {
-    const A = at(a), along = add(at(b), A, -1), up = unit([N[3 * c], N[3 * c + 1], N[3 * c + 2]]), back = add(at(c), A, -1);
+    const A = at(a), along = add(at(b), A, -1), deep = inwards(c, A, along), up = unit([N[3 * deep], N[3 * deep + 1], N[3 * deep + 2]]), back = add(at(c), A, -1);
     let out = unit(cross(along, up));
     if (dot(out, back) > 0) out = [-out[0], -out[1], -out[2]];
     for (owed += Math.hypot(...along) * ROUND * share; owed >= 1; owed--) {
       // (a third out of the shoulder, the rest out of the side)
       const root = add(A, along, rnd()), much = thick(root), s = rnd() * 1.5 - 0.5;
-      const from = s < 0 ? add(add(root, out, 2 * s * SHOULDER), up, RISE * Math.sqrt(Math.max(0, 1 - (1 + 2 * s) ** 2))) : add(add(root, up, -DEEP * s), out, OUT * Math.sqrt(Math.sin(Math.PI * s)) - 0.02);
+      const from = s < 0 ? add(add(root, out, 2 * s * SHOULDER), up, RISE * Math.sqrt(Math.max(0, 1 - (1 + 2 * s) ** 2))) : add(add(root, up, -DEEP * s), out, OUT * Math.sqrt(Math.sin(Math.PI * s)) + 0.06 * rnd());
       if (rnd() * 1.4 > much) continue;
-      hair(from, add(add(out, any(), 1.9), up, s < 0 ? 0.45 : 0.1), up, long(EDGE_MM) * (0.7 + 0.3 * much), 3, -0.9, REACH - 0.2);
+      // (the haze stands every way, even along the outline: a row of them side by side looks like eyelashes)
+      const near = rnd() < CLOSE;
+      hair(from, add(add(out, any(), near ? 2.6 : 1.9), up, s < 0 ? 0.45 : 0.1), up, long(near ? HAZE_MM : EDGE_MM) * (0.7 + 0.3 * much), near ? 7 : 3.5, -0.9, REACH - 0.2);
     }
   }
   return { positions: new Float32Array(p), normals: new Float32Array(n), uvs: new Float32Array((p.length / 3) * 2), indices: new Uint32Array(index), material: 0 };
