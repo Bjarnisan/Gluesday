@@ -128,7 +128,7 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
   return rings.filter((r) => r.length >= minV);
 }
 
-function dedupeRing(r: Ring): Ring {
+export function dedupeRing(r: Ring): Ring {
   const out: Ring = [];
   for (const p of r) {
     const l = out[out.length - 1];

@@ -193,7 +193,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen) + (m.sheen ?? 0) * Math.max(0, DARK_F0 - q.f0), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1) * (dyed ? DYED_FELT : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : q.round ? -2 : q.pebble ? -1 : 0, felted ? 2 : dyed ? 1 : 0])], k * MATTER_FLOATS);
     if (m.age) (out[k * MATTER_FLOATS + 13] = m.age.much), out.set(m.age.at, k * MATTER_FLOATS + 12 + NATURE_FLOATS);
     const f = m.paper?.flecks;
-    if (f) out.set([f.perCm2, f.paler, f.darker, Math.round(100 * f.share) + Math.min(0.99, f.orange)], k * MATTER_FLOATS + 12 + NATURE_FLOATS + AGE_FLOATS);
+    if (f) out.set([f.perCm2, f.paler + (f.full ? 1 : 0), f.darker, Math.round(100 * f.share) + Math.min(0.99, f.orange)], k * MATTER_FLOATS + 12 + NATURE_FLOATS + AGE_FLOATS);
   });
   return out;
 }

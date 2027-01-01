@@ -2,12 +2,12 @@
 /**
  * Is the scene of a card what it was, to the last bit? For work on speed in 3D paper and photos. Draws nothing, needs no graphics card.
  *
- *   node tests/samescene/samescene.mjs --against main [--only "craft,torn"] [--no-large] [--browser <chrome or edge>]        in `app`
+ *   node tests/samescene/samescene.mjs --against main [--only "craft,torn"] [--no-large] [--numbers] [--browser <chrome or edge>]        in `app`
  *
  * The code of now and of that commit make the same cards in a browser, side by side (serve.mjs: every kind of piece, cards of older versions, the
  * craft box, hot glue, crumpled, burnt, torn, the packed card). Of each: the scene for 3D paper; that after one piece was moved, by the same
  * builder; the scene for a photo (its sheets settled and made in workers, as a photo does it), and after the move; the sheets for the ray tracer, of a photo and of the ray traced view; and the tree the rays
- * are looked up in. Compared by a hash of every number, name and text (page.ts hash). Nothing is recorded. Ends with 1 if anything differs.
+ * are looked up in. Compared by a hash of every number, name and text (page.ts hash; `--numbers`: what things are known by may be another). Nothing is recorded. Ends with 1 if anything differs.
  */
 import { APP, arg, browserOf, CARDS, makeCard, serve, treeOf } from './serve.mjs';
 
@@ -26,8 +26,8 @@ const lane = async () => {
 };
 const made = async (name, page) => {
   await makeCard(page, name);
-  return page.evaluate(async (move) => {
-    const out = {}, note = async (k, v) => { out[k] = await K.hash(v); };
+  return page.evaluate(async ({ move, numbers }) => {
+    const out = {}, note = async (k, v) => { out[k] = await K.hash(v, numbers); };
     K.anew();
     const layers = K.layers(), id = layers.includes(move) ? move : layers[Math.floor(layers.length / 2)];
     const see = async (when) => {
@@ -45,7 +45,7 @@ const made = async (name, page) => {
     await K.move(id, 31, 17);
     await see(', moved');
     return { out, layers: layers.length };
-  }, CARDS[name].move);
+  }, { move: CARDS[name].move, numbers: process.argv.includes('--numbers') });
 };
 const compare = (name, was, is, ms) => {
   const differ = Object.keys(was.out).filter((k) => was.out[k] !== is.out[k]);

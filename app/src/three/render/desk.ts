@@ -22,6 +22,8 @@ export class DeskThings {
   private lying: { key: string; desk: DeskTop } | null = null;
   private flat: Laid | null = null;
   private bodies: Laid | null = null;
+  /** What roomUnder said last, and of what. */
+  private room: { over: unknown[]; room: number[] } | null = null;
   /** Kept: a card that opens lays its desk anew in every frame, and the last material of a kind takes its program along. */
   private foot: THREE.Material | null = null;
   private paper = new Map<string, THREE.Material>();
@@ -40,7 +42,10 @@ export class DeskThings {
     if (this.lying?.key !== key) this.lying = { key, desk: besideMat(desk, mat) };
     desk = this.lying.desk;
     if (this.flat?.key !== key) this.flat = this.lay(this.flat, key, (add, drop) => layFlat(this.lying!.desk, at, mat, this.u, add, drop));
-    const room = card && desk.feet.length ? roomUnder(desk.feet, card, at).map((k) => Math.round(200 * k) / 200) : [];
+    // (the same card over the same things: a picture of it at rest, and while it waits for another card, asks again and again)
+    const over = card && desk.feet.length ? [key, ...card.map((m) => m.position)] : null, had = this.room;
+    if (over && !(had && had.over.length === over.length && over.every((v, i) => v === had.over[i]))) this.room = { over, room: roomUnder(desk.feet, card!, at).map((k) => Math.round(200 * k) / 200) };
+    const room = over ? this.room!.room : [];
     const own = [key, ...lamp.map((v) => v.toFixed(4)), ...room].join('|');
     if (this.bodies?.key !== own) this.bodies = this.lay(this.bodies, own, (add) => layBodies(room.length ? pressed(this.lying!.desk, room) : this.lying!.desk, at, lamp, (this.foot ??= footMaterial()), (c) => this.paperOf(c), add));
   }
@@ -79,7 +84,7 @@ export class DeskThings {
   private clear(): void {
     this.take(this.flat);
     this.take(this.bodies);
-    this.flat = this.bodies = null;
+    this.flat = this.bodies = this.room = null;
   }
 
   dispose(): void {

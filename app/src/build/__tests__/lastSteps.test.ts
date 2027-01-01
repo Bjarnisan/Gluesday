@@ -98,6 +98,9 @@ describe('the last steps in the piece workers', () => {
       expect(b.timings.at(-1)!.path).toBe('kept');
       expect(print(got)).toBe(want);
       expect(got.pieces.every((x) => !x.shade || x.shade.of !== x.fields)).toBe(true);
+      // (what was made for the unburnt piece is not good any more, and would hold all its fields)
+      expect(bare.pieces.some((x) => x.shade)).toBe(true);
+      expect(got.pieces.filter((x) => x.shade)).toEqual([]);
       expect(print(bare)).toBe(seen);
     }
   }, 120_000);

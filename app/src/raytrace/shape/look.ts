@@ -48,7 +48,7 @@ export function edgeLookOf(s: Sheet3D, cardMm?: readonly [number, number], unbro
   // a torn half fetched back from the desk: cut by this tool, torn along one run (build/keptPiece.ts)
   if (s.kind === 'paper' && s.piece && m.tornBandMm > 0) cut.part = { look: tornLook(s), share: rippedShare(s) };
   // (a pale piece of a card with uneven rims, RND-227: its side leans. Not where the face is darker than the core, which would show as a white border)
-  if (m.rims && s.kind !== 'card' && Math.hypot(...m.coreColor.map((c, i) => c - m.faceColor[i])) < 0.2) cut.lean = { run: m.rims === 'pale' ? LEAN_RUN : LEAN_PRINTED, tilt: (x, y) => tiltAt(x, y, m.seed, mess) };
+  if (m.rims && m.rims !== 'stiff' && s.kind !== 'card' && Math.hypot(...m.coreColor.map((c, i) => c - m.faceColor[i])) < 0.2) cut.lean = { run: m.rims === 'pale' ? LEAN_RUN : LEAN_PRINTED, tilt: (x, y) => tiltAt(x, y, m.seed, mess) };
   return cut;
 }
 

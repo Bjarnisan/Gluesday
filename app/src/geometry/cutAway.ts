@@ -3,7 +3,7 @@
  * edge of the card. A cut that stays clear of the sheet's own outline is exact; where two outlines cross, the new one is made from a
  * picture of both, and its corners are rounded by less than a tenth of a millimetre.
  */
-import { marchingSquares } from './contour';
+import { coverRuns, joinRuns, traceRuns } from './coverRuns';
 import { sdfFromCoverageSteps } from './edt';
 import { bounds, pointInRings, segmentIntersection, type Ring } from './polygon';
 import { rasterizeCoverage } from './raster';
@@ -59,18 +59,16 @@ export function liesWithin(inner: readonly Ring[], paper: readonly Ring[], onPap
   return true;
 }
 
-/** Both outlines as coverage on one grid over the paper, joined point by point, and traced again. In steps: a whole card is some 90 ms. */
+/** Both outlines as coverage on one grid over the paper, joined point by point, and traced again. */
 function* joinedSteps(paper: readonly Ring[], other: readonly Ring[], left: (paper: number, other: number) => number): Generator<void, Ring[]> {
   const b = bounds(paper), k = Math.min(CUT_PX, Math.sqrt(MOST / Math.max(1, (b.maxX - b.minX + 1) * (b.maxY - b.minY + 1))));
   const x0 = b.minX - 2 / k, y0 = b.minY - 2 / k, w = Math.ceil((b.maxX - x0) * k) + 2, h = Math.ceil((b.maxY - y0) * k) + 2;
   const px = (rings: readonly Ring[]): Ring[] => rings.map((r) => r.map(([x, y]) => [(x - x0) * k, (y - y0) * k]));
-  const all = rasterizeCoverage(px(paper), w, h);
+  const all = coverRuns(px(paper), w, h);
   yield;
-  const by = rasterizeCoverage(px(other), w, h);
+  const both = joinRuns(all, coverRuns(px(other), w, h), left);
   yield;
-  for (let i = 0; i < all.length; i++) all[i] = left(all[i], by[i]);
-  yield;
-  return marchingSquares(all, w, h, 0.5, { minVertices: 4 }).map((r) => r.map(([x, y]) => [x / k + x0, y / k + y0]));
+  return traceRuns(both, 0.5, 4).map((r) => r.map(([x, y]) => [x / k + x0, y / k + y0]));
 }
 const joined = (...a: Parameters<typeof joinedSteps>): Ring[] => finish(joinedSteps(...a));
 
