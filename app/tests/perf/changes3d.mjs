@@ -2,6 +2,7 @@
 /**
  * How long 3D paper holds the page when a lot of the card changes at once: crumpled, smoothed, another edge, skill or style, undo, redo, paste, a page
  * turned, a card opened, burnt. On a card with ten large pieces, a crumpled one and the packed one (tests/zoom/cards.mjs).
+ * --when yes: who was at work from when to when until the change is seen, on the page and in the workers (whenBook.mjs).
  * --heap <names of changes, or all>: after those, who holds the arrays of the page (tests/budget/heapBook.mjs).
  * --memory yes: after each change, when what nobody needs is gone: the page's own memory, the shapes and pictures three.js and the films have on the
  * graphics card, and the whole browser (Linux). Over a long series none of them should grow.
@@ -14,6 +15,7 @@
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import { snapshot } from '../budget/heapBook.mjs';
+import { hook, told, watch } from './whenBook.mjs';
 import { dress } from '../zoom/cards.mjs';
 
 const flag = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -72,6 +74,8 @@ const what = flag('what', 'card') === 'piece' ? PIECE : CHANGES;
 for (const card of flag('cards', 'ten,creased,packed').split(',')) {
   const page = await (await browser.newContext({ viewport: { width: 700, height: 600 }, reducedMotion: 'reduce' })).newPage();
   page.setDefaultTimeout(900000);
+  const when = flag('when', 'no') !== 'no';
+  if (when) await page.addInitScript(watch);
   if (flag('draw', 'no') === 'no')
     await page.addInitScript(() => { for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'blitFramebuffer', 'generateMipmap']) WebGL2RenderingContext.prototype[k] = () => {}; });
   page.on('pageerror', (e) => console.log('page error:', e.message.slice(0, 200)));
@@ -117,6 +121,7 @@ for (const card of flag('cards', 'ten,creased,packed').split(',')) {
   }, flag('layer', ''));
   if (what === PIECE) console.log(`${card}: the piece ${one}`);
   const cdp = await page.context().newCDPSession(page);
+  if (when) await page.evaluate(hook);
   for (const [name, change] of Object.entries(what)) {
     if (only.length && !only.includes(name)) continue;
     if (card === 'creased' && ['crumple', 'undo crumple'].includes(name)) continue;
@@ -133,6 +138,7 @@ for (const card of flag('cards', 'ten,creased,packed').split(',')) {
     const own = what === PIECE ? await page.evaluate(() => window.__itself.then((t) => Math.round(t - (window.__stops.let ?? window.__stops.t0)))) : null;
     const all = (await page.evaluate(() => window.__stops.all)).sort((a, b) => b[1] - a[1]), ms = all.map((q) => Math.round(q[1]));
     console.log(`${card.padEnd(8)} ${name.padEnd(14)} longest ${String(ms[0] ?? 0).padStart(5)} ms, next ${ms.slice(1, 4).join(', ').padEnd(16)} over 50: ${ms.filter((v) => v > 50).length}, together ${ms.filter((v) => v > 50).reduce((a, v) => a + v, 0)} ms; until ${typeof until === 'number' ? `${Math.round(until)} ms` : until}${own === null ? '' : `; its own ${own} ms`}`);
+    if (when) console.log(await page.evaluate(told));
     if (flag('memory', 'no') !== 'no') {
       await cdp.send('HeapProfiler.collectGarbage');
       const { usedSize, backingStorageSize = 0 } = await cdp.send('Runtime.getHeapUsage'), gpu = await page.evaluate(() => { const r = window.__engine.renderer, { geometries, textures } = r.three?.info.memory ?? {}; return { geometries, textures, films: Math.round(((r.decals?.bytes ?? 0) + (r.flats?.bytes ?? 0)) / 1048576) }; });
