@@ -379,10 +379,9 @@ it('a card that changes while it lies open: what is made ready is the very card 
   expect(drawn!.scene).not.toBe(was);
   // (the same meshes, not others like them: they are on the graphics card already)
   expect(drawn!.scene.sheets).toBe(fake.ready[0].scenes[0].sheets);
-  // the next pose is made as ever
+  // the next pose is made as ever (on its way every fourth frame is drawn: draw)
   holdEdge(1);
-  frame(16);
-  frame(16);
+  for (let i = 0; i < 5; i++) frame(16);
   expect(drawn!.scene.sheets).not.toBe(fake.ready[0].scenes[0].sheets);
   fake.make = null;
 });
