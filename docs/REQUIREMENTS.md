@@ -13430,10 +13430,11 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - From the double-click to the page being answered: 1.2 to 1.6 s, as `start.bat` of a copy from Git on the same computer; now and then a start of the installed copy took 6 to 9 s (cause not found).
 - Check: `scripts/installer/e2e.ps1` (install, save, update, broken and damaged setup, file in use, remove).
 
-**NFR-216 · A release is one command and carries nothing of the builder's computer** - *Met* - deduced
+**NFR-216 · A release is made from its tag and carries nothing of the builder's computer** - *Partly met* (the way on GitHub was not run before the first tag) - deduced
 
 - `scripts/installer/build.ps1`: parts checked against SHA-256s in the repository, no download, version from `app/package.json`, licences of all that is carried in `LICENSES.txt`, stops when the payload holds the Windows user name or the source folder.
-- Check: `scripts/installer/README.md`.
+- `.github/workflows/release.yml`: a tag `v1.2.0` builds both setup files on GitHub from that commit, tries each from install to removal on a computer of its own kind (x64, ARM), and only then makes the release. What comes from outside is pinned to commits and SHA-256s; only the last job may write.
+- Check: `scripts/installer/README.md`; `e2e.ps1 -BuildOnly` and `-Built`.
 
 **NFR-217 · Gluesday has a licence: AGPL version 3, its name kept apart** - *Met* - stated (owner, 1 Jan: "Yes, add AGPL with the term about the name")
 

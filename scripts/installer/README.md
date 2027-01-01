@@ -29,18 +29,23 @@ A folder outside the repository, with `x64` and `arm64` in it, each with:
 
 ## A release
 
-1. Set the version in `app\package.json` (the one place), three numbers: `1.1.0`. Commit.
-2. One command:
+1. Set the version in `app\package.json` (the one place; `app\package-lock.json` follows), three numbers: `1.2.0`.
+   Write what is new in `docs\releases\1.2.0.md`. Commit, test, push.
+2. Tag that commit and push the tag: `git tag v1.2.0`, `git push origin v1.2.0`.
 
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\installer\build.ps1 -Parts <parts> -Out <folder>
-   ```
+GitHub does the rest (`.github\workflows\release.yml`): it builds both setup files from that commit, tries each from install to
+removal on a computer of its own kind, x64 and ARM, and makes the release with `Gluesday-Setup-x64.exe`,
+`Gluesday-Setup-arm64.exe` and `latest.json`. If a check fails there is no release.
 
-   It builds the app, then stops if the payload holds the Windows user name or this source folder.
-3. On GitHub, make a release with the tag `v1.1.0` and attach the three files of `<folder>` under their own names:
-   `Gluesday-Setup-x64.exe`, `Gluesday-Setup-arm64.exe`, `latest.json`. Not a draft and not a pre-release.
+The files are built from the commit of the tag: the licence (AGPL) asks that whoever gets the program can get its source.
 
-The tag must be the commit the files were built from: the licence (AGPL) asks that whoever gets the program can get its source.
+To build them here instead (to try something), one command:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\installer\build.ps1 -Parts <parts> -Out <folder>
+```
+
+It builds the app, then stops if the payload holds the Windows user name or this source folder.
 
 Installed copies and copies from Git then say "Version 1.1 is ready" within a day.
 

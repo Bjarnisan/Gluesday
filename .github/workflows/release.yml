@@ -1,0 +1,131 @@
+# A tag like v1.2.0 makes a release: both setup files are built here from that commit, each is tried from install to removal on a computer
+# of its own kind (x64 and ARM), and only then they go out. Any check that fails: no release. See scripts/installer/README.md.
+#
+# What comes from outside is pinned: GitHub's own steps to a commit, Python and its packages to the SHA-256 in parts.json and the lock file,
+# the page's packages to app/package-lock.json. Only the last job may write, and it runs nothing but GitHub's own program.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions: {}
+
+concurrency: release
+
+jobs:
+  build:
+    name: Build both setup files
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: The tag is the version of the program, and its notes are written
+        run: |
+          $v = (Get-Content -Raw app\package.json | ConvertFrom-Json).version
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME, app\package.json says $v." }
+          if (-not (Test-Path "docs\releases\$v.md")) { throw "docs\releases\$v.md is missing." }
+      - name: Python and its packages
+        run: |
+          $ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"
+          $list = (Get-Content -Raw scripts\installer\parts.json | ConvertFrom-Json).python
+          foreach ($a in "x64", "arm64") {
+            $tag = @{ x64 = "win_amd64"; arm64 = "win_arm64" }[$a]
+            New-Item -ItemType Directory -Force "out\parts\$a\python", "out\parts\$a\packages" | Out-Null
+            $file = $list.$a.file
+            $version = ($file -split "-")[1]
+            Invoke-WebRequest -UseBasicParsing "https://www.python.org/ftp/python/$version/$file" -OutFile "out\parts\$a\python\$file"
+            python -m pip download -r backend\requirements-light.lock.txt --require-hashes --only-binary=:all: --no-deps --platform $tag --python-version 3.14 -d "out\parts\$a\packages" --quiet
+            if ($LASTEXITCODE) { throw "pip could not fetch the packages for $a." }
+          }
+      - name: The page's packages
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - name: Both setup files
+        run: .\scripts\installer\build.ps1 -Parts out\parts -Out out\release
+      - name: A newer and a broken one of each, for the trial
+        run: |
+          foreach ($a in "x64", "arm64") {
+            powershell -NoProfile -ExecutionPolicy Bypass -File scripts\installer\e2e.ps1 -BuildOnly -Arch $a -Work "out\try-$a" -Parts "$PWD\out\parts" -Dist "$PWD\app\dist" -Release "$PWD\out\release"
+            if ($LASTEXITCODE) { throw "The setups for the trial on $a were not made." }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: out/release
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: try-x64
+          path: out/try-x64/v*
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: try-arm64
+          path: out/try-arm64/v*
+          if-no-files-found: error
+          retention-days: 7
+
+  try:
+    name: Install, update and remove (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, on: windows-2025 }
+          - { arch: arm64, on: windows-11-arm }
+    runs-on: ${{ matrix.on }}
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: try-${{ matrix.arch }}
+          path: trial
+      - shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\installer\e2e.ps1 -Built -Arch ${{ matrix.arch }} -Work "$PWD\trial"
+          exit $LASTEXITCODE
+
+  release:
+    name: Make the release
+    needs: [build, try]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: The sums are those of latest.json, then out it goes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          jq -r '.files[] | "\(.sha256)  release/\(.name)"' release/latest.json | sha256sum --check --strict
+          gh release create "$TAG" release/Gluesday-Setup-x64.exe release/Gluesday-Setup-arm64.exe release/latest.json \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Gluesday ${TAG#v}" --notes-file "docs/releases/${TAG#v}.md"
