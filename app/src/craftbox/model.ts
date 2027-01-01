@@ -4,7 +4,7 @@
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
 import type { BurnMap } from '../model/burn';
-import { BODY_MARK, CORD_MARK, COTTON_MARK, EYES_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS } from '../model/newMarks';
+import { BODY_MARK, CORD_MARK, COTTON_MARK, ENDS_MARK, EYES_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { marchingSquares } from '../geometry/contour';
@@ -328,7 +328,7 @@ export function handleLook(project: Project, layer: CraftLayer): HandleLook {
     const d = inside[i] ? toRim(p, [vx / long, vy / long], rings) / k / size : Infinity;
     return d <= ROUND_EDGE_MM ? Math.max(0.5, Math.round(2 * d) / 2) : null;
   });
-  return { ...(layer.yarn === 'pipe' && layer.furV === 1 && { dense: true as const }), a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
+  return { ...(layer.yarn === 'pipe' && layer.furV === 1 && { dense: true as const }), a: mm(feet[0]), b: mm(feet[1]), sizeMm: layer.sizeMm, seed: layer.seed >>> 0, slop: 1 - craftSkill(project, layer), heightMm: h.heightMm, lean: h.lean, ends: h.ends, ...(h.endsV === 1 && { endsOut: true as const }), edge: [edge[0], edge[1]], through: [inside[0], inside[1]] };
 }
 
 /** What a wad of cotton wool is made from. `ppm`: px of its path to a mm. */
@@ -342,7 +342,7 @@ export function newHandle(project: Project, layer: CraftLayer): PipeHandle {
   const rings = cardOutline(project)?.rings ?? [[[0, 0], [W, 0], [W, H], [0, H]]] as Vec2[][], p = onCardPx(layer, a), q = onCardPx(layer, b), mid: Vec2 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
   // (to the left of the way from a to b as the card shows it; a mirrored layer has them the other way round)
   const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, v: Vec2 = [(q[1] - p[1]) / l, (p[0] - q[0]) / l], left = toRim(mid, v, rings), right = toRim(mid, [-v[0], -v[1]], rings), side = (left <= right ? 1 : -1) * (layer.transform.flipX ? -1 : 1);
-  return { heightMm: Math.round(Math.min(90, Math.max(HANDLE_MM.min, 0.72 * span))), lean: 45 * side, ends: 'twisted' };
+  return { heightMm: Math.round(Math.min(90, Math.max(HANDLE_MM.min, 0.72 * span))), lean: 45 * side, ends: 'twisted', ...ENDS_MARK };
 }
 
 /**

@@ -79,6 +79,7 @@ export const MARKS: Record<string, true | string> = {
   'CraftLayer.cottonV': true,
   'CraftLayer.furV': true,
   'CraftLayer.bodyV': true,
+  'PipeHandle.endsV': true,
   'CraftLayer.holeV': true,
   'CraftLayer.fitV': true,
   'TapeLayer.flakeV': true,
@@ -192,6 +193,7 @@ const SAY = {
   sewn: (n: number) => s(n, '1 sewn or yarn thing is drawn as thread and yarn really lie.', '# sewn or yarn things are drawn as thread and yarn really lie.'),
   eyeDomes: (n: number) => s(n, 'In photos the clear domes of 1 pair of googly eyes are clean.', 'In photos the clear domes of # pairs of googly eyes are clean.'),
   eyes: (n: number) => s(n, 'In 3D paper and photos each of the 2 googly eyes lies on what is under it.', 'In 3D paper and photos each of the googly eyes of # pairs lies on what is under it.'),
+  handleEnds: (n: number) => s(n, 'The twisted ends of 1 pipe cleaner handle stand outwards.', 'The twisted ends of # pipe cleaner handles stand outwards.'),
   burntStem: (n: number) => s(n, 'Of 1 burnt tinsel stem the bare wires are left, black and bent.', 'Of # burnt tinsel stems the bare wires are left, black and bent.'),
   burntBall: (n: number) => s(n, '1 burnt pom-pom is a charred ball, not a picture with a hole in it.', '# burnt pom-poms are charred balls, not pictures with a hole in them.'),
   cotton: (n: number) => s(n, '1 tuft of cotton wool is thick and soft, and nothing shows through it.', '# tufts of cotton wool are thick and soft, and nothing shows through them.'),
@@ -332,6 +334,10 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     Object.assign(l, N.BODY_MARK);
     // (a ball or a stem that never burnt looks as it did)
     if (l.burn && !l.handle) note(l.craft === 'pompom' ? 'burntBall' : 'burntStem');
+  }
+  if (l.kind === 'craft' && l.handle && l.handle.endsV !== N.ENDS_MARK.endsV) {
+    l.handle = { ...l.handle, ...N.ENDS_MARK };
+    if (l.handle.ends === 'twisted') note('handleEnds');
   }
   // a strip or a smear that a hand laid is laid as that hand lays one today. One without a record of a hand (a strip or smear the
   // program put there itself) stays the plain one it is today too. A strip of a moving part is as the maker of those lays it.

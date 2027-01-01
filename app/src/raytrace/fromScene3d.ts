@@ -243,6 +243,11 @@ function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) =>
   return { positions: Float32Array.from(p), normals: Float32Array.from(nor), indices: Uint32Array.from(ix) };
 }
 
+/**
+ * The outer hairs of a handle against the lamp: thin dyed nylon is clearer and paler at its tips, and its skin sends a little white on. As deep as the fur under them
+ * the rim on the lamp's side stayed as dark as the rest of it. By eye.
+ */
+const LIT_RIM = { through: 0.7, paler: 1.25, white: 0.025 };
 /** Share of the light on what lies under a clear dome that comes straight from above: with the dome's own steep foot it was a ring of dark hairlines. */
 const CLEAR_DOME = 0.9;
 
@@ -571,7 +576,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       const m = pipeMatter(tinsel ? c : pileOf(c, 1.7), tinsel, true)[part === 'hairs' ? 1 : 0];
       // (film as thick as a pom-pom's: with its two faces any closer it mirrored its own other side, and was black)
       // (they stand free: the lamp is behind half of those one sees, and shines through them)
-      if (!tinsel) m.transmit = part === 'hairs' ? 0.48 : 0.36;
+      if (!tinsel) m.transmit = part === 'hairs' ? (s.stem.lit ? LIT_RIM.through : 0.48) : 0.36;
+      if (s.stem.lit) m.color = m.color.map((v) => Math.min(0.93, v * LIT_RIM.paler + LIT_RIM.white)) as V3;
       if (wire) out.push({ positions: at, normals: down(s.mesh.normal), uvs: new Float32Array((at.length / 3) * 2), indices: s.mesh.index, material: materials.push(pipeWire(tinsel)) - 1 });
       else { const two = bothSides(at, s.mesh.index, tinsel ? 0.008 : 0.003); out.push({ ...two, uvs: new Float32Array((two.positions.length / 3) * 2), material: materials.push(m) - 1 }); }
       continue;

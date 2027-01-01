@@ -910,7 +910,7 @@ function sanitizeCraft(l: CraftLayer): void {
   const h = l.handle;
   if (h !== undefined) {
     if (!isPipe(l.yarn) || !isObj(h)) delete l.handle;
-    else l.handle = { heightMm: Math.min(HANDLE_MM.max, Math.max(HANDLE_MM.min, num(h.heightMm, 40))), lean: Math.min(LEAN_MAX, Math.max(-LEAN_MAX, num(h.lean, 40))), ends: h.ends === 'flat' ? 'flat' : 'twisted', ...(Array.isArray(h.holes) && h.holes.some(Number.isFinite) ? { holes: h.holes.filter(Number.isFinite).slice(0, 8).map((n) => n >>> 0) } : {}) };
+    else l.handle = { heightMm: Math.min(HANDLE_MM.max, Math.max(HANDLE_MM.min, num(h.heightMm, 40))), lean: Math.min(LEAN_MAX, Math.max(-LEAN_MAX, num(h.lean, 40))), ends: h.ends === 'flat' ? 'flat' : 'twisted', ...(h.endsV === 1 ? { endsV: 1 as const } : {}), ...(Array.isArray(h.holes) && h.holes.some(Number.isFinite) ? { holes: h.holes.filter(Number.isFinite).slice(0, 8).map((n) => n >>> 0) } : {}) };
   }
   if (l.craft === 'pompom') l.pom = l.pom === 'fluffy' ? 'fluffy' : 'tinsel';
   else delete l.pom;

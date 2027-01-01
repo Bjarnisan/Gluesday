@@ -607,6 +607,8 @@ export interface PipeHandle {
   ends: 'twisted' | 'flat';
   /** The holes that were made for it (Poke.n), in the card and in what lies there: they go where it goes, and with it. */
   holes?: number[];
+  /** Made since: what is left of its twisted ends stands outwards. Absent = it stuck out wherever the last turn ended, often into the handle. */
+  endsV?: 1;
 }
 
 /** Where a card broke that is mended with gold, layer-local canvas px (craftbox/goldBreak.ts). */

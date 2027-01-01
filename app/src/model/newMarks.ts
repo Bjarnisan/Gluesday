@@ -21,6 +21,8 @@ export const COTTON_MARK = { cottonV: 2 } as const;
 export const BODY_MARK = { bodyV: 1 } as const;
 /** The same of googly eyes, which are also seen in photos as a white card under a clear dome. */
 export const EYES_MARK = { bodyV: 2 } as const;
+/** What is left of the ends of a pipe cleaner handle stands outwards (PipeHandle.endsV). */
+export const ENDS_MARK = { endsV: 1 } as const;
 /** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
 export const TAPE_FLAKES = 2 as const;
 /** The brighter metal of poured glitter (glitter/render/look.ts). */
