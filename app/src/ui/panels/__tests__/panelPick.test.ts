@@ -1,6 +1,8 @@
 /** The properties follow a pick one frame behind the outline, and never keep anybody from the piece that is picked now. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// (a clock that goes on only when the test says so: on a busy computer a hand that moved rested as well)
+vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
 const frames: (() => void)[] = [];
 const win = new EventTarget();
 vi.stubGlobal('window', win);
@@ -22,9 +24,12 @@ const { handOnCard, listPick, onPanelView, panelView, warmPanel } = await import
 const { requestTextFocus } = await import('../toolPrefs');
 
 const st = () => useStore.getState();
+/** Every message that is on its way has come: they are told in order, so one sent now comes last. */
+const said = (): Promise<void> => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 const painted = async (): Promise<void> => {
   for (const f of frames.splice(0)) f();
-  await new Promise((r) => setTimeout(r, 20)); // (the message after the frame)
+  await vi.advanceTimersByTimeAsync(20); // (the message after the frame)
+  await said();
 };
 /** An event at something in the panel (`there`: it is still there once the panel has followed). */
 const at = (type: string, there: boolean, inPanel = true, key?: string): Event => {
@@ -153,7 +158,7 @@ describe('the properties after a pick', () => {
   describe('under a hand that holds something on the card', () => {
     const move = (x: number) => st().updateLayer('b', (l) => void (l.transform.x = x));
     const x = () => panelView().project.layers.find((l) => l.id === 'b')?.transform.x;
-    const rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const rest = async (ms: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
     afterEach(() => void win.dispatchEvent(new Event('pointerup')));
 
     it('wait for the whole drag, and are right soon after it', async () => {

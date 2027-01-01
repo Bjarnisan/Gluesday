@@ -11,7 +11,7 @@ import type { Scene3D } from '..';
 import { differs, ended, soon, started, waiting, work, type Program } from './inPage';
 
 afterAll(ended);
-afterEach(() => { work.broken = false; });
+afterEach(() => { work.broken = false; work.still = false; });
 
 /** A sheet, glue over its edge and a piece on that glue; `id`: their names, so that every page has its own. */
 function layers(w: Program, p: Project, id: string, lines = 1): Layer[] {
@@ -23,9 +23,11 @@ function layers(w: Program, p: Project, id: string, lines = 1): Layer[] {
   const line = (n: number): GlueLayer => ({ ...w.createGlueLayer(p), id: `${id}glue${n}`, seed: 5 + n, glue: 'hot-glue', laid: w.glueLaid('hot-glue', 0.5), strokes: [{ widthMm: 4, points: [[0.3 * W, (0.4 + 0.12 * n) * H], [0.5 * W, (0.42 + 0.12 * n) * H], [0.65 * W, (0.4 + 0.12 * n) * H]] }] });
   return [piece('under', 0.37, 0.4, 0.2, 0.15, 0.1), ...Array.from({ length: lines }, (_, n) => line(n)), piece('top', 0.55, 0.42, 0.15, 0.1, 0.3)];
 }
+/** Half as wide and high: who makes the glue, and when, does not go by the size of the card. */
+const half = (p: Project): Project => ({ ...p, canvas: { ...p.canvas, widthPx: Math.round(p.canvas.widthPx / 2), heightPx: Math.round(p.canvas.heightPx / 2) } });
 function card(w: Program, lines = 1): Project {
   w.setSeededRandom(1);
-  const p = w.createProject({ dpi: 100 });
+  const p = half(w.createProject({ dpi: 100 }));
   p.id = 'off-page';
   p.layers = layers(w, p, '', lines);
   w.setSeededRandom(null);
@@ -132,7 +134,7 @@ describe('the cards that stand', { timeout: 120000 }, () => {
     Object.assign(e, { setScenePose: (q: ScenePose | null) => (pose = q), requestRender: () => {}, setInteracting: () => {}, whenIdle: async () => {} });
     const three = () => useRenderMode.setState((s) => ({ status: { ...s.status, mode: 'three' } }));
     w.setSeededRandom(1);
-    const p = w.createProject({ dpi: 100 }), face = { color: '#ffffff' as const, imageAssetId: null };
+    const p = half(w.createProject({ dpi: 100 })), face = { color: '#ffffff' as const, imageAssetId: null };
     p.id = 'folded';
     const page = (id: string) => ({ face, layers: layers(w, p, id) });
     const project: Project = { ...p, layers: layers(w, p, 'front-'), opening: { v: 1, fold: 'side', open: 'front', parked: { 'inside-left': page('left-'), 'inside-right': page('right-'), back: { face, layers: [] } } } };
@@ -178,6 +180,8 @@ describe('the cards that stand', { timeout: 120000 }, () => {
     try {
       // (in steps the quick glue may be there by the first picture: only the slow is held back)
       work.held = how.startsWith('in');
+      // (at its first picture: whatever else the computer does, no worker is through before it)
+      work.still = !work.held;
       await f.view.showCard('open');
       const first = await f.picture();
       if (!work.held) expect(first.solids.filter((s) => s.kind === 'glue')).toEqual([]);
@@ -186,7 +190,7 @@ describe('the cards that stand', { timeout: 120000 }, () => {
       // (left meanwhile: nothing goes on for the pages that are not on screen any more)
       f.view.leaveCardView();
       expect([f.on(), w.cache.slowShapePending(away)]).toEqual([false, false]);
-      work.held = false;
+      work.held = work.still = false;
       for (const go of waiting.splice(0)) go();
       await settled(w, ['front-glue0']);
 

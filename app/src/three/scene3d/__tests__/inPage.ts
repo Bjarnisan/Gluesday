@@ -15,8 +15,8 @@ g.requestAnimationFrame ??= () => 0;
 
 type Kind = 'hot' | 'map' | 'photo';
 const idle: Record<Kind, Scope[]> = { hot: [], map: [], photo: [] };
-/** What is still being worked out (`busy`), and how much was asked for so far; while `held`, slow jobs wait (a hand that goes on before they are through). */
-export const work = { busy: 0, asked: 0, held: false, /** Workers that cannot be used: 'none' is made, or each says an error to its first job. */ broken: false as false | 'none' | 'dead' };
+/** What is still being worked out (`busy`), and how much was asked for so far; while `held`, slow jobs wait (a hand that goes on before they are through), while `still`, every one of them (workers that are not through yet). */
+export const work = { busy: 0, asked: 0, held: false, still: false, /** Workers that cannot be used: 'none' is made, or each says an error to its first job. */ broken: false as false | 'none' | 'dead' };
 export const waiting: (() => void)[] = [];
 class InPage {
   onmessage: ((e: { data: unknown }) => void) | null = null;
@@ -30,7 +30,7 @@ class InPage {
     this.scope = idle[this.kind].pop()!;
   }
   postMessage(m: Ask): void {
-    if (work.held && this.o?.name === 'hot-glue-settle') return void waiting.push(() => this.dead || this.postMessage(m));
+    if (work.still || (work.held && this.o?.name === 'hot-glue-settle')) return void waiting.push(() => this.dead || this.postMessage(m));
     const ask = structuredClone(m), slow = !!ask.slow || !!ask.press;
     work.busy++;
     work.asked++;
