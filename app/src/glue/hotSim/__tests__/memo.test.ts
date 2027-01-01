@@ -49,17 +49,17 @@ describe('a press with remembered parts', () => {
     expect(counts[3]).toBe(0);
   });
 
-  it('is the same from parts another worker made, and for glue on level card', () => {
-    const level = () => pressGroup(laid, ON, 0, 0, 84, 90, 0.5, 3, false);
-    const want = [whole(0), bytes(level())];
+  const level = () => bytes(pressGroup(laid, ON, 0, 0, 84, 90, 0.5, 3, false));
+  it.each([['glue over the edges of pieces', () => bytes(overGroup(STEPS[0])), () => whole(0)], ['glue on level card', level, level]] as const)('is the same from parts another worker made: %s', (_, press, anew) => {
+    const want = anew();
     memoOn(true);
-    overGroup(STEPS[0]); level();
+    press();
     const handed = structuredClone(memoAll());
     memoOn(false);
     let fresh = 0;
     memoOn(true, () => fresh++);
     memoTake(handed);
-    expect([bytes(overGroup(STEPS[0])), bytes(level())]).toEqual(want);
+    expect(press()).toEqual(want);
     expect(fresh).toBe(0);
   });
 });

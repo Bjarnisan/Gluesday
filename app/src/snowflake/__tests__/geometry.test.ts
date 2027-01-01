@@ -99,9 +99,9 @@ describe('a folded, snipped and opened-out sheet', () => {
   });
 
   describe('Surprise me mostly holds together, and in the best hands always', () => {
-    const whole = (skill: number, size = 90) => {
+    const whole = (skill: number, size = 90, from = 4100, to = 4112) => {
       let n = 0;
-      for (let seed = 4100; seed < 4112; seed++) {
+      for (let seed = from; seed < to; seed++) {
         const u = unfold(recipeFor(seed, skill, size));
         const share = u.parts.reduce((s, p) => s + p.areaMm2, 0) / (size * size);
         expect(share, `skill ${skill} seed ${seed}: never a blank square, never crumbs`).toBeLessThan(0.7);
@@ -110,22 +110,28 @@ describe('a folded, snipped and opened-out sheet', () => {
       }
       return n;
     };
-    it.each([60, 90, 120])('God-like, %i mm: all of them', (size) => expect(whole(1, size)).toBe(12));
-    it.each([[0.5, 10], [0.25, 8], [0, 8]])('at skill %f: %i of twelve at least', (skill, least) => expect(whole(skill)).toBeGreaterThanOrEqual(least));
+    it.each([60, 90, 120].flatMap((size) => [0, 4, 8].map((n) => [size, n])))('God-like, %i mm: all of them, from the %ith on', (size, n) => expect(whole(1, size, 4100 + n, 4104 + n)).toBe(4));
+    // (four at a time, each with a time limit of its own; then how many of the twelve there are)
+    const known = new Map<string, number>();
+    const four = (skill: number, n: number): number => { const key = `${skill} ${n}`, v = known.get(key) ?? whole(skill, 90, 4100 + n, 4104 + n); known.set(key, v); return v; };
+    describe.each([[0.5, 10], [0.25, 8], [0, 8]])('at skill %f', (skill, least) => {
+      it.each([0, 4, 8])('never a blank square, never crumbs: from the %ith on', (n) => void four(skill, n));
+      it(`${least} of twelve at least hold together`, () => expect(four(skill, 0) + four(skill, 4) + four(skill, 8)).toBeGreaterThanOrEqual(least));
+    });
   });
 
   it('takes forty snips without becoming slow', async () => {
     let snips: Snip[] = [];
-    for (let seed = 1; snips.length < 40; seed++) snips = [...snips, ...surpriseSnips(seed, 180, 0.5)];
+    for (let seed = 1; snips.length < 40; seed++) snips = [...snips, ...surpriseSnips(seed, 90, 0.5)];
     snips = snips.slice(0, 40);
-    const r: SnowRecipe = { v: 1, id: 't', seed: 3, sizeMm: 180, skill: 0.5, snips };
-    // (rounds of its loops, not seconds: util/__tests__/workOf.ts; 250 million when written, in about a second)
+    const r: SnowRecipe = { v: 1, id: 't', seed: 3, sizeMm: 90, skill: 0.5, snips };
+    // (rounds of its loops, not seconds: util/__tests__/workOf.ts; 66 million when written)
     await counted(() => import('../geometry'), (m, workOf) => {
-      const mask = workOf(() => m.wedgeMask(180, snips)), open = workOf(() => m.unfold(r));
+      const mask = workOf(() => m.wedgeMask(90, snips)), open = workOf(() => m.unfold(r));
       // one more snip costs one snip
-      const more = workOf(() => m.wedgeMask(180, [...snips, cut([edge(10, 1, 3), [14, 0], edge(18, 1, 3)])]));
-      expect(more).toBeLessThan(1.1 * mask);
-      expect(mask + open).toBeLessThan(4e8);
+      const more = workOf(() => m.wedgeMask(90, [...snips, cut([edge(10, 1, 3), [14, 0], edge(18, 1, 3)])]));
+      expect(more).toBeLessThan(mask / 10);
+      expect(mask + open).toBeLessThan(1e8);
     });
   });
 

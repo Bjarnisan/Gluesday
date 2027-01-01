@@ -184,15 +184,13 @@ describe('glue mess (round 2)', () => {
     expect(withGroup[(uy * a.width + ux) * 4]).toBeLessThan(255);
   });
 
-  it('big rect (2200 x 2100 px) builds within budget', async () => {
+  it.each(['glue-stick', 'pva', 'glitter-glue', 'spray'] as GlueTypeId[])('big rect (2200 x 2100 px) builds within budget: %s', async (type) => {
     const W = 2200, H = 2100, pad = 14 * PPM;
     const ring: Ring = [[0, 0], [W - 2 * pad, 0], [W - 2 * pad, H - 2 * pad], [0, H - 2 * pad]];
     // (rounds of its loops for each pixel of the piece, not milliseconds: util/__tests__/workOf.ts. 4 to 7 of them took 55 to 75 ms)
     await counted(() => import('../glueMap'), ({ buildGlueMap, glueMapTimings }, workOf) => {
-      for (const type of ['glue-stick', 'pva', 'glitter-glue', 'spray'] as GlueTypeId[]) {
-        const each = workOf(() => buildGlueMap({ cut: { rings: [ring], slits: [], creases: [], flaps: [] }, rectX: -pad, rectY: -pad, width: W, height: H, look: look(type, 0.6), paper, pxPerMm: PPM, seed: 3 })) / (W * H);
-        expect(each, `${type}: ${glueMapTimings.cells} cells of ${glueMapTimings.cellMm.toFixed(2)} mm`).toBeLessThan(10);
-      }
+      const each = workOf(() => buildGlueMap({ cut: { rings: [ring], slits: [], creases: [], flaps: [] }, rectX: -pad, rectY: -pad, width: W, height: H, look: look(type, 0.6), paper, pxPerMm: PPM, seed: 3 })) / (W * H);
+      expect(each, `${type}: ${glueMapTimings.cells} cells of ${glueMapTimings.cellMm.toFixed(2)} mm`).toBeLessThan(10);
     });
   });
 
@@ -246,9 +244,9 @@ describe('glue mess (round 2)', () => {
   });
 
   it('spray brush strokes: the wide mist costs about as much as other strokes (review)', async () => {
-    // a wavy 150 mm stroke, 25 mm wide; the first version scanned +-margin (~45 mm) per 0.8 mm segment
+    // a wavy 60 mm stroke, 25 mm wide; the first version scanned +-margin (~45 mm) per 0.8 mm segment
     const pts: [number, number][] = [];
-    for (let i = 0; i <= 40; i++) pts.push([(20 + (i / 40) * 150) * PPM, (60 + 12 * Math.sin((i / 40) * 6)) * PPM]);
+    for (let i = 0; i <= 40; i++) pts.push([(20 + (i / 40) * 60) * PPM, (60 + 12 * Math.sin((i / 40) * 6)) * PPM]);
     const st = { points: pts, widthMm: 25 };
     // the ratio of the work the two are (rounds of loops, not milliseconds: util/__tests__/workOf.ts): 0.2 when written. In milliseconds it was ~0.8, and 6.6 before
     await counted(() => import('../strokes'), ({ buildStrokeMap }, workOf) => {

@@ -240,14 +240,22 @@ describe('the lamps', () => {
     expect(at(1)).toBeLessThanOrEqual(0.5);
     expect(mean(all.filter((s) => s.hard! > 0.5).map((s) => s.room!))).toBeLessThan(0.8 * mean(all.filter((s) => s.hard! < 0.5).map((s) => s.room!)));
   });
-  it('Room light: as the shot has it where the style starts, lighter shadows to the right, deeper ones to the left', () => {
+  const usual = () => usualRoomLight(presetLighting('daylight-window'), presetLighting('daylight-window'));
+  it('Room light: as the shot has it where the style starts, and the ready lights go the same way', () => {
     for (const style of STYLES) {
       const p = createProject();
       p.lighting = structuredClone({ ...p.lighting, ...style.lighting });
       expect(usualRoomLight(p.lighting, style.lighting)).toBe(p.lighting.ambient);
     }
-    const at = usualRoomLight(presetLighting('daylight-window'), presetLighting('daylight-window'));
-    for (let n = 0; n < 30; n++) for (const stands of [false, true]) {
+    // the ready lights go the same way: by candles there is less of it than on a warm evening, and that one is as the shot has it
+    const day = presetLighting('daylight-window'), of = (id: string): number => { const l = presetLighting(id); return withRoomLight(lightOf('card', 1), l.ambient, usualRoomLight(l, day)).dusk!.room!; };
+    expect(of('warm-evening')).toBe(lightOf('card', 1).dusk!.room);
+    expect(of('candlelight')).toBeLessThan(of('cosy-fireside'));
+    expect(of('cosy-fireside')).toBeLessThan(of('warm-evening'));
+  });
+  it.each([false, true].flatMap((stands) => [0, 10, 20].map((from) => [stands, from] as const)))('Room light: lighter shadows to the right, deeper ones to the left (a card that stands: %s, shots from %i on)', (stands, from) => {
+    const at = usual();
+    for (let n = from; n < from + 10; n++) {
       const s = lightOf('card', n, 218, stands);
       expect(withRoomLight(s, at, at)).toBe(s);
       let had = 0, dusk = 0;
@@ -263,11 +271,6 @@ describe('the lamps', () => {
       }
       expect(had).toBeLessThan(0.92);
     }
-    // the ready lights go the same way: by candles there is less of it than on a warm evening, and that one is as the shot has it
-    const day = presetLighting('daylight-window'), of = (id: string): number => { const l = presetLighting(id); return withRoomLight(lightOf('card', 1), l.ambient, usualRoomLight(l, day)).dusk!.room!; };
-    expect(of('warm-evening')).toBe(lightOf('card', 1).dusk!.room);
-    expect(of('candlelight')).toBeLessThan(of('cosy-fireside'));
-    expect(of('cosy-fireside')).toBeLessThan(of('warm-evening'));
   });
   it('the first shot: a window and its room, not a bare lamp, and as low as shows the paper', () => {
     for (const id of ['a', 'card', 'white', 'x7', 'demo', 'p_3']) {
