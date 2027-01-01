@@ -45,6 +45,7 @@
 .q-start-picture img:nth-child(2) { rotate: 2deg; height: 84%; }
 .q-start-picture img:nth-child(3) { rotate: 8deg; height: 80%; }
 .q-ask .q-under { padding-top: 26px; }
+.q-ask.is-waiting, .quick.is-waiting button:not(.pk-btn) { cursor: progress; }
 /* the last card: first, across both columns, its picture beside the words */
 .q-last { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 22px; align-content: center; }
 .q-last .q-start-picture { grid-row: 1 / span 3; width: 150px; height: 130px; }

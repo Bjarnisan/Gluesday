@@ -19,7 +19,7 @@ import { RegionBoundary } from './diag/RegionBoundary';
 import { useProjectLifecycle } from '../project/lifecycle';
 import { startPaintSubjects } from '../ai/paintSubject';
 import { DialogHostContext, useDialogHost } from './kit/useDialogHost';
-import { useQuickEntry } from '../quick/entry';
+import { useQuickEntry } from '../quick/view';
 import { QuickNote } from '../quick/QuickLink';
 import { installCat } from '../cat/install';
 import { installAlive } from '../alive/install';
@@ -52,7 +52,7 @@ const SnowflakeDialog = lazy(() => import('../snowflake/SnowflakeDialog'));
 const AdventDialog = lazy(() => import('../advent/ui/AdventDialog'));
 // the toy theatre (theatre/): nothing of it is loaded until a show is asked for
 const ShowDialog = lazy(() => import('../theatre/ui/ShowDialog'));
-/** (where it is the first thing to show, main.tsx has it there before React begins) */
+/** (where it is the first thing to show, program.tsx has it there before React begins) */
 export const QuickApp = later(() => import('../quick/QuickApp').then((m) => m.QuickApp), true);
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
@@ -162,7 +162,7 @@ function Dialogs() {
 }
 
 export function App() {
-  const full = useQuickEntry((s) => s.view === 'full');
+  const view = useQuickEntry((s) => s.view);
   const fold = usePanelFold();
   return (
     <ThemeProvider>
@@ -173,7 +173,7 @@ export function App() {
           <DevProbe kind="render" />
         </Suspense>
       )}
-      {full ? (
+      {view === 'full' ? (
       <div className="app">
         <MenuBar />
         <div className={`app-main${fold.folds ? ' folds' : ''}${fold.open ? ' panel-open' : ''}`}>
@@ -200,7 +200,7 @@ export function App() {
       </div>
       ) : (
         <RegionBoundary region="quick card" kind="viewport">
-          <QuickApp />
+          {view === 'quick' && <QuickApp />} {/* ('ask': the question stands beside this, main.tsx) */}
           <Dialogs />
         </RegionBoundary>
       )}

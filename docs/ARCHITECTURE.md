@@ -70,7 +70,7 @@ $env:PATH = "C:\Source\ChristmasCardCreator\tools\node;C:\Source\ChristmasCardCr
 - **URL options** of the app: `?demo=1` loads the demo card (dev server and test build,
   `npm run build:test`, only); `?tab=layers|style|scene|assets|references` opens a
   right-panel tab (`scene` is the Render tab); `?view=ask|quick|full` picks the quick card or the full app
-  (`quick/entry.ts`); `?renderer=standard|three` picks a render mode for that load; `?render=0|1` the Render view.
+  (`quick/view.ts`); `?renderer=standard|three` picks a render mode for that load; `?render=0|1` the Render view.
 - **Other pages** served by Vite: `harness.html` (render harness), `cutdebug.html`, `fontdebug.html`,
   `gluedebug.html`, `materialdebug.html` (3D paper materials), `src/ui/kit/gallery.html` (UI kit gallery) and `tests/project/index.html` (project test bench),
   all under `app/`.
@@ -863,7 +863,7 @@ names or typed text (the name on the envelope is part of its picture).
 
 **Warm-up.** `Renderer.warmUp()` hands every program to the driver at once; they compile in parallel on the driver's
 threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: as many
-per tick as there is time for). It begins before React puts the page together (`main.tsx`, `engine/early.ts`). What a card with nothing
+per tick as there is time for). It begins before React puts the page together (`program.tsx`, `engine/early.ts`). What a card with nothing
 on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first, and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
 warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
@@ -875,10 +875,10 @@ over or asked (`render/pageSight.ts`). In software no picture is begun from `bef
 one back, and the page stands still that long. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
 Render tab's gallery tiles show "Preparing..." until their idle program is ready (`CAPTURE_CAPS.ready`).
 
-**What the start reads.** The windows, the closed panes on the right, what leaves and arrives and the folded card's 3D view are parts that come
+**What the start reads.** Two parts. `main.tsx` is small: the log, React and "How do you want to start?" (`quick/AskPage.tsx`), which a new browser shows first. `program.tsx` is all the rest, asked for with `import()`; `index.html` names its files (`firstPlugin.ts`), and `public/frame.js` lets them come as soon as it is done. The question stays on the page while the program is run behind it, and what needs the program (`quick/AskLast.tsx`) is added in a place kept free (NFR-205). The windows, the closed panes on the right, what leaves and arrives and the folded card's 3D view are parts that come
 `later` (`util/later.tsx`): fetched one after the other once the card stands there, or when they are opened. Not React's `lazy`, which keeps back for
-0.3 s what has come once its empty place was shown. The first thing on the screen (the start question, the quick card) is there before React begins.
-`util/__tests__/later.test.tsx` follows every import from `main.tsx` and names the road by which one of them comes in again. The build takes
+0.3 s what has come once its empty place was shown. The quick card's program is there before React begins.
+`util/__tests__/later.test.tsx` follows every import from `main.tsx` and `program.tsx` and names the road by which something comes in again; `tests/budget/first.mjs` holds the built size. The build takes
 the comments out of the shaders' texts (`glslPlugin.ts`).
 
 **Rules** (`render/contracts.ts`, requirements NFR-093 to NFR-099):
@@ -1150,7 +1150,7 @@ console errors and warnings, WebGL context loss (a note asks to reload), long ta
 "Something went wrong (it's in the log)." note per minute. `diag/breadcrumbs.ts` logs dialogs, status messages, busy
 work, card changes and style switches.
 
-**Error boundaries.** The top-level boundary (`main.tsx`, `ui/diag/ErrorBoundary.tsx`) shows the crash screen
+**Error boundaries.** The top-level boundary (`program.tsx`, `ui/diag/ErrorBoundary.tsx`) shows the crash screen
 (`ui/diag/CrashScreen.tsx`: "Oops, something came unglued.", reload, view the log) after `diag/fatal.ts` marks the
 session crashed, logs the error and tries a forced autosave for up to 3 s; a plain page without React is the last
 resort. Each region (toolbar, viewport, right panel, dialogs) has its own boundary (`ui/diag/RegionBoundary.tsx`): "This

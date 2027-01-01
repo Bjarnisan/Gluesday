@@ -25,7 +25,8 @@
       });
     });
   }
-  try {
+  var shown = false;
+  function show() {
     if (location.search || location.hash) return;
     var kept = JSON.parse(localStorage.getItem('gluesday.frame') || 'null');
     var main = document.querySelector('script[type="module"][src]');
@@ -57,7 +58,19 @@
     root.appendChild(document.importNode(app, true));
     html.setAttribute('style', kept.style);
     html.setAttribute('data-theme', kept.theme);
+    shown = true;
+  }
+  try {
+    show();
   } catch (e) {
     /* no storage, or not ours: start without */
   }
+  // now the files of the program may come (app/firstPlugin.ts put their names here): large ones read at once took the processors from all this.
+  // With a frame on the page they come when that has been painted: else it was painted only together with the real one, 0.3 s later.
+  function come() {
+    var names = document.getElementById('program');
+    if (names && names.content) document.head.appendChild(names.content);
+  }
+  if (shown) requestAnimationFrame(function () { setTimeout(come, 0); });
+  else come();
 })();

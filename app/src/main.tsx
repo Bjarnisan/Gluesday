@@ -1,77 +1,77 @@
 // FIRST: session marker (crash detection) + the log, before any other app module is evaluated
 import './diag/boot';
-import { lazy, StrictMode, Suspense } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './fonts/loadFonts';
-import { App, QuickApp } from './ui/App';
-import { installDiagnostics } from './diag/install';
-import { handleFatalError } from './diag/fatal';
 import { getLogger, stackOf } from './diag/log';
-import { watchStart } from './diag/startMark';
-import { AppErrorBoundary, isSelfLoggingBoundary } from './ui/diag/ErrorBoundary';
-import { showBareCrashPage } from './ui/diag/CrashScreen';
-import { keepFrameLater } from './ui/startFrame';
-import { tellWhenDrawn } from './ai/drawn';
-import { engine } from './engine/Engine';
-import { startEarly } from './engine/early';
-import { useQuickEntry } from './quick/entry';
-import { loadLater } from './util/later';
+import { AskPage } from './quick/AskPage';
+import { useQuickEntry } from './quick/view';
+import { dress, dressPapers, rememberedTheme } from './ui/theme/dress';
 
-// the speed test for ray tracing is a page of its own (raytest/): no card is open beside it
-const RayTest = new URLSearchParams(location.search).has('raytest') ? lazy(() => import('./raytest/RayTest')) : null;
+/**
+ * What is read before anything can be seen, so it stays small (util/__tests__/later.test.tsx says what may be in it): the log, React, and
+ * "How do you want to start?". All else is program.tsx. A new browser sees the question first and the program is run behind it; everybody
+ * else waits for the program, whose files are on their way from the beginning.
+ */
+type Program = typeof import('./program');
+let program: Program | null = null;
+const read = (): Promise<Program> => import('./program').then((p) => (program = p));
+const late = (): Promise<typeof import('./quick/AskLast')> => read().then(() => import('./quick/AskLast'));
 
-installDiagnostics(); // idempotent: ./diag/boot already ran it
-keepFrameLater(); // for the next start
-tellWhenDrawn(engine); // the helper's AI part waits for that
-watchStart(engine); // this start went well: the next one need not worry
-// (what the first picture did without)
-const first = engine.onFrame(() => {
-  const s = engine.getStatus();
-  if (s.warming || s.building) return;
-  first();
-  void loadLater();
-});
+/** Once what is on the page has been painted (or the page is out of sight, where nothing is). */
+function painted(then: () => void, frames = 2): () => void {
+  let off = false;
+  const go = (): void => void (off || ((off = true), then()));
+  const timer = setTimeout(go, 300);
+  const next = (left: number): void => void requestAnimationFrame(() => (left > 1 ? next(left - 1) : setTimeout(go, 0)));
+  next(frames);
+  return () => void ((off = true), clearTimeout(timer));
+}
 
-// (the drawing programs are made by other threads while React puts the page together: begun 0.15 s sooner than from the card view itself)
-const full = !!RayTest || useQuickEntry.getState().view === 'full';
-// (not where the frame of the last start is on the page: that is to be seen first, and the browser has kept the programs then)
-const kept = !!document.querySelector('[data-shell]');
-if (full && !RayTest && !kept) startEarly(true);
+/** The question, for as long as it stands, and the program beside it: nothing on the page is put there a second time when that comes. */
+function FirstPage() {
+  const view = useQuickEntry((s) => s.view);
+  const [theme] = useState(rememberedTheme);
+  const [there, setThere] = useState<{ Program: Program['Program']; ask: Awaited<ReturnType<typeof late>> } | null>(null);
+  const [failed, fail] = useState<{ error: unknown } | null>(null);
+  if (failed) throw failed.error; // (the program did not come: the page says so)
+  useEffect(() => painted(() => void late().then((ask) => setThere({ Program: program!.Program, ask }), (error: unknown) => fail({ error }))), []);
+  return (
+    <>
+      {view === 'ask' && <AskPage theme={theme} more={there?.ask ?? null} choose={(v) => void late().then((ask) => ask.begin(v), (error: unknown) => fail({ error }))} />}
+      {there && view === 'ask' && <there.ask.BehindAsk />}
+      {there && <there.Program />}
+    </>
+  );
+}
+
+/** An error before the program is there to say it well. */
+function plainError(error: unknown): void {
+  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  getLogger().write('error', 'render', `The program did not start: ${text}`, undefined, { stack: stackOf(error) });
+  const p = document.createElement('p');
+  p.setAttribute('role', 'alert');
+  p.style.cssText = 'padding: 24px; font: 20px/1.4 sans-serif';
+  p.textContent = `Gluesday could not start. Close this page, start Gluesday again, and it goes on where it was. (${text})`;
+  document.getElementById('root')!.replaceChildren(p);
+}
 
 const root = createRoot(document.getElementById('root')!, {
-  // Backstop for an error no error boundary caught (the crash screen itself failed): marks the
-  // session crashed, logs, autosaves, and puts up a plain crash page without React.
-  onUncaughtError: (error, info) => {
-    void handleFatalError(error, { componentStack: info.componentStack }).finally(() => showBareCrashPage(error instanceof Error ? `${error.name}: ${error.message}` : String(error)));
-    showBareCrashPage(error instanceof Error ? `${error.name}: ${error.message}` : String(error));
-  },
-  // Our boundaries (ui/diag) log what they catch; anything else a boundary catches is logged here
-  // (instead of React's console.error, which the log would otherwise record a second time).
-  onCaughtError: (error, info) => {
-    if (import.meta.env.DEV) console.info('[caught by an error boundary]', error);
-    if (isSelfLoggingBoundary(info.errorBoundary)) return;
-    getLogger().write('error', 'render', `An error boundary caught: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`, undefined, {
-      stack: [stackOf(error), info.componentStack?.trim() ? `Component stack:${info.componentStack}` : ''].filter(Boolean).join('\n') || undefined,
-    });
-  },
-  // React's own message is generic ("There was an error while hydrating…"): the real error is its cause
-  onRecoverableError: (error, info) => {
-    const cause = error instanceof Error && error.cause !== undefined ? error.cause : undefined;
-    const line = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
-    getLogger().write('warn', 'render', `React recovered from an error: ${line(error)}${cause !== undefined ? ` (caused by ${line(cause)})` : ''}`, undefined, {
-      stack: [stackOf(cause ?? error), info.componentStack?.trim() ? `Component stack:${info.componentStack}` : ''].filter(Boolean).join('\n') || undefined,
-    });
-  },
+  onUncaughtError: (error, info) => (program ? program.errors.onUncaughtError(error, info) : setTimeout(plainError, 0, error)),
+  onCaughtError: (error, info) => program?.errors.onCaughtError(error, info),
+  onRecoverableError: (error, info) => program?.errors.onRecoverableError(error, info),
 });
-const show = (): void =>
-  root.render(
-    <StrictMode>
-      <AppErrorBoundary>
-        {RayTest ? <Suspense><RayTest /></Suspense> : <App />}
-      </AppErrorBoundary>
-    </StrictMode>,
-  );
-// ("How do you want to start?" or the quick card is the first thing on the screen then: its program first, or an empty page would be. If it does
-// not come, the page says so)
-if (full) show();
-else void QuickApp.load().then(show, show);
+if (useQuickEntry.getState().view === 'ask' && !new URLSearchParams(location.search).has('raytest')) {
+  const theme = rememberedTheme();
+  dress(theme);
+  void dressPapers(theme).catch(() => {}); // (the program asks again)
+  root.render(<StrictMode><FirstPage /></StrictMode>);
+} else {
+  const begin = (): void => void read().then(async (p) => {
+    await p.prepare();
+    root.render(<StrictMode><p.Program /></StrictMode>);
+  }).catch(plainError);
+  // (the frame of the last start is seen first: run at once, the program took the page's time before the browser had painted it, in one start of two)
+  if (document.querySelector('[data-shell]')) painted(begin, 1);
+  else begin();
+}

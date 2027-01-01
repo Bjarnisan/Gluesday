@@ -12782,6 +12782,33 @@ Said on the review page about our 16 cards of the two blind tests.
 - Check: ARM computer, time between pictures, new against before: whole card in view 8 to 16 ms on the packed card (was 114 to 164), 8 on the demo card (was 12 to 13), 8 to 16 on a card with much glue (was 88 to 395); at 100 % 9 to 14 packed (was 237 to 322), 23 to 38 with much glue (was 108 to 133). Known: on a card with few pieces the slowest picture at the start is 34 to 99 ms (was 22 to 78).
 - Evidence: `app/src/render/heldAbove.ts`, `app/src/render/__tests__/heldAbove.test.ts`, `app/src/render/__tests__/heldStrip.test.ts`, `app/tests/perf/heldabove.mjs`. Off for one visit with `?heldabove=0`.
 
+**NFR-205 - What a new browser shows first does not wait for the program behind it** - *Partly met* (the start question is there after 0.08 s in place of 0.22; the card view still needs 1.16 MB packed, our ceiling for a first part is 350 KB) - stated (owner: "well under a second")
+
+- The first page, "How do you want to start?", is read by itself: `main.tsx`, 278 KB (93 packed), of which React is three quarters. The program is `program.tsx`, 3.15 MB (1.16 packed). `index.html` names all its files (`app/firstPlugin.ts`), so they are read side by side, and run once the question has been painted. Whoever presses before that keeps the question until what was chosen can be shown, never an empty page.
+- Nothing moves when the program comes: the question stays the same elements. The row of the card that was open last has its place and its name from the beginning (before, it pushed the two others down by 104 px a moment after the page was there); it takes a press when the program is there.
+- `frame.js`, which puts up the frame of the last start, is asked for first: it waited behind the large files, as a browser fetches six at a time. It lets the program's files come when it is done (their names wait in a `<template>`), and where it put up a frame, when that has been painted. The program's styles are on the page from the beginning, or that frame would stand there without them.
+- Where the time goes. A browser reads a program on other threads before its first line runs, about 33 ms for each MB, and no recording of the page shows it: one file of 3.5 MB kept the first line back until 0.15 s. What is run once (all files): 40 ms, at 4 times slower 164. React putting the page together: 0.145 s, the same with less program.
+- Times, ms, middle of five starts and in brackets the slowest; cloud container with 4 processors, a new profile each, the card's drawing left out (`tests/perf/firstparts.mjs --clock`); "4 x" is with the page's own thread 4 times slower. Before is `cloud/first-second`, both built as people get them:
+
+  | | before | now | before, 4 x | now, 4 x |
+  |---|---|---|---|---|
+  | the start question is there | 216 (225) | 83 (104) | 480 (582) | 250 (290) |
+  | ... and painted | 272 (584) | 160 (168) | 568 (656) | 316 (356) |
+  | ... the card, "All the tools" pressed at once | 1196 (1234) | 1104 (1227) | 2091 (2258) | 2146 (2325) |
+  | empty card, chosen before: the frame | 320 (357) | 305 (320) | 1000 (1072) | 972 (979) |
+  | ... a press on the first menu has opened it | 399 (434) | 376 (391) | 1180 (1292) | 1156 (1204) |
+  | ... the card | 1274 (1356) | 1318 (1348) | 2206 (2546) | 2100 (2177) |
+  | a card with pieces, Restore pressed at once: the frame | 334 (343) | 298 (310) | 954 (995) | 967 (1036) |
+  | ... the card | 2314 (2369) | 2195 (2276) | 3401 (3557) | 3607 (3674) |
+  | second start, empty card: the kept frame is painted | 152 (524) | 192 (480) | 412 (1192) | 420 (1208) |
+  | ... the frame can be used | 312 (318) | 304 (327) | 980 (1023) | 995 (1068) |
+  | ... the card | 593 (666) | 606 (629) | 1626 (1658) | 1604 (1734) |
+
+  Only the start question is clearly sooner. The rest moved by less than it does from run to run.
+- Weak: pressed within 0.3 s of the question on a page that runs 4 times slower, the card came 0.05 to 0.2 s later in most runs. Its programs are handed over sooner, but they are asked about only when the page's frames come calmly (`render/screenShown.ts`), and the page's papers then arrive within that wait. Pressed after 1.5 s there is no difference. Open: whether the kept frame of a second start is painted later (by 40 ms in this table); four processors read, run and paint at once here, and a graphics card does the painting itself.
+- Tried and left out, each under 20 ms. Taking out of the start the properties panel, the right-click menu, the reference library, the log viewer and the crash note (290 KB): 11 ms. Everything that cuts and builds pieces besides (520 KB more): 17 ms. At 4 times slower neither gained anything. Setting the look before React begins, so that the page is not styled twice: nothing at normal speed, 40 ms for the frame at 4 times slower, and the card 80 ms later. No file costs more than 3 ms to run once, but for the work the card needs anyway.
+- The size is held by `tests/budget/first.mjs` (built files, packed and unpacked, and that none is missing in `index.html`) and by `util/__tests__/later.test.tsx` (which files the first page may bring in).
+
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
 - The card is shown as soon as what it is drawn with is there. The table, the kinds of tape and two kinds of glue are waited for only by a card that has them. What is laid before its program is there is kept, shows up by itself, and the corner of the card view says so ("The tape is not ready yet. What you stick on now shows up in a moment.").

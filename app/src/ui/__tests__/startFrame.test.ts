@@ -27,12 +27,16 @@ function start(kept: string | null, page: { items?: Record<string, string>; sear
   const child = { inert: false, marked: false, gone: false };
   const root = { innerHTML: '', firstChild: page.full ? {} : null, appendChild(el: El) { this.innerHTML = el.html; child.inert = !!el.inert; } };
   const items = { ...(page.items ?? CHOSEN), ...(kept === null ? {} : { [FRAME_KEY]: kept }) };
+  const asked: unknown[] = [], frames: (() => void)[] = [];
   const world: Record<string, unknown> = {
+    requestAnimationFrame: (f: () => void) => void frames.push(f),
+    setTimeout: (f: () => void) => f(),
     location: { search: page.search ?? '', hash: page.hash ?? '', href: 'http://127.0.0.1:8765/', origin: 'http://127.0.0.1:8765' },
     innerWidth: page.w ?? 1440, innerHeight: 900, devicePixelRatio: 1,
     document: {
       querySelector: () => ({ getAttribute: () => '/assets/index-abc.js' }),
-      getElementById: () => root,
+      getElementById: (id: string) => (id === 'program' ? { content: 'the files of the program' } : root),
+      head: { appendChild: (x: unknown) => void asked.push(x) },
       documentElement: { setAttribute: () => {} },
       fonts: { add: () => {} },
       importNode: (el: El) => el,
@@ -52,7 +56,7 @@ function start(kept: string | null, page: { items?: Record<string, string>; sear
     world.localStorage = Object.assign(Object.create(kind), items);
   }
   vm.runInNewContext(SCRIPT, world);
-  return { html: root.innerHTML, child };
+  return { html: root.innerHTML, child, asked, painted: () => frames.forEach((f) => f()) };
 }
 
 describe('the frame of the last start', () => {
@@ -61,6 +65,14 @@ describe('the frame of the last start', () => {
     expect(html).toBe('<div class="app"></div>');
     expect(child.inert).toBe(true);
     expect(child.marked).toBe(true);
+  });
+
+  it('the program is asked for when the frame has been painted, and at once where there is none', () => {
+    const second = start(frame());
+    expect(second.asked).toEqual([]);
+    second.painted();
+    expect(second.asked).toEqual(['the files of the program']);
+    for (const other of [start(null), start('{broken'), start(frame(), { search: '?view=full' }), start(frame(), { noStorage: true })]) expect(other.asked).toEqual(['the files of the program']);
   });
 
   it('is not shown for another build, window size, or remembered choice', () => {

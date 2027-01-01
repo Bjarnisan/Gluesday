@@ -22,6 +22,7 @@ import { setClosing, useExit } from './useExit';
 import { DialogHostContext } from './useDialogHost';
 import { thumbFxOf, thumbFxProps, type ThumbFxKey } from './thumbFx';
 import { chipRadius, paperVars } from './paperCraft';
+import { CutoutLetters } from './CutoutLetters';
 
 export { Icon, ICON_NAMES } from './icons';
 export { THUMB_FX, THUMB_KINDS, type ThumbFx, type ThumbFxKey, type ThumbKind } from './thumbFx';
@@ -1136,16 +1137,7 @@ export function DialogCloseButton(props: React.ComponentProps<typeof Button>) {
 // ---------------------------------------------------------------------------
 // Headings
 // ---------------------------------------------------------------------------
-/** The program's name as the UI shows it (the window title is in index.html). */
-export const APP_NAME = 'Gluesday';
-/**
- * Seed of the ransom-letter logo (`<CutoutTitle text={APP_NAME} seed={APP_LOGO_SEED} />`): picked
- * so every letter reads well in all six UI themes at the menu-bar size (19 px, 1x-1.5x screens).
- * Avoided: Permanent Marker "a" (reads "4"), Berkshire Swash "d" (reads "∂"), and an "l" in a
- * slab/wedge-serif or typewriter face (Ultra, Rye, Alfa Slab One, Special Elite, Courier Prime: reads "1").
- * Neighbouring letters also sit on different papers. Re-check all themes if the fonts or papers change.
- */
-export const APP_LOGO_SEED = 186;
+export { APP_LOGO_SEED, APP_NAME } from './CutoutLetters';
 
 /**
  * Heading made of individually cut letters (ransom-note style, themed).
@@ -1166,44 +1158,7 @@ export function CutoutTitle(props: { text: string; size?: number; className?: st
       </span>
     );
   }
-  let li = 0;
-  return (
-    <span className={`pk-cutout-title ${props.className ?? ''}`} style={{ fontSize: props.size }} aria-label={props.text} role="img">
-      {props.text.split(' ').map((word, wi) => (
-        <span key={wi} className="pk-cutout-word">
-          {[...word].map((ch) => {
-            const i = li++;
-            const s = hash32(base, i * 3 + 1);
-            const paper = theme.letterPapers[Math.floor(hash32(base, i * 3 + 2) * theme.letterPapers.length)];
-            const font = theme.letterFonts[Math.floor(hash32(base, i * 3 + 3) * theme.letterFonts.length)];
-            const rotDeg = (s - 0.5) * 11;
-            const dy = (hash32(base, i * 7 + 5) - 0.5) * 0.12;
-            const scale = 0.9 + hash32(base, i * 5 + 4) * 0.22;
-            return (
-              <span
-                key={i}
-                className="pk-cutout-letter"
-                aria-hidden
-                style={
-                  {
-                    ['--rot' as string]: `${rotDeg.toFixed(1)}deg`,
-                    ['--dy' as string]: `${dy.toFixed(3)}em`,
-                    ['--lp' as string]: paper.bg,
-                    ['--li' as string]: paper.ink,
-                    ['--chip-clip' as string]: chipPolygon(strHash(props.text) + i * 13, 2.2),
-                    fontFamily: `'${font}', var(--ui-font-title)`,
-                    fontSize: `${scale.toFixed(2)}em`,
-                  } as React.CSSProperties
-                }
-              >
-                {ch}
-              </span>
-            );
-          })}
-        </span>
-      ))}
-    </span>
-  );
+  return <CutoutLetters text={props.text} theme={theme} size={props.size} className={props.className} seed={props.seed} />;
 }
 
 export function Spinner(props: { label?: string }) {

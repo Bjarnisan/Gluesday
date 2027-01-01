@@ -5,7 +5,7 @@
  * It is the frame of an EMPTY start only, never a card: taken before anything was touched, without the card view's contents, and kept in
  * this browser alone. It is shown only when the build, the window's size and every remembered choice are the same as when it was taken.
  */
-import { useQuickEntry } from '../quick/entry';
+import { useQuickEntry } from '../quick/view';
 import { useStore } from '../state/store';
 import { aiSummary } from './menus/menuStore';
 

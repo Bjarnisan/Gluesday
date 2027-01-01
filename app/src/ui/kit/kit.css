@@ -895,42 +895,6 @@ html[data-theme='newsprint'] .pk-chip {
 }
 
 /* ------------------------------------------------------------------ headings */
-.pk-cutout-title {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.05em 0.32em;
-  font-size: 28px;
-  line-height: 1;
-  font-family: var(--ui-font-title);
-}
-.pk-cutout-word {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.04em;
-  white-space: nowrap;
-}
-.pk-cutout-letter {
-  position: relative;
-  isolation: isolate;
-  display: inline-block;
-  color: var(--li);
-  padding: 0.13em 0.13em 0.07em;
-  min-width: 0.5em;
-  text-align: center;
-  transform: translateY(var(--dy)) rotate(var(--rot));
-  filter: drop-shadow(0 1px 0.5px rgba(0, 0, 0, 0.38)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.18));
-}
-.pk-cutout-letter::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: var(--chip-clip);
-  background-color: var(--lp);
-  background-image: var(--chip-light), var(--tex-chip);
-  background-size: 100% 100%, 256px 256px;
-}
 .pk-cutout-strip {
   position: relative;
   isolation: isolate;

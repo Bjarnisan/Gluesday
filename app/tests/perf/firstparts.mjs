@@ -2,7 +2,7 @@
 /**
  * What the first start of a new browser is made of, up to the card on screen and the first click that works.
  *
- *   node tests/perf/firstparts.mjs --base http://127.0.0.1:8766 --why <dist dir> [--card empty,demo,question] [--reps 5] [--draw] [--again] [--cpu 1] [--functions 20]
+ *   node tests/perf/firstparts.mjs --base http://127.0.0.1:8766 --why <dist dir> [--card empty,demo,question] [--reps 5] [--draw] [--again] [--cpu 1] [--functions 20] [--folders 20] [--clock]
  *                                  [--soft: without a graphics card] [--exe <a Chromium in place of Edge>] [--helper: the address is the helper's own] [--json out.json]
  *
  * --base: a build with source maps (`vite build --mode testbuild`), --why its folder. A browser profile of its own for every start. demo: the sample card, as
@@ -13,6 +13,10 @@
  *
  * --again: the second start of a profile instead, the browser ended in between: then nothing waits for the page's first painting, and what begins too
  * early gets in the way of the frame.
+ *
+ * --clock: only the moments, without the recording that the rest is made of (it costs 20 to 50 ms itself): the middle and, in brackets, the slowest start.
+ * --folders: which folders of the program are read before the frame: KB, ms to read them (of a file, by the share of the folder in it) and ms to run them once.
+ * The last is only told apart in a build that is not packed (`--minify false`): packed, a file is one long line.
  *
  * Moments, ms from the opening of the address (middle of --reps):
  *   files     the last of the program's own files is there         run     the first line of the program runs
@@ -28,7 +32,7 @@ import path from 'node:path';
 import { decodeMappings } from '../../scripts/symbolicate.mjs';
 
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(`--${k}`);
-const BASE = String(opt('base', 'http://127.0.0.1:8766')).replace(/\/$/, ''), WHY = opt('why', ''), EXE = opt('exe', ''), REPS = +opt('reps', 5), CARDS = opt('card', 'empty,demo').split(','), CPU = +opt('cpu', 1), FUNCS = +opt('functions', 0);
+const BASE = String(opt('base', 'http://127.0.0.1:8766')).replace(/\/$/, ''), WHY = opt('why', ''), EXE = opt('exe', ''), REPS = +opt('reps', 5), CARDS = opt('card', 'empty,demo').split(','), CPU = +opt('cpu', 1), FUNCS = +opt('functions', 0), FOLDERS = +opt('folders', 0), CLOCK = has('clock');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), median = (v) => { const s = v.filter((x) => typeof x === 'number' && Number.isFinite(x)).sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
 
 const KINDS = [
@@ -94,6 +98,22 @@ function place(c) {
   return { file: (m.sources[seg[i + 1]] ?? '?').replace(/^.*?(?=(src|node_modules)\/)/, ''), fn: m.names[seg[i + 4]] ?? (c.functionName || '(top)'), line: seg[i + 2] + 1 };
 }
 
+const folder = (file) => (/node_modules/.test(file) ? file.replace(/^.*node_modules\/((@[^/]+\/)?[^/]+).*$/, '$1') : /^src\//.test(file) ? file.split('/').slice(0, 2).join('/').replace(/\/[^/]*\.\w+$/, '') : '(other)');
+const shares = new Map();
+/** How many characters of a built file come from which folder. */
+function shareOf(f) {
+  if (shares.has(f)) return shares.get(f);
+  const by = new Map(), js = path.join(WHY, 'assets', f);
+  place({ url: `http://x/${f}`, lineNumber: 0, columnNumber: 0 });
+  const m = maps.get(f);
+  if (m && existsSync(js)) readFileSync(js, 'utf8').split('\n').forEach((text, i) => {
+    const seg = m.lines[i] ?? [];
+    for (let k = 0; k < seg.length; k += 5) { const d = folder((m.sources[seg[k + 1]] ?? '?').replace(/^.*?(?=(src|node_modules)\/)/, '')); by.set(d, (by.get(d) ?? 0) + (k + 5 < seg.length ? seg[k + 5] : text.length) - seg[k]); }
+  });
+  shares.set(f, by);
+  return by;
+}
+
 async function start(kind) {
   const dir = mkdtempSync(path.join(tmpdir(), 'gluesday-parts-')), card = kind === 'empty' ? {} : kind === 'question' ? { ask: true } : sample();
   const args = has('soft') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-proxy-server'] : ['--ignore-gpu-blocklist', '--no-proxy-server'];
@@ -114,11 +134,12 @@ async function start(kind) {
     if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
     cdp.on('Tracing.dataCollected', (d) => events.push(...d.value));
     await sleep(500);
-    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'v8', 'v8.gc', 'disabled-by-default-v8.compile', 'toplevel', 'blink.user_timing'], recordMode: 'recordContinuously', traceBufferSizeInKb: 200000 } });
-    await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 }); await cdp.send('Profiler.start');
+    if (!CLOCK) await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'v8', 'v8.gc', 'disabled-by-default-v8.compile', 'toplevel', 'blink.user_timing'], recordMode: 'recordContinuously', traceBufferSizeInKb: 200000 } });
+    if (!CLOCK) await cdp.send('Profiler.enable'), await cdp.send('Profiler.setSamplingInterval', { interval: 250 }), await cdp.send('Profiler.start');
     await p.goto(BASE, { waitUntil: 'commit' });
     await p.waitForFunction((r) => { const P = window.__parts; return P?.m.card && P.m.app && (r || P.m.click); }, kind === 'demo', { polling: 50 });
-    const r = await p.evaluate(() => { performance.mark('parts-zero'); return { m: window.__parts.m, now: performance.getEntriesByName('parts-zero')[0].startTime, files: performance.getEntriesByType('resource').filter((e) => /\/assets\/[^?]*\.(js|css)$/.test(e.name) && !/orker/.test(e.name)).map((e) => ({ end: e.responseEnd, size: e.decodedBodySize, at: e.startTime })), html: performance.getEntriesByType('navigation')[0].responseEnd }; });
+    const r = await p.evaluate(() => { performance.mark('parts-zero'); return { m: window.__parts.m, now: performance.getEntriesByName('parts-zero')[0].startTime, files: performance.getEntriesByType('resource').filter((e) => /\/assets\/[^?]*\.(js|css)$/.test(e.name) && !/orker/.test(e.name)).map((e) => ({ end: e.responseEnd, size: e.decodedBodySize, at: e.startTime, name: e.name.split('/').pop() })), html: performance.getEntriesByType('navigation')[0].responseEnd }; });
+    if (CLOCK) { await c.close(); const { card, app, paint, pressed, click } = r.m, files = r.files.filter((f) => f.at < app); return { m: { app, paint, pressed, card, click }, size: files.reduce((n, f) => n + f.size, 0), count: files.length, parts: { app: {}, card: {} }, self: new Map(), folders: new Map() }; }
     const { profile } = await cdp.send('Profiler.stop'), done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
     await cdp.send('Tracing.end'); await done; await c.close();
     return digest(r, profile, events);
@@ -133,6 +154,21 @@ function digest(r, profile, events) {
   for (const n of nodes.values()) for (const k of n.children ?? []) nodes.get(k).up = n;
   const { app, card } = r.m, parts = { app: {}, card: {} }, self = new Map(), files = r.files.filter((f) => f.at < app), run = Math.min(...runs.filter((e) => e.d > 1).map((e) => e.t));
   const inside = (list, t) => list.findLast((e) => t >= e.t && t < e.t + e.d);
+  const folders = new Map(), add = (d, i, n) => { const e = folders.get(d) ?? [0, 0, 0]; e[i] += n; folders.set(d, e); };
+  if (FOLDERS) {
+    const names = new Set(files.map((f) => f.name));
+    for (const f of names) for (const [d, n] of shareOf(f)) add(d, 0, n / 1024);
+    for (const e of events) {
+      const f = own(e) && e.ph === 'X' && e.name === 'v8.compileModule' && path.basename(String(e.args?.fileName ?? '').split('?')[0]), by = f && names.has(f) ? shareOf(f) : null, all = by ? [...by.values()].reduce((a, b) => a + b, 0) : 0;
+      if (all) for (const [d, n] of by) add(d, 1, (e.dur / 1000) * (n / all));
+    }
+    for (const n of nodes.values()) for (const tick of n.positionTicks ?? []) {
+      let top = n; while (top.up?.file) top = top.up;
+      const first = n === top ? place({ ...n.callFrame, lineNumber: tick.line - 1, columnNumber: 1e9 }) : null;
+      let low = n; while (low.up && low.up !== top) low = low.up;
+      if (top.fn === '(top)' && !/react-dom/.test(low.file)) add(folder(first?.file ?? low.file), 2, tick.ticks * 0.25);
+    }
+  }
   let t = profile.startTime;
   profile.samples.forEach((id, i) => {
     t += profile.timeDeltas[i];
@@ -153,7 +189,7 @@ function digest(r, profile, events) {
     part[kind] = (part[kind] ?? 0) + ms;
     const name = `${n.fn} ${n.file}${n.line ? `:${n.line}` : ''}`; self.set(name, (self.get(name) ?? 0) + (kind === 'idle' ? 0 : ms));
   });
-  return { m: { html: r.html, files: Math.max(...files.map((f) => f.end)), run, app, paint: r.m.paint, pressed: r.m.pressed, card, click: r.m.click }, size: files.reduce((n, f) => n + f.size, 0), count: files.length, parts, self };
+  return { m: { html: r.html, files: Math.max(...files.map((f) => f.end)), run, app, paint: r.m.paint, pressed: r.m.pressed, card, click: r.m.click }, size: files.reduce((n, f) => n + f.size, 0), count: files.length, parts, self, folders };
 }
 
 const all = {};
@@ -161,12 +197,17 @@ console.log(`${BASE}${has('soft') ? ', without a graphics card' : ''}${has('draw
 for (const kind of CARDS) {
   const rows = []; for (let i = 0; i < REPS; i++) rows.push(await start(kind));
   const m = Object.fromEntries(Object.keys(rows[0].m).map((k) => [k, median(rows.map((r) => r.m[k]))]));
-  console.log(`\n${kind} card: ${Object.entries(m).filter(([, v]) => v !== null).map(([k, v]) => `${k} ${Math.round(v)}`).join('   ')}   (${rows[0].count} files, ${Math.round(rows[0].size / 1024)} KB read before the frame; card ${rows.map((r) => Math.round(r.m.card)).join(', ')})`);
+  console.log(`\n${kind} card: ${Object.entries(m).filter(([, v]) => v !== null).map(([k, v]) => `${k} ${Math.round(v)}${CLOCK ? ` (${Math.round(Math.max(...rows.map((r) => r.m[k] ?? 0)))})` : ''}`).join('   ')}   (${rows[0].count} files, ${Math.round(rows[0].size / 1024)} KB read before the frame; card ${rows.map((r) => Math.round(r.m.card)).join(', ')})`);
   const kinds = [...new Set(rows.flatMap((r) => [...Object.keys(r.parts.app), ...Object.keys(r.parts.card)]))], mid = (part, k) => median(rows.map((r) => r.parts[part][k] ?? 0));
   const sum = (k) => mid('app', k) + mid('card', k), total = m.card;
-  console.log(`${'until'.padEnd(28)}${'app'.padStart(8)}${'card'.padStart(8)}${'share'.padStart(8)}`);
+  if (!CLOCK) console.log(`${'until'.padEnd(28)}${'app'.padStart(8)}${'card'.padStart(8)}${'share'.padStart(8)}`);
   for (const k of kinds.sort((a, b) => sum(b) - sum(a))) if (sum(k) >= 1) console.log(`${k.padEnd(28)}${String(Math.round(mid('app', k))).padStart(8)}${String(Math.round(mid('card', k))).padStart(8)}${`${Math.round((100 * sum(k)) / total)} %`.padStart(8)}`);
   if (FUNCS) { const s = new Map(); for (const r of rows) for (const [k, v] of r.self) s.set(k, (s.get(k) ?? 0) + v / rows.length); for (const [k, v] of [...s].sort((a, b) => b[1] - a[1]).slice(0, FUNCS)) console.log(`   ${v.toFixed(1).padStart(6)} ${k}`); }
+  if (FOLDERS) {
+    const mid3 = (d) => [0, 1, 2].map((i) => median(rows.map((r) => r.folders.get(d)?.[i] ?? 0))), list = [...new Set(rows.flatMap((r) => [...r.folders.keys()]))].map((d) => [d, mid3(d)]);
+    console.log(`${'folder'.padEnd(28)}${'KB'.padStart(8)}${'read ms'.padStart(9)}${'run ms'.padStart(8)}`);
+    for (const [d, v] of [...list.sort((a, b) => b[1][1] + b[1][2] - a[1][1] - a[1][2]).slice(0, FOLDERS), ['all', list.reduce((a, [, v]) => a.map((x, i) => x + v[i]), [0, 0, 0])]]) console.log(`${d.padEnd(28)}${v[0].toFixed(0).padStart(8)}${v[1].toFixed(1).padStart(9)}${v[2].toFixed(1).padStart(8)}`);
+  }
   all[kind] = { m, parts: Object.fromEntries(kinds.map((k) => [k, [mid('app', k), mid('card', k)]])) };
 }
 if (opt('json')) writeFileSync(opt('json'), JSON.stringify(all, null, 1));

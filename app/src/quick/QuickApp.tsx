@@ -4,20 +4,20 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { getAssetUrl } from '../assets/assetStore';
-import { startEarly, takeCanvas } from '../engine/early';
+import { takeCanvas } from '../engine/early';
 import { engine } from '../engine/Engine';
 import type { LevelId } from '../model/compositionRecipes';
 import { STOCK } from '../model/occasions';
 import type { Project } from '../model/types';
 import { isImageFile, isProjectFile } from '../project/photos';
-import { openLastCard, startNew, useLastCard } from '../project/lastCardQuestion';
+import { startNew, useLastCard } from '../project/lastCardQuestion';
 import { sameCard, useStore } from '../state/store';
 import { APP_LOGO_SEED, APP_NAME, Button, CutoutTitle, StickyNote } from '../ui/kit';
 import { confirmBox, toast } from '../ui/project/overlays';
-import { aboutLastCard, LastCardPicture, LastCardQuestion, useLastCardCheck } from '../ui/viewport/LastCardQuestion';
+import { LastCardQuestion } from '../ui/viewport/LastCardQuestion';
 import { anotherColour, anotherOne, anotherShape, change, changeOccasion, greetingLang, partOf, replaceCard, setAskFirst, startCard, takeOff, withoutPlaces, wordsFor } from './actions';
 import { MOST_PHOTOS, type QuickPhoto } from './composeCard';
-import { openInFull, setStartView, useQuickEntry } from './entry';
+import { openInFull, setStartView, useQuickEntry } from './view';
 import { MOST_LETTERS, photoIndex, photoOnPaper, photosOf, quickOf } from './meta';
 import { FIXED } from './motifs';
 import { splitWords } from './noteText';
@@ -62,11 +62,6 @@ const viewCanvas = (): HTMLCanvasElement => {
   return c;
 };
 
-export function QuickApp() {
-  const view = useQuickEntry((s) => s.view);
-  return view === 'ask' ? <AskStart /> : <Quick />;
-}
-
 function Top(props: { children?: ReactNode }) {
   return (
     <header className="q-top">
@@ -77,52 +72,7 @@ function Top(props: { children?: ReactNode }) {
 }
 const Link = (props: { onClick: () => void; children: ReactNode; disabled?: boolean }) => <button type="button" className="q-link" disabled={props.disabled} onClick={props.onClick}>{props.children}</button>;
 
-function AskStart() {
-  const last = useLastCard((s) => s.ask);
-  useLastCardCheck(!!last);
-  // (when the question has been painted: that comes first)
-  useEffect(() => {
-    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { frame = 0; startEarly(); }); });
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  // a card was opened here (the last one, or a file dropped on the page): shown in the view that can
-  const loaded = useStore((s) => s.loaded);
-  useEffect(() => {
-    if (loaded.kind !== 'new') useQuickEntry.setState({ view: quickOf(useStore.getState().project) ? 'quick' : 'full' });
-  }, [loaded]);
-  const choice = (view: 'quick' | 'full', title: string, about: string, picture: ReactNode) => (
-    <button type="button" className="q-start" onClick={() => { startNew(); setStartView(view); }}>
-      <span className="q-start-picture" aria-hidden>{picture}</span>
-      <strong>{title}</strong>
-      <span>{about}</span>
-    </button>
-  );
-  const img = (theme: string, level: LevelId) => <img src={tile(theme, level) ?? undefined} alt="" />;
-  return (
-    <div className="quick q-ask">
-      <Top />
-      <main>
-        <h1 className="q-title">{T.askTitle}</h1>
-        <div className="q-starts">
-          {last && (
-            <button type="button" className="q-start q-last" onClick={() => void openLastCard()}>
-              <span className="q-start-picture" aria-hidden><LastCardPicture src={last.picture} /></span>
-              <strong>{T.askLast}</strong>
-              <span>{last.card.name}</span>
-              <span>{last.opening ? T.askLastOpening : last.card.kind === 'file' ? T.askLastFile : aboutLastCard(last.card)}</span>
-            </button>
-          )}
-          {choice('quick', T.askQuick, T.askQuickAbout, <>{img('birthday', 'weekend')}</>)}
-          {choice('full', T.askFull, T.askFullAbout, <>{img('wedding', 'god')}{img('christmas', 'master')}{img('new-baby', 'daycare')}</>)}
-        </div>
-        {last && <p className="q-under"><Link onClick={() => useStore.getState().openDialog('open-project')}>{T.askCards}</Link></p>}
-        <p className="q-under">{T.askLater}</p>
-      </main>
-    </div>
-  );
-}
-
-function Quick() {
+export function QuickApp() {
   const project = useStore((s) => s.project);
   const loaded = useStore((s) => s.loaded);
   const canUndo = useStore((s) => s.past.length > 0);

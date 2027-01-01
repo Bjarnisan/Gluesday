@@ -30,9 +30,9 @@ describe('a part that comes later', () => {
 
 describe('what the first picture needs', () => {
   const files = import.meta.glob(['/src/**/*.{ts,tsx}', '!/src/**/__tests__/**', '!/src/**/*.test.*'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-  /** Every file that is read before the program runs: from main.tsx along each import that is not only of types and not asked for later. */
-  function atStart(): Map<string, string> {
-    const by = new Map([['/src/main.tsx', '']]), line = ['/src/main.tsx'];
+  /** Every file that is read before this one runs: along each import that is not only of types and not asked for later. */
+  function neededBy(start: string): Map<string, string> {
+    const by = new Map([[start, '']]), line = [start];
     const find = (from: string, to: string): string | undefined => {
       const at = new URL(to, `file://${from}`).pathname;
       return [at, `${at}.ts`, `${at}.tsx`, `${at}/index.ts`, `${at}/index.tsx`].find((f) => f in files);
@@ -45,8 +45,18 @@ describe('what the first picture needs', () => {
       }
     return by;
   }
+  const roadIn = (by: Map<string, string>) => (f: string): string => { const r = [f]; while (by.get(r[0])) r.unshift(by.get(r[0])!); return r.join(' > '); };
+
+  // (the size of the built files: tests/budget/first.mjs)
+  it('the first page of a new browser is read without the card, the store, the kit or the drawing', () => {
+    const by = neededBy('/src/main.tsx'), road = roadIn(by);
+    expect(by.has('/src/quick/AskPage.tsx')).toBe(true);
+    const small = /^\/src\/(main\.tsx|diag\/(boot|install|log|session|startMark|buildInfo)\.ts|fonts\/loadFonts\.ts|quick\/(AskPage\.tsx|view\.ts|text\.ts)|project\/lastCard\.ts|model\/skill\.ts|ui\/theme\/(dress|textures|themes)\.ts|ui\/kit\/(CutoutLetters\.tsx|paperGeometry\.ts))$/;
+    expect([...by.keys()].filter((f) => !small.test(f)).map(road)).toEqual([]);
+  });
+
   it('does not bring in the windows, the closed panes, what leaves and arrives, or the 3D scene', () => {
-    const by = atStart(), road = (f: string): string => { const r = [f]; while (by.get(r[0])) r.unshift(by.get(r[0])!); return r.join(' > '); };
+    const by = neededBy('/src/program.tsx'), road = roadIn(by);
     expect(by.size).toBeGreaterThan(500);
     const late = ['/src/ui/dialogs/NewProjectDialog.tsx', '/src/ui/dialogs/ExportDialog.tsx', '/src/ui/dialogs/AboutDialog.tsx', '/src/ui/ai/CuttingMat.tsx', '/src/ui/ai/GenerateDialog.tsx', '/src/ui/project/OpenProjectDialog.tsx', '/src/ui/panels/StylePanel.tsx', '/src/ui/panels/scene/ScenePanel.tsx', '/src/ui/panels/HistoryPanel.tsx', '/src/ui/ai/AssetsPanel.tsx', '/src/ui/references/ReferencesPanel.tsx', '/src/fx/overlay/DeleteFx.tsx', '/src/three/scene3d/build.ts', '/src/ui/pages/card3d/cardView.ts', '/src/raytrace/RayRenderer.ts'];
     for (const f of late) {

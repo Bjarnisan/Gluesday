@@ -260,7 +260,7 @@ async function start(dir, kind, card, measure, film) {
   const r = await page.evaluate(() => {
     const P = window.__start, nav = performance.getEntriesByType('navigation')[0];
     const js = performance.getEntriesByType('resource').filter((e) => /\/assets\/.*\.js/.test(e.name));
-    return { ...P.m, ...P.verdict(), html: Math.round(nav.responseEnd), js: Math.round(Math.max(...js.filter((e) => /main-|start-/.test(e.name)).map((e) => e.responseEnd))), stops: P.stops, log: P.log, origin: performance.timeOrigin, files: performance.getEntriesByType('resource').length };
+    return { ...P.m, ...P.verdict(), html: Math.round(nav.responseEnd), js: Math.round(Math.max(...js.filter((e) => /main-|start-|program-/.test(e.name)).map((e) => e.responseEnd))), stops: P.stops, log: P.log, origin: performance.timeOrigin, files: performance.getEntriesByType('resource').length };
   });
   r.card = r.live;
   let why = null;
