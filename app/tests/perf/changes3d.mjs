@@ -2,6 +2,9 @@
 /**
  * How long 3D paper holds the page when a lot of the card changes at once: crumpled, smoothed, another edge, skill or style, undo, redo, paste, a page
  * turned, a card opened, burnt. On a card with ten large pieces, a crumpled one and the packed one (tests/zoom/cards.mjs).
+ * --heap <names of changes, or all>: after those, who holds the arrays of the page (tests/budget/heapBook.mjs).
+ * --memory yes: after each change, when what nobody needs is gone: the page's own memory, the shapes and pictures three.js and the films have on the
+ * graphics card, and the whole browser (Linux). Over a long series none of them should grow.
  * --what piece: one piece instead, moved, turned, in another colour, cut by another hand, and each taken back; "its own": when that piece was in the picture
  * as it now is (moved by hand it is there all the time). --layer: which one (packed: k10 is a large photo low down, q45 a small shape half way up).
  *   node tests/perf/changes3d.mjs --base <url> [--what card|piece] [--layer id] [--cards ten,creased,packed] [--only skill,undo,...] [--draw yes] [--parts 6] [--chrome <path of a browser>]
@@ -9,12 +12,24 @@
  * counted, which a computer without a graphics card can do too. "until": when all of the new card was in the picture. --parts n: what the longest stops did.
  */
 import { chromium } from 'playwright-core';
+import { readFileSync } from 'node:fs';
+import { snapshot } from '../budget/heapBook.mjs';
 import { dress } from '../zoom/cards.mjs';
 
 const flag = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const BASE = String(flag('base', 'http://127.0.0.1:5173')).replace(/\/$/, ''), chrome = flag('chrome', ''), parts = Number(flag('parts', 0)), only = flag('only', '').split(',').filter(Boolean);
 
 const browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader'], ...(chrome ? { executablePath: chrome } : { channel: 'msedge' }) });
+
+/** What the processes of this browser hold together (PSS, MB), where the system says so. */
+function browserMb() {
+  try {
+    const of = (pid) => readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(' ').filter(Boolean).flatMap((c) => [c, ...of(c)]);
+    const by = of(process.pid).map((p) => { try { return [(/type=([\w-]+)/.exec(readFileSync(`/proc/${p}/cmdline`, 'utf8')) ?? [0, 'browser'])[1], Number(/Pss:\s+(\d+)/.exec(readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))[1]) / 1024]; } catch { return ['', 0]; } });
+    const sum = (k) => Math.round(by.filter(([t]) => k.includes(t)).reduce((n, [, v]) => n + v, 0));
+    return `; browser: page ${sum(['renderer'])}, graphics ${sum(['gpu-process'])}, rest ${sum(['browser', 'utility', 'zygote'])} MB`;
+  } catch { return ''; }
+}
 
 /** What is done, in the page. Each begins from the card as the one before left it. */
 const CHANGES = {
@@ -118,6 +133,16 @@ for (const card of flag('cards', 'ten,creased,packed').split(',')) {
     const own = what === PIECE ? await page.evaluate(() => window.__itself.then((t) => Math.round(t - (window.__stops.let ?? window.__stops.t0)))) : null;
     const all = (await page.evaluate(() => window.__stops.all)).sort((a, b) => b[1] - a[1]), ms = all.map((q) => Math.round(q[1]));
     console.log(`${card.padEnd(8)} ${name.padEnd(14)} longest ${String(ms[0] ?? 0).padStart(5)} ms, next ${ms.slice(1, 4).join(', ').padEnd(16)} over 50: ${ms.filter((v) => v > 50).length}, together ${ms.filter((v) => v > 50).reduce((a, v) => a + v, 0)} ms; until ${typeof until === 'number' ? `${Math.round(until)} ms` : until}${own === null ? '' : `; its own ${own} ms`}`);
+    if (flag('memory', 'no') !== 'no') {
+      await cdp.send('HeapProfiler.collectGarbage');
+      const { usedSize, backingStorageSize = 0 } = await cdp.send('Runtime.getHeapUsage'), gpu = await page.evaluate(() => { const r = window.__engine.renderer, { geometries, textures } = r.three?.info.memory ?? {}; return { geometries, textures, films: Math.round(((r.decals?.bytes ?? 0) + (r.flats?.bytes ?? 0)) / 1048576) }; });
+      console.log(`      page ${Math.round(usedSize / 1048576)} + ${Math.round(backingStorageSize / 1048576)} MB, ${gpu.geometries} shapes, ${gpu.textures} pictures, films ${gpu.films} MB${browserMb()}`);
+    }
+    if (flag('heap', '').split(',').includes(name) || flag('heap', '') === 'all') {
+      const { table, all: bytes, ways } = await snapshot(cdp, 30), mb = (v) => (v / 1e6).toFixed(0).padStart(6);
+      console.log(`      arrays ${mb(bytes)} MB: ${table.filter(([, v]) => v > 5e6).sort((a, b) => b[1] - a[1]).map(([w, v]) => `${w} ${(v / 1e6).toFixed(0)}`).join('; ')}`);
+      for (const [w, [v, n]] of ways) console.log(`      ${mb(v)} MB ${String(n).padStart(5)}  ${w.slice(-230)}`);
+    }
     if (parts) {
       const { profile } = await cdp.send('Profiler.stop'), by = new Map(profile.nodes.map((q) => [q.id, q])), up = new Map(), clock = await page.evaluate(() => performance.timeOrigin), zero = profile.startTime / 1000;
       for (const q of profile.nodes) for (const c of q.children ?? []) up.set(c, q.id);

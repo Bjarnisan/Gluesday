@@ -11,7 +11,7 @@ import { memo } from 'react';
 import { Icon } from '../kit';
 import { renameGroup, toggleGroupLocked, toggleGroupVisible } from '../../state/groupOps';
 import type { VisibleRow } from '../../state/groupUi';
-import { Cell, FarRow, RowButton, RowName, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
+import { Cell, FarRow, RowButton, RowName, samePlaced, TreeRow, type RowDrop, type TreeHandlers } from './treeCells';
 import type { PickState, TreeKeyAction } from './treeKeys';
 import { useToolPrefs } from './toolPrefs';
 import { caretTitle, eyeAriaLabel, eyeTitle, groupRowTitle, lockAriaLabel, lockTitle, nickText, rowAriaLabel } from './treeWords';
@@ -48,9 +48,15 @@ const labelOf = (row: VisibleRow): string =>
     someLocked: row.lockedInside > 0,
   });
 
+const GROUP_THUMB = (
+  <span className="lp-thumb lp-thumb-group" aria-hidden>
+    <Icon name="group" size={28} />
+  </span>
+);
+
 export const GroupRow = memo(function GroupRow(props: GroupRowProps) {
-  return props.whole ? <WholeGroupRow {...props} /> : <FarRow row={props.row} name={props.row.name} label={labelOf(props.row)} pick={props.pick} />;
-});
+  return props.whole ? <WholeGroupRow {...props} /> : <FarRow row={props.row} name={props.row.name} label={labelOf(props.row)} pick={props.pick} thumb={GROUP_THUMB} />;
+}, (a, b) => samePlaced(a.row, b.row) && (['pick', 'renaming', 'tabbable', 'drop', 'hiddenBy', 'lockedBy', 'handlers', 'whole'] as const).every((k) => a[k] === b[k]));
 
 function WholeGroupRow(props: GroupRowProps) {
   const { row, pick } = props;
@@ -106,9 +112,7 @@ function WholeGroupRow(props: GroupRowProps) {
           onClick={() => props.handlers.toggleOpen(row.id)}
         />
       </Cell>
-      <span className="lp-thumb lp-thumb-group" aria-hidden>
-        <Icon name="group" size={28} />
-      </span>
+      {GROUP_THUMB}
       <RowName
         id={row.id}
         text={row.name}

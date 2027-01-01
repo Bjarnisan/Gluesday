@@ -7,6 +7,7 @@ import type { Decal3D } from './decals';
 import { litBy } from './litMaterial';
 import { casterFor, FILM_AT, glowFor, sharpUniforms, type FaceColour, type Look } from './look';
 import { inkMaterial, inkTextures, type InkTextures } from './inks';
+import type { ProgramShelf } from './programShelf';
 import { park, solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
 import { flawless, sheetNature } from '../../sheet/nature';
@@ -32,6 +33,9 @@ export interface Held {
   key: string;
   shapes: Map<string, Shape>;
 }
+
+/** What is kept ready beside papers: the shape of a film, and a solid. */
+const FILM = 'film', SOLID = 'solid';
 
 function geometryOf(s: Sheet3D): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -203,20 +207,31 @@ export class SheetSet {
   }
 
   /** Papers of a card that is on its way, made before it is shown (ahead): shape and look, by sheet. */
-  private spare = new Map<string, { key: string; meshVersion: string; mesh: Entry['mesh']; look: Look; own: { geometry: boolean; look: boolean } }>();
+  private spare = new Map<string, { key: string; meshVersion: string; mesh: Entry['mesh']; /** null: a film's, which is not painted here */ look: Look | null; own: { geometry: boolean; look: boolean } }>();
   /** What sync() will ask for: the name of a paper's look. */
   private keyOf(s: Sheet3D, card: Project | null, { ridges }: Scene3D): string {
     return `${s.materialVersion} ${card ? `${card.id} ${flawless(card)}` : ''} ${card?.finish.paperTexture ?? 1}${s.ridged ? ' folds' : ridges ? ' no folds' : ''}`;
   }
-  /** Makes what the papers of `scene` will need and the picture does not have yet, one sheet a step. Nothing in the picture changes. Films come later. */
+  /** Makes what `scene` will need and the picture does not have yet, one sheet or solid a step; of a film only its shape. Nothing in the picture changes. */
   *ahead(scene: Scene3D, card: Project | null): Generator<void, THREE.Mesh[]> {
     this.dropSpare();
     for (const s of scene.sheets) {
-      if (s.material.decal) continue;
+      if (s.material.decal) {
+        if (this.entries.get(s.id)?.meshVersion === s.meshVersion) continue;
+        this.spare.set(s.id, { key: FILM, meshVersion: s.meshVersion, mesh: new THREE.Mesh(geometryOf(s), this.blocks) as unknown as Entry['mesh'], look: null, own: { geometry: true, look: false } });
+        yield;
+        continue;
+      }
       const e = this.entries.get(s.id), key = this.keyOf(s, card, scene), shape = !!e && e.meshVersion === s.meshVersion, seen = !!e && e.key === key;
       if (shape && seen) continue;
       const look = seen ? e.look : paperLook(s, this.pass, card, scene.ridges ? this.ridge : null), mesh: Entry['mesh'] = new THREE.Mesh(shape ? (e.home ?? e.mesh.geometry) : geometryOf(s), look.materials.map((m) => litBy(m, this.u)));
       this.spare.set(s.id, { key, meshVersion: s.meshVersion, mesh, look, own: { geometry: !shape, look: !seen } });
+      yield;
+    }
+    for (const s of scene.solids) {
+      if (this.entries.get(s.id)?.meshVersion === s.meshVersion) continue;
+      const look = solidLook(s, this.pass), mesh: Entry['mesh'] = new THREE.Mesh(solidGeometry(s), look.materials.map((m) => litBy(m, this.u)));
+      this.spare.set(s.id, { key: SOLID, meshVersion: s.meshVersion, mesh, look, own: { geometry: true, look: true } });
       yield;
     }
     return [...this.spare.values()].map((q) => q.mesh);
@@ -225,7 +240,7 @@ export class SheetSet {
   dropSpare(): void {
     for (const q of this.spare.values()) {
       if (q.own.geometry) q.mesh.geometry.dispose();
-      if (q.own.look) this.freeLook(q.look);
+      if (q.own.look && q.look) this.freeLook(q.look);
     }
     this.spare.clear();
   }
@@ -267,10 +282,10 @@ export class SheetSet {
       let e = this.entries.get(sheet.id);
       if (!e || e.key !== key || e.meshVersion !== sheet.meshVersion) {
         changed = true;
-        const made = this.spare.get(sheet.id), ready = made && !film && made.key === key && made.meshVersion === sheet.meshVersion && (made.own.look || e?.look === made.look) && (made.own.geometry || (e?.home ?? e?.mesh.geometry) === made.mesh.geometry) ? made : null;
-        if (ready) this.spare.delete(sheet.id);
-        const geometry = ready ? ready.mesh.geometry : e && e.meshVersion === sheet.meshVersion ? e.mesh.geometry : geometryOf(sheet);
-        const look = ready ? ready.look : e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass, card, scene.ridges ? this.ridge : null);
+        const made = this.spare.get(sheet.id), shape = film && made?.key === FILM && made.meshVersion === sheet.meshVersion && e?.meshVersion !== sheet.meshVersion ? made.mesh.geometry : null, ready = made?.look && !film && made.key === key && made.meshVersion === sheet.meshVersion && (made.own.look || e?.look === made.look) && (made.own.geometry || (e?.home ?? e?.mesh.geometry) === made.mesh.geometry) ? made : null;
+        if (ready || shape) this.spare.delete(sheet.id);
+        const geometry = shape ?? (ready ? ready.mesh.geometry : e && e.meshVersion === sheet.meshVersion ? e.mesh.geometry : geometryOf(sheet));
+        const look = ready ? ready.look! : e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass, card, scene.ridges ? this.ridge : null);
         if (e) {
           this.group.remove(e.mesh);
           if (e.shadow) this.casters.remove(e.shadow);
@@ -310,8 +325,10 @@ export class SheetSet {
       if (old?.meshVersion === s.meshVersion) continue;
       changed = true;
       if (old) this.drop(s.id, old);
-      const geometry = solidGeometry(s), look = solidLook(s, this.pass);
-      const mesh: Entry['mesh'] = new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
+      const made = this.spare.get(s.id), ready = made?.key === SOLID && made.meshVersion === s.meshVersion ? made : null;
+      if (ready) this.spare.delete(s.id);
+      const geometry = ready ? ready.mesh.geometry : solidGeometry(s), look = ready ? ready.look! : solidLook(s, this.pass);
+      const mesh: Entry['mesh'] = ready ? ready.mesh : new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
       const shadow = new THREE.Mesh(geometry, look.caster!);
       for (const o of [mesh, shadow]) {
         o.frustumCulled = false;
@@ -452,7 +469,9 @@ export class SheetSet {
   private dropGlow(e: Entry): void {
     if (!e.glow) return;
     this.glows.remove(e.glow);
-    if (e.glow.material !== this.blocks) e.glow.material.dispose();
+    if (e.glow.material === this.blocks) return;
+    this.shelf?.keep(e.glow.material);
+    e.glow.material.dispose();
   }
 
   /**
@@ -480,7 +499,10 @@ export class SheetSet {
     return n;
   }
 
+  /** Keeps the programs of what goes (programShelf.ts). */
+  shelf: ProgramShelf | null = null;
   private freeLook(l: Look): void {
+    for (const m of l.caster ? [...l.materials, l.caster] : l.materials) this.shelf?.keep(m);
     l.dispose();
     // (kept a while as the looks are: glue that settles or is dragged has a new caster in each frame, compiled again if freed)
     if (l.caster) park(l.caster);
@@ -505,6 +527,7 @@ export class SheetSet {
     this.nothing.dispose();
     for (const [id, e] of [...this.entries]) this.drop(id, e);
     this.blocks.dispose();
+    this.shelf?.clear();
     this.ridgesNow(undefined);
     this.letGoOfTextures();
   }

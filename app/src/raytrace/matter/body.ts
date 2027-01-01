@@ -10,6 +10,7 @@
  * scattered there, not lost.
  */
 import { CLEAR_OUT, CLEAR_WGSL } from './clear';
+import { PALE_FUR } from '../shape/pipe';
 import { WOOL_FIBRE, WOOL_WGSL } from './wool';
 import { MAT_HEIGHT, MAT_MM, MAT_SLOPE } from './fibres';
 import { GLEAM_WGSL } from './gleam';
@@ -21,6 +22,7 @@ import { FELT_WGSL } from './felt';
 import { GRIP_WGSL } from './grip';
 import { MIRROR_WGSL } from './mirror';
 import { MOST_MARKS, NATURE_WGSL } from './nature';
+import { PILE_STEP, PILE_WGSL } from './pile';
 import { NOISE_SIDE, PRINT_WGSL } from './print';
 import { MATTER_FLOATS } from './table';
 import { FOIL_PATCH_MM } from '../../three/material/noise';
@@ -185,7 +187,7 @@ const TIPS = 0.0095;   // how much the pale tips add on average: taken off every
 ${PRINT_WGSL(DEPTHS)}${DROPS_WGSL(DEPTHS + NOISE_SIDE)}${FELT_WGSL}
 ${NATURE_WGSL}
 ${DARK_FIBRES_WGSL}
-${CREASE_WGSL}
+${CREASE_WGSL}${PILE_WGSL}
 /** Where the sheet broke: along its creases, and where it was crumpled and smoothed out again (smoothed.ts). */
 fn brokenAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32) -> vec2f {
   let z = tornAt(M, uv, mm); if (m.old.w <= 0.0) { return z; }
@@ -220,25 +222,28 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
     // (a quarter is plain light and dark)
     var cl = m.form.y * cloud + m.form.z * blotch; let own = clamp(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 0.02, 1.0);
     if (M.pulp.x > 0.0) { cl += M.pulp.x * flocs(M, mm, M.pulp.y); if (M.felt.w > 0.5) { cl += M.pulp.x * slowCloud(M, mm); } }
-    let uneven = select(1.0, dyedUneven(col, own), M.felt.w > 0.5);
+/*?pile*/    // (felt, M.felt.w 2, has clouds of its own: a paper's, on top of them, read as a wool rug)
+    if (M.felt.w > 1.5) { cl *= 0.25; }
+/*!*/    let uneven = select(1.0, dyedUneven(col, own), M.felt.w > 0.5);
     var c = col * exp(cl * min(-log(own), 1.0) * (0.25 + 0.75 * dyeShare(col)) * uneven);
     // (on a dark sheet the paler colour of the pale fibres below is many times as bright as the sheet: its threads are drawn by darkFibres.ts instead)
     let dark = darkOf(M, m.color, col);
-    if (M.felt.w > 0.5) {
+    /*?pile*/if (M.felt.w > 1.5) { c = matted(m, c, mm, px); }
+    else /*!*/if (M.felt.w > 0.5) {
       // (no two sheets show them as much, one whose single fibres show, nature.w, more than a smooth one. What takes more dye loses most where the sheet already takes most, as dye does: so red and pink vary in lightness, hardly in colour)
       let k = streaks(M, mm, px); let much = (0.75 + 0.5 * fract(M.seed * 11.7)) * (0.8 + 0.5 * select(M.nature.w, 0.2, M.nature.w < -0.5));
       c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0) * select(1.0, 0.3 * min(-1.0 - M.nature.w, 1.0), M.nature.w < -0.5), 0.0, 0.5) * (1.0 - dark));
     }
-    if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * dyedHairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
+    if (M.nature.w > 0.0 && M.felt.w < 1.5) { let k = HAIRS * M.nature.w * dyedHairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
     if (M.flecks.x > 0.0) { c = flecked(M, c, mm, px); }
-    if (M.nature.w < -0.5 && M.flecks.x <= 0.0 && !strandFelt(weaveOf(m))) {
+    if (M.nature.w < -0.5 && M.felt.w < 1.5 && M.flecks.x <= 0.0 && !strandFelt(weaveOf(m))) {
       // (dark smooth card, which looseOf gives none, has a few all the same: about a third, a little paler than the sheet, none white)
       let card = looseIn(M) < 0.01 && own < 0.12; var f = looseFibres(M, mm, px, select(looseIn(M), 0.4, card));
       if (card) { f = vec2f(1.9 * abs(f.x), 0.0); }
       c = loosened(c, f, min(-log(own), 1.0) * uneven * (1.0 - dark));
     }
     if (dark > 0.0) { c = threaded(M, c, dark, mm, px); }
-    let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
+    let t = select(markTone(M, mm), vec2f(0.0), M.felt.w > 1.5); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
     let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { c = tornDye(M, c, z); }
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
     if (m.incl.z > 0.0) { let sp = max(0.0, 0.5 * vnoise(pm / 0.11) + 0.5 * vnoise(mat2x2f(0.8, 0.6, -0.6, 0.8) * pm / 0.13 + 5.0) - 0.54); c = mix(c, pow(max(c, vec3f(1e-4)), vec3f(0.75)), clamp(1.5 * sp * sp * m.incl.z * (1.0 - smoothstep(0.1, 0.2, px)), 0.0, 1.0)); }
@@ -293,7 +298,7 @@ fn dyeSeen(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre, even_: ve
   // (half of the light came in through other ink than it goes out through: that half is even)
   return c * sqrt(d.ink * clamp(even_ / max(d.base, vec3f(1e-3)), vec3f(0.0), vec3f(1.0)));
 }
-fn ownPlace(m: Mat, mm: vec2f) -> vec2f { return weaveOf(m).grain * (mm + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0); }
+fn ownPlace(m: Mat, mm: vec2f) -> vec2f { return weaveOf(m).grain * (mm/*?pile*/ + pileSide/*!*/ + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0); }
 fn ownSlope(m: Mat, mm: vec2f, px: f32) -> vec2f {
   let W = weaveOf(m); if (!W.own) { return vec2f(0.0); }
   let q = ownPlace(m, mm); return (pSlope(pTap(q, W.mm, W.tooth, px)) * W.a + pSlope(pTap(W.turn * q, W.mm * W.size, W.tooth, px)) * W.turn * W.b) * W.grain * m.relief.y;
@@ -408,6 +413,7 @@ export const BODY_STEP = /* wgsl */ `
       if (over.on == 1u && over.film && dot(over.p - p, over.ng) > over.deep + 0.1) { over.on = 2u; }
       // (the noise filter goes by the top of a clear body, whatever each ray does there: else it takes the two for noise)
       if (b == 0u && skinHit != 0u) { sN += vec4f(select(skinN, vec3f(0.0, 0.0, 1.0), skinHit == 4u) - ns, 0.0); } else if (b == 0u && over.on != 0u && over.ior > 1.0) { sN += vec4f(over.n - ns, 0.0); }
+      if (b == 0u && skinHit == 0u && abs(m.thickness - ${PALE_FUR}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (and so are the hairs of a white pipe cleaner: shape/pipe.ts)
 /*?wool*/      if (b == 0u && skinHit == 0u && abs(m.thickness - ${WOOL_FIBRE}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (fibres thinner than a pixel: one soft ground to the noise filter)
       if (skinHit == 4u) { p = woolP; ng = woolNg; up = p + ng * 1e-3; down = p; }/*!*/
       if (skinHit != 0u) {
@@ -423,6 +429,8 @@ export const BODY_STEP = /* wgsl */ `
       let straight = b == 0u || gleamFoil; gleamFoil = false;
 /*!*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
 /*?mirror*/        gleamFoil = straight && m.extra.z < 0.0;
+        // (under clear tape: what it mirrors leaves from the top of the tape. From below it the ray met that top from within and was thrown down again, so taped foil was dull)
+        if (m.extra.z < -1.5 && over.on != 0u && over.film) { thr *= (1.0 - over.milk) * exp(-over.eat * over.deep); up = over.p; }
 /*!*/        let px = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
         var by = foilSlope(m, p.xy, px); if (m.old.z > 0.0) { by += smoothedAt(m, p.xy, px).xy; }
         let bent = normalize(nOut - vec3f(by * sign(ng.z), 0.0));
@@ -449,7 +457,7 @@ export const BODY_STEP = /* wgsl */ `
         } else { s.m = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; s.R = 0.8 * dye; s.n = nOut; s.nd = nOut; }
         if (b == 0u) { sN += vec4f(s.n - ns, 0.0); sA += vec4f(thr / fair * (s.F0 + s.R - col), 0.0); }
       }
-/*!*/      if (paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
+/*!*/${PILE_STEP}      if (/*?pile*/!loose && /*!*/paint.x < 0.0 && matter[ix].kind == 1.0 && (P.flags & F_WHITE) == 0u) {
         let M = matter[ix]; fibres = M;
         uvMm = mat2x2f(0.0, 0.0, 0.0, 0.0);
         if (m.sheet.w > 0.5 && abs(ng.z) > 0.5) { uvMm = uvPerMm(h.tri); }

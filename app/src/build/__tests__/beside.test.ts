@@ -126,3 +126,19 @@ describe('crumpled and burnt pieces in the piece workers', () => {
     warn.mockRestore();
   });
 });
+
+it('a knocked corner of a new piece is pressed blunt by the workers as on the page (handV 3), and broken off on one from before', async () => {
+  const kinds = new Map<number, Set<string>>([[2, new Set()], [3, new Set()]]);
+  for (const [handV, seen] of kinds)
+    for (let seed = 1; seed < 60 && seen.size < 2; seed++) {
+      const { p, l } = card({ seed, handV } as Partial<Layer>);
+      p.pieceDefaults = { ...p.pieceDefaults, skill: 0 };
+      if (p.finish) p.finish = { ...p.finish, handling: 1 };
+      const beside = await made(p, l, true), of = /worn:(.*)$/.exec(beside.pieces[0].version)?.[1];
+      if (!of) continue;
+      expect(print(await made(p, l, false)), `${handV} ${seed}`).toBe(print(beside));
+      for (const c of of.split(';')) seen.add(c[0]);
+    }
+  expect([...kinds.get(2)!].sort()).toEqual(['b', 'c']);
+  expect([...kinds.get(3)!].sort()).toEqual(['b', 'p']);
+}, 60000);

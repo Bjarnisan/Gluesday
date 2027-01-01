@@ -34,12 +34,16 @@ export interface ListView {
   dpi: number;
 }
 
+/** What was done to a piece: its picture in the row is made from the piece as it is built, which tells it itself (LayerThumb.tsx). */
+const UNSEEN = { burn: undefined, spill: undefined, pokes: undefined, pinches: undefined };
 /**
  * What a row shows of a layer: everything but its position (tape thumbs show their angle, stretched pieces their stretch) and how it is cut
- * and glued (the thumb shows the paper; what holds it is among the facts).
+ * and glued (the thumb shows the paper; what holds it is among the facts), nor what fire, paint or a needle did to it.
  */
 export function sameForRow(a: Layer, b: Layer): boolean {
-  if (!sameLayerExceptTransform(a, a.look !== b.look && a.look.paper === b.look.paper ? ({ ...b, look: a.look } as Layer) : b)) return false;
+  if (a === b) return true;
+  const look = a.look.paper === b.look.paper ? a.look : b.look;
+  if (!sameLayerExceptTransform({ ...a, ...UNSEEN } as Layer, { ...b, look, ...UNSEEN } as Layer)) return false;
   return (a.kind !== 'tape' || a.transform.rotation === b.transform.rotation) && a.transform.aspect === b.transform.aspect;
 }
 

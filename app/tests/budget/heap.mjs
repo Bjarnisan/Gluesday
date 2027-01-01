@@ -11,6 +11,7 @@
  */
 import { chromium } from 'playwright-core';
 import { existsSync, writeFileSync } from 'node:fs';
+import { snapshot } from './heapBook.mjs';
 
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const BASE = String(opt('base', 'http://localhost:5173')).replace(/\/$/, ''), LINES = +opt('lines', 60), VIEWS = opt('views', 'standard,three,photo').split(','), WAYS = +opt('ways', 0), REAL = process.argv.includes('--rays'), OUT = opt('json', '');
@@ -23,76 +24,6 @@ const page = await context.newPage(), cdp = await page.context().newCDPSession(p
 page.on('pageerror', (e) => console.error('page:', e.message));
 const t0 = Date.now(), say = (s) => console.error(`${Math.round((Date.now() - t0) / 1000)} s  ${s}`);
 
-/** Whose it is, by the way to it: the first that fits. */
-const WHOSE = [
-  ['drawing: noise and paper textures', /freeThree|texels|source\.data/],
-  ['glue: grids of the Standard view (HotEntry.plan)', /strokes.*\.(plan|from)\b/],
-  ['glue: grids noted for the next settling (calls)', /\bcalls\b/],
-  ['glue: the shapes of strokes', /\b(quick|slow)\b.*height/],
-  ['glue: pressed, packed', /packed/],
-  ['glue: over pieces, quick', /\b(overs|lastOver)\b/],
-  ['glue: maps, kept (strokes.ts today, made)', /\b(today|made)\b.*(under|surf|height|glit|away|dome|data|steps|parts|sim)\b.*|HotMap/],
-  ['glue: heights of 3D paper (fields)', /\b(shown|known|laid|fields)\b.*\b(d|z|extra|top|base|ground)\b|(shown|known).*laid/],
-  ['glue: lattices of 3D paper (plans)', /plans/],
-  ['glue: meshes', /solids/],
-  ['heights: tops and grounds (scene3d)', /\b(top|bares|covered|support|lands)\b/],
-  ['heights: meshes of sheets', /mesh/],
-  ['pieces: distance fields', /fields/],
-  ['pieces: prints (albedo)', /albedo|plain|soft/],
-  ['pieces: glue maps', /\bglue\b/],
-  ['pieces: other', /pieces|built|cut\b/],
-];
-
-function book(text) {
-  const s = JSON.parse(text), M = s.snapshot.meta, F = M.node_fields, E = M.edge_fields, N = s.nodes, D = s.edges, S = s.strings, nf = F.length, ef = E.length;
-  const [ty, nm, sz, ec] = ['type', 'name', 'self_size', 'edge_count'].map((k) => F.indexOf(k)), [et, en, to] = ['type', 'name_or_index', 'to_node'].map((k) => E.indexOf(k));
-  const kinds = M.node_types[ty], ways = M.edge_types[et], n = N.length / nf, first = new Uint32Array(n + 1);
-  for (let i = 0; i < n; i++) first[i + 1] = first[i] + N[i * nf + ec];
-  const from = new Int32Array(n).fill(-1), by = new Int32Array(n).fill(-1), seen = new Uint8Array(n), q = new Uint32Array(n);
-  let head = 0, tail = 1;
-  seen[0] = 1;
-  while (head < tail) {
-    const i = q[head++];
-    for (let e = first[i]; e < first[i + 1]; e++) {
-      const kind = ways[D[e * ef + et]], k = D[e * ef + to] / nf;
-      if (kind === 'weak' || seen[k]) continue;
-      seen[k] = 1; from[k] = i; by[k] = e; q[tail++] = k;
-    }
-  }
-  const nameOf = (e) => { const kind = ways[D[e * ef + et]], v = D[e * ef + en]; return kind === 'element' || kind === 'hidden' ? '' : S[v]; };
-  const list = [], lost = { bytes: 0 };
-  for (let i = 0; i < n; i++) {
-    if (kinds[N[i * nf + ty]] !== 'native' || !/ArrayBufferData/.test(S[N[i * nf + nm]])) continue;
-    const bytes = N[i * nf + sz];
-    if (!seen[i]) { lost.bytes += bytes; continue; }
-    const way = [];
-    for (let k = i; k > 0; k = from[k]) { const w = nameOf(by[k]); if (w && !/^(backing_store|buffer|table|elements|properties|context|previous|map|__proto__|shared_function_info|scope_info|extension)$/.test(w) && way[0] !== w) way.unshift(w); }
-    list.push({ bytes, way: way.join('.') });
-  }
-  return { list, lost: lost.bytes };
-}
-
-async function snapshot() {
-  await cdp.send('HeapProfiler.enable');
-  await cdp.send('HeapProfiler.collectGarbage');
-  const parts = [], take = (e) => parts.push(e.chunk);
-  cdp.on('HeapProfiler.addHeapSnapshotChunk', take);
-  await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
-  cdp.off('HeapProfiler.addHeapSnapshotChunk', take);
-  const { list, lost } = book(parts.join('')), table = new Map();
-  for (const { bytes, way } of list) { const w = WHOSE.find(([, r]) => r.test(way))?.[0] ?? 'other'; table.set(w, (table.get(w) ?? 0) + bytes); }
-  const pictures = {};
-  for (const kind of ['ImageBitmap', 'ImageData', 'OffscreenCanvas', 'HTMLCanvasElement']) {
-    const { result: proto } = await cdp.send('Runtime.evaluate', { expression: `${kind}.prototype` }), { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.objectId });
-    const { result } = await cdp.send('Runtime.callFunctionOn', { objectId: objects.objectId, functionDeclaration: 'function () { return [this.length, this.reduce((n, q) => n + 4 * q.width * q.height, 0)]; }', returnByValue: true });
-    pictures[kind] = result.value;
-    await cdp.send('Runtime.releaseObject', { objectId: objects.objectId });
-  }
-  for (const [k, [n, bytes]] of Object.entries(pictures)) if (k !== 'ImageData') table.set(`pictures: ${n} ${k}`, bytes);
-  const largest = new Map();
-  for (const { bytes, way } of list) { const w = way.replace(/\d+/g, '#'), o = largest.get(w) ?? [0, 0]; largest.set(w, [o[0] + bytes, o[1] + 1]); }
-  return { table: [...table], all: list.reduce((n, q) => n + q.bytes, 0), lost, ways: [...largest].sort((a, b) => b[1][0] - a[1][0]).slice(0, WAYS) };
-}
 
 await page.goto(`${BASE}/`, { waitUntil: 'load' });
 await page.waitForTimeout(2500);
@@ -160,7 +91,7 @@ for (const view of VIEWS) {
   }
   await settled();
   say(`${view}: settled`);
-  rows[view] = await snapshot();
+  rows[view] = await snapshot(cdp, WAYS);
   say(`${view}: ${(rows[view].all / 1e6).toFixed(0)} MB in arrays`);
   for (const [w, [bytes, n]] of rows[view].ways) console.log(`${(bytes / 1e6).toFixed(1).padStart(8)} MB  ${String(n).padStart(5)}  ${w}`);
 }

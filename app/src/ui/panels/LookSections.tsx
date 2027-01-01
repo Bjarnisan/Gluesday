@@ -44,6 +44,7 @@ import { CUT_ICON, CUT_SHORT } from './cutToolLooks';
 const PAPER_SHORT: Record<PaperTypeId, string> = {
   cardstock: 'Cardstock',
   construction: 'Coloured',
+  felt: 'Felt',
   printer: 'Printer',
   'glossy-photo': 'Glossy',
   'matte-photo': 'Matte',
