@@ -423,6 +423,8 @@ export const BODY_STEP = /* wgsl */ `
       let straight = b == 0u || gleamFoil; gleamFoil = false;
 /*!*/      if (paint.x < 0.0 && skinHit == 0u && m.paper > 0.5 && m.metal > 0.5 && m.extra.x == 0.0 && abs(ng.z) > 0.5) {
 /*?mirror*/        gleamFoil = straight && m.extra.z < 0.0;
+        // (under clear tape: what it mirrors leaves from the top of the tape. From below it the ray met that top from within and was thrown down again, so taped foil was dull)
+        if (m.extra.z < -1.5 && over.on != 0u && over.film) { thr *= (1.0 - over.milk) * exp(-over.eat * over.deep); up = over.p; }
 /*!*/        let px = select(P.view.z, 2.0 * length(P.camRight) * h.t, P.tilted > 0.5) / f32(P.size.x);
         var by = foilSlope(m, p.xy, px); if (m.old.z > 0.0) { by += smoothedAt(m, p.xy, px).xy; }
         let bent = normalize(nOut - vec3f(by * sign(ng.z), 0.0));

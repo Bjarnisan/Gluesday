@@ -608,7 +608,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.rimmedAs;
   if (json.rimmedAs === 1) p.rimmedAs = 1;
   delete p.mirroredAs;
-  if (json.mirroredAs === 1) p.mirroredAs = 1;
+  if (json.mirroredAs === 1 || json.mirroredAs === 2) p.mirroredAs = json.mirroredAs;
   delete p.fibredAs;
   if (json.fibredAs === 1) p.fibredAs = 1;
   delete p.measuredAs;

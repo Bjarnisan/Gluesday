@@ -1315,8 +1315,8 @@ export interface Project {
   curledAs?: 1;
   /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. */
   rimmedAs?: 1;
-  /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. */
-  mirroredAs?: 1;
+  /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. 2: under clear tape too. */
+  mirroredAs?: 1 | 2;
   /** A card made since: the loose fibres one sees on its coloured paper are mostly of the sheet's own colour, half sunk in, of many lengths and unevenly strewn; some sheets have hardly any, smooth card none (model/pulp.ts looseOf, PAP-076). Absent = as before. */
   fibredAs?: 1;
   /** Coloured paper and grey board as measured on real sheets (model/measuredPaper.ts, PAP-077): grain, flecks, the board's colour. */

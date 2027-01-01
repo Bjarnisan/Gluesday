@@ -215,6 +215,7 @@ const SAY = {
   backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
+  foilTape: () => 'Foil in photos of the card mirrors the room under clear tape too.',
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
@@ -445,8 +446,9 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       if (d.opening || lists(d as Project).some(({ layer }) => isPiece(layer))) note('rims', 'card');
     }
     if (d.mirroredAs !== NEW_CARD_MARKS.mirroredAs) {
+      const before = d.mirroredAs, tape = lists(d as Project).some(({ layer }) => layer.kind === 'tape');
       d.mirroredAs = NEW_CARD_MARKS.mirroredAs;
-      if (needsOfCard(d as Project).has('foil')) note('foil', 'card');
+      if ((!before || tape) && needsOfCard(d as Project).has('foil')) note(before ? 'foilTape' : 'foil', 'card');
     }
     if (d.fibredAs !== NEW_CARD_MARKS.fibredAs) {
       d.fibredAs = NEW_CARD_MARKS.fibredAs;

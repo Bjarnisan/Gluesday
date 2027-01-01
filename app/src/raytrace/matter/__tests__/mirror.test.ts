@@ -14,22 +14,22 @@ const sheet = (id: PaperTypeId): Sheet3D => ({
   mesh: { position: Float32Array.from([0, 0, 0, 40, 0, 0, 40, -30, 0, 0, -30, 0]), paperMm: Float32Array.from([0, 0, 40, 0, 40, 30, 0, 30]), edgeMm: new Float32Array(4).fill(5) },
   material: { faceColor: [0.8, 0.8, 0.8], backColor: [0.8, 0.8, 0.8], coreColor: [0.8, 0.8, 0.8], paper: getPaperType(id), gloss: getPaperType(id).gloss, albedo: null, thicknessMm: 0.2, seed: 1, tornBandMm: 0 },
 }) as unknown as Sheet3D;
-const front = (id: PaperTypeId, o: { mirrors?: boolean; quality?: 'live' | 'photo' }) => sheetMaterials(sheet(id), { quality: 'photo', ...o }).front;
+const front = (id: PaperTypeId, o: { mirrors?: 1 | 2; quality?: 'live' | 'photo' }) => sheetMaterials(sheet(id), { quality: 'photo', ...o }).front;
 
 describe('foil mirrors the room in a photo', () => {
   it('a new card has the mark, it is saved and opened, and an old card stays without it', () => {
     const p = createProject();
-    expect(p.mirroredAs).toBe(1);
-    expect(unpackProject(packProject(p, [])).project.mirroredAs).toBe(1);
+    expect(p.mirroredAs).toBe(2);
+    expect(unpackProject(packProject(p, [])).project.mirroredAs).toBe(2);
     delete p.mirroredAs;
     expect('mirroredAs' in unpackProject(packProject(p, [])).project).toBe(false);
   });
   it('is said of foil only: not of glitter card, glossy or plain paper, nor in the live picture', () => {
-    expect(front('foil', { mirrors: true }).mirrors).toBe(true);
-    for (const id of ['glitter', 'glossy-photo', 'cardstock'] as const) expect(front(id, { mirrors: true }).mirrors, id).toBeUndefined();
-    expect(front('foil', { mirrors: true, quality: 'live' }).mirrors).toBeUndefined();
+    expect(front('foil', { mirrors: 1 }).mirrors).toBe(1);
+    for (const id of ['glitter', 'glossy-photo', 'cardstock'] as const) expect(front(id, { mirrors: 1 }).mirrors, id).toBeUndefined();
+    expect(front('foil', { mirrors: 1, quality: 'live' }).mirrors).toBeUndefined();
     expect(front('foil', {})).not.toHaveProperty('mirrors');
-    const { mirrors: _, ...rest } = front('foil', { mirrors: true });
+    const { mirrors: _, ...rest } = front('foil', { mirrors: 1 });
     expect(rest).toEqual(front('foil', {})); // (nothing else about it changes)
   });
   it('without the need not a word of it is in the shader', () => {
