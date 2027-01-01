@@ -52,6 +52,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Project.leggedAs': true,
+  'Project.creasedAs': true,
   'Project.woodAs': true,
   'Project.backedAs': true,
   'Project.sheenAs': true,
@@ -74,6 +75,7 @@ export const MARKS: Record<string, true | string> = {
   'CraftLayer.pipeV': true,
   'CraftLayer.cottonV': true,
   'CraftLayer.furV': true,
+  'CraftLayer.bodyV': true,
   'CraftLayer.holeV': true,
   'CraftLayer.fitV': true,
   'TapeLayer.flakeV': true,
@@ -184,6 +186,8 @@ const SAY = {
   tape: (n: number) => s(n, '1 strip of tape lies the way real tape does.', '# strips of tape lie the way real tape does.'),
   glue: (n: number) => s(n, '1 smear of glue looks more like real glue.', '# smears of glue look more like real glue.'),
   sewn: (n: number) => s(n, '1 sewn or yarn thing is drawn as thread and yarn really lie.', '# sewn or yarn things are drawn as thread and yarn really lie.'),
+  eyes: (n: number) => s(n, 'In 3D paper and photos each of the 2 googly eyes lies on what is under it.', 'In 3D paper and photos each of the googly eyes of # pairs lies on what is under it.'),
+  burntBall: (n: number) => s(n, '1 burnt pom-pom is a charred ball, not a picture with a hole in it.', '# burnt pom-poms are charred balls, not pictures with a hole in them.'),
   cotton: (n: number) => s(n, '1 tuft of cotton wool is thick and soft, and nothing shows through it.', '# tufts of cotton wool are thick and soft, and nothing shows through them.'),
   sticker: (n: number) => s(n, '1 sticker gets a smooth die-cut edge.', '# stickers get a smooth die-cut edge.'),
   press: (n: number) => s(n, '1 piece shows how hard it was pressed down.', '# pieces show how hard they were pressed down.'),
@@ -199,6 +203,7 @@ const SAY = {
   pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
+  foldCreases: () => 'In 3D paper the creases of a crumpled card run right up to its fold and over it.',
   backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
@@ -301,6 +306,12 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   if (l.kind === 'craft' && l.craft === 'cotton' && l.cottonV !== N.COTTON_MARK.cottonV) {
     Object.assign(l, N.COTTON_MARK);
     note('cotton');
+  }
+  if (l.kind === 'craft' && (l.craft === 'eyes' || l.craft === 'pompom') && l.bodyV !== N.BODY_MARK.bodyV) {
+    Object.assign(l, N.BODY_MARK);
+    // (a ball that never burnt looks as it did)
+    if (l.craft === 'eyes') note('eyes');
+    else if (l.burn) note('burntBall');
   }
   // a strip or a smear that a hand laid is laid as that hand lays one today. One without a record of a hand (a strip or smear the
   // program put there itself) stays the plain one it is today too. A strip of a moving part is as the maker of those lays it.
@@ -439,8 +450,13 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       note('pencil', 'card');
     }
     if (d.leggedAs !== NEW_CARD_MARKS.leggedAs) {
+      // (2: only for a foot narrower than the card)
+      if (d.opening && (!d.leggedAs || (d.opening.fold === 'top' && d.background.shape))) note('legs', 'card');
       d.leggedAs = NEW_CARD_MARKS.leggedAs;
-      if (d.opening) note('legs', 'card');
+    }
+    if (d.creasedAs !== NEW_CARD_MARKS.creasedAs) {
+      d.creasedAs = NEW_CARD_MARKS.creasedAs;
+      if (d.opening && d.crease) note('foldCreases', 'card');
     }
     if (d.backedAs !== NEW_CARD_MARKS.backedAs) {
       d.backedAs = NEW_CARD_MARKS.backedAs;

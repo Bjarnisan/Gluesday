@@ -4,7 +4,7 @@ import { singeEdges } from '../../../burn/edges';
 import { buildGrid, burnResult, writeBurn } from '../../../burn/grid';
 import { engine, layerMatrix } from '../../../engine/Engine';
 import * as cut from '../../../geometry/cutAway';
-import { createProject, createShapeLayer } from '../../../model/factory';
+import { createGlueLayer, createProject, createShapeLayer } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import { KeptFew } from '../keptFew';
 import { SceneBuilder, type Scene3D } from '../index';
@@ -53,6 +53,21 @@ describe('a burnt card built again', () => {
       if (n % 25 === 5) b.build(other);
     }
   }, 60_000);
+
+  it('with glue between its pieces: what is open is carried on from blob to blob, also when another burnt card is built in the middle', async () => {
+    const p = await burnt(), k = 100 / 25.4, glue = (id: string, x: number, y: number) => ({ ...createGlueLayer(p), id, seed: 5, glue: 'hot-glue' as const, strokes: [{ widthMm: 5, points: [[x * k, y * k], [(x + 14) * k, (y + 3) * k]] as [number, number][] }] });
+    const [a, b] = p.layers, full: Project = { ...p, layers: [glue('g0', 20, 46), a, glue('g1', 22, 54), b, glue('g2', 30, 50)] }, fewer: Project = { ...p, layers: [b, glue('g3', 18, 50)] };
+    for (const q of [full, fewer]) for (const l of q.layers) await engine.builder.ensure(q, l);
+    // (the same marks as another object: each of these starts knowing nothing of the fire)
+    const fresh = (q: Project) => engine.renderInput({ ...q, burn: { ...q.burn! } }), whole = new SceneBuilder().build(fresh(full)), one = new SceneBuilder(), steps = one.buildSteps(fresh(full));
+    expect(whole.solids.length).toBeGreaterThan(0);
+    const bits = (s: Scene3D) => s.solids.map((q) => [q.id, q.mesh.position, q.mesh.index]);
+    for (let n = 0; ; n++) {
+      const r = steps.next();
+      if (r.done) { same(r.value, whole); expect(bits(r.value)).toEqual(bits(whole)); return; }
+      if (n % 60 === 5) one.build(fresh(fewer));
+    }
+  }, 120_000);
 
   it('keeps only a few, the last asked for longest', () => {
     const few = new KeptFew<number>(2), [a, b, c] = [{}, {}, {}];

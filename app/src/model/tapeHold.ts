@@ -12,7 +12,7 @@
 import { layerScaleXY } from '../engine/layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { groupIndex } from './groups';
-import { pieceFootprint } from './peelMarks';
+import { mayReach, pieceFootprint } from './peelMarks';
 import type { ID, Layer, Project, TapeHolds, TapeLayer, Vec2 } from './types';
 
 const MM_PER_IN = 25.4;
@@ -76,8 +76,11 @@ export function pieceRingsMm(l: Layer, dpi: number): Ring[] | null {
 /** A sheet as big as the card is the card to a strip of tape (painted or mounted background). */
 const isBackdrop = (b: Box, w: number, h: number): boolean => b.x1 - b.x0 >= 0.8 * w && b.y1 - b.y0 >= 0.6 * h;
 
+/** The outlines of a card's pieces, for several strips measured on it one after the other: working them out takes longer than the measuring. */
+export type Outlines = Map<Layer, { rings: Ring[]; box: Box } | null>;
+
 /** What `tape`, lying where it is now in `project`, holds. */
-export function measureHolds(project: Project, tape: TapeLayer): TapeHolds {
+export function measureHolds(project: Project, tape: TapeLayer, outlines: Outlines = new Map()): TapeHolds {
   const { widthPx, heightPx, dpi } = project.canvas;
   const W = (widthPx * MM_PER_IN) / dpi, H = (heightPx * MM_PER_IN) / dpi;
   const ring = tapeRingMm(tape, dpi);
@@ -90,9 +93,14 @@ export function measureHolds(project: Project, tape: TapeLayer): TapeHolds {
   for (let i = at - 1; i >= 0; i--) {
     const l = project.layers[i];
     if ((l.kind !== 'image' && l.kind !== 'text' && l.kind !== 'shape') || (l.kind === 'text' && l.written) || !gi.visible(l)) continue;
-    const rings = pieceRingsMm(l, dpi);
-    if (!rings) continue;
-    const box = boxOf(rings);
+    let o = outlines.get(l);
+    if (o === undefined) {
+      if (!mayReach(l, dpi, tb)) continue;
+      const rings = pieceRingsMm(l, dpi);
+      outlines.set(l, (o = rings && { rings, box: boxOf(rings) }));
+    }
+    if (!o) continue;
+    const { rings, box } = o;
     if (box.x1 < tb.x0 || box.x0 > tb.x1 || box.y1 < tb.y0 || box.y0 > tb.y1) continue;
     under.push({ id: l.id, rings, box, backdrop: isBackdrop(box, W, H), area: 0 });
   }

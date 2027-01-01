@@ -88,8 +88,8 @@ const message = (then: () => void): void => {
   };
   c.port2.postMessage(0);
 };
-/** Work for at most so long at a stretch, ms. */
-const STRETCH_MS = 40;
+/** After so long the page has its turn, ms. What is in hand then is finished first, 30 ms of it at the most on a slow machine: with 40 here the page was held for up to 80. */
+const STRETCH_MS = 16;
 let since = 0;
 /** To be called often: lets the page answer and draw a frame when it has waited long enough. (In a hidden tab there are no frames and
  * timers are slow: a message comes round at once.) */

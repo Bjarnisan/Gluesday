@@ -57,7 +57,9 @@ The type check names every table that lacks a row. These are the places it does 
 - **A control in the properties of a piece:** the panel stays when another piece is picked. What it edits is asked when it is used
   (`ui/panels/who.ts`); a control with a state of its own begins anew by `ui/kit/anew.ts`. `ui/panels/__tests__/panelStays.test.tsx` asks.
 - **Something a row of the Layers list shows:** `ui/panels/listView.ts` (the rows ask the store nothing themselves; what it leaves out of
-  `sameForRow` and the facts is not drawn when it changes). `ui/panels/__tests__/pageWork.test.tsx` holds how much is drawn.
+  `sameForRow` and the facts is not drawn when it changes). `ui/panels/__tests__/pageWork.test.tsx` holds how much is drawn. Rows far
+  from sight are only their names (`ui/panels/listWindow.ts`, which counts on 53 px a row), and many new pieces come into the list one picture later than on the card
+  (`ui/panels/listLater.ts`); `app/tests/ui/longlist.mjs` asks.
 - **Something that shows on the card:** all three views, or say which are left out. `three/scene3d/__tests__/everyKind.test.ts` and
   `raytrace/__tests__/everyKind.test.ts` ask.
 
@@ -79,7 +81,7 @@ The type check names every table that lacks a row. These are the places it does 
   (`--since main`, or file names; prints only what failed). All: `npx vitest run` (12 to 40 minutes).
 - `npm run dev`, then in the browser, all taking `--base <address>`: zoom and pan `app/tests/zoom` (see its README), speed `app/tests/perf`
   (`zoomdraws.mjs` drawings in a zoom, `behind.mjs` lag behind the pointer, `zoomstops.mjs` what stops the page in a zoom or a drag, `frames.mjs` a drag, `firstmoves.mjs` after loading,
-  `firstparts.mjs` what a first start is made of, `start.mjs` start-up, `close.mjs` closing soon after it, `wholeskill.mjs` a slider that cuts every piece anew and what its stops are made of, `programs.mjs` shaders, `stops.mjs` how long saving, opening and undo hold the page up, `gluestops.mjs` hot glue on cards that stand and in photos, `pagework.mjs` what React and the store do, no graphics card needed), stops of the page while something burns `app/tests/burn/stops.mjs`, where burnt tape ends in Standard `app/tests/burn/tapeEnds.mjs`, windows and tools `app/tests/ui`, memory and size `app/tests/budget` (`heap.mjs` who holds the page's memory).
+  `firstparts.mjs` what a first start is made of, `start.mjs` start-up, `close.mjs` closing soon after it, `changes3d.mjs` large changes in 3D paper, `wholeskill.mjs` a slider that cuts every piece anew and what its stops are made of, `programs.mjs` shaders, `stops.mjs` how long saving, opening and undo hold the page up, `gluestops.mjs` hot glue on cards that stand and in photos, `pagework.mjs` what React and the store do, `listroll.mjs` empty rows in a list that is rolled; these two and `stops.mjs` need no graphics card), stops of the page while something burns `app/tests/burn/stops.mjs`, where burnt tape ends in Standard `app/tests/burn/tapeEnds.mjs`, windows and tools `app/tests/ui`, memory and size `app/tests/budget` (`heap.mjs` who holds the page's memory).
 - Helper: `backend/dev.ps1`; its tests are plain scripts in `backend/tests`.
 
 ## Before you say it is done

@@ -126,6 +126,14 @@ const HINTS: Record<MatTool, string> = {
   pan: 'Drag to move the photo • mouse wheel zooms',
 };
 
+/** ... and while the arrow keys move a mark over the photo (mat/keyMark.ts). */
+const KEY_HINTS: Partial<Record<MatTool, string>> = {
+  ai: 'Arrow keys move the mark, Shift in leaps • Enter selects • Enter on a selected part removes only that part',
+  brush: 'Arrow keys move the brush, Shift in leaps • Enter adds • [ ] = brush size',
+  eraser: 'Arrow keys move the eraser, Shift in leaps • Enter removes • [ ] = brush size',
+  wand: 'Arrow keys move the mark, Shift in leaps • Enter selects the colour there',
+};
+
 function useDocTick(doc: MatDoc | null): number {
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -214,6 +222,15 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   /** When (performance.now()) and where the last plain click that adds was made. */
   const lastAddClick = useRef({ t: -Infinity, x: 0, y: 0 });
   const canvasRef = useRef<MatCanvasHandle>(null);
+  const [byKeys, setByKeys] = useState(false);
+  // (who goes about with Tab is told how to get to the photo)
+  const [tabs, setTabs] = useState(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Tab') setTabs(true); }, pointer = () => setTabs(false);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('pointerdown', pointer, true);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', pointer, true); };
+  }, []);
   const rootRef = useRef<HTMLDivElement>(null);
   /** Height of the bottom cut bar (it wraps on narrow screens / big UI fonts). */
   const [barH, setBarH] = useState(112);
@@ -1017,6 +1034,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             onStroke={() => undefined}
             onZoom={setZoomPct}
             onHover={onHover}
+            onKeys={setByKeys}
             hoverMask={tool === 'ai' && !aiBusy ? hoverMask : null}
           />
         ) : (
@@ -1096,7 +1114,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 </button>
               </div>
             )}
-            <div className="cm-hint">{HINTS[tool]}</div>
+            <div className="cm-hint" role="status">{(byKeys && KEY_HINTS[tool]) || (tabs && KEY_HINTS[tool] && 'Arrow keys point at something in the photo • Enter does what a click there would') || HINTS[tool]}</div>
             {doc.items.length > 0 && (
               <Setting level="simple">
                 <KeptPieces

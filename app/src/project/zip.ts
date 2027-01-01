@@ -618,7 +618,9 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.foiledAs;
   if (json.foiledAs === 1) p.foiledAs = 1;
   delete p.leggedAs;
-  if (json.leggedAs === 1) p.leggedAs = 1;
+  if (json.leggedAs === 1 || json.leggedAs === 2) p.leggedAs = json.leggedAs;
+  delete p.creasedAs;
+  if (json.creasedAs === 1) p.creasedAs = 1;
   delete p.woodAs;
   if (json.woodAs === 1) p.woodAs = 1;
   delete p.backedAs;
@@ -896,6 +898,7 @@ function sanitizeCraft(l: CraftLayer): void {
   if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;
   if (l.cottonV !== undefined && (l.craft !== 'cotton' || l.cottonV !== 2)) delete l.cottonV;
+  if (l.bodyV !== undefined && ((l.craft !== 'eyes' && l.craft !== 'pompom') || l.bodyV !== 1)) delete l.bodyV;
   if (l.furV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.furV !== 1)) delete l.furV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
   if (l.fitV !== undefined && (l.craft !== 'thread' || l.fitV !== 1)) delete l.fitV;

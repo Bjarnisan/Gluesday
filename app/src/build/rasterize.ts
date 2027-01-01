@@ -15,6 +15,7 @@
  *  albedo  = FillSpec + margin fill (source / white / paper colour); alpha = subject mask.
  *  version = deterministic content hash.
  */
+import { TORN_LINE_BIAS } from './tornBias';
 import { handSkill } from '../model/tasks';
 import { CREASE_UP } from '../snowflake/geometry';
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
@@ -38,6 +39,8 @@ import { hashSeed } from '../util/random';
 import { drewRound, paintRemains, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
+
+export { TORN_LINE_BIAS };
 
 /** Exact point-segment distances are computed within this many px of the outline. */
 const BAND = 2.5;
@@ -275,8 +278,6 @@ function stampFolds(F: Float32Array, w: number, h: number, ox: number, oy: numbe
   }
 }
 
-/** Offset of the torn front line in the G field (shaders/piece.ts TORN_LINE_BIAS is the same number): keeps G below 0. */
-export const TORN_LINE_BIAS = 24;
 const TORN_LINE_MAX = 23;
 
 /**

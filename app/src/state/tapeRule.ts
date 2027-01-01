@@ -11,7 +11,7 @@ import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getPaperType } from '../model/papers';
 import { liftedBy, tapeLiftMarks } from '../model/peelMarks';
-import { holdsOf, measureHolds, pieceRingsMm, tapedSets } from '../model/tapeHold';
+import { holdsOf, measureHolds, pieceRingsMm, tapedSets, type Outlines } from '../model/tapeHold';
 import type { ID, Layer, PeelMark, Project, TapeLayer } from '../model/types';
 import { reportTug, storedMode } from './mode';
 import { tapedMap } from './tapedMap';
@@ -111,6 +111,7 @@ export function layTape(prev: Project, next: Project): Project {
   const was = new Map(prev.layers.map((l) => [l.id, l] as const));
   const now = new Map(next.layers.map((l) => [l.id, l] as const));
   let touched = false;
+  const outlines: Outlines = new Map();
   const layers = next.layers.map((l) => {
     if (l.kind !== 'tape') return l;
     const p = was.get(l.id);
@@ -121,7 +122,7 @@ export function layTape(prev: Project, next: Project): Project {
       const holds = holdsOf(prev, p);
       if (rigid(p, l, holds.ids, was, now)) return { ...l, holds };
     }
-    return { ...l, holds: measureHolds(next, l) };
+    return { ...l, holds: measureHolds(next, l, outlines) };
   });
   return touched ? { ...next, layers } : next;
 }

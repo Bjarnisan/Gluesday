@@ -7,6 +7,7 @@
 import { forgetSettle, hotOwner, hotSettleKey, onHotGlueReady, slowShapePending } from '../../glue/hotSim/cache';
 import type { RenderInput } from '../../render/contracts';
 import { runInSteps, SOON, type StepJob } from '../../util/stepRunner';
+import { finish } from '../../util/steps';
 import { SceneBuilder, type SceneOptions } from './build';
 import type { Scene3D } from './types';
 
@@ -36,7 +37,11 @@ function sameCard(a: RenderInput, b: RenderInput): boolean {
 
 /** `came`: there is a newer scene. */
 export function follow(input: RenderInput, opts: Omit<SceneOptions, 'later' | 'photo'>, came: () => void): Following {
-  const builder = new SceneBuilder(), ownersOf = (of: RenderInput): string[] => of.layers.filter(({ layer: l }) => l.kind === 'glue' && l.glue === 'hot-glue').map((rl) => hotOwner(rl.layer.id, opts.whose));
+  return finish(followSteps(input, opts, came));
+}
+/** The same with the first scene built in steps, by `builder`: nothing else may be built with that until stop(). Given up on the way, it is as if stopped. */
+export function* followSteps(input: RenderInput, opts: Omit<SceneOptions, 'later' | 'photo'>, came: () => void, builder = new SceneBuilder()): Generator<void, Following> {
+  const ownersOf = (of: RenderInput): string[] => of.layers.filter(({ layer: l }) => l.kind === 'glue' && l.glue === 'hot-glue').map((rl) => hotOwner(rl.layer.id, opts.whose));
   let owners = ownersOf(input);
   const settle = (): string => owners.map(hotSettleKey).join('/');
   let wait: Promise<unknown> | null = null, job: StepJob<Scene3D> | null = null, over = false, made = '', tell: (() => void)[] = [];
@@ -73,7 +78,19 @@ export function follow(input: RenderInput, opts: Omit<SceneOptions, 'later' | 'p
     if (over || job || wait || slowShapePending(owners)) return;
     if (settle() !== made) again(); else done();
   };
-  let scene = builder.build(input, { ...opts, later });
+  /** (it is on screen nowhere else: a page that is opened to be edited asks for itself) */
+  const letGo = (): void => {
+    builder.dropHotGlue(input, opts.whose);
+    const mine = new Set(owners);
+    forgetSettle((o) => mine.has(o));
+  };
+  let first: Scene3D | null = null;
+  try {
+    first = yield* builder.buildSteps(input, { ...opts, later });
+  } finally {
+    if (!first) letGo();
+  }
+  let scene = first;
   const off = onHotGlueReady(look);
   next();
   return {
@@ -95,10 +112,7 @@ export function follow(input: RenderInput, opts: Omit<SceneOptions, 'later' | 'p
       over = true;
       off();
       job?.cancel();
-      builder.dropHotGlue(input, opts.whose);
-      // (it is on screen nowhere else: a page that is opened to be edited asks for itself)
-      const mine = new Set(owners);
-      forgetSettle((o) => mine.has(o));
+      letGo();
       done();
     },
   };

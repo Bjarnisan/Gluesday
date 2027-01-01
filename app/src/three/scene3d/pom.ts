@@ -2,6 +2,7 @@
  * A pom-pom (craftbox/pompom.ts) as a body in the scene of 3D paper and photos: a dull inside, its fur, and in a tinsel one the strips of
  * film. A real ball: it is as round from the side as from above. Glue a careless hand used comes from the relief, as with every craft thing (craft.ts).
  */
+import { finish } from '../../util/steps';
 import { POM_FINE, pomMeshSteps, type pomMesh, type PomLook, type PomPart } from '../../craftbox/pompom';
 import type { CraftSite } from './craft';
 import type { Sheet3D, Solid3D } from './types';
@@ -11,7 +12,7 @@ const made = new Map<string, ReturnType<typeof pomMesh>>();
 const KEEP = 6;
 
 function* shapes(look: PomLook, photo: boolean): Generator<void, ReturnType<typeof pomMesh>> {
-  const key = [look.sizeMm, look.seed, look.slop, look.tinsel, photo].join('|');
+  const key = [look.sizeMm, look.seed, look.slop, look.tinsel, look.fire?.key ?? '', photo].join('|');
   let m = made.get(key);
   if (!m) {
     m = yield* pomMeshSteps(look, POM_FINE[photo ? 'photo' : 'live']);
@@ -49,7 +50,7 @@ export function* pomSolids(site: CraftSite, look: PomLook, rest: number, size: n
   const { layer } = site, color = linear(layer.color), all = yield* shapes(look, !!site.photo), place = inWorld(site, rest, size);
   const put = (part: 'inside' | 'fur' | 'film', m: PomPart): Solid3D => {
     // (a stiff body, all of it: on a bent card it stands on what is highest under it, as a button does)
-    return { id: `${layer.id}#body${part === 'inside' ? '' : '-' + part}`, layerId: layer.id, kind: 'craft', mesh: place(m), meshVersion: version, color, roughness: part === 'film' ? 0.3 : 0.95, opacity: 1, ior: 1.5, pom: { part, shade: m.shade, tinsel: look.tinsel } };
+    return { id: `${layer.id}#body${part === 'inside' ? '' : '-' + part}`, layerId: layer.id, kind: 'craft', mesh: place(m), meshVersion: version, color, roughness: part === 'film' ? 0.3 : 0.95, opacity: 1, ior: 1.5, pom: { part, shade: m.shade, tinsel: look.tinsel, ...(look.fire ? { burnt: true as const } : {}) } };
   };
   return [put('inside', all.inside), put('fur', all.fur), ...(all.film.index.length ? [put('film', all.film)] : [])];
 }
@@ -80,9 +81,12 @@ function underside(meshes: readonly { position: Float32Array; index: Uint32Array
 }
 
 /** What is glued on a ball lies in among its strips and presses them down: none comes up through it. The ones it touches are made anew, in place. */
-export function pressPoms(sheets: readonly Sheet3D[], solids: Solid3D[], from: ReadonlyMap<string, number>): void {
-  solids.forEach((s, n) => {
-    if (!s.pom || s.stem || (s.pom.part === 'inside' && !s.pom.wool)) return;
+export const pressPoms = (...a: Parameters<typeof pressPomsSteps>): void => finish(pressPomsSteps(...a));
+/** pressPoms() in small parts, one thing at a time. */
+export function* pressPomsSteps(sheets: readonly Sheet3D[], solids: Solid3D[], from: ReadonlyMap<string, number>): Generator<void, void> {
+  for (const [n, s] of solids.entries()) {
+    if (!s.pom || s.stem || (s.pom.part === 'inside' && !s.pom.wool)) continue;
+    yield;
     const p = s.mesh.position, own = from.get(s.layerId ?? '') ?? 0;
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
@@ -92,9 +96,10 @@ export function pressPoms(sheets: readonly Sheet3D[], solids: Solid3D[], from: R
       for (let i = 0; i < v.length; i += 3) if (v[i] > x0 && v[i] < x1 && v[i + 1] > y0 && v[i + 1] < y1) return true;
       return false;
     });
-    if (!over.length) return;
+    if (!over.length) continue;
     const w = Math.ceil((x1 - x0) / CELL) + 1, h = Math.ceil((y1 - y0) / CELL) + 1, z = underside(over.map((q) => q.mesh), x0, y0, w, h);
-    if (!z) return;
+    if (!z) continue;
+    yield;
     const under = (x: number, y: number): number => z[Math.min(h - 1, Math.max(0, Math.floor((y - y0) / CELL))) * w + Math.min(w - 1, Math.max(0, Math.floor((x - x0) / CELL)))];
     const position = p.slice(), index = s.mesh.index, AIR = 0.12;
     let touched = false;
@@ -112,5 +117,5 @@ export function pressPoms(sheets: readonly Sheet3D[], solids: Solid3D[], from: R
       }
     }
     if (touched) solids[n] = { ...s, mesh: { ...s.mesh, position }, meshVersion: `${s.meshVersion}|under ${over.map((q) => q.meshVersion).join()}` };
-  });
+  }
 }

@@ -23,6 +23,7 @@ import {
   smoothRing,
   turningAngles,
 } from '..';
+import { fbm2D, fbmAt } from '../noise';
 import { mulberry32 } from '../../util/random';
 
 function circle(cx: number, cy: number, r: number, n = 256): Vec2[] {
@@ -212,6 +213,18 @@ describe('polygon utilities', () => {
 });
 
 describe('noise', () => {
+  it('fbmAt says what fbm2D says, to the last bit, in steps and in leaps', () => {
+    const r = mulberry32(9);
+    for (const [seed, wave, octaves, gain] of [[3, 1.6, 3, 0.5], [-7, 0.05, 4, 0.5], [4e9, 20, 1, 0.7], [0, 0.4, 2, 0.3]]) {
+      const at = fbmAt(seed, wave, octaves, gain);
+      let x = 0, y = 0;
+      for (let i = 0; i < 4000; i++) {
+        if (i % 50) (x += 0.02 * (r() - 0.3)), (y += 0.02 * (r() - 0.5));
+        else (x = 400 * (r() - 0.5)), (y = 400 * (r() - 0.5));
+        if (!Object.is(at(x, y), fbm2D(x, y, seed, wave, octaves, gain))) expect.fail(`at ${x} ${y}, seed ${seed}`);
+      }
+    }
+  });
   it('loop noise is periodic and seeded', () => {
     const n = new LoopNoise(42, 100, 7);
     expect(n.at(0)).toBeCloseTo(n.at(100), 9);

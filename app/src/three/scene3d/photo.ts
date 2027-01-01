@@ -118,6 +118,8 @@ export interface PhotoShape {
   /** Height of a strip of tape over what carries it: u along it, v across, mm. */
   tape(l: TapeLayer): (u: number, v: number, edgeMm: number) => number;
   piece(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number }): Lies;
+  /** piece() in small parts. */
+  pieceSteps(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number }): Generator<void, Lies>;
   /** A piece crosses the edge of what it lies on in a bend so many times wider than in the live picture: long and faint. */
   over: number;
   /** The underside of a piece pressed down on `support`, in place of drape(): it spans what it cannot bend into. */

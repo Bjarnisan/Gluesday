@@ -37,6 +37,19 @@ export function disposePaperTextures(): void {
   disposeTextures();
   disposeBehind();
 }
+let users = 0;
+/**
+ * A renderer that draws paper is there: the shared textures stay until the last of them is gone. (The one that makes the small pictures of the pages comes and
+ * goes, and the card on screen had them made again each time, 1.4 s on the page.) Call what it returns when it goes.
+ */
+export function usePaperTextures(): () => void {
+  let on = true;
+  users++;
+  return () => {
+    if (on && !--users) disposePaperTextures();
+    on = false;
+  };
+}
 export type { PaperPbr, PaperPrint, PaperSide };
 
 export interface PaperMaterialOptions {

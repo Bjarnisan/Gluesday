@@ -54,6 +54,7 @@ next. If two of the same thing can be laid on top of each other, it is wrong.
 | "There's a white edge inside along the burn path. It should be burned as well" and "Burnt paper is really thin at the edge of the burn" | Fire takes the cut side and the thickness too |
 | "Glue makes paper a bit wet, especially when done by someone not skilled" and "foam pads can be seen through some papers" | How a thing is stuck down shows on the thing |
 | "The White Line through the crease is the same color as the way. I think it looks unrealistic" | Bright lines are light on a shape, not white paint |
+| "When running over the fold it should go all the way to the edge of the back side ... or mirror the crease in the front showing that the card [got] the crease while folded. The second version is more realistic" (1 Jan) | Ask when it happened: a card is creased shut, so both leaves carry it, and the back has the mirror image |
 
 **Rule.** Before drawing, write one sentence: "this looks like this because ...". If the sentence is missing, the picture will be wrong.
 
@@ -390,6 +391,7 @@ From generated photos and one sample of a tree, counted by eye, no other real ph
 ### 3.10 Wood under the card
 
 - From photos of a glued birch top and an acacia board (31 Dec, one of each; sure of these two). Birch: staves about 47 mm wide, each a tone of its own, the wood itself nearly even with soft arches and broad flames; most long seams have no line. Acacia: many short dark dashes along the grain, wide bands of colour, matt. Dashes that do not follow the grain are what gives a drawn table away.
+- **Wear is a surface, not lines.** Owner, 1 Jan, to drawn scratches: "Those scratches look artificial. It’s more about where and tear." Duller uneven shine, opened grain, rounded board edges. A crumb, a speck of glue or a pencil line on the table was the first thing one saw: out.
 
 ## 4. How to compare
 
@@ -546,6 +548,15 @@ the relatives in the same round.
 - **When two versions differ, compare the old one with itself first, and start everything anew each time** (1 Jan). A card "differed" in the new version in two runs of three. It differed from itself as well: a page seen through a hole is drawn in its own time, and the comparison did not wait for it.
 - **Light and shade belong to a point in the room, not to a distance along a ray** (1 Jan). Behind clear glue a ray begins anew, and the glue went grey in the shade of a hand that was nowhere near it. Keep the place.
 - **Two small bright crumbs on a table are two eyes** (1 Jan, our own eye). What lies about beside the card is duller than the card, and never a pair.
+- **What is quicker in software can be slower on a graphics card, and the other way round** (1 Jan, measured). Making the drawing programs before the page is built gained 0.15 s without one; on the PC the page then stood still up to 4 s at a first start. Time both before it goes in, and with two scripts: one showed it, the other did not.
+- **A window that closes asks first when something in it would be lost** (1 Jan). The cutting mat had the question, but the window took it away with itself.
+- **Look at the time of a result file before reading it** (1 Jan). Yesterday’s looked like a pass of tonight’s.
+- **Two finished pieces of work can undo each other without a clash** (1 Jan). Foil got a new rule while another branch moved the laying of sheets to workers. Git joined them without a word there; the workers were never told of the rule. After a merge ask of every new setting: who else makes this thing, and does it know?
+- **Waiting for the next picture is only free when the next picture is near** (1 Jan). The layer list waited one before it rolled. On a small card nobody sees that; on a card of 150 pieces the row was not there when one looked. Wait only after something large, such as a paste.
+- **A test asks only what it names** (1 Jan). The tests of paper over cord asked of the strands, and single hairs came through in a photo. Look at a photo of every cure, and close up.
+- **Time the second start too** (1 Jan). A quicker first start made every later one slower, twice. The one that happens every day counts more.
+- **Keep every line of a check** (1 Jan). Only the last twelve were kept, and the one that had failed was above them: an hour lost.
+- **Right numbers, wrong picture** (1 Jan, our own eye). Crumpled paper matched the real sheet in crossings, face size and tone, and looked like a low-poly model. The photo judges, the numbers only say where to look. And "different" is not "better": then the old one stays.
 
 ### 5.3 From a note to a fix
 

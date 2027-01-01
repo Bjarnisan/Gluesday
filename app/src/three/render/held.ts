@@ -6,6 +6,7 @@
 import type { RenderInput, RenderLayer } from '../../render/contracts';
 import { reachesEdge } from '../../model/cardShapes';
 import { mat3Apply } from '../../render/glkit';
+import type { Project } from '../../model/types';
 import type { Scene3D } from '../scene3d';
 
 /** World mm (x right, y up): x' = a x + c y + e, y' = b x + d y + f. */
@@ -77,22 +78,28 @@ export function movedSince(was: RenderInput, now: RenderInput, whole?: Set<strin
   return moved;
 }
 
+/** What of a card, besides its layers, the scene is built from. */
+const OF_THE_CARD = ['background', 'burn', 'crease', 'spill', 'pinches', 'opening', 'styleId', 'pieceDefaults', 'lighting', 'finish'] as const satisfies readonly (keyof Project)[];
 /**
- * Has fire been at the card between these two, or been taken back, with everything still where it was? Then the picture from before can stay until the
- * card is built anew (ThreeRenderer.rebuilt). A thing that was moved as well would jump back in it.
+ * Is this another state of the same card in which much is different: something of the card itself, or two of its layers or more (also where only their
+ * pieces have come), or what fire was at? Then the picture from before stays until the whole card is built (ThreeRenderer.rebuilt). One layer that changed
+ * is shown as soon as it can be, as ever: somebody is typing, or looks at the very piece.
  */
-export function burntSince(was: RenderInput, now: RenderInput): boolean {
+export function muchChanged(was: RenderInput, now: RenderInput): boolean {
   if (was.project.id !== now.project.id || was.project.canvas !== now.project.canvas) return false;
-  let burnt = was.project.burn !== now.project.burn;
-  const before = new Map(was.layers.map((rl) => [rl.layer.id, rl]));
-  for (const rl of now.layers) {
-    const old = before.get(rl.layer.id);
-    if (!old) continue;
-    // (or its pieces have only now come)
-    if (old.layer.burn !== rl.layer.burn || (rl.layer.burn && old.layer === rl.layer && old.built !== rl.built)) burnt = true;
-    if (!old.layerMatrix.every((v, k) => v === rl.layerMatrix[k])) return false;
+  if (OF_THE_CARD.some((k) => was.project[k] !== now.project[k])) return true;
+  // (a layer whose pieces are not cut yet is not in the picture's list: five that were pasted would come as five changes of one)
+  const layers = new Map(was.project.layers.map((l) => [l.id, l])), built = new Map(was.layers.map((rl) => [rl.layer.id, rl.built])), comes = new Map(now.layers.map((rl) => [rl.layer.id, rl.built]));
+  let other = 0;
+  for (const l of now.project.layers) {
+    const old = layers.get(l.id);
+    const same = (built.get(l.id) ?? null) === (comes.get(l.id) ?? null);
+    // (glue and glitter are ready long after what changed them: nobody waits for that)
+    if ((old && old.burn !== l.burn) || (old === l && !same && (l.kind === 'glue' || l.kind === 'glitter'))) return true;
+    if (old !== l || !same) other++;
+    layers.delete(l.id);
   }
-  return burnt;
+  return other + layers.size > 1;
 }
 
 /** Whether all that was moved has something to move in `scene` (a drawing on a piece that stays has not). */

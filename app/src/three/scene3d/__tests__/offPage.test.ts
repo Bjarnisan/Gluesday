@@ -72,6 +72,23 @@ describe('a page that follows its glue', { timeout: 120000 }, () => {
     again.stop();
   });
 
+  it('built in steps by a builder that stays: given up half way it lets go of its glue, and the next one settles', async () => {
+    const w = await started(), input = await inputOf(w, card(w)), { followSteps } = await import('../follow'), b = new w.SceneBuilder(), finish = (s: ReturnType<typeof followSteps>) => { for (;;) { const r = s.next(); if (r.done) return r.value; } };
+    const half = followSteps(input, FLAT, () => {}, b);
+    let n = 0;
+    while (!half.next().done && ++n < 400 && !w.cache.slowShapePending(['glue0']));
+    expect(w.cache.slowShapePending(['glue0']), 'asked for').toBe(true);
+    half.return(undefined as never);
+    expect(w.cache.slowShapePending(['glue0']), 'let go').toBe(false);
+    const was = finish(followSteps(input, FLAT, () => {}, b));
+    was.stop();
+    const now = finish(followSteps(anew(input), FLAT, () => {}, b));
+    await now.settled();
+    expect(glueOf(now.scene).length).toBeGreaterThan(0);
+    expect(differs(now.scene, new w.SceneBuilder().build(anew(input), FLAT))).toBe('');
+    now.stop();
+  });
+
   it('changed on the way ends as the changed card; put away, nothing more is made or told', async () => {
     const w = await started(), p = card(w), input = await inputOf(w, p);
     let came = 0;
@@ -143,19 +160,34 @@ describe('the cards that stand', { timeout: 120000 }, () => {
   };
   const PAGES = ['left-glue0', 'right-glue0', 'front-glue0'];
 
-  it('a folded card is there at once, its glue follows on every page; closed or changed meanwhile, all is well', async () => {
+  it.each(['at its first picture', 'in steps beside the picture'])('a folded card (made %s) is there at once, its glue follows on every page; closed or changed meanwhile, all is well', async (how) => {
     const w = await started(), f = await folded(w), { requestAnimationFrame: asleep, cancelAnimationFrame: none } = globalThis;
+    // (as ThreeRenderer.poseSoon does it)
+    if (how.startsWith('in')) {
+      const { runInSteps } = await import('../../../util/stepRunner'), { pageProject } = await import('../../../model/pages'), { computeLight } = await import('../../../render/light');
+      let job: { cancel(): void } | null = null;
+      (w.engine as unknown as Record<string, unknown>).poseSoon = async (make: (open: Scene3D, input: RenderInput, light: unknown) => Generator<void, unknown>) => {
+        const input = await inputOf(w, pageProject(f.useStore.getState().project, 'front'));
+        job?.cancel();
+        const mine = (job = runInSteps(make(new w.SceneBuilder().build(input, { later: () => {} }), input, computeLight(input.project))));
+        return mine.done;
+      };
+    }
     // (the view's own clock stands still)
     Object.assign(globalThis, { requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} });
     try {
+      // (in steps the quick glue may be there by the first picture: only the slow is held back)
+      work.held = how.startsWith('in');
       await f.view.showCard('open');
       const first = await f.picture();
-      expect(first.solids.filter((s) => s.kind === 'glue')).toEqual([]);
+      if (!work.held) expect(first.solids.filter((s) => s.kind === 'glue')).toEqual([]);
       const away = ['left-glue0', 'right-glue0'];
       expect(w.cache.slowShapePending(away), 'on its way').toBe(true);
       // (left meanwhile: nothing goes on for the pages that are not on screen any more)
       f.view.leaveCardView();
       expect([f.on(), w.cache.slowShapePending(away)]).toEqual([false, false]);
+      work.held = false;
+      for (const go of waiting.splice(0)) go();
       await settled(w, ['front-glue0']);
 
       f.three();

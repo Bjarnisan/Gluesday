@@ -1309,6 +1309,7 @@ export class Renderer {
   private burnt<T>(draw: (pass: BurnCardPass) => T): T {
     const pass = (this.burnPass ??= new BurnCardPass(this.kit));
     pass.later = this.burnLater();
+    pass.former = !this.outlineNow;
     const made = draw(pass), wait = pass.wait;
     pass.wait = null;
     if (wait) {

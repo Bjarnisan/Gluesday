@@ -632,6 +632,8 @@ export interface CraftLayer extends LayerBase {
   sewV?: 2;
   /** Cotton wool: 2 = a dense wad with a rim of fine fibres, in all three views (craftbox/cotton.ts). Absent = the see-through tuft of before. */
   cottonV?: 2;
+  /** Googly eyes: 1 = in 3D paper and photos each of the two lies on what is under it. Pom-pom: 1 = burnt it is a smaller, charred ball, in all three views (craftbox/pompom.ts singed). Absent = one stiff pair; a picture with a hole in it. */
+  bodyV?: 1;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
   /** With sewV 2: 1 = the needle hole fits its thread and two stitches share the hole at a corner (craftbox/thread.ts). Absent = as before. */
@@ -1324,8 +1326,11 @@ export interface Project {
   /**
    * A card made since it stands on both its legs: a tent whose fold is askew gives a little, so that all four corners are on the table, and an
    * unevenly cut foot that would touch on too narrow a line is pressed down (ui/pages/card3d/legs.ts, raytrace/shape/standing.ts). Absent = as it stood.
+   * 2: also one that stands on a foot narrower than itself (a heart), which was held up by its creases.
    */
-  leggedAs?: 1;
+  leggedAs?: 1 | 2;
+  /** A card made since, crumpled and folded: in 3D paper its creases run up to the fold and over it, as in photos (ui/pages/card3d/book.ts foldGives). Absent = they fade out over the last 20 mm. */
+  creasedAs?: 1;
   /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). Absent = as before. */
   woodAs?: 1;
   /** A card made since, folded out of paper with a skin (foil, glitter card, gift wrap): inside it shows the plain back of that sheet, and its back page the same side as its front (model/pages.ts). Absent = every page has the skin. */
