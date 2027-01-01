@@ -3,28 +3,33 @@
  * the picture of its face (materials.ts faceTexture); a card has no such picture, only its colour or a photo that is laid over all of it,
  * so here the triangles of the band, fine as they are (tear.ts), get a material of their own.
  */
-import type { Sheet3D, SheetTear } from '../../three/scene3d';
+import { finish } from '../../util/steps';
+import type { Sheet3D } from '../../three/scene3d';
 import { tornBand } from '../materials';
 import type { RtMaterial, RtMesh, V3 } from '../scene';
-import { bandAt, frayed } from './tear';
+import { tearBand, unevenTear } from './tear';
 
-/** The band at a spot of the sheet, mm (v up). */
-export const tearBand = (t: SheetTear, u: number, v: number): ReturnType<typeof bandAt> => bandAt(t.field(0, u, v), t.field(1, u, v), t.field(2, u, v), t.mm);
+
+export { tearBand };
 
 const parts = new WeakMap<object, [RtMesh, RtMesh | null]>();
 
 /** The face without the band, and the band. */
-export function withoutBand(s: Sheet3D, face: RtMesh, widthMm: number, heightMm: number): [RtMesh, RtMesh | null] {
+export const withoutBand = (...a: Parameters<typeof withoutBandSteps>): [RtMesh, RtMesh | null] => finish(withoutBandSteps(...a));
+/** withoutBand() in small parts: a torn card has some hundred thousand triangles. */
+export function* withoutBandSteps(s: Sheet3D, face: RtMesh, widthMm: number, heightMm: number): Generator<void, [RtMesh, RtMesh | null]> {
   const t = s.tear, uv = s.mesh.uv;
   if (!t) return [face, null];
   const had = parts.get(s.mesh);
   if (had) return had;
-  const skin: number[] = [], bare: number[] = [], I = face.indices;
+  const skin: number[] = [], bare: number[] = [], I = face.indices, uneven = unevenTear(s.material.seed);
   for (let k = 0; k < I.length; k += 3) {
+    if (k % 9000 === 8997) yield;
     let u = 0, v = 0;
     for (let c = 0; c < 3; c++) { u += (uv[2 * I[k + c]] * widthMm) / 3; v -= (uv[2 * I[k + c] + 1] * heightMm) / 3; }
     const b = tearBand(t, u, v);
-    (b.front + frayed(u, v, s.material.seed) < 0 && b.gap > 0.02 && b.back < 0.5 ? bare : skin).push(I[k], I[k + 1], I[k + 2]);
+    // (how its end frays is asked for only where there is a band at all)
+    (b.gap > 0.02 && b.back < 0.5 && b.front + uneven.frays(u, v, uneven.stands(u, v)) < 0 ? bare : skin).push(I[k], I[k + 1], I[k + 2]);
   }
   const made: [RtMesh, RtMesh | null] = [{ ...face, indices: Uint32Array.from(skin) }, bare.length ? { ...face, indices: Uint32Array.from(bare) } : null];
   parts.set(s.mesh, made);

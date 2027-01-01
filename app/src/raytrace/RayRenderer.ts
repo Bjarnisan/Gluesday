@@ -86,7 +86,9 @@ import { holesIn, wholeInput } from '../holes/whole';
 import { shadeSheet } from '../holes/shadeSheet';
 import { punched, punchedNow, withShade } from './shape/poked';
 import { withLaced } from './shape/laced';
-import { settleBeside, type Workers } from './shape/beside';
+import { sceneBeside, type Workers } from './shape/sceneBeside';
+import { getPiecePool } from '../build/worker/pool';
+import { sheetsBeside, type SheetsBeside } from './shape/sheetsBeside';
 import { LIFE, lies } from './shape/life';
 import { cornerOf, placeRiser, raise, riserInputs, riserScenes, type RiserScene } from './shape/popup';
 import type { CalendarScene, CalendarShot } from './shape/calendar';
@@ -515,7 +517,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       yarn: new Map(input.layers.flatMap((rl): [string, StrandOf & { holes?: () => ReturnType<typeof holesOf> }][] => {
         const { layer: l, layerMatrix: m, built } = rl;
         const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, big = Math.abs(l.transform.scale);
-        // (sewn words and seams, by the very spec the other views draw. Burnt ones stay the picture: what the fire took is only in there. So does the back, with its knots and tape)
+        // (sewn words and seams, by the very spec the other views draw. Burnt ones stay the picture: what the fire took is only in there; but a tinsel stem knows it itself, craftbox/tinsel.ts. So does the back, with its knots and tape)
         // (a seam is a layer of its own here, craftbox/seamLayer.ts: its stitches go by the pieces it holds)
         const of = l.id.endsWith(SEAM_ID) ? input.layers.find((q) => q.layer.id + SEAM_ID === l.id) : undefined, held = of?.built?.pieces[0]?.look;
         const sewn = l.burn || l.reverse || of?.layer.burn || l.kind !== 'craft' || l.craft !== 'thread' ? null : !of ? craftSpec(input.project, l, by) : held?.glue.type === 'stitched' ? seamSpec(held, of.layer.seed, of.built!.pieces, px * by, false) : null;
@@ -712,7 +714,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       t.setScene({ ...rt, materials, meshes, ...lit, shade, room: undefined, camera: shown }, first.width, first.height, { bounces: 16 }, { sheets, pictures });
     };
     if (!this.staged || !same(this.staged.key, key)) {
-      const rt = await lay(pxPerMm, view), sheetsSeen = await this.gently(sheetTriangles(rt.meshes), rest);
+      const rt = await this.withCrew(() => lay(pxPerMm, view)), sheetsSeen = await this.gently(sheetTriangles(rt.meshes), rest);
       const room = bare ?? roomOf();
       // (how light the card is from each angle, held straight: the same for every shot)
       const card = new Map<string, number>();
@@ -816,10 +818,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       w, h, top, rig: scene.rig, lamps: placeLamps(scene.rig, [w / 2, h / 2, top], light), angles: ANGLES, gain: () => 1, beside: [0, 0],
       lay: async (pxPerMm, view) => {
         const films = await this.photoFilms(scene, input, pxPerMm, rest);
-        const rt = await this.gently(this.laidOut(input, scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+        const rt = await this.sheetsLaid(rest, input, scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } });
         if (cal) {
           const { input: its, scene: sheet } = cal.back, papers = await this.photoFilms(sheet, its, pxPerMm, rest);
-          const under = await this.gently(this.laidOut(its, sheet, { quality: 'photo', ...this.adapt(sheet, its), view, films: papers, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const under = await this.sheetsLaid(rest, its, sheet, { quality: 'photo', ...this.adapt(sheet, its), view, films: papers, ground: { color: [0.5, 0.5, 0.5] } });
           return join(rt, [under, ...(await this.gently(made!.openUp(rt, under, cal), rest))]);
         }
         return doors.length ? join(rt, [rt, ...(await this.photoAjar(doors, pxPerMm, view, rest))]) : rt;
@@ -861,7 +863,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const parts: RtScene[] = [];
         for (const page of PAGE_IDS) {
           const scene = card.scenes[page], input = card.inputs[page], films = await this.photoFilms(scene, input, pxPerMm, rest);
-          const rt = await this.gently(this.laidOut(input, scene, { quality: 'photo', ...this.adapt(scene, input, page), cardPicture: picture(page), otherSide: otherSide(card, page, picture), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const rt = await this.sheetsLaid(rest, input, scene, { quality: 'photo', ...this.adapt(scene, input, page), cardPicture: picture(page), otherSide: otherSide(card, page, picture), view, films, ground: { color: [0.5, 0.5, 0.5] } });
           addFold(rt, f.project, card, page);
           await this.gently(bend(rt, card, at, page), rest);
           parts.push(rt);
@@ -869,7 +871,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         }
         for (const [i, { r, at: to }] of (risers ?? []).entries()) {
           const films = await this.photoFilms(r.scene, r.input, pxPerMm, rest);
-          const rt = await this.gently(this.laidOut(r.input, r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input, `standing ${i}`), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const rt = await this.sheetsLaid(rest, r.input, r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input, `standing ${i}`), view, films, ground: { color: [0.5, 0.5, 0.5] } });
           await this.gently(raise(rt, r, to), rest);
           parts.push(rt);
         }
@@ -889,7 +891,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const out: RtScene[] = [];
     for (const d of doors) {
       const films = await this.photoFilms(d.scene, d.input, pxPerMm, rest);
-      const rt = await this.gently(this.laidOut(d.input, d.scene, { quality: 'photo', ...this.adapt(d.scene, d.input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+      const rt = await this.sheetsLaid(rest, d.input, d.scene, { quality: 'photo', ...this.adapt(d.scene, d.input), view, films, ground: { color: [0.5, 0.5, 0.5] } });
       await this.gently(swing(rt, d, page), rest);
       out.push(rt);
     }
@@ -902,8 +904,26 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return holes ? yield* punched(rt, holes) : rt;
   }
 
+  /** The workers that make sheets for a photo (shape/sheetsBeside.ts): they load while its films are painted, serve all of its pages, and end with it. */
+  private sheetCrew: SheetsBeside | null = null;
+  private async withCrew<T>(lay: () => Promise<T>): Promise<T> {
+    const mine = (this.sheetCrew = sheetsBeside());
+    mine.warm();
+    try {
+      return await lay();
+    } finally {
+      mine.close();
+      if (this.sheetCrew === mine) this.sheetCrew = null;
+    }
+  }
+  /** laidOut() for a photo: whoever is free makes the next sheet, a worker or the page. */
+  private sheetsLaid(rest: () => Promise<void>, input: RenderInput, scene: Scene3D, o: Parameters<typeof fromScene3DSteps>[1]): Promise<RtScene> {
+    const beside = this.sheetCrew ?? undefined;
+    return this.gently(this.laidOut(input, scene, { ...o, beside }), rest, beside);
+  }
+
   /** Work that stops now and then, so that the page can answer. */
-  private async gently<T>(steps: Generator<void, T>, rest: () => Promise<void>, beside?: Workers): Promise<T> {
+  private async gently<T>(steps: Generator<void, T>, rest: () => Promise<void>, beside?: { there(): Promise<void> }): Promise<T> {
     for (;;) {
       const r = steps.next();
       if (r.done) return r.value;
@@ -911,9 +931,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       await rest();
     }
   }
-  /** gently() for the scenes of a photo: their sheets settle in workers (shape/beside.ts), which end with it or when the photo is given up. */
+  /** gently() for the scenes of a photo: their sheets are laid in workers (shape/sceneBeside.ts), which end with it or when the photo is given up. */
   private async besidePage<T>(scenes: (beside: Workers) => Generator<void, T>, rest: () => Promise<void>): Promise<T> {
-    const beside = settleBeside();
+    // (the workers that made its pieces are done, and hold more than these need)
+    getPiecePool()?.goHome();
+    const beside = sceneBeside();
     try {
       const made = await this.gently(scenes(beside), rest, beside);
       await tilesSoon(papersIn(made));
@@ -1008,7 +1030,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number], intensity: real.intensity * real.dir[2] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
     return {
-      input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),
+      input, light, camera: cam, noise: this.noise, noTapeEdge: true, fibreK: this.fibreStrength(project),
       env: room ? { tex: room.tex, floor: room.floor, m: light.rig!.envM } : undefined,
       gpu: (rl, piece) => {
         const t = this.cache.bare(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));

@@ -3,6 +3,7 @@
  * and strip gets a second face behind the first. Light goes through the fur and comes out as its own deep colour: that is the glow of a
  * real one on the side of the lamp. The film mirrors in its dye. All in a few shades, for no two fibres are quite alike.
  */
+import { toneOf } from '../../craftbox/pompom';
 import { finish } from '../../util/steps';
 import type { Solid3D } from '../../three/scene3d';
 import type { RtMaterial, RtMesh, V3 } from '../scene';
@@ -10,6 +11,8 @@ import type { RtMaterial, RtMesh, V3 } from '../scene';
 /** From the middle of a strip to each of its faces, mm. */
 const HALF = { fur: 0.004, film: 0.008 } as const;
 const SHADES = 6;
+/** Fibres that fire was at, by how black they are: the top of each shade as it is kept (craftbox/pompom.ts toneOf). */
+const SINGED = [0.53, 0.64, 0.75, 0.84];
 
 /** `m` with a face on each side. Positions and normals as the tracer has them (y down). */
 export function bothSides(positions: Float32Array, index: Uint32Array, half: number): Pick<RtMesh, 'positions' | 'normals' | 'indices'> {
@@ -63,17 +66,24 @@ export function pomLooks(part: 'inside' | 'fur' | 'film', color: V3, tone: numbe
 /** The part as meshes, one for each shade; `positions` and `normals` as the tracer has them. */
 export const pomMeshes = (...a: Parameters<typeof pomMeshesSteps>): RtMesh[] => finish(pomMeshesSteps(...a));
 export function* pomMeshesSteps(s: Solid3D, positions: Float32Array, normals: Float32Array, add: (m: RtMaterial) => number): Generator<void, RtMesh[]> {
-  const { part, shade, wool } = s.pom!, color = [...s.color] as V3, index = s.mesh.index, looks = wool ? woolLooks : pomLooks, shades = wool ? 3 : SHADES;
-  if (part === 'inside') return [{ positions, normals, indices: index, material: add(looks(part, color, 1)) }];
+  const { part, shade, wool, burnt } = s.pom!, color = [...s.color] as V3, index = s.mesh.index, looks = wool ? woolLooks : pomLooks, whole = wool ? 3 : SHADES, low = burnt ? SINGED : [], shades = whole + low.length;
+  if (part === 'inside' && !burnt) return [{ positions, normals, indices: index, material: add(looks(part, color, 1)) }];
   let least = Infinity, most = -Infinity;
-  for (let i = 0; i < shade.length; i += 2) { least = Math.min(least, shade[i]); most = Math.max(most, shade[i]); }
-  const of = (v: number): number => Math.min(shades - 1, Math.floor((shades * (v - least)) / (most - least || 1)));
+  for (let i = 0; i < shade.length; i += 2) { if (shade[i] >= (low.at(-1) ?? 0)) { least = Math.min(least, shade[i]); most = Math.max(most, shade[i]); } }
+  // (singed fibres first, in shades of their own)
+  const of = (v: number): number => { const k = low.findIndex((top) => v < top); return k >= 0 ? k : low.length + Math.min(whole - 1, Math.floor((whole * (v - least)) / (most - least || 1))); };
+  const toneIn = (k: number): number => (k < low.length ? toneOf(low[k] - 0.07) : least + ((k - low.length + 0.5) / whole) * (most - least));
   const lists: number[][] = Array.from({ length: shades }, () => []);
   for (let t = 0; t < index.length; t += 3) lists[of(shade[2 * index[t]])].push(index[t], index[t + 1], index[t + 2]);
   const out: RtMesh[] = [];
   for (const [k, list] of lists.entries()) {
     if (!list.length) continue;
     yield;
+    if (part === 'inside') {
+      const look = looks(part, color, 1);
+      out.push({ positions, normals, indices: Uint32Array.from(list), material: add({ ...look, color: look.color.map((v) => v * Math.min(1, toneIn(k))) as V3 }) });
+      continue;
+    }
     // (only the corners this shade uses)
     const at = new Map<number, number>(), p: number[] = [], ix = new Uint32Array(list.length);
     list.forEach((v, i) => {
@@ -81,7 +91,8 @@ export function* pomMeshesSteps(s: Solid3D, positions: Float32Array, normals: Fl
       if (j === undefined) { at.set(v, (j = at.size)); p.push(positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]); }
       ix[i] = j;
     });
-    out.push({ ...bothSides(Float32Array.from(p), ix, HALF[part]), material: add(looks(part, color, least + ((k + 0.5) / shades) * (most - least))) });
+    yield;
+    out.push({ ...bothSides(Float32Array.from(p), ix, HALF[part]), material: add(looks(part, color, toneIn(k))) });
   }
   return out;
 }

@@ -108,6 +108,10 @@ ${FOLD_MARKS_GLSL}
 #ifdef P_WAVE
 uniform vec2 pWave;        // tile mm, slope
 #endif
+#ifdef P_STUCK
+uniform vec2 pWave;        // a sticker that lies flat: its lean from side to side, tile mm, slope
+uniform vec2 pGrain;       // and the grain of the paper under it
+#endif
 #ifdef P_FLAKES
 uniform vec2 pFlake;       // size mm, tilt RMS
 uniform vec3 pFlakeCol;
@@ -621,6 +625,11 @@ const FRAG_SURFACE = /* glsl */ `
     pCoatA2 = pCoat.y * pCoat.y * pRest( tP, pSlope( tP ) );
     #ifdef P_WAVE
       sP += pSlope( texture2D( pToothTex, mm / pWave.x + pOffset.zw ) ) * pWave.y;
+    #endif
+    #ifdef P_STUCK
+      vec4 tG = texture2D( pToothTex, mm / pGrain.x + pOffset.xw );
+      sP += pSlope( texture2D( pToothTex, mm / pWave.x + pOffset.zw ) ) * pWave.y + pSlope( tG ) * pGrain.y;
+      pCoatA2 += pGrain.y * pGrain.y * pRest( tG, pSlope( tG ) );
     #endif
     pCoatN = normalize( normal - gX * sP.x - gY * sP.y );
     // mirror fraction of the coating: near zero looking straight down on magazine paper, large at grazing (Oittinen 1981)

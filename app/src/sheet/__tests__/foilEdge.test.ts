@@ -8,6 +8,7 @@ import { sheetMaterials } from '../../raytrace/materials';
 import bodySrc from '../../raytrace/matter/body.ts?raw';
 import { LIFE } from '../../raytrace/shape/life';
 import { SceneBuilder, type Sheet3D } from '../../three/scene3d';
+import { lainAs } from '../../three/scene3d/build';
 import { FOIL_MM, FOIL_OUT_MM, foilLift, foilOut, foilOutline } from '../foilEdge';
 import { creaseHeight, facetFoil, fleckOf, foilHash, photoFoil, type FoilRelief } from '../foilRelief';
 
@@ -133,8 +134,8 @@ describe('a card with foil', { timeout: 120000 }, () => {
   };
   it('a new card has the mark, it is saved and opened, and an old card stays without it', () => {
     const p = createProject();
-    expect(p.foiledAs).toBe(1);
-    expect(unpackProject(packProject(p, [])).project.foiledAs).toBe(1);
+    for (const mark of [p.foiledAs, 1] as const) expect(unpackProject(packProject({ ...p, foiledAs: mark }, [])).project.foiledAs).toBe(mark);
+    expect(p.foiledAs).toBe(2);
     delete p.foiledAs;
     expect('foiledAs' in unpackProject(packProject(p, [])).project).toBe(false);
   });
@@ -164,5 +165,49 @@ describe('a card with foil', { timeout: 120000 }, () => {
     expect(wall.metal).toBeGreaterThan(0.5);
     const [old] = await sheets(card(false), true);
     expect(sheetMaterials(old, { quality: 'photo' }).wall.metal).toBe(0);
+  });
+
+  it('its bends go with the piece and are the same in 3D paper and in a photo; on a card of before they belong to the table', async () => {
+    /** The outline as it is on the piece, mm, whatever way that lies. */
+    const onPiece = async (p: Project, photos: boolean): Promise<[number, number][]> => (await sheets(p, photos)).filter((x) => x.kind === 'paper').flatMap(({ mesh, material: { fields, mmPerTexel: k } }) => {
+      const { start, count } = mesh.groups.find((g) => g.part === 'wall')!;
+      return [...new Set(mesh.index.subarray(start, start + count))].map((i): [number, number] => [mesh.uv[2 * i] * fields!.width * k, mesh.uv[2 * i + 1] * fields!.height * k]);
+    });
+    /** mm between the two outlines where they are farthest apart (the far one's points are joined up first). */
+    const apart = (a: [number, number][], b: [number, number][]): number => {
+      const [mx, my] = [0, 1].map((k) => a.reduce((t, p) => t + p[k], 0) / a.length), round = (q: [number, number][]) => q.map(([x, y]) => [Math.atan2(y - my, x - mx), x, y]).sort((p, r) => p[0] - r[0]), rb = round(b);
+      return Math.max(...a.filter((_, i) => i % 4 === 0).map(([x, y]) => Math.min(...rb.map(([, x0, y0], i) => {
+        const [, x1, y1] = rb[(i + 1) % rb.length], dx = x1 - x0, dy = y1 - y0, t = Math.min(1, Math.max(0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(x0 + t * dx - x, y0 + t * dy - y);
+      }))));
+    };
+    const lay = (foiledAs: 1 | 2, x: number, y: number, rotation: number, id = 'foil-edge-test'): Project => {
+      const p = card(true); p.id = id; p.foiledAs = foiledAs;
+      Object.assign(p.layers[0].transform, { x, y, rotation });
+      return p;
+    };
+    const here = lay(2, 200, 260, 0), there = lay(2, 300, 330, 0.7, 'another card');
+    const first = await onPiece(here, true);
+    expect(first.length).toBeGreaterThan(50);
+    expect(apart(first, await onPiece(here, false))).toBeLessThan(0.12);
+    expect(apart(first, await onPiece(there, true))).toBeLessThan(0.12);
+    expect(apart(first, await onPiece(there, false))).toBeLessThan(0.12);
+    const old = await onPiece(lay(1, 200, 260, 0), true);
+    expect(apart(old, await onPiece(lay(1, 300, 330, 0.7), true))).toBeGreaterThan(0.2);
+    expect(apart(old, await onPiece(lay(1, 200, 260, 0), false))).toBeGreaterThan(0.2);
+  });
+  it('a photo is told how the piece lies, so that the creases of its face go with it too', async () => {
+    for (const [a, flip] of [[0, false], [0.7, false], [-2, true]] as const) {
+      const c = Math.cos(a), s = Math.sin(a), F = { a: c, b: s, c: flip ? s : -s, d: flip ? -c : c, e: 12, f: -34 }, [turn, x, y] = lainAs(F);
+      // (the shader's sums, matter/body.ts foilOwn, for one spot of the piece)
+      const t = turn > 18 ? turn - 20 : turn - 10, ax = [Math.cos(t), Math.sin(t)], ay = turn > 18 ? [ax[1], -ax[0]] : [-ax[1], ax[0]], u = 5, v = -8;
+      const px = F.a * u + F.c * v + F.e - x, py = -(F.b * u + F.d * v + F.f) - y;
+      expect(px * ax[0] + py * ax[1]).toBeCloseTo(u, 9);
+      expect(px * ay[0] + py * ay[1]).toBeCloseTo(-v, 9);
+    }
+    const p = card(true), [s] = await sheets(p, true), paper = sheetMaterials(s, { quality: 'photo' }).front.paper!;
+    expect(paper.lain?.[0]).toBeGreaterThanOrEqual(10);
+    p.foiledAs = 1;
+    expect(sheetMaterials((await sheets(p, true))[0], { quality: 'photo' }).front.paper).not.toHaveProperty('lain');
   });
 });

@@ -17,8 +17,12 @@ export const REST_MARK = { cordSim: 1, underV: 1, roundV: 1 } as const;
 export const PIPE_MARK = { pipeV: 2, furV: 1, stemV: 1 } as const;
 /** Cotton wool that nothing shows through: a wad with a skin of fine fibres (CraftLayer.cottonV). */
 export const COTTON_MARK = { cottonV: 2 } as const;
+/** Googly eyes that each lie on what is under them, a pom-pom that fire leaves as a ball, and a tinsel stem of which it leaves the bent wires (CraftLayer.bodyV). */
+export const BODY_MARK = { bodyV: 1 } as const;
 /** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
 export const TAPE_FLAKES = 2 as const;
+/** Clear tape: where it leaves the card it shows, by its cut edges and the light on its bow (TapeLayer.edgeV, TAP-006). */
+export const TAPE_EDGE = 1 as const;
 /** The brighter metal of poured glitter (glitter/render/look.ts). */
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */
@@ -31,6 +35,8 @@ export const WRITTEN_BITE = 1 as const;
 export const PAINT_WAVE = 1 as const;
 /** A poked hole: the paper itself bent and torn (holes/form.ts). */
 export const HOLE_FORM = 2 as const;
+/** A hole in tape: the strip lies on the strip under it (holes/tapeForm.ts). */
+export const HOLE_ON_TAPE = 1 as const;
 /** A card shape that comes to a point is cut flat at the bottom (cut/hinge.ts). */
 export const FLAT_FOOT = 1 as const;
 /** Glued paper that burned with the card under it has a narrow brown round a hole (build/burnPiece.ts). */
@@ -39,6 +45,8 @@ export const BURN_MET = 1 as const;
 export const TAPE_CHARS = 1 as const;
 /** Creases of a crumpled card that throw shadows and catch the light (crumple/record.ts). */
 export const CREASE_LIT = 1 as const;
+/** A crease on a folding card that goes on beyond its fold (model/foldCreases.ts). */
+export const CREASE_ACROSS = 1 as const;
 /** A flattened-out piece from the desk: short ridges and uneven faces (build/crumpledPiece.ts). */
 export const FROM_DESK_FOLDS = 2 as const;
 

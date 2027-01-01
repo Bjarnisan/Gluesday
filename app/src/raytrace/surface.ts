@@ -14,7 +14,8 @@ import { SMOOTHED_WGSL } from './smoothed';
 
 export const SURFACE_WGSL = /* wgsl */ `const SLOPE_K = ${SLOPE_RANGE / 127}; const MOMENT_K = ${MOMENT_RANGE}.0;
 // ---- paper ----
-fn vhash(p: vec2f) -> f32 { let q = vec2u(bitcast<u32>(i32(p.x)), bitcast<u32>(i32(p.y))); return f32(hash((q.x * 0x9e3779b1u) ^ hash(q.y ^ P.seed))) * 2.3283064365386963e-10; }
+/*?lain*/var<private> foilLain: bool;
+/*!*/fn vhash(p: vec2f) -> f32 { let q = vec2u(bitcast<u32>(i32(p.x)), bitcast<u32>(i32(p.y))); return f32(hash((q.x * 0x9e3779b1u) ^ hash(q.y ^ /*?lain*/select(/*!*/P.seed/*?lain*/, 0u, foilLain)/*!*/))) * 2.3283064365386963e-10; }
 fn vnoise(p: vec2f) -> f32 {
   let i = floor(p); let f = p - i; let w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(mix(vhash(i), vhash(i + vec2f(1.0, 0.0)), w.x), mix(vhash(i + vec2f(0.0, 1.0)), vhash(i + vec2f(1.0, 1.0)), w.x), w.y);

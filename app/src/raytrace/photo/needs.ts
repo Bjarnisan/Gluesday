@@ -19,6 +19,7 @@ export const NEEDS = [
   'chips', // glitter: card, poured, in glue
   'foil',
   'mirror', // foil that mirrors the room (cards with the mark mirroredAs)
+  'lain', // foil whose creases go with the piece (cards with the mark foiledAs 2)
   'coat', // glossy papers
   'dots', // printed as dots
   'wool', // cotton wool
@@ -51,6 +52,7 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
     if (m.paper && m.flakeMm) out.add('chips');
     else if (m.paper && (m.metal ?? 0) > 0) out.add('foil');
     if (m.mirrors) out.add('mirror');
+    if (m.paper?.lain) out.add('lain');
     if (m.coat) out.add('coat');
     if (m.print?.kind === 'screen') out.add('dots');
     if (m.leaf) out.add('leaf');
@@ -78,6 +80,7 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
   add(WORDS[p.background.paper.type]);
   if (stands) out.add('leaf');
   const groups = groupIndex(p);
+  let foil = false;
   for (const l of p.layers) {
     if (!groups.visible(l)) continue;
     if (l.kind === 'tape') add(l.tape === 'duct' || l.tape === 'electrical' ? [] : ['clear'], WORDS[l.tape]);
@@ -86,6 +89,7 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
     else if (l.kind === 'craft') add(l.craft === 'cotton' && (l.cottonV !== 2 || l.burn) ? ['clear', 'wool'] : []);
     else {
       const { paper, glue } = resolveLook(p, l);
+      foil ||= paper.type === 'foil';
       // (what a piece is stuck down with shows as a smear, which any photo knows; but hot glue draws threads)
       add(WORDS[paper.type], WORDS[paper.printMode], glue.type === 'hot-glue' ? ['clear', 'solid'] : []);
       // (a sticker is printed on glossy photo paper, build/stickerSource.ts; a clear one is a film without its coat)
@@ -94,5 +98,6 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
     }
   }
   if (p.mirroredAs && out.has('foil')) out.add('mirror');
+  if (foil && p.foiledAs === 2) out.add('lain');
   return out;
 }

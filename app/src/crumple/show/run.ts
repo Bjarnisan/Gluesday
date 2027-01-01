@@ -101,6 +101,9 @@ function takeReady(project: Project): Omit<Ready, 'timer'> | null {
   return a;
 }
 
+/** The longest that the film waits for the picture of the crumpled card, ms. */
+const LANDS_MS = { three: 12_000, other: 2500 };
+
 /** `seed`: always the same film (tests). */
 export async function crumpleShow(seed?: number): Promise<Outcome | null> {
   if (running) return null;
@@ -183,7 +186,8 @@ export async function crumpleShow(seed?: number): Promise<Outcome | null> {
     const outcome = outcomeOf(story.fates!);
     done = true;
     letGo(outcome.letters, () => st().updateProject((d) => applyCrumple(d as Project, meta, story.fates!), { label: 'Crumple the card' }));
-    await Promise.race([engine.whenIdle(), new Promise((r) => setTimeout(r, 2500))]);
+    // (3D paper is put together in steps: until then it shows the card as it was, and the film must not give way to that)
+    await Promise.race([engine.whenShown(), new Promise((r) => setTimeout(r, engine.getRenderMode() === 'three' ? LANDS_MS.three : LANDS_MS.other))]);
     engine.liftCard(false);
     stage?.land();
     if (stage) await box.fade(skipped ? 0.15 : FADE_S);

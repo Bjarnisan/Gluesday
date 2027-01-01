@@ -7,6 +7,7 @@ import { applyCrust, browned, chromaOf, crustAt, type Crust } from '../../burn/c
 import { blackMm, CHAR_RGB, EDGE_BLACK as BLACK, EDGE_BROWN as BROWN, EDGE_BROWN_RGB as BROWN_RGB, EDGE_BROWNED as BROWNED, EDGE_RAGGED as RAGGED, rimScorch, scorchTint } from '../../burn/look';
 import { ragAt } from '../../burn/rag';
 import { fbm2D } from '../../geometry/noise';
+import { finish } from '../../util/steps';
 
 /** Scorch reaches so far in from the edge, mm, from here to there, and is so brown at the char (as the photo has it). */
 const FROM_MM = 2, TO_MM = 7, SCORCH = 0.8;
@@ -40,11 +41,14 @@ function charred(px: Uint8ClampedArray, own: readonly number[], x: number, y: nu
  * Browns `data` (RGBA, w x h) in place. `inMm`: how far a texel lies inside the paper's edge (mm); `at`: where it lies on the sheet (mm).
  * `paper` (sRGB 0..255): the picture is not the paper's colour but what that is multiplied by (the card).
  */
-export function singe(data: Uint8Array | Uint8ClampedArray, w: number, h: number, inMm: (i: number, j: number) => number, at: (i: number, j: number) => [number, number], paper?: readonly [number, number, number]): void {
+export const singe = (...a: Parameters<typeof singeSteps>): void => finish(singeSteps(...a));
+/** The same, some rows in each step: a large piece takes a third of a second. */
+export function* singeSteps(data: Uint8Array | Uint8ClampedArray, w: number, h: number, inMm: (i: number, j: number) => number, at: (i: number, j: number) => [number, number], paper?: readonly [number, number, number]): Generator<void, void> {
   const tint: [number, number, number] = [1, 1, 1], rag = [0, 0, 0, 0], own = [0, 0, 0], px = new Uint8ClampedArray(3);
   const crust: Crust = { ash: 0, crack: 0, flake: 0 };
   const noise = (x: number, y: number, seed: number, mm: number): number => Math.min(1, Math.max(0, 0.5 + 0.65 * fbm2D(x, y, seed, mm, 2)));
-  for (let j = 0; j < h; j++)
+  for (let j = 0; j < h; j++) {
+    if (j % 12 === 11) yield;
     for (let i = 0; i < w; i++) {
       const o = 4 * (j * w + i), d = Math.max(0, inMm(i, j));
       if (d > TO_MM) continue;
@@ -65,4 +69,5 @@ export function singe(data: Uint8Array | Uint8ClampedArray, w: number, h: number
       applyCrust(px, 0, crustAt(x, y, d, blackMm(rag[2], fine), crust), chroma);
       for (let c = 0; c < 3; c++) data[o + c] = paper ? (px[c] * 255) / Math.max(1, paper[c]) : px[c];
     }
+  }
 }

@@ -28,6 +28,23 @@ const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) =
  * same ones (another index), all of both. Empty: the very same mesh.
  */
 export function changedParts(a: Mesh3D, b: Mesh3D): Box[] {
+  const had = known.get(b);
+  if (had?.of.deref() === a) return had.parts;
+  const parts = partsOf(a, b);
+  known.set(b, { of: new WeakRef(a), parts });
+  return parts;
+}
+/** What was found between two meshes, by the later one: looked for ahead (changedAhead), it is there when the picture asks. (Neither mesh is ever written to.) */
+const known = new WeakMap<Mesh3D, { of: WeakRef<Mesh3D>; parts: Box[] }>();
+/** What changedBoxes will look through mesh by mesh, one a step, for a card that is not in the picture yet. */
+export function* changedAhead(was: Scene3D, now: Scene3D): Generator<void, void> {
+  const before = new Map([...was.sheets, ...was.solids].map((q) => [q.id, q]));
+  for (const b of [...now.sheets, ...now.solids]) {
+    const a = before.get(b.id);
+    if (a && a.meshVersion !== b.meshVersion) yield void changedParts(a.mesh as Mesh3D, b.mesh as Mesh3D);
+  }
+}
+function partsOf(a: Mesh3D, b: Mesh3D): Box[] {
   if (sameMesh(a, b)) return [];
   const whole = [boxOf(a), boxOf(b)].filter((x): x is Box => !!x);
   const nv = a.position.length / 3;

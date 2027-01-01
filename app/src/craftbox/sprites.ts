@@ -13,7 +13,8 @@ import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
 import { kinked, paintPipe } from './pipe';
 import { comeToRest, type Rest } from './rest';
-import { paintTinsel } from './tinsel';
+import { pomFire } from './pompom';
+import { burntStem, paintTinsel } from './tinsel';
 import { handleSprite } from './handleSprite';
 import { pomSprite } from './pomSprite';
 import { cottonSprite } from './cottonSprite';
@@ -381,7 +382,7 @@ function resample(pathPx: [number, number][], ppm: number, step: number): [numbe
 
 /** Where yarn lies: the line of its middle, mm around its own origin, how high it stands off the card there, how thick it is (1: as thick as it says), and where
  *  glue came out beside it: at which point, in which direction, how much (0..1). */
-export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number; long?: number; lean?: number }[]; /** New white glue under it, dried clear (seep.ts); else the puddles of before. */ dried?: true; /** A thread: its last point is a cut end. */ fray?: boolean; /** It has come to rest (rest.ts): its half width and half height at each point, 1: round. */ rest?: { wide: number[]; low: number[] } }
+export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number; long?: number; lean?: number }[]; /** New white glue under it, dried clear (seep.ts); else the puddles of before. */ dried?: true; /** A thread: its last point is a cut end. */ fray?: boolean; /** It has come to rest (rest.ts): its half width and half height at each point, 1: round. */ rest?: { wide: number[]; low: number[] }; /** Tinsel that burnt (tinsel.ts burntStem): how far at each point, 0..1, how high its wires lie there, and how far along the stem that was, mm. */ burnt?: { char: number[]; rest: number[]; was: number[] } }
 
 /** How a strand lies, by what it is made from: asked for its picture and for its lines. */
 const rested = new WeakMap<CraftSpec, { ppm: number; rest: Rest }>();
@@ -473,9 +474,11 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   }
   // (a pipe cleaner is laid the same way, and is its own thing from here: craftbox/pipe.ts)
   if (pipe) {
-    const bent = kinked(laid, it.seed, slop, ppm);
-    if (lines) lines.push({ pts: bent.map(([x, y]) => [x / ppm, y / ppm]), lift: bent.map((_, i) => liftAt(i * 0.5)), thin: PIPE_GLUE, glue: squeezed, dried: true });
-    else (tinsel ? paintTinsel : paintPipe)(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt, crisp: it.pipeV === 2 });
+    const whole = kinked(laid, it.seed, slop, ppm), burnt = tinsel && it.fire ? burntStem(whole.map(([x, y]) => [x / ppm, y / ppm]), whole.map((_, i) => liftAt(i * 0.5)), pomFire(it.fire.map, it.fire.pxPerMm, it.sizeMm), it.sizeMm, it.seed) : null;
+    const bent = burnt ? burnt.pts.map(([x, y]): [number, number] => [x * ppm, y * ppm]) : whole, lifted = burnt ? (s: number) => restAt(burnt.lift, s) : liftAt;
+    if (lines) lines.push({ pts: bent.map(([x, y]) => [x / ppm, y / ppm]), lift: bent.map((_, i) => lifted(i * 0.5)), thin: PIPE_GLUE, glue: squeezed, dried: true, ...(burnt ? { burnt: { char: burnt.char, rest: burnt.rest, was: burnt.was } } : {}) });
+    else if (tinsel) paintTinsel(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: lifted, burnt });
+    else paintPipe(cv, bent, { sizeMm: it.sizeMm, colour, seed: it.seed, slop, lift: liftAt, crisp: it.pipeV === 2 });
     return cv.sprite(true);
   }
   const zbuf = new Float32Array(cv.n).fill(-1), whose = rest ? { s: new Float32Array(cv.n), d: new Float32Array(cv.n).fill(-1) } : null;

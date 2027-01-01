@@ -17,6 +17,7 @@
  * The map codes them in G and B (hotGlueCodec.ts); the GT == 6 shader (hotGlueShader.ts) decodes them.
  * Pure functions over typed arrays (no DOM): safe in a Web Worker. Everything is seeded.
  */
+import { finish } from '../util/steps';
 import { hashSeed, Rng } from '../util/random';
 import type { GlueField } from './field';
 import { HOT_DR, HOT_HEIGHT_MM, hotDecodeD, hotEncodeD, hotProfile } from './hotGlueCodec';
@@ -430,12 +431,15 @@ export function climbLobes(
  * Surface tension over a finished hot map: beads that touch end in one outline and one skin, with a waist where they
  * met, instead of a heap of separate domes.
  */
-export function meltTogether(f: GlueField, rMm: number): void {
+export const meltTogether = (f: GlueField, rMm: number): void => finish(meltSteps(f, rMm));
+/** meltTogether() in small parts. */
+export function* meltSteps(f: GlueField, rMm: number): Generator<void, void> {
   const w = f.w, h = f.h, n = w * h;
   const r = Math.max(1, Math.round(rMm / f.mm));
-  const soft = (src: Float32Array): Float32Array => {
+  const soft = function* (src: Float32Array): Generator<void, Float32Array> {
     let a = src;
     for (let pass = 0; pass < 2; pass++) {
+      yield;
       const t = new Float32Array(n), out = new Float32Array(n);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         let s = 0;
@@ -451,7 +455,7 @@ export function meltTogether(f: GlueField, rMm: number): void {
     }
     return a;
   };
-  const d = soft(f.surf), ht = soft(f.height);
+  const d = yield* soft(f.surf), ht = yield* soft(f.height);
   for (let k = 0; k < n; k++) {
     // (0.5 = the outline, 0.57 = 0.14 mm inside it: a fine hair or tail tip must not be averaged away)
     f.surf[k] = f.surf[k] > 0.5 && d[k] < 0.57 ? Math.max(d[k], Math.min(f.surf[k], 0.57)) : d[k];

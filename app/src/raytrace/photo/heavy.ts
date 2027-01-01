@@ -88,25 +88,42 @@ const message = (then: () => void): void => {
   };
   c.port2.postMessage(0);
 };
-/** Work for at most so long at a stretch, ms. */
-const STRETCH_MS = 40;
-let since = 0;
-/** To be called often: lets the page answer and draw a frame when it has waited long enough. (In a hidden tab there are no frames and
- * timers are slow: a message comes round at once.) */
+/** After so long the page has its turn, ms. What is in hand then is finished first, 30 ms of it at the most on a slow machine: with 40 here the page was held for up to 80. */
+const STRETCH_MS = 16;
+/** ... and a frame is waited for when none was drawn for so long, ms. */
+const FRAME_MS = 32;
+let since = 0, drawn = 0, asked = false;
+/**
+ * To be called often: lets the page answer, and draw a frame, when it has waited long enough. It is waited for a frame only if the last one is a while
+ * ago: waiting for the next one every time left the page idle for a third of the work. (In a hidden tab there are no frames and timers are slow: a
+ * message comes round at once.)
+ */
 export const breathe = (): Promise<void> =>
   new Promise((res) => {
-    if (performance.now() - since < STRETCH_MS) return res();
+    const now = performance.now();
+    if (now - since < STRETCH_MS) return res();
     stir();
     const go = (): void => {
       since = performance.now();
       res();
     };
     if (typeof document === 'undefined' || document.hidden) return message(go);
+    // (after a rest nobody knows how long ago the last frame was: as if it were just now)
+    if (now - since > 10 * FRAME_MS) drawn = now;
     let done = false;
     const once = (): void => {
       if (!done) message(go);
       done = true;
     };
-    requestAnimationFrame(once);
-    setTimeout(once, 50);
+    const late = now - drawn > FRAME_MS;
+    if (!asked || late) {
+      asked = true;
+      requestAnimationFrame(() => {
+        asked = false;
+        drawn = performance.now();
+        if (late) once();
+      });
+    }
+    if (late) setTimeout(once, 50);
+    else once();
   });

@@ -7,6 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { maskBBox } from '../../../ai/maskOps';
+import { IconButton, PrintButton } from '../../kit';
 import type { MatDoc } from './MatDoc';
 
 /** A press that moves less than this is a click, not a drag. */
@@ -90,6 +91,12 @@ export function KeptPieces(props: {
     doc.moveItem(i, end);
     props.onMoved();
     say(`Moved ${end > i ? 'up' : 'down'}. It is now piece ${placeWords(doc.numberOf(end), total())}.`);
+  };
+
+  /** Takes item `i` away; the keyboard goes on from the piece next to it. */
+  const remove = (i: number) => {
+    focusOn.current = doc.items[i - 1] ?? doc.items[i + 1] ?? null;
+    props.onRemove(i);
   };
 
   // Escape puts a dragged piece back (and does not close the mat); a piece gone meanwhile (Ctrl+Z) ends the drag
@@ -185,8 +192,8 @@ export function KeptPieces(props: {
             const target = dragging && dragging.to === at ? (at < dragging.from ? ' drop-before' : ' drop-after') : '';
             return (
               <div key={keyOf(it)} className={`cm-item${held ? ' is-held' : ''}${target}`} style={held ? { transform: `translate(${dragging.dx}px, ${dragging.dy}px)` } : undefined}>
-                <button
-                  type="button"
+                <PrintButton
+                  seed={no}
                   className={`cm-item-pick${drag?.item === it ? ' pk-no-tip' : ''}`} // (no hint note while it is held)
                   data-piece={keyOf(it)}
                   onClick={(e) => {
@@ -206,15 +213,13 @@ export function KeptPieces(props: {
                 >
                   <ItemThumb doc={doc} data={it} />
                   <span className="cm-item-n">{no}</span>
-                </button>
+                </PrintButton>
                 {many && (
                   <span id={`cm-piece-place-${i}`} hidden>
                     Piece {placeWords(no, total())}. Alt+Up and Alt+Down change which lies on top.
                   </span>
                 )}
-                <button type="button" className="cm-chip-x cm-item-x" onClick={() => props.onRemove(i)} title={`Remove piece ${no}`} aria-label={`Remove piece ${no}`}>
-                  ×
-                </button>
+                <IconButton icon="close" size="sm" className="cm-item-x" label={`Remove piece ${no}`} onClick={() => remove(i)} />
               </div>
             );
           })}

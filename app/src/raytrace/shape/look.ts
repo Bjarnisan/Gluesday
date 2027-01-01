@@ -2,11 +2,10 @@
 import type { Sheet3D } from '../../three/scene3d';
 import type { V3 } from '../scene';
 import type { EdgeBreak, EdgeLook } from './edges';
-import { tearBand } from './bare';
-import { messOf } from './life';
+import { messOf } from './mess';
 import { LEAN_PRINTED, LEAN_RUN, tiltAt } from './rims';
 import { fringeOf } from '../../three/scene3d/fringe';
-import { bandAt } from './tear';
+import { bandAt, tearBand } from './tear';
 import { mulberry32 } from '../../util/random';
 
 /** The width of the pale band at a spot of the outline (mm), from the two lines of the piece, or of the card; none where the back skin came away. */

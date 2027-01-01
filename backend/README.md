@@ -4,7 +4,8 @@ FastAPI server on `http://127.0.0.1:8765`. It provides AI selection (SAM 2.1 plu
 cut-out (BiRefNet), image generation (SDXL-Lightning for fast mode, FLUX.2 klein 4B for quality mode),
 project storage, and the reference-photo library. In production it also serves `app/dist`.
 
-Everything runs locally. No network is used at runtime unless `CCC_ALLOW_DOWNLOAD=1` is set.
+Everything runs locally. The one thing asked of the network at runtime is whether there is a newer Gluesday (`updates.py`, once
+a day, switched off under Help), unless `CCC_ALLOW_DOWNLOAD=1` is set.
 
 ## Run
 

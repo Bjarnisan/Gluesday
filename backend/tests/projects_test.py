@@ -14,6 +14,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -127,6 +128,18 @@ def main() -> int:
             check(f"bad name {bad!r} rejected", False)
         except projects.BadName:
             check(f"bad name {bad!r} rejected", True)
+
+    # a virus scanner or the search index holds the card for a moment: the save waits for it
+    put("Held", card_zip("first")); second = card_zip("second")
+    held = open(TMP / "Held.gluesday", "rb")
+    threading.Timer(0.3, held.close).start()
+    try:
+        put("Held", second)
+        check("a card that is held for a moment is saved all the same", read("Held") == second)
+    except OSError as e:
+        check("a card that is held for a moment is saved all the same", False, str(e))
+    held.close()
+    check("nothing is left beside it", not list(TMP.glob(".upload-*")))
 
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

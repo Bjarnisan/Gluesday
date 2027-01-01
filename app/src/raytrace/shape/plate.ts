@@ -8,7 +8,7 @@
  * It never dips below what it lies on, and is held where something holds it. Solved with a primal-dual method (Chambolle and Pock 2011), coarse
  * grid first. Pure number work, millimetres.
  */
-import { fbm2D } from '../../geometry/noise';
+import { fbmAt } from '../../geometry/noise';
 import { GAP_MM, makeGrid, sampleGrid, smoothed, soften, type Grid } from '../../three/scene3d/heightfield';
 import type { Beside } from '../../three/scene3d/photo';
 import { settle } from './settle';
@@ -89,6 +89,7 @@ export function* rest(p: Plate, rounds: readonly number[] = ROUNDS): Generator<v
       const W = (q.w >> 1) + 1, H = (q.h >> 1) + 1, down = (a: Float32Array, most = false): Float32Array => halved(a, q.w, q.h, W, H, most);
       const held = down(q.hold), to = down(q.hold.map((v, k) => v * q.to[k])).map((v, k) => (held[k] > 0 ? v / held[k] : 0));
       const c: Plate = { ...q, w: W, h: H, cell: 2 * q.cell, z: down(q.z), low: down(q.low, true), to, hold: held, limit: down(q.limit) }, from = c.z.slice(), y = yield* run(c, level + 1);
+      yield;
       // (only what changed comes up, so that what was fine stays fine)
       const by = c.z.map((v, k) => v - from[k]);
       for (let j = 0; j < q.h; j++) for (let i = 0; i < q.w; i++) {
@@ -153,8 +154,8 @@ function coarse(g: Grid, most: boolean): Grid {
 }
 const fine = (c: Grid, g: Grid): ((x: number, y: number) => number) => smoothed((x, y) => sampleGrid(c, x, y), g.x0, g.y0, g.x0 + (g.w - 1) * g.cell, g.y0 + (g.h - 1) * g.cell, STEP_MM);
 const uneven = (c: Grid, l: number, seed: number): Float32Array => {
-  const o = new Float32Array(c.w * c.h);
-  for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) o[j * c.w + i] = l * (1 + UNEVEN * Math.max(-1.6, Math.min(1.6, 1.8 * fbm2D(c.x0 + i * c.cell, c.y0 + j * c.cell, seed, CLUMP_MM, 2))));
+  const o = new Float32Array(c.w * c.h), clumps = fbmAt(seed, CLUMP_MM, 2);
+  for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) o[j * c.w + i] = l * (1 + UNEVEN * Math.max(-1.6, Math.min(1.6, 1.8 * clumps(c.x0 + i * c.cell, c.y0 + j * c.cell))));
   return o;
 };
 
@@ -201,6 +202,9 @@ export function* asPaper(b: Grid, support: Grid, o: Laid): Generator<void, void>
 
 /** A loose sheet asked to take the shape `want` (heights, mm), as paper takes it. In place. */
 export function* gathered(want: Grid, thicknessMm: number, seed: number): Generator<void, void> {
-  const { w, h, cell } = want, n = w * h;
-  yield* rest({ w, h, cell, z: want.z, low: new Float32Array(n).fill(-1e9), to: want.z.slice(), hold: keeps(want, thicknessMm), press: 0, limit: uneven(want, GATHER, seed), lean: QUICK }, [240, 320, 400]);
+  const { w, h, cell } = want, n = w * h, hold = keeps(want, thicknessMm);
+  yield;
+  const limit = uneven(want, GATHER, seed);
+  yield;
+  yield* rest({ w, h, cell, z: want.z, low: new Float32Array(n).fill(-1e9), to: want.z.slice(), hold, press: 0, limit, lean: QUICK }, [240, 320, 400]);
 }

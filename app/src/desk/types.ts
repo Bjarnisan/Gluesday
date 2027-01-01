@@ -304,4 +304,6 @@ export interface DeskView {
   overCard?: boolean;
   /** Something is moving (a zoom, a tidy-up): a quick picture will do, a full one follows when it rests. */
   draft?: boolean;
+  /** While things move: so long (ms) a picture may take to draw scraps that are only just coming into sight; the others come with the next ones. */
+  comingMs?: number;
 }

@@ -65,6 +65,7 @@ async function make(p: Project, page: PageId, widthPx = 1400): Promise<ImageBitm
   try {
     await off.follow();
     off.engine.setProject(copy);
+    await off.engine.piecesReady();
     const png = await off.engine.exportPng(Math.min(1, widthPx / copy.canvas.widthPx));
     return await createImageBitmap(png);
   } finally {

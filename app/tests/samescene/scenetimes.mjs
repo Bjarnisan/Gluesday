@@ -21,7 +21,7 @@ const stage = async ({ what, n, move }) => {
     if (move) await K.move(move, i & 1 ? -6 : 6, i & 1 ? -4 : 4);
     if (what === 'paper') await K.live(told);
     else if (what === 'photo') w.shot = await K.photoBeside(told);
-    else if (what === 'sheets') w.sheets = K.rays(w.shot, told);
+    else if (what === 'sheets') w.sheets = await K.raysBeside(w.shot, told);
     else { const t = performance.now(); K.tree(w.sheets); told.ms = told.longest = performance.now() - t; }
     all.ms += told.ms / n;
     all.longest = Math.max(all.longest, told.longest);
@@ -63,7 +63,8 @@ function dearest({ nodes, samples, timeDeltas }, n) {
   return [...own].sort((a, b) => b[1] - a[1]).slice(0, top).map(([k, ms]) => `${ms.toFixed(ms < 10 ? 1 : 0).padStart(8)}  ${k}`);
 }
 
-const browser = await browserOf(), sides = await Promise.all([serve(APP, browser, 5274), ...(old ? [serve(old.app, browser, 5273)] : [])]), [now, was] = await Promise.all(sides.map(measure));
+// (one after the other: each has workers beside its page, and together they would wait for each other)
+const browser = await browserOf(), sides = await Promise.all([serve(APP, browser, 5274), ...(old ? [serve(old.app, browser, 5273)] : [])]), [now, was] = [await measure(sides[0]), sides[1] && (await measure(sides[1]))];
 const ms = (r) => `${Math.round(r.ms)} (${Math.round(r.longest)})`;
 console.log(`${card}: ms (longest stretch without a stop)${old ? `, ${old.sha} -> now` : ''}`);
 now.forEach((r, i) => {

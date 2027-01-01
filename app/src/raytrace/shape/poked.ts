@@ -10,7 +10,7 @@ import type { PlacedHole, PlacedHoles } from '../../holes/whole';
 import { mulberry32 } from '../../util/random';
 import { paleFibres } from '../materials';
 import type { RtMaterial, RtMesh, RtScene } from '../scene';
-import { Soup } from './edges';
+import { Soup } from './soup';
 import { tapeDown } from './pokedTape';
 import { feltColour } from './look';
 
@@ -373,9 +373,9 @@ function strand(s: Soup, x: number, y: number, z: number, dx: number, dy: number
   let rise = (rnd() - 0.5) * 0.9, wob = 0, last = -1;
   const lift = ((rnd() - 0.5) * 1.6) / parts;
   for (let i = 0; i <= parts; i++) {
-    const w = r * (1 - 0.65 * (i / parts) ** 2), first = s.p.length / 3;
+    const w = r * (1 - 0.65 * (i / parts) ** 2), first = s.points;
     for (let k = 0; k < 3; k++) { const a = (k * 2 * Math.PI) / 3 + 0.5, side = Math.cos(a), up = Math.sin(a); s.vert(x - dy * side * w, y + dx * side * w, z + up * w, -dy * side, dx * side, up); }
-    if (last >= 0) for (let k = 0; k < 3; k++) { const n = (k + 1) % 3; s.i.push(last + k, last + n, first + n, last + k, first + n, first + k); }
+    if (last >= 0) for (let k = 0; k < 3; k++) { const n = (k + 1) % 3; s.tri(last + k, last + n, first + n); s.tri(last + k, first + n, first + k); }
     last = first;
     wob = 0.5 * wob + (rnd() - 0.5) * 0.5;
     const t = bend + wob, c = Math.cos(t), q = Math.sin(t), ex = dx * c - dy * q;

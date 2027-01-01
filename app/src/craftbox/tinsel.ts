@@ -7,6 +7,7 @@
 import { finish } from '../util/steps';
 import { squashed, wireStub } from './pipe';
 import { noise, rng, type Canvas } from './canvas';
+import type { PomFire } from './pompom';
 
 type Rgb = [number, number, number];
 type P = [number, number];
@@ -100,8 +101,55 @@ export function* tinselStripsSteps(total: number, sizeMm: number, seed: number, 
   return out;
 }
 
+/**
+ * A stem that fire was at (CraftLayer.bodyV). Film is plastic: it shrinks, curls up and is gone; what stays of it are a few black shreds. The two wires
+ * are steel and stay, black with soot, but they are soft while they glow and nothing stiffens them any more: they sink down on the card and bend a
+ * little this way and that. So nothing of the stem is missing, and it does not lie there as straight as before.
+ */
+export interface Burnt {
+  pts: P[];
+  lift: number[];
+  /** How burnt it is at each point, 0..1. */
+  char: number[];
+  /** How high its wires lie over what is under it, without `lift`, mm. */
+  rest: number[];
+  /** How far along the stem each point was before the fire, mm: the film was wound on then, and what is left of it stays where it was. */
+  was: number[];
+}
+/** `pts`: a point every 0.5 mm, mm; `lift`: of each. */
+export function burntStem(pts: readonly P[], lift: readonly number[], fire: PomFire, sizeMm: number, seed: number): Burnt {
+  const n = pts.length, R = sizeMm / 2, last = (n - 1) * 0.5, soft = (v: number): number => v * v * (3 - 2 * v);
+  const raw = pts.map(([x, y]) => { const [s, gone] = fire.at(x, y); return Math.min(1, Math.max(0, (Math.max(s, gone) - 0.2) / 0.6)); });
+  // (the glow runs on along the wire a little)
+  const char = raw.map((_, i) => { let v = 0, w = 0; for (let k = -4; k <= 4; k++) { const q = raw[Math.min(n - 1, Math.max(0, i + k))], m = Math.exp(-k * k / 6); v += q * m; w += m; } return soft(v / w); });
+  const heat = char.map((_, i) => { let v = 0, w = 0; for (let k = -12; k <= 12; k++) { const m = Math.exp(-k * k / 50); v += char[Math.min(n - 1, Math.max(0, i + k))] * m; w += m; } return v / w; });
+  const free = (d: number): number => Math.max(0, 1 - d / 11) ** 2, way = rng(seed + 97)() < 0.5 ? -1 : 1;
+  const was = [0];
+  for (let i = 1; i < n; i++) was.push(was[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], lift[i] - lift[i - 1]));
+  return {
+    char,
+    was,
+    pts: pts.map(([x, y], i): P => {
+      const a = pts[Math.max(0, i - 3)], b = pts[Math.min(n - 1, i + 3)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, d = i * 0.5;
+      // (an end that is free curls most)
+      const off = heat[i] * sizeMm * (0.5 * noise(d / 8, 4.4, seed + 83) + 0.09 * noise(d / 3.4, 5.1, seed + 89) + way * 0.5 * (free(last - d) - free(d)));
+      return [x - ((b[1] - a[1]) / l) * off, y + ((b[0] - a[0]) / l) * off];
+    }),
+    lift: lift.map((v, i) => v * (1 - 0.85 * heat[i])),
+    rest: char.map((c, i) => R * REST + (WIRE_R + WIRE_OFF + 0.16 * R * Math.max(0, noise(i * 0.5 / 4.5, 6.3, seed + 101)) * heat[i] - R * REST) * c),
+  };
+}
+/** What fire leaves of a strip of film that is caught at a spot burnt so far (0..1): itself, a shrunken one, or nothing. `black`: 0..1. */
+export function singedStrip(s: Strip, c: number, luck: readonly [number, number, number]): { line: Strip['line']; wide: number; black: number } | null {
+  if (c < 0.02) return { line: s.line, wide: s.wide, black: 0 };
+  if (luck[0] < 1.12 * c - 0.1) return null;
+  const from = s.line[0], R = Math.hypot(...s.line[3].map((v, k) => v - from[k]) as Local), curl: Local = [(luck[1] - 0.5) * 2, (luck[2] - 0.5) * 2, 0.7 * (luck[1] + luck[2] - 1)];
+  const line = s.line.map((p, k): Local => { const short = 1 - c * (0.34 + 0.13 * k); return [0, 1, 2].map((e) => from[e] + (p[e] - from[e]) * short * (e === 2 ? 1 - 0.35 * c : 1) + curl[e] * c * R * 0.09 * k) as Local; });
+  return { line: line as Strip['line'], wide: s.wide * (1 - 0.35 * c), black: Math.min(1, 1.5 * c) };
+}
+
 /** The painted picture of a stem. `line`: a point every 0.5 mm, px. */
-export function paintTinsel(cv: Canvas, line: readonly P[], o: { sizeMm: number; colour: Rgb; seed: number; slop: number; lift: (s: number) => number }): void {
+export function paintTinsel(cv: Canvas, line: readonly P[], o: { sizeMm: number; colour: Rgb; seed: number; slop: number; lift: (s: number) => number; burnt?: Burnt | null }): void {
   const ppm = cv.ppm, R = o.sizeMm / 2;
   const pts = line.map(([x, y]): P => [x - cv.x0, y - cv.y0]);
   const total = (pts.length - 1) * 0.5;
@@ -110,6 +158,10 @@ export function paintTinsel(cv: Canvas, line: readonly P[], o: { sizeMm: number;
     const a = pts[Math.max(0, i - 2)], b = pts[Math.min(pts.length - 1, i + 3)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     return { x: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, y: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t, tx: (b[0] - a[0]) / l, ty: (b[1] - a[1]) / l };
   };
+  const { burnt } = o, along = (v: readonly number[], d: number): number => { const q = Math.min(v.length - 1, Math.max(0, d * 2)), i = Math.min(v.length - 2, Math.floor(q)); return v[i] + (v[i + 1] - v[i]) * (q - i); };
+  /** How high the middle of the stem lies, and how burnt it is there. */
+  const mid = (d: number): number => (burnt ? o.lift(d) + along(burnt.rest, d) : o.lift(d) + R * REST), charAt = (d: number): number => (burnt ? along(burnt.char, d) : 0), luck = rng(o.seed + 103);
+  const sooty = (c: Rgb, k: number): Rgb => (k > 0 ? c.map((v) => v * (1 - k) + (0.035 + 0.02 * v) * k) as Rgb : c), dull = <T extends { gloss: number; rough: number }>(m: T, k: number): T => (k > 0 ? { ...m, gloss: m.gloss * (1 - 0.8 * k), rough: m.rough + (0.75 - m.rough) * k } : m);
   /** A flat piece of a strip from a to b (canvas px), its half width there, turned as `n` says; `slant`: its far end cut askew. */
   const piece = (a: P, b: P, half: number, n: Local, c: Rgb, za: number, zb: number, floor: number, m: { gloss: number; rough: number; occ: number }, slant = 0): void => {
     const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1e-6, pad = half + 1;
@@ -141,37 +193,41 @@ export function paintTinsel(cv: Canvas, line: readonly P[], o: { sizeMm: number;
   const flash: Rgb = [0, 1, 2].map((k) => (o.colour[k] / most) * (1 - white) + white) as Rgb;
   const glint = rng(o.seed + 73);
   for (const s of tinselStrips(total, o.sizeMm, o.seed, o.slop)) {
-    const base = at(s.d), ground = o.lift(s.d) + R * REST;
+    const left = burnt ? singedStrip(s, charAt(s.d), [luck(), luck(), luck()]) : { line: s.line, wide: s.wide, black: 0 };
+    if (!left) continue;
+    const base = at(s.d), ground = mid(s.d);
     const place = (p: Local): { at: P; z: number } => {
       // (along the wire it goes on the way the wire runs where it is caught)
       const run = (p[0] - s.d) * ppm;
       return { at: [base.x + base.tx * run - base.ty * p[1] * ppm, base.y + base.ty * run + base.tx * p[1] * ppm], z: Math.max(0.06, ground + p[2]) };
     };
     const turn = (v: Local): Local => [base.tx * v[0] - base.ty * v[1], base.ty * v[0] + base.tx * v[1], v[2]];
-    const ps = s.line.map(place);
+    const ps = left.line.map(place);
     const dim = s.lot === 0 ? 0.5 : s.lot === 1 ? 0.95 : 1;
-    const c = (s.lot === 2 ? flash : o.colour).map((v) => Math.min(1, v * dim * s.tone)) as Rgb;
+    const c = sooty((s.lot === 2 ? flash : o.colour).map((v) => Math.min(1, v * dim * s.tone)) as Rgb, left.black);
     for (let k = 0; k < 3; k++) {
       const a = ps[k], b = ps[k + 1], w = turn(s.across[k]), dx = b.at[0] - a.at[0], dy = b.at[1] - a.at[1], l = Math.hypot(dx, dy) || 1;
       // (seen from above a strip on its edge is thin, but never nothing)
-      const half = Math.max(0.055, (s.wide / 2) * Math.abs(w[0] * dy - w[1] * dx) / l) * ppm;
+      const half = Math.max(0.055, (left.wide / 2) * Math.abs(w[0] * dy - w[1] * dx) / l) * ppm;
       const high = Math.min(1, Math.max(0, ((a.z + b.z) / 2 - o.lift(s.d)) / (o.sizeMm * 0.75)));
       // (and every strip is creased its own way: what it mirrors has nothing to do with its neighbour)
       const f = turn(s.face[k]), r = 0.75 * Math.sqrt(glint()), q = 6.2832 * glint(), sx = f[0] * 0.3 + r * Math.cos(q), sy = f[1] * 0.3 + r * Math.sin(q);
       const long = Math.max(1, Math.hypot(sx, sy) / 0.92), n: Local = [sx / long, sy / long, 0];
-      draws.push({ z: (a.z + b.z) / 2, go: () => piece(a.at, b.at, half, n, c, a.z, b.z, o.lift(s.d) + R * 0.12, { gloss: 0.56, rough: s.lot === 2 ? 0.12 : 0.2, occ: 0.5 + 0.5 * high }, k === 2 ? s.slant : 0) });
+      draws.push({ z: (a.z + b.z) / 2, go: () => piece(a.at, b.at, half, n, c, a.z, b.z, o.lift(s.d) + R * 0.12, dull({ gloss: 0.56, rough: s.lot === 2 ? 0.12 : 0.2, occ: 0.5 + 0.5 * high }, left.black), k === 2 ? s.slant : 0) });
     }
   }
   // the two wires, twisted: short straight bits, each at its own height
-  const wire = (p: P, q: P, z: number, n: Local, shade: number, floor: number): void => {
-    draws.push({ z, go: () => piece(p, q, WIRE_R * ppm, n, [shade, shade, Math.min(1, shade * 1.03)], z, z, floor, { gloss: 0.58, rough: 0.3, occ: 0.95 }) });
+  const wire = (p: P, q: P, z: number, n: Local, shade: number, floor: number, black = 0): void => {
+    // (bare and black, a hair of light between two bits would be seen: each reaches a little into the next)
+    if (burnt && black > 0) { const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1, k = (0.07 * ppm + 0.6) / l; p = [p[0] - dx * k, p[1] - dy * k]; q = [q[0] + dx * k, q[1] + dy * k]; }
+    draws.push({ z, go: () => piece(p, q, WIRE_R * ppm, n, sooty([shade, shade, Math.min(1, shade * 1.03)], 0.93 * black), z, z, floor, dull({ gloss: 0.58, rough: 0.3, occ: 0.95 }, black)) });
   };
   for (let phase = 0; phase < 2; phase++) {
     let before: P | null = null;
-    for (let d = 0; d <= total; d += 0.2) {
+    for (let d = 0; d <= total; d = burnt && d < total ? Math.min(total, d + 0.2) : d + 0.2) {
       const q = at(d), w = (2 * Math.PI * d) / TWIST_MM + phase * Math.PI, side = WIRE_OFF * Math.cos(w), up = WIRE_OFF * Math.sin(w);
       const p: P = [q.x - q.ty * side * ppm, q.y + q.tx * side * ppm];
-      if (before) wire(before, p, o.lift(d) + R * REST + up, [-q.ty * side * 3, q.tx * side * 3, 0.6], (phase ? 0.7 : 0.86) + 0.13 * Math.sin(w), o.lift(d) + R * 0.12);
+      if (before) wire(before, p, mid(d) + up, [-q.ty * side * 3, q.tx * side * 3, 0.6], (phase ? 0.7 : 0.86) + 0.13 * Math.sin(w), o.lift(d) + R * 0.12, charAt(d));
       before = p;
     }
   }
@@ -183,7 +239,7 @@ export function paintTinsel(cv: Canvas, line: readonly P[], o: { sizeMm: number;
       const [ax, ay] = stub[i - 1], [bx, by] = stub[i], d = Math.hypot(bx - ax, by - ay) || 1e-6, tx = (bx - ax) / d, ty = (by - ay) / d;
       for (const phase of [0, Math.PI]) {
         const w0 = (run * 2 * Math.PI) / TWIST_MM + phase, w1 = ((run + d) * 2 * Math.PI) / TWIST_MM + phase, s0 = WIRE_OFF * Math.cos(w0), s1 = WIRE_OFF * Math.cos(w1);
-        wire([(ax - ty * s0) * ppm, (ay + tx * s0) * ppm], [(bx - ty * s1) * ppm, (by + tx * s1) * ppm], o.lift(0) + R * REST + WIRE_OFF * Math.sin(w0), [-ty * s0 * 3, tx * s0 * 3, 0.6], (phase ? 0.7 : 0.86) + 0.13 * Math.sin(w0), o.lift(0) + R * 0.12);
+        wire([(ax - ty * s0) * ppm, (ay + tx * s0) * ppm], [(bx - ty * s1) * ppm, (by + tx * s1) * ppm], (burnt ? mid(end === pts[0] ? 0 : total) : o.lift(0) + R * REST) + WIRE_OFF * Math.sin(w0), [-ty * s0 * 3, tx * s0 * 3, 0.6], (phase ? 0.7 : 0.86) + 0.13 * Math.sin(w0), o.lift(0) + R * 0.12, charAt(end === pts[0] ? 0 : total));
       }
       run += d;
     }

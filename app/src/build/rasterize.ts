@@ -15,6 +15,8 @@
  *  albedo  = FillSpec + margin fill (source / white / paper colour); alpha = subject mask.
  *  version = deterministic content hash.
  */
+import { finish } from '../util/steps';
+import { TORN_LINE_BIAS } from './tornBias';
 import { handSkill } from '../model/tasks';
 import { CREASE_UP } from '../snowflake/geometry';
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
@@ -38,6 +40,8 @@ import { hashSeed } from '../util/random';
 import { drewRound, paintRemains, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
+
+export { TORN_LINE_BIAS };
 
 /** Exact point-segment distances are computed within this many px of the outline. */
 const BAND = 2.5;
@@ -275,8 +279,6 @@ function stampFolds(F: Float32Array, w: number, h: number, ox: number, oy: numbe
   }
 }
 
-/** Offset of the torn front line in the G field (shaders/piece.ts TORN_LINE_BIAS is the same number): keeps G below 0. */
-export const TORN_LINE_BIAS = 24;
 const TORN_LINE_MAX = 23;
 
 /**
@@ -284,8 +286,10 @@ const TORN_LINE_MAX = 23;
  * TORN_LINE_MAX, so that it can never be read as a flap; downwards it goes as far as R does (the padding): the readers take the
  * width of the band from it, R - G, and a tighter clamp makes every wide band look as narrow as the clamp.
  */
-export function stampTornLine(front: readonly Ring[], fields: Float32Array, w: number, h: number, ox: number, oy: number, pad: number): void {
-  const d = signedDistance(front, w, h, ox, oy, Math.max(pad, TORN_LINE_MAX));
+export const stampTornLine = (...a: Parameters<typeof stampTornLineSteps>): void => finish(stampTornLineSteps(...a));
+/** stampTornLine() in small parts. */
+export function* stampTornLineSteps(front: readonly Ring[], fields: Float32Array, w: number, h: number, ox: number, oy: number, pad: number): Generator<void, void> {
+  const d = yield* signedDistanceSteps(front, w, h, ox, oy, Math.max(pad, TORN_LINE_MAX));
   for (let i = 0, k = 0; i < d.length; i++, k += 4) {
     const v = Math.min(d[i], fields[k]);
     fields[k + 1] = (v < -pad ? -pad : v > TORN_LINE_MAX ? TORN_LINE_MAX : v) - TORN_LINE_BIAS;
@@ -516,7 +520,9 @@ function coarseRow(y: number, w: number, cw: number, ch: number, f: number, clam
  * Exact signed distance (px, + inside) of the ring set on a w x h grid whose pixel (0,0) is at
  * (ox, oy) in ring coordinates. Written to out[k * stride] (a new array if not given).
  */
-export function signedDistance(rings: readonly Ring[], w: number, h: number, ox: number, oy: number, clampPx: number, out?: Float32Array, stride = 1): Float32Array {
+export const signedDistance = (...a: Parameters<typeof signedDistanceSteps>): Float32Array => finish(signedDistanceSteps(...a));
+/** signedDistance() in small parts. */
+export function* signedDistanceSteps(rings: readonly Ring[], w: number, h: number, ox: number, oy: number, clampPx: number, out?: Float32Array, stride = 1): Generator<void, Float32Array> {
   const n = w * h;
   const res = out ?? new Float32Array(n * stride);
   if (!rings.length) {
@@ -531,6 +537,7 @@ export function signedDistance(rings: readonly Ring[], w: number, h: number, ox:
   };
   const inside = rasterizeInside(rings as Ring[], w, h, ox, oy);
   sub('sdf.inside');
+  yield;
   // Propagate closest edge points (dead reckoning, true point distances) on a (possibly 2x coarser)
   // grid: every pixel then measures its exact distance to its cell's closest edge point.
   const f = n > 300_000 ? 2 : 1;
@@ -546,13 +553,18 @@ export function signedDistance(rings: readonly Ring[], w: number, h: number, ox:
     }
   }
   sub('sdf.band');
+  yield;
   const { slot, best, qx, qy, pix, cnt } = band;
   const cw = Math.ceil(w / f), ch = Math.ceil(h / f);
   const cslot = f > 1 ? coarseSlots(pix, qx, qy, cnt, w, cw, ch, f) : slot.slice();
   propagateClosestPoints(cslot, qx, qy, cw, ch, f);
   sub('sdf.prop');
-  if (f > 1) for (let y = 0; y < h; y++) coarseRow(y, w, cw, ch, f, clampPx, slot, cslot, best, qx, qy, inside, res, stride);
-  else for (let y = 0; y < h; y++) fineRow(y, w, clampPx, slot, cslot, best, qx, qy, inside, res, stride);
+  yield;
+  for (let y = 0; y < h; y++) {
+    if (y % 256 === 255) yield;
+    if (f > 1) coarseRow(y, w, cw, ch, f, clampPx, slot, cslot, best, qx, qy, inside, res, stride);
+    else fineRow(y, w, clampPx, slot, cslot, best, qx, qy, inside, res, stride);
+  }
   sub('sdf.final');
   return res;
 }

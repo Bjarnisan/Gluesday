@@ -9,9 +9,10 @@
  * paper is missing from BELOW: the face hardly sinks, there is air under it.
  * Heights by eye from reference 03 (rainbow-dyed-through, white-core bands): no photo gives a scale for them.
  */
-import { fbm2D } from '../../geometry/noise';
-import { TORN_LINE_BIAS } from '../../build/rasterize';
+import { fbm2D, fbmAt } from '../../geometry/noise';
+import { TORN_LINE_BIAS } from '../../build/tornBias';
 import type { Tear } from '../../three/scene3d/photo';
+import type { SheetTear } from '../../three/scene3d/types';
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -39,25 +40,43 @@ const slope = (gap: number, e: number): number => {
   const rim = 0.55 - 0.5 * smooth(0.1, 1.2, gap);
   return rim + (1 - rim) * Math.min(1, Math.max(0, e / Math.max(gap, 0.02))) ** 0.9;
 };
-/** How clearly the skin ends in a step, 0..1 along the tear: for some mm it stands and throws a shadow, then it thins out and there is
- *  nothing to see. A drop of even depth is a line drawn with a pencil. */
-export const stepAt = (u: number, v: number, seed: number): number =>
-  smooth(-0.02, 0.42, 0.8 * fbm2D(u, v, seed ^ 0x53, 5, 2) + 0.45 * fbm2D(u, v, seed ^ 0x2b, 1.3, 2));
-
-/** How far (mm) the end of the printed skin is out of its line at a spot: it does not end, it frays. Where it stands as a step only by single
- *  fibres, where it thinned away by tufts of some tenths. In the two real photos with a white core the colour comes up over 0.6 mm. */
-export const frayed = (u: number, v: number, seed: number): number =>
-  (0.09 + 0.3 * (1 - stepAt(u, v, seed))) * (0.8 * strands(u, v, 0.6, seed ^ 0x39) + 0.8 * strands(u, v, -0.75, seed ^ 0x9d) + 0.4 * fbm2D(u, v, seed ^ 0x1c7, 0.6, 2));
+/** What is uneven along a tear, all of it slow noise: asked for one place after the other. */
+export interface Uneven {
+  /** How clearly the skin ends in a step, 0..1 along the tear: for some mm it stands and throws a shadow, then it thins out and there is
+   *  nothing to see. A drop of even depth is a line drawn with a pencil. */
+  stands(u: number, v: number): number;
+  /** How far (mm) the end of the printed skin is out of its line at a spot (`stands` there): it does not end, it frays. Where it stands as a step only by
+   *  single fibres, where it thinned away by tufts of some tenths. In the two real photos with a white core the colour comes up over 0.6 mm. */
+  frays(u: number, v: number, stands: number): number;
+  /** The same where it is only asked on which side of `from` .. `to` the skin's end (`front`, mm) comes to lie: beyond them any number of that side. */
+  end(u: number, v: number, stands: number, front: number, from: number, to: number): number;
+  /** How light the bare core is at a spot, about 1: matted here, thin there. */
+  tone(u: number, v: number): number;
+}
 /** Fibres that lie about one way: streaks 0.1 mm wide and five times as long. */
-const strands = (u: number, v: number, way: number, seed: number): number => {
-  const a = way + 0.7 * fbm2D(u, v, seed ^ 0x5, 2.5, 1), c = Math.cos(a), s = Math.sin(a);
-  return fbm2D((u * c + v * s) / 5, v * c - u * s, seed, 0.13, 2);
-};
+function strandsAt(way: number, seed: number): (u: number, v: number) => number {
+  const lean = fbmAt(seed ^ 0x5, 2.5, 1), fibre = fbmAt(seed, 0.13, 2);
+  return (u, v) => {
+    const a = way + 0.7 * lean(u, v), c = Math.cos(a), s = Math.sin(a);
+    return fibre((u * c + v * s) / 5, v * c - u * s);
+  };
+}
+export function unevenTear(seed: number): Uneven {
+  const wide = fbmAt(seed ^ 0x53, 5, 2), close = fbmAt(seed ^ 0x2b, 1.3, 2), one = strandsAt(0.6, seed ^ 0x39), other = strandsAt(-0.75, seed ^ 0x9d), tufts = fbmAt(seed ^ 0x1c7, 0.6, 2), pale = fbmAt(seed ^ 0x2e3, 1.3, 2), spots = fbmAt(seed ^ 0x18d, 0.3, 2);
+  const frays = (u: number, v: number, stands: number): number => (0.09 + 0.3 * (1 - stands)) * (0.8 * one(u, v) + 0.8 * other(u, v) + 0.4 * tufts(u, v));
+  return {
+    stands: (u, v) => smooth(-0.02, 0.42, 0.8 * wide(u, v) + 0.45 * close(u, v)),
+    frays,
+    end(u, v, stands, front, from, to) {
+      // (no noise is ever more than 1 either way: 2.001 for the three together, with some room for rounding)
+      const most = 2.001 * (0.09 + 0.3 * (1 - stands));
+      return front - most >= to || front + most <= from ? front : front + frays(u, v, stands);
+    },
+    tone: (u, v) => 0.95 + 0.11 * pale(u, v) + 0.07 * spots(u, v),
+  };
+}
 /** Over how many mm (half of it) colour gives way to bare core there: single fibres lie across the end of the skin. */
-export const hazy = (u: number, v: number, seed: number): number => 0.05 + 0.15 * (1 - stepAt(u, v, seed));
-
-/** How light the bare core is at a spot, about 1: matted here, thin there. */
-export const coreTone = (u: number, v: number, seed: number): number => 0.95 + 0.11 * fbm2D(u, v, seed ^ 0x2e3, 1.3, 2) + 0.07 * fbm2D(u, v, seed ^ 0x18d, 0.3, 2);
+export const hazy = (stands: number): number => 0.05 + 0.15 * (1 - stands);
 
 /** How much more of the sheet (a share of it) is missing where a layer of the core came away too: in patches a wide band has a faint
  *  step inside the white, that runs about along the tear in its own course (thick white paper torn along a fold, a film frame). */
@@ -83,6 +102,7 @@ const sag = (u: number, v: number, seed: number): number => 0.22 + 0.2 * fbm2D(u
 
 /** `field`: channel of the piece's fields at sheet mm; `mm`: per texel. */
 export function tearOf(field: (ch: number, u: number, v: number) => number, mm: number, seed: number): Tear {
+  const uneven = unevenTear(seed), low = fbmAt(seed, 0.9, 2), felted = fbmAt(seed ^ 0x35, 0.15, 2);
   return {
     fineMm: FINE_MM,
     fine(u, v) {
@@ -97,10 +117,9 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
       const edge = field(0, u, v), b = bandAt(edge, second, field(2, u, v), mm);
       const e = Math.max(0, edge * mm);
       // felt: bumps no wider than a few fibres, and on a wide band low lumps
-      const felt = (0.015 + 0.045 * smooth(0.6, 1.5, b.gap)) * fbm2D(u, v, seed, 0.9, 2) + 0.045 * fbm2D(u, v, seed ^ 0x35, 0.15, 2);
+      const felt = (0.015 + 0.045 * smooth(0.6, 1.5, b.gap)) * low(u, v) + 0.045 * felted(u, v);
       // the skin broke fibre by fibre: its edge is sharp and ragged, and stands up a little, more here than there
-      const front = b.front + frayed(u, v, seed);
-      const stands = stepAt(u, v, seed);
+      const stands = uneven.stands(u, v), front = b.front + uneven.frays(u, v, stands);
       // (what of it reaches out over the core hangs down on that, its tip lowest)
       const hangs = smooth(0, 0.1, -b.front);
       const skin = smooth(-0.16 - 0.45 * (1 - stands), 0.05, front) * (1 - 0.25 * hangs - 0.45 * smooth(0.1, 0.4, -b.front));
@@ -115,3 +134,6 @@ export function tearOf(field: (ch: number, u: number, v: number) => number, mm: 
     },
   };
 }
+
+/** The band at a spot of the sheet, mm (v up). */
+export const tearBand = (t: SheetTear, u: number, v: number): ReturnType<typeof bandAt> => bandAt(t.field(0, u, v), t.field(1, u, v), t.field(2, u, v), t.mm);

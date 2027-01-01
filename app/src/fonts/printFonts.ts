@@ -439,6 +439,7 @@ function burntTile(g: PlacedGlyph): Vec2[] {
 function makeBurnt(): FontImpl {
   return {
     id: 'burnt-serif',
+    apart: true,
     spaceWidth: 0.34,
     opticalGap: 0.24,
     jitter: { rot: 0.6 },

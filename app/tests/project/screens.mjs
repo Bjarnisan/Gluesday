@@ -100,7 +100,7 @@ for (const theme of themes) {
   const later = await page.$('.pp-restore .pp-x');
   if (later) await later.click();
 
-  // references panel with a mood board
+  // the Assets tab with pictures kept from the reference library
   await page.evaluate(async () => {
     const { moodboard } = window.__projectIO;
     const lib = await (await fetch('/api/references')).json();
