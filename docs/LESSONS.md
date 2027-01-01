@@ -551,6 +551,7 @@ the relatives in the same round.
 - **What is quicker in software can be slower on a graphics card, and the other way round** (1 Jan, measured). Making the drawing programs before the page is built gained 0.15 s without one; on the PC the page then stood still up to 4 s at a first start. Time both before it goes in, and with two scripts: one showed it, the other did not.
 - **A window that closes asks first when something in it would be lost** (1 Jan). The cutting mat had the question, but the window took it away with itself.
 - **Look at the time of a result file before reading it** (1 Jan). Yesterday’s looked like a pass of tonight’s.
+- **Right numbers, wrong picture** (1 Jan, our own eye). Crumpled paper matched the real sheet in crossings, face size and tone, and looked like a low-poly model. The photo judges, the numbers only say where to look. And "different" is not "better": then the old one stays.
 
 ### 5.3 From a note to a fix
 
