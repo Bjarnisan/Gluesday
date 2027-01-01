@@ -177,7 +177,7 @@ export interface EngineRenderer {
    *  for every picture on screen, never for a file. */
   shownFor?(input: RenderInput): RenderInput;
   /** What a card that is shown standing open is made of, in steps beside the picture (ThreeRenderer). Undefined: given up for something newer. */
-  poseSoon?<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>): Promise<T | undefined>;
+  poseSoon?<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>, shown?: boolean): Promise<T | undefined>;
   /** Modes whose picture comes later: the one on screen shows what was asked for last. Absent: always. */
   current?(): boolean;
   /** Progressive modes: how far the picture is; null = nothing to report. host.progressChanged() re-reads it between frames. */

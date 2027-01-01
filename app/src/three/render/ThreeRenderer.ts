@@ -593,7 +593,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    * Before a card is shown standing open, or has changed there: its open page, and what `make` makes of it, in steps beside the picture. Undefined: given up,
    * as something else is made since. The next picture with a pose finds the page ready.
    */
-  async poseSoon<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>): Promise<T | undefined> {
+  async poseSoon<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>, shown = false): Promise<T | undefined> {
     const { input: asked, key, swell } = this.sceneAsk(input, true, false), shapes = hotSimGeneration(), { background } = input.project, now = this.scene, { builder } = this;
     const { light } = this.sceneLight(input, background.paper.thicknessMm ?? getPaperType(background.paper.type).thicknessMm);
     const had = now && now.key.length === key.length && key.every((v, i) => v === now.key[i]) ? now.built : null;
@@ -609,7 +609,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     await this.filmsReady([input, ...Object.values(this.pose?.pages ?? {})]);
     // (the programs and pictures its pages need, page by page: the sheets themselves are made for the pose)
     for (const part of parts?.(done.made) ?? []) await this.dress(input, part, () => this.posing === job);
-    this.sheets.dropSpare();
+    // (`shown`: that is the very card of the next picture, which takes them)
+    if (!shown) this.sheets.dropSpare();
     // (something else is made since: whoever asked puts this away)
     if (this.posing !== job || this.gone) return done.made;
     // (a job that is over still holds all it was made from)
@@ -641,7 +642,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     if (pose) {
       // (a card that stands open is made whole beside the picture, all its pages: poseSoon)
       if (pose.late && old.pose !== undefined) return before(wait([], 0));
-      this.dropAnew();
+      // (what was made ready for it stays until it is taken: sceneFor)
+      this.dropAnew(!!this.ahead);
       return input;
     }
     const { key, swell } = this.sceneAsk(input), shapes = hotSimGeneration();
@@ -1168,6 +1170,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.resetState();
     // (only on a card that lies flat on the table)
     const shade = this.holeShade.sync(pose || input.project.crease ? null : input.project), changed = this.sheets.sync(scene, films, input.project, held?.pose) || shade;
+    if (pose && ready) this.sheets.dropSpare();
     if (held) {
       // (the card that is kept stays noted as it was; only the pictures of it start anew)
       if (changed && this.scene) this.scene = { ...this.scene, epoch: this.scene.epoch + 1 };

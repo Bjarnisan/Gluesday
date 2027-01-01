@@ -63,6 +63,8 @@ interface Live {
   eye: { from: Eye; to: Eye | null; k: number } | null;
   /** A page was asked for: go there once it has arrived. */
   page: PageId | null;
+  /** What was made ready for the picture of this number (watch). */
+  next?: { n: number; pose: string; book: Book; posed: ReturnType<typeof poseBook> } | null;
   /** The pose's number; 0: nothing drawn yet. */
   n: number;
   raf: number;
@@ -221,7 +223,8 @@ const provider = (v: Live): ScenePose => ({
       pages[openPage(v.project)] = v.made.book.crumple?.gentle || v.made.book.dents ? flattened(v.made.flat, scene, input, light) : scene;
       if (versionsOf(pages) !== v.made.of) Object.assign(v.made, finish(stoodSteps(v, pages)));
     }
-    const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
+    const pose = poseOf(v), { next } = v, posed = next && next.n === v.n && next.book === v.made.book && next.pose === JSON.stringify(pose) ? next.posed : poseBook(v.made.book, pose, this.key, v.made.turn);
+    if (next && next.n < v.n) v.next = null;
     const [x, y, z] = posed.scene.camera.target;
     const up = smooth(v.stand), by = ABOVE_STRIP * posed.scene.heightMm;
     const target: V3 = [x, y - by * (1 - up), z - by * up];
@@ -492,11 +495,19 @@ function watch(): void {
       if (mine !== token || live !== v) return;
       // (until all of it is there the picture is of the card from before: `late`. Its glue stays as it is: the pages to come ask for the same layers' glue)
       still(v.made);
-      const made = await engine.poseSoon((open, input, light) => makeSteps({ project, inputs, builders: v.builders, flat: v.made?.flat.builder }, open, input, light), pagesOf);
+      // (the very card of the next picture is made ready, as it lies or stands now: bent, its pages are other meshes than they were flat)
+      let next: Live['next'] = null;
+      const posed = (made: NonNullable<Live['made']>): Scene3D[] => {
+        const pose = poseOf({ ...v, made }), n = stamp + 1;
+        next = { n, pose: JSON.stringify(pose), book: made.book, posed: poseBook(made.book, pose, `card|${n}`, made.turn) };
+        return [next.posed.scene];
+      };
+      const made = await engine.poseSoon((open, input, light) => makeSteps({ project, inputs, builders: v.builders, flat: v.made?.flat.builder }, open, input, light), posed, true);
       if (mine !== token || live !== v) return still(made);
       v.project = project;
       v.inputs = inputs;
       v.made = made ?? null;
+      v.next = next;
       redraw(v);
     }).catch((e) => {
       if (mine === token && live === v) giveUp(e);
