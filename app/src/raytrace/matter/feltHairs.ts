@@ -1,83 +1,114 @@
 /**
- * The hairs of felt (the paper 'felt') in photo quality: it is a mat of fibres, so its face is rough with loose ends that catch the lamp, and its
- * cut edge is no line but a fuzz. Thin ribbons laid over the face of the piece and out from round its outline; the piece itself is a sheet as any.
+ * The loose fibres of felt (the paper 'felt') in photo quality. The mat itself is a material (pile.ts); these are the ones that stand clear of it: round
+ * the whole outline a haze of very fine short ones, fewer and fewer further out, so that felt ends in no line; some on its face; and here and there one
+ * that is long, thin and curled. Thin ribbons, a fifth of a dot wide in a photo: one sees their sum, hardly ever one by itself.
  */
 import { mulberry32 } from '../../util/random';
-import type { RtMesh } from '../scene';
+import type { RtMesh, V3 as Colour } from '../scene';
 
 type V3 = [number, number, number];
 
-/** The loose hairs only: the mat they come out of is the material (matter/table.ts 'felted'). On a square mm of the face, and along a mm of the outline;
- *  how long, mm (most are the short end of it, a few along the outline much longer); how wide at the root. */
-const ON_FACE = 1.6, ROUND = 45, FACE_MM = [0.25, 1.5] as const, EDGE_MM = [0.25, 0.8] as const, LONG_MM = [0.9, 1.5] as const, LONG_SHARE = 0.025, WIDE = 0.08;
-/** The cut side is the same mat as the face: short fibres lying flat on it, this many along a mm of the outline, and how long. */
-const SIDE = 40, SIDE_MM = [0.25, 0.8] as const;
-/** How deep below the face the outline's hairs come out, mm. */
-const DEEP = 0.7;
+/** Along a mm of the outline, and on a square mm of the face; `LONG`: on a square mm as well. */
+const ROUND = 75, ON_FACE = 2.5, LONG = 0.035;
+/** Mean and greatest length of the short ones, mm: many very short, few long (exponential). */
+const EDGE_MM = [0.2, 1.3] as const, FACE_MM = [0.3, 1.2] as const, LONG_MM = [2.5, 7] as const;
+/** Wool and acrylic fibres are 0.02 to 0.03 mm thick. */
+const WIDE = [0.018, 0.032] as const;
+/** The most on one piece: a larger one has fewer, each as much wider. */
+const MOST = 26000;
+/** The shape of the rim (three/scene3d/feltRim.ts, shape/look.ts): how far down the side they come out, how far it stands out there, how far in and up its
+ *  shoulder goes, mm. */
+const DEEP = 0.42, OUT = 0.13, SHOULDER = 0.4, RISE = 0.34;
+/** None reaches further past the outline than this, mm. */
+const REACH = 1.6;
+
 const add = (a: V3, b: V3, k: number): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const unit = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The colour of one fibre by itself: less dye in the way of the light than in the mat, so a little paler, in the same hue. */
+export const hairColour = (c: Colour): Colour => c.map((v) => Math.max(v, 1e-4) ** 0.8) as Colour;
 
 /** `face`: the upper face of the piece as it is traced. The same every time for a seed. */
 export function feltHairs(face: Pick<RtMesh, 'positions' | 'normals' | 'indices'>, seed: number): RtMesh {
   const { positions: P, normals: N, indices: I } = face, rnd = mulberry32(seed), p: number[] = [], n: number[] = [], index: number[] = [];
-  const at = (i: number): V3 => [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
+  const at = (i: number): V3 => [P[3 * i], P[3 * i + 1], P[3 * i + 2]], any = (): V3 => [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
+  const long = (q: readonly [number, number]): number => Math.min(q[1], 0.05 - q[0] * Math.log(1 - rnd()));
   // (no two places have alike many: slow waves over the piece, 0..2)
   const turn = [rnd(), rnd(), rnd(), rnd()].map((v) => v * 2 * Math.PI);
-  const thick = (q: V3): number => 1 + Math.sin(q[0] * 1.9 + turn[0]) * Math.sin(q[1] * 1.6 + turn[1]) * 0.6 + Math.sin((q[0] + q[1]) * 0.8 + turn[2]) * Math.sin((q[0] - q[1]) * 1.1 + turn[3]) * 0.4;
-  const hair = (from: V3, way: V3, up: V3, long: number): void => {
-    // (bent a little on its way, and turned about its own length however it happens to lie)
-    const bend: V3 = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], mid = add(from, way, long / 2), tip = add(mid, unit(add(way, bend, 0.9)), long / 2);
-    const side = unit(add(cross(way, up), bend, 0.6)), turned = unit(cross(side, way)), first = p.length / 3;
-    // (lit as the mat is: a ribbon seen edge on to the lamp was a dark stroke on it)
-    const lit = unit(add(up, turned, 0.25));
-    for (const [q, w] of [[from, WIDE], [mid, WIDE * 0.7], [tip, WIDE * 0.25]] as const) {
-      for (const k of [-0.5, 0.5]) { p.push(...add(q, side, k * w)); n.push(...lit); }
+  const thick = (q: V3): number => 1 + Math.sin(q[0] * 1.9 + turn[0]) * Math.sin(q[1] * 1.6 + turn[1]) * 0.5 + Math.sin((q[0] + q[1]) * 0.8 + turn[2]) * Math.sin((q[0] - q[1]) * 1.1 + turn[3]) * 0.4;
+  let wider = 1;
+  /** From a root, first along `way`; `curl`: how far it turns on a mm, rad; `floor`: it does not go below this (mm along `up`, from the root); `free`: it ends so far from its root. */
+  const hair = (from: V3, way: V3, up: V3, mm: number, curl: number, floor: number, free: number): void => {
+    const steps = Math.max(2, Math.min(28, Math.ceil(mm / 0.13))), step = mm / steps, w = wider * (WIDE[0] + (WIDE[1] - WIDE[0]) * rnd());
+    let q = from, d = unit(way), bend = unit(cross(d, any())), last = -1;
+    for (let s = 0; s <= steps; s++) {
+      const side = unit(cross(d, up)), half = 0.5 * w * (s === steps ? 0.3 : 1), lit = unit(add(up, side, 0.5 * Math.sin(3 * s + w * 1e3))), first = p.length / 3;
+      p.push(...add(q, side, -half), ...add(q, side, half));
+      n.push(...lit, ...lit);
+      if (last >= 0) index.push(last, last + 1, first + 1, last, first + 1, first);
+      last = first;
+      const to = add(q, d, step), moved = add(to, from, -1);
+      if (Math.hypot(...moved) > free) break;
+      const low = floor - dot(moved, up);
+      q = low > 0 ? add(to, up, low) : to;
+      bend = unit(add(bend, any(), 0.9));
+      d = unit(add(d, bend, curl * step));
+      // (a long one cannot stand: it sinks back on the mat)
+      if (s * step > 0.5) d = unit(add(d, up, -0.4 * step * s * step));
     }
-    for (const j of [first, first + 2]) index.push(j, j + 1, j + 3, j, j + 3, j + 2);
   };
   const key = (i: number): string => `${Math.round(P[3 * i] * 500)},${Math.round(P[3 * i + 1] * 500)}`;
   const edges = new Map<string, { a: number; b: number; c: number; times: number }>();
-  let owed = rnd();
+  let area = 0;
   for (let t = 0; t + 2 < I.length; t += 3) {
-    const v = [I[t], I[t + 1], I[t + 2]], A = at(v[0]), e = add(at(v[1]), A, -1), f = add(at(v[2]), A, -1), up = unit([N[3 * v[0]], N[3 * v[0] + 1], N[3 * v[0] + 2]]);
-    for (owed += 0.5 * Math.hypot(...cross(e, f)) * ON_FACE; owed >= 1; owed--) {
-      let u = rnd(), w = rnd();
-      if (u + w > 1) { u = 1 - u; w = 1 - w; }
-      const from = add(add(add(A, e, u), f, w), up, -0.02), flat = unit(cross(up, [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]));
-      if (rnd() * 2 > thick(from)) continue;
-      hair(from, unit(add(flat, up, 0.03 + 0.4 * rnd() ** 3)), up, FACE_MM[0] + (FACE_MM[1] - FACE_MM[0]) * rnd() ** 2);
-    }
+    const v = [I[t], I[t + 1], I[t + 2]], A = at(v[0]);
+    area += 0.5 * Math.hypot(...cross(add(at(v[1]), A, -1), add(at(v[2]), A, -1)));
     for (let k = 0; k < 3; k++) {
       const a = v[k], b = v[(k + 1) % 3], x = key(a), y = key(b), id = x < y ? `${x};${y}` : `${y};${x}`, was = edges.get(id);
       if (was) was.times++;
       else edges.set(id, { a, b, c: v[(k + 2) % 3], times: 1 });
     }
   }
-  owed = rnd();
-  for (const { a, b, c, times } of edges.values()) {
-    if (times !== 1) continue;
-    const A = at(a), along = add(at(b), A, -1), up = unit([N[3 * a], N[3 * a + 1], N[3 * a + 2]]);
-    let out = unit(cross(along, up));
-    const back = add(at(c), A, -1);
-    if (out[0] * back[0] + out[1] * back[1] + out[2] * back[2] > 0) out = [-out[0], -out[1], -out[2]];
-    for (owed += Math.hypot(...along) * ROUND; owed >= 1; owed--) {
-      const from = add(add(add(A, along, rnd()), up, -DEEP * rnd()), out, -0.06), much = thick(from), [lo, hi] = rnd() < LONG_SHARE ? LONG_MM : EDGE_MM;
-      if (rnd() * 1.4 > much) continue;
-      hair(from, unit(add(add(out, [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], 2.2), up, 0.1)), up, (lo + (hi - lo) * rnd() ** 2) * (0.6 + 0.4 * much));
+  const rim = [...edges.values()].filter((e) => e.times === 1), round = rim.reduce((s, { a, b }) => s + Math.hypot(...add(at(b), at(a), -1)), 0);
+  const share = Math.min(1, MOST / Math.max(1, round * ROUND + area * ON_FACE));
+  wider = 1 / share;
+  /** How far a place is from the outline, mm. */
+  const inside = (q: V3): number => {
+    let least = Infinity;
+    for (const { a, b } of rim) {
+      const A = at(a), e = add(at(b), A, -1), f = add(q, A, -1), k = Math.min(1, Math.max(0, dot(e, f) / Math.max(1e-9, dot(e, e))));
+      least = Math.min(least, Math.hypot(...add(f, e, -k)));
+    }
+    return least;
+  };
+  let owed = rnd(), few = rnd();
+  for (let t = 0; t + 2 < I.length; t += 3) {
+    const v = [I[t], I[t + 1], I[t + 2]], A = at(v[0]), e = add(at(v[1]), A, -1), f = add(at(v[2]), A, -1), big = 0.5 * Math.hypot(...cross(e, f));
+    const up = unit([0, 1, 2].map((c) => N[3 * v[0] + c] + N[3 * v[1] + c] + N[3 * v[2] + c]) as V3);
+    const spot = (): V3 => { let u = rnd(), w = rnd(); if (u + w > 1) { u = 1 - u; w = 1 - w; } return add(add(add(A, e, u), f, w), up, -0.01); };
+    for (owed += big * ON_FACE * share; owed >= 1; owed--) {
+      const from = spot();
+      if (rnd() * 2 > thick(from)) continue;
+      hair(from, add(unit(cross(up, any())), up, 0.05 + 0.5 * rnd() ** 2), up, long(FACE_MM), 2.2, 0.01, REACH);
+    }
+    for (few += big * LONG; few >= 1; few--) {
+      const from = spot();
+      hair(from, add(unit(cross(up, any())), up, 0.15), up, LONG_MM[0] + (LONG_MM[1] - LONG_MM[0]) * rnd() ** 2, 1.3, 0.03, inside(from) + REACH);
     }
   }
-  // (the side: fibres that lie on it every way, a little proud of it, lit as it is)
   owed = rnd();
-  for (const { a, b, c, times } of edges.values()) {
-    if (times !== 1) continue;
-    const A = at(a), along = add(at(b), A, -1), up = unit([N[3 * a], N[3 * a + 1], N[3 * a + 2]]), back = add(at(c), A, -1);
+  for (const { a, b, c } of rim) {
+    const A = at(a), along = add(at(b), A, -1), up = unit([N[3 * c], N[3 * c + 1], N[3 * c + 2]]), back = add(at(c), A, -1);
     let out = unit(cross(along, up));
-    if (out[0] * back[0] + out[1] * back[1] + out[2] * back[2] > 0) out = [-out[0], -out[1], -out[2]];
-    for (owed += Math.hypot(...along) * SIDE; owed >= 1; owed--) {
-      const from = add(add(add(A, along, rnd()), up, -DEEP * rnd()), out, 0.01 + 0.05 * rnd()), turn = rnd() * 2 * Math.PI;
-      const way = unit(add(add(add([0, 0, 0], unit(along), Math.cos(turn)), up, 0.6 * Math.sin(turn)), out, 0.25 * rnd()));
-      hair(from, way, out, SIDE_MM[0] + (SIDE_MM[1] - SIDE_MM[0]) * rnd() ** 2);
+    if (dot(out, back) > 0) out = [-out[0], -out[1], -out[2]];
+    for (owed += Math.hypot(...along) * ROUND * share; owed >= 1; owed--) {
+      // (a third out of the shoulder, the rest out of the side)
+      const root = add(A, along, rnd()), much = thick(root), s = rnd() * 1.5 - 0.5;
+      const from = s < 0 ? add(add(root, out, 2 * s * SHOULDER), up, RISE * Math.sqrt(Math.max(0, 1 - (1 + 2 * s) ** 2))) : add(add(root, up, -DEEP * s), out, OUT * Math.sqrt(Math.sin(Math.PI * s)) - 0.02);
+      if (rnd() * 1.4 > much) continue;
+      hair(from, add(add(out, any(), 1.9), up, s < 0 ? 0.45 : 0.1), up, long(EDGE_MM) * (0.7 + 0.3 * much), 3, -0.9, REACH - 0.2);
     }
   }
   return { positions: new Float32Array(p), normals: new Float32Array(n), uvs: new Float32Array((p.length / 3) * 2), indices: new Uint32Array(index), material: 0 };

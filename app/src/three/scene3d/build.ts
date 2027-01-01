@@ -71,6 +71,7 @@ import { bendOver, lowUnder, paperOver, RUBBED, RUBBED_BEND } from '../../craftb
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
 import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
+import { addFuzz, FELT_RIM_MM, feltRound, isFelt } from './feltRim';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Ask, Beside, Creases, Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -264,6 +265,8 @@ interface SheetSpec {
   thicker?: number;
   /** It rests on what lies this far beyond its edge too (torn ends of tape reach there), mm. */
   over?: number;
+  /** Felt: its upper rim is round, this far in, mm. */
+  round?: number;
   /** The sheet ends at its raster (pieces). */
   raster: boolean;
   /** Width (mm) of the slanted rim a blade leaves: the core shows there. */
@@ -1221,7 +1224,7 @@ export class SceneBuilder {
     const { foil } = spec, was = fine, edged = foil ? { mm: Math.min(was?.mm ?? FOIL_FINE_MM, FOIL_FINE_MM), at: (u: number, v: number) => foil.near(u, v) || !!was?.at(u, v) } : was;
     const { dented } = this, bent = dented && spec.kind !== 'card' && !folds ? (u: number, v: number) => dented.near(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : null;
     const close = bent ? { mm: Math.min(edged?.mm ?? FINE_MM, FINE_MM), at: edged ? (u: number, v: number) => edged.at(u, v) || bent(u, v) : bent } : edged;
-    const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, foil ? (foil.bare ? 0 : FOIL_RIM_MM) : this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close));
+    const value = yield* this.inParts(triangulateSteps(cleanRings(spec.rings, OUTLINE_EPS_MM), spec.spacing, spec.edge, spec.round ? spec.round : foil ? (foil.bare ? 0 : FOIL_RIM_MM) : this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close));
     this.tris.set(spec.id, { key, value });
     return value;
   }
@@ -1412,6 +1415,8 @@ export class SceneBuilder {
     let mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined, kinks));
     if (hairs > 0) mesh = addFringe(mesh, tri, fringeOf(spec.piece!.paper.id)!, hashSeed(spec.piece!.seed, spec.id, 'fringe'), hairs, (X, Y) => sampleGrid(ground, X, Y),
       spec.rippedAt && ((X, Y) => spec.rippedAt!(...toSheet(F, X, Y))));
+    // (a photo has finer ones, raytrace/matter/feltHairs.ts)
+    if (spec.round && !this.photo) mesh = yield* this.inParts(addFuzz(mesh, tri, hashSeed(spec.piece?.seed ?? 0, spec.id, 'fuzz')));
     if (same && bent) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     const top: Grid = { ...b, z: new Float32Array(b.z.length) };
@@ -1607,7 +1612,9 @@ export class SceneBuilder {
     // (not a sticker's film, and not a tear: a blade's rim)
     const rims = !!this.photo && this.rimmed && !foil && !torn && !ripped && look.paper.vinyl === undefined && !look.paper.clearFilm, squeezed = hashSeed(piece.seed, piece.key, 'rim');
     const bladed = this.photo && !foil ? (d: number, u?: number, v?: number) => thick * this.photo!.rim(look.cut.skill, d, rims && u !== undefined ? [u, v!, squeezed] : undefined) : () => thick;
-    const thickness = ripped
+    // (a mat of fibres has no sharp rim: cut, it springs back round)
+    const round = isFelt(paper.id) && !torn && !ripped;
+    const thickness = round ? (d: number) => thick * feltRound(d) : ripped
       ? rippedThickness(bladed, tear ? (_, u, v) => thick * tear.share(u, v) : (d) => thinned(d), (u, v) => fieldAt(piece, 1, u / F.sx, -v / F.sy))
       : tear ? (_: number, u?: number, v?: number) => (u === undefined ? thick : thick * tear.share(u, v!)) : torn ? thinned : bladed;
     const mm = Math.sqrt(F.sx * F.sy);
@@ -1636,7 +1643,7 @@ export class SceneBuilder {
       bevel: torn || foil ? 0 : Math.min(0.1, 0.45 * thick),
       // (and from drawV 7 that slant is wide here and gone there: model/rimWander.ts, on the same places as in Standard)
       rim: wander ? (u: number, v: number) => rimShare(u + spot[0], spot[1] - v, wander) : undefined,
-      ...(rims ? { rims: true } : {}),
+      ...(rims ? { rims: true } : {}), ...(round ? { round: FELT_RIM_MM } : {}),
     };
     const base = { ...bends, layerId: rl.layer.id, piece, frame: F, uvScale: [1 / (piece.width * F.sx), 1 / (piece.height * F.sy)] as [number, number], grain, thickness, tear, spacing, ripped, rippedAt: ripped ? (u: number, v: number) => fieldAt(piece, 1, u / F.sx, -v / F.sy) < -0.5 : undefined, ...(over0 ? { out: true } : {}) };
     // the card's edge trims what hangs over it

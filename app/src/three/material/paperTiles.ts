@@ -5,6 +5,7 @@
  * is first drawn. x = along the grain (crepe: along the ridges).
  */
 import type { PaperTypeId } from '../../model/types';
+import { FELT_TILE_MM, FELT_TONE, feltTile } from './feltTile';
 import { addNoise, blur, mulberry32, packRelief, packScalar } from './noise';
 
 export interface PaperTile {
@@ -186,7 +187,7 @@ vec3 paperBits( vec3 col, float pale, float ochre ) {
   return mix( mix( col, vec3( 0.78, 0.76, 0.70 ), smoothstep( 0.64, 0.76, pale ) ), vec3( 0.42, 0.33, 0.18 ), ochre );
 }`;
 /** A felt of paler and darker fibres (grey board, kraft): how much lighter the high ones are, per standard deviation (both shaders). */
-const FELT: Partial<Record<PaperTypeId, number>> = { greyboard: GREY_FELT, kraft: KRAFT_FELT };
+const FELT: Partial<Record<PaperTypeId, number>> = { greyboard: GREY_FELT, kraft: KRAFT_FELT, felt: FELT_TONE };
 export const feltTone = (id: PaperTypeId): number => FELT[id] ?? 0;
 /**
  * Where both shaders read a tile of this file. q: mm on the sheet as in sheet/flocs.ts. Two copies, the second smaller and turned a little (strands and
@@ -367,6 +368,7 @@ const MAKE: Partial<Record<PaperTypeId, { mm: number; make: (n: number, px: numb
   kraft: { mm: 38.4, make: kraft },
   laid: { mm: 50.4, make: laid, single: true },
   linen: { mm: 57.6, make: linen, single: true },
+  felt: { mm: FELT_TILE_MM, make: feltTile },
 };
 const N = 1024;
 

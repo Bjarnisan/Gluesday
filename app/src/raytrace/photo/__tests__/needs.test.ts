@@ -50,7 +50,7 @@ describe('what a card needs of the shader', () => {
     const every: Record<Need, RtMaterial> = {
       clear: { ...sheet, matter: 'glue-dry' }, crepe: { ...sheet, matter: 'tape-masking' }, marks: { ...sheet, matter: 'ink-wax' }, grip: { ...sheet, matter: 'ink-wax', grip: { on: 0, tool: 'crayon', rough: 0.5 } }, chips: { ...sheet, matter: 'glitter' },
       foil: { ...sheet, paper, metal: 0.9 }, mirror: { ...sheet, paper, metal: 0.9, mirrors: true }, lain: { ...sheet, metal: 0.9, paper: { ...paper!, lain: [10, 0, 0] } }, coat: { ...sheet, paper, coat: { sigmaUm: 0.2, alpha: 0.1, peelSlope: 0, peelTileMm: 1 } },
-      dots: { ...sheet, paper, print: { kind: 'screen' } as RtMaterial['print'] }, solid: { ...sheet, opacity: 0.5 }, wool: { ...sheet, matter: 'wool' },
+      dots: { ...sheet, paper, print: { kind: 'screen' } as RtMaterial['print'] }, solid: { ...sheet, opacity: 0.5 }, wool: { ...sheet, matter: 'wool' }, pile: { ...sheet, paper, matter: 'felted' },
       leaf: { ...sheet, leaf: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] },
     };
     // every guess there can be, against every single thing on the card and all of them at once

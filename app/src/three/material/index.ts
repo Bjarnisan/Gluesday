@@ -133,7 +133,8 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const dyed = pale === undefined ? 0 : 1 - whiteness(pale);
   const t = paperTextures();
   // washi, crepe and recycled paper: their own strands, ridges and flecks
-  const ownTex = side === 'wall' ? null : ownTextures(o.paper.id, p.formMm);
+  // (the cut side of felt is the same mat as its face)
+  const mat = o.paper.id === 'felt', ownTex = side === 'wall' && !mat ? null : ownTextures(o.paper.id, p.formMm);
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
   const other = side === 'front' ? o.backAlbedo : side === 'back' ? o.albedo : null;
@@ -162,6 +163,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   };
   if (ownTex) {
     defines.P_OWN = (STRAND_BLOCKS[o.paper.id] ?? 0).toFixed(2);
+    if (mat) defines.P_MAT = (1.4 * felt).toFixed(3);
     if (warmSpecks(o.paper.id)) defines.P_WARM = '';
     if (drawnOnce(o.paper.id)) defines.P_ONCE = '';
     const c = new Color(color);

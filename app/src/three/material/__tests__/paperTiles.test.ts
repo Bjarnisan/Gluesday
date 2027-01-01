@@ -5,10 +5,10 @@ import { triangulateSteps } from '../../scene3d/triangulate';
 import type { Mesh3D } from '../../scene3d/types';
 import { drawnOnce, formTile, paperTile, standardTile, tileTone } from '../paperTiles';
 
-const OWN = ['washi', 'crepe', 'recycled', 'greyboard', 'kraft', 'laid', 'linen'] as const;
+const OWN = ['washi', 'crepe', 'recycled', 'greyboard', 'kraft', 'laid', 'linen', 'felt'] as const;
 
 describe('papers with a tile of their own', () => {
-  it('are the seven with strands, ridges, flecks, shives, lines or a weave', () => {
+  it('are the eight with strands, ridges, flecks, shives, lines, a weave or a mat', () => {
     expect(PAPER_TYPES.filter((p) => paperTile(p.id)).map((p) => p.id).sort()).toEqual([...OWN].sort());
   });
   it.each(OWN)('%s: height has mean 0 and SD 1, the strands stay between 0 and 1', (id) => {

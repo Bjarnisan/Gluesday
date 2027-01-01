@@ -314,6 +314,12 @@ export const TOOL_ROWS: Readonly<Record<EdgeFibreTool, ToolRow>> = {
     S: null, L: null, W: 0, maxAng: 0, opacity: 0, zoneRate: 0, zoneMult: 1, rimMm: 0, bandFrac: 0, bandMm: 0, colour: 'core', dullK: 'fixed',
   },
 };
+/** Felt is all loose fibres: however it is cut, a haze of them stands round it (references/39-felt; the same as three/scene3d/feltRim.ts, as near as this field can). */
+const FELT_ROW: ToolRow = {
+  S: { p: 0.9, n: 3, C: 0.3, lenMed: 0.15, lenMin: 0.04, lenMax: 0.28 }, L: { p: 1.6, med: () => 0.3, cap: () => 0.95 },
+  W: 0.03, maxAng: 0.85, opacity: 0.75, zoneRate: 0.3, zoneMult: 1.5, rimMm: 0.03, bandFrac: 0.05, bandMm: 0.35, colour: 'core', dullK: 'fixed',
+};
+const rowOf = (tool: EdgeFibreTool, paper: PaperTypeId): ToolRow => (paper === 'felt' && (tool === 'scissors' || tool === 'pinking' || tool === 'knife' || tool === 'laser') ? FELT_ROW : TOOL_ROWS[tool]);
 /** Ash grey of burned flakes (linear). */
 export const EF_ASH_LIN = 0.3;
 
@@ -414,11 +420,11 @@ const OFF_CLASS: HairClass = { C: 1, p: 0, n: 1, lenMed: 0, lenMin: 0, lenMax: 0
  * only) never changes with the setting and the hair set at a smaller setting is a subset of the set at a larger one.
  */
 export function resolveEdgeFibres(tool: EdgeFibreTool, paper: PaperTypeId, sharpness: number, setting: number): EdgeFibreParams {
-  const row = TOOL_ROWS[tool];
+  const row = rowOf(tool, paper);
   const pt = getPaperType(paper);
   const K = clamp(Number.isFinite(setting) ? setting : 1, 0, EDGE_FIBRES_MAX);
   const rho = pt.edgeFuzz;
-  const fk = fibreK(sharpness, paper, tool);
+  const fk = row === FELT_ROW ? 1 : fibreK(sharpness, paper, tool);
   const sc = edgeFibreLengthSc(paper);
   const lenK = (0.5 + 0.5 * K) * (0.8 + 0.2 * fk) * sc;
   const densK = K * fk * rho;
