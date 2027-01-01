@@ -132,7 +132,7 @@ export interface PhotoShape {
   /** A piece crosses the edge of what it lies on in a bend so many times wider than in the live picture: long and faint. */
   over: number;
   /** The underside of a piece pressed down on `support`, in place of drape(): it spans what it cannot bend into. */
-  lay(support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number; beside?: Beside }): Generator<void, Grid>;
+  lay(support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number; rubbed?: number; beside?: Beside }): Generator<void, Grid>;
   /** All its swells and puckers as paper has them: flat faces and ridges, no round hills. In place. */
   asPaper(b: Grid, support: Grid, o: { thicknessMm: number; seed: number; held(X: number, Y: number): number; beside?: Beside }): Generator<void, void>;
   /** Height of a loose edge or corner from what the piece's own field says, mm: faint lift everywhere is none. */

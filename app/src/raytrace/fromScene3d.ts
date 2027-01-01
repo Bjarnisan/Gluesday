@@ -88,7 +88,7 @@ export interface AdapterOptions {
   /** Which layers are loose (poured) glitter. */
   glitter?: ReadonlySet<string>;
   /** Yarn by its layer: how it is made, and where on the card (canvas axes) a point of it lies, mm. For a photo. */
-  yarn?: ReadonlyMap<string, { lines: () => readonly YarnLine[]; look: YarnLook; to: (x: number, y: number) => [number, number]; holes?: () => readonly NeedleShape[] }>;
+  yarn?: ReadonlyMap<string, { lines: () => readonly YarnLine[]; look: YarnLook; to: (x: number, y: number) => [number, number]; holes?: () => readonly NeedleShape[]; /** Where paper glued on over it presses its hairs flat (canvas axes, mm). */ under?: (x: number, y: number) => boolean }>;
   /** Which layers are glued with a glue stick, or are strokes of one. */
   stick?: ReadonlySet<string>;
   /** The painted tape, glue and glitter by sheet id (films.ts). Without it tape is a plain strip, glue and glitter are left out. */
@@ -252,7 +252,7 @@ function* layYarn(sc: Scene3D, yarns: NonNullable<AdapterOptions['yarn']>): Gene
     yield;
     const ground = yield* topOfSteps(below, down(s.mesh.position), 3 * y.look.sizeMm);
     yield;
-    made.set(s, { ...(y.look.pipe === undefined ? yield* yarnMeshesSteps(lines, y.look, asIs, ground, 0) : y.look.tinsel ? tinselMeshes(lines, y.look, y.look.pipe, ground, 0) : yield* pipeMeshesSteps(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
+    made.set(s, { ...(y.look.pipe === undefined ? yield* yarnMeshesSteps(lines, y.look, asIs, ground, 0, y.under) : y.look.tinsel ? tinselMeshes(lines, y.look, y.look.pipe, ground, 0) : yield* pipeMeshesSteps(lines, y.look, y.look.pipe, ground, 0)), look: y.look });
     if (y.look.pipe !== undefined) for (const q of sc.solids.slice(0, n)) {
       const under = made.get(q);
       if (under?.look.pipe !== undefined) for (const m of [under.body, under.hairs]) pressUnder(m, lines, ground, y.look.sizeMm / 2);

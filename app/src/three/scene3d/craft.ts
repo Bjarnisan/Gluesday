@@ -261,6 +261,8 @@ export interface CraftSite {
   cotton?: CottonLook | null;
   /** A pipe cleaner that stands up: how it was bent. */
   handle?: HandleLook;
+  /** Cord or wool with paper glued on over it: what is left of its height at a spot of the card (craftbox/underPaper.ts). */
+  low?: (X: number, Y: number) => number;
 }
 
 const stood = new WeakMap<Sprite, { key: string; solids: Solid3D[] }>();
@@ -362,10 +364,11 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
       // glue lies on what is there; so does a thing that drapes; a stiff one rests on the highest spot
       const base = (flush && !hollow ? filled(X, Y, rim!.has(i) ? 2.2 : 0.9) : s.drape || hollow ? under(X, Y) : eye ? eye.c + eye.a * (X - eye.X) + eye.b * (Y - eye.Y) : rest) + (flush ? FLUSH_MM : AIR_MM);
       most = Math.max(most, base);
-      const zt = base + p.top[i] * size, zb = flush && !hollow ? site.ground(X, Y) - INTO_MM : hollow ? Math.max(base - 0.5 * AIR_MM, zt - 0.05) : base + p.bot[i] * size;
+      const k = site.low && !hollow ? site.low(X, Y) : 1, tall = size * k;
+      const zt = base + p.top[i] * tall, zb = flush && !hollow ? site.ground(X, Y) - INTO_MM : hollow ? Math.max(base - 0.5 * AIR_MM, zt - 0.05) : base + p.bot[i] * tall;
       position.set([X, Y, zt], 3 * i);
       position.set([X, Y, Math.min(zb, zt - 0.004)], 3 * (n + i));
-      const sx = p.slope[2 * i], sy = p.slope[2 * i + 1];
+      const sx = p.slope[2 * i] * k, sy = p.slope[2 * i + 1] * k;
       const l = 1 / Math.hypot(sx, sy, 1);
       normal.set([-(sx * ux + sy * vx) * l, -(sx * uy + sy * vy) * l, l], 3 * i);
       normal[3 * (n + i) + 2] = -1;
@@ -444,7 +447,7 @@ export function raiseOnCraft(g: Grid, site: CraftSite, solids: readonly Solid3D[
       const q = y * s.w + x;
       if (s.alb[4 * q + 3] < 128) continue;
       const k = j * g.w + i, eye = eyes && nearer(eyes, x + s.x0, y + s.y0);
-      g.z[k] = Math.max(g.z[k], (s.drape ? g.z[k] : lies ? lies(X + e, Y + f) : eye ? eye.c + eye.a * (X + e - eye.X) + eye.b * (Y + f - eye.Y) : rest) + s.geo[4 * q] * size * (lies ? PRESSED : 1));
+      g.z[k] = Math.max(g.z[k], (s.drape ? g.z[k] : lies ? lies(X + e, Y + f) : eye ? eye.c + eye.a * (X + e - eye.X) + eye.b * (Y + f - eye.Y) : rest) + s.geo[4 * q] * size * (lies ? PRESSED : site.low ? site.low(X + e, Y + f) : 1));
     }
   return { x0, y0, x1, y1, version: body.meshVersion };
 }
