@@ -230,6 +230,7 @@ const SAY = {
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
   strays: () => 'Coloured paper that is not blue has no stray orange fibres in photos.',
+  flecks: () => 'In photos the pale flecks of bright yellow and orange paper are as plain as on real sheets.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
   foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
@@ -481,13 +482,16 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       note('fibres', 'card');
     }
     if (d.measuredAs !== NEW_CARD_MARKS.measuredAs) {
-      // (2: only what becomes of coloured paper)
+      // (2 and 3: only what becomes of coloured paper)
       const before = d.measuredAs, measured = (id: string): boolean => id === 'construction' || (!before && id === 'greyboard');
       d.measuredAs = NEW_CARD_MARKS.measuredAs;
       const g = d.background;
-      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) note(before ? 'strays' : 'sheets', 'card');
+      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) {
+        if (!before) note('sheets', 'card');
+        else { if (before === 1) note('strays', 'card'); note('flecks', 'card'); }
+      }
       // (a card of grey board keeps its colour in itself: the board's own goes along, a chosen one stays)
-      if (g.paper.type === 'greyboard' && !g.paper.tint && g.color === getPaperType('greyboard').baseColor) g.color = MEASURED_GREY_BOARD;
+      if (!before && g.paper.type === 'greyboard' && !g.paper.tint && g.color === getPaperType('greyboard').baseColor) g.color = MEASURED_GREY_BOARD;
     }
     if (d.tracedAs !== NEW_CARD_MARKS.tracedAs) {
       d.tracedAs = NEW_CARD_MARKS.tracedAs;

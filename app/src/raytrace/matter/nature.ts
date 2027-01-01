@@ -12,8 +12,8 @@ import { wearOf } from '../shape/outline';
 export { pencilAt } from './pencil';
 
 /** What a card says about its sheets. perfect: made by the best hands there are, from paper without a flaw. bent: the corner that shape/outline.ts bends (x + 2 y, y up), no second fold there. aged, wrinkled: the card's own sheet, 0..1. */
-export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number; fibred: boolean; measured?: 1 | 2; drawnRemains: boolean } {
-  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle, fibred: p.fibredAs === 1, measured: p.measuredAs, drawnRemains: p.tracedAs === 1 };
+export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number; fibred: boolean; measured?: 1 | 2 | 3; flecksFull: boolean; drawnRemains: boolean } {
+  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle, fibred: p.fibredAs === 1, measured: p.measuredAs, flecksFull: p.measuredAs === 3, drawnRemains: p.tracedAs === 1 };
 }
 export function bentCorner(id: string): number { const k = Math.floor(4 * mulberry32(hashSeed(id, 'tip'))()); return (k & 1) + 2 * (1 - (k >> 1)); }
 
@@ -238,6 +238,8 @@ fn looseIn(M: Matter) -> f32 { return -1.0 - M.nature.w; }
 fn flecked(M: Matter, c: vec3f, p: vec2f, px: f32) -> vec3f {
   let r = p + 37.0 * fract(M.seed * vec2f(3.71, 8.53));
   let chance = M.flecks.x * 0.02; let share = floor(M.flecks.w) * 0.01; let orange = fract(M.flecks.w);
+  // (a whole one over the share of paler: model/measuredPaper.ts, full)
+  let full = M.flecks.y >= 1.0; let paler = M.flecks.y - f32(full);
   var o = c;
   for (var l = 0; l < 2; l++) {
     var turn = mat2x2f(1.0, 0.0, 0.0, 1.0); if (l == 1) { turn = mat2x2f(0.8290376, 0.5591929, -0.5591929, 0.8290376); }
@@ -253,7 +255,9 @@ fn flecked(M: Matter, c: vec3f, p: vec2f, px: f32) -> vec3f {
     let wide = 0.062 + 0.025 * k.z; let w = max(wide, 0.6 * px);
     let much = (wide / w) * exp(-across * across / (w * w)) * smoothstep(0.0, 0.45, 1.0 - along * along / (half_ * half_)) * (0.6 + 0.8 * fract(k.w * 7.3));
     if (fract(k.w * 13.1) < orange) { o = mix(o, vec3f(0.8, 0.42, 0.2), clamp(0.7 * much, 0.0, 0.8)); }
-    else { o *= 1.0 + select(-M.flecks.z, M.flecks.y, fract(k.z * 17.0 + h.x) < share) * much; }
+    else { o *= 1.0 + select(-M.flecks.z, paler, fract(k.z * 17.0 + h.x) < share) * much; }
+    // (a bright yellow sheet has no more red to give, and no blue to begin with: a third of what makes its flecks paler was cut off. That much of them is undyed fibre)
+    if (full) { let y = vec3f(0.2126, 0.7152, 0.0722); let lost = dot(max(o - 0.97, vec3f(0.0)), y); if (lost > 0.0) { o = min(o, vec3f(0.97)); o = mix(o, vec3f(0.97), min(1.0, lost / max(1e-3, 0.97 - dot(o, y)))); } }
   }
   return min(o, vec3f(0.97));
 }
