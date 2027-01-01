@@ -14,10 +14,39 @@ const NEAR_PX = 4, CUT_PX = 10;
 /** No more samples than this, whatever the size. */
 const MOST = 5e6;
 
+/**
+ * pointInRings() for many points: each asks only the sides at its height, found in a table. (A torn card has some thousands of sides; a piece on it asked
+ * all of them for each of its points, two thirds of a second.)
+ */
+export function insideOf(rings: readonly Ring[]): (x: number, y: number) => boolean {
+  const sides = rings.reduce((n, r) => n + r.length, 0);
+  if (sides < 64) return (x, y) => pointInRings(x, y, rings);
+  let y0 = Infinity, y1 = -Infinity;
+  for (const r of rings) for (const p of r) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+  const rows = Math.min(4096, sides), by = rows / Math.max(1e-9, y1 - y0), row = (y: number): number => Math.min(rows - 1, Math.max(0, Math.floor((y - y0) * by)));
+  const at: number[][] = Array.from({ length: rows }, () => []);
+  for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if (yi === yj) continue;
+    for (let k = row(Math.min(yi, yj)), end = row(Math.max(yi, yj)); k <= end; k++) at[k].push(xi, yi, xj, yj);
+  }
+  return (x, y) => {
+    if (!(y >= y0 && y <= y1)) return false;
+    const a = at[row(y)];
+    let inside = false;
+    for (let k = 0; k < a.length; k += 4) {
+      const xi = a[k], yi = a[k + 1], xj = a[k + 2], yj = a[k + 3];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+}
+
 /** Do these outlines lie in the paper, all of them, with nothing of the paper's outline inside them? */
 export function liesWithin(inner: readonly Ring[], paper: readonly Ring[]): boolean {
-  for (const h of inner) for (const [x, y] of h) if (!pointInRings(x, y, paper)) return false;
-  for (const r of paper) for (const [x, y] of r) if (pointInRings(x, y, inner)) return false;
+  const onPaper = insideOf(paper), within = insideOf(inner);
+  for (const h of inner) for (const [x, y] of h) if (!onPaper(x, y)) return false;
+  for (const r of paper) for (const [x, y] of r) if (within(x, y)) return false;
   for (const h of inner) {
     const b = bounds([h]);
     for (const r of paper) for (let i = 0; i < r.length; i++) {

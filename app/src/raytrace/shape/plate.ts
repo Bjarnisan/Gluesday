@@ -8,7 +8,7 @@
  * It never dips below what it lies on, and is held where something holds it. Solved with a primal-dual method (Chambolle and Pock 2011), coarse
  * grid first. Pure number work, millimetres.
  */
-import { fbm2D } from '../../geometry/noise';
+import { fbmAt } from '../../geometry/noise';
 import { GAP_MM, makeGrid, sampleGrid, smoothed, soften, type Grid } from '../../three/scene3d/heightfield';
 import type { Beside } from '../../three/scene3d/photo';
 import { settle } from './settle';
@@ -153,8 +153,8 @@ function coarse(g: Grid, most: boolean): Grid {
 }
 const fine = (c: Grid, g: Grid): ((x: number, y: number) => number) => smoothed((x, y) => sampleGrid(c, x, y), g.x0, g.y0, g.x0 + (g.w - 1) * g.cell, g.y0 + (g.h - 1) * g.cell, STEP_MM);
 const uneven = (c: Grid, l: number, seed: number): Float32Array => {
-  const o = new Float32Array(c.w * c.h);
-  for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) o[j * c.w + i] = l * (1 + UNEVEN * Math.max(-1.6, Math.min(1.6, 1.8 * fbm2D(c.x0 + i * c.cell, c.y0 + j * c.cell, seed, CLUMP_MM, 2))));
+  const o = new Float32Array(c.w * c.h), clumps = fbmAt(seed, CLUMP_MM, 2);
+  for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) o[j * c.w + i] = l * (1 + UNEVEN * Math.max(-1.6, Math.min(1.6, 1.8 * clumps(c.x0 + i * c.cell, c.y0 + j * c.cell))));
   return o;
 };
 

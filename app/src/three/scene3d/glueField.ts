@@ -21,7 +21,7 @@ import { dropHigh } from '../../glue/strings/roots';
 import { overlayMapSteps } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
 import { askHotMap, hotMapAsked, hotMapsDone, takeHotField, warmHotMap } from '../../glue/hotMapClient';
-import { hotLayerMapSteps, buildStrokeMap, paintHere, planHotLayerMap, settledHotWork, type HotMap, type HotStroke, type MapWork } from '../../glue/strokes';
+import { hotLayerMapSteps, strokeMapSteps, paintHere, planHotLayerMap, settledHotWork, type HotMap, type HotStroke, type MapWork } from '../../glue/strokes';
 import type { GlueLayer, GlueStroke, GlueTypeId } from '../../model/types';
 import { hashSeed } from '../../util/random';
 
@@ -356,9 +356,9 @@ export function* layerFieldsSteps(layer: GlueLayer, pxPerMm: number, h: GlueHand
     let hit = strokeFields.get(s);
     if (hit?.key !== key) {
       yield;
-      const m = buildStrokeMap(layer.glue, s, pxPerMm, seed, h.mess, h.skill, wet, !!layer.laid?.film);
+      const m = yield* strokeMapSteps(layer.glue, s, pxPerMm, seed, h.mess, h.skill, wet, !!layer.laid?.film);
       yield;
-      hit = { key, field: m && heightField(m, layer.glue, 1 / pxPerMm, wet, !!layer.laid?.film && layer.glue === 'pva') };
+      hit = { key, field: m && (yield* heightFieldSteps(m, layer.glue, 1 / pxPerMm, wet, !!layer.laid?.film && layer.glue === 'pva')) };
       strokeFields.set(s, hit);
     }
     if (hit.field) out.push(hit.field);
