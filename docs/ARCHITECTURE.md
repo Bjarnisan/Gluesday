@@ -1049,6 +1049,8 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - The fire goes out by itself when 42 % of the card shows as a hole (counted where the picture cuts it, `HOLE_F`);
   "Burn the edges" keeps to the same limit. In a development build `window.gluesdayBurnSpeed` runs the fire that many
   times faster (to try the stop).
+- **"Burn the edges" of a folded card** burns its three open sides on all four pages, as if it was held shut (`burn/edges.ts` OpenSides): one job beside the page
+  (`burn/result.ts` openSteps), the outer face of each sheet first, whose holes the inner face then has (`MarksAsk.through`), and one undo step.
 - **With other things**: creases are left out where the card is gone (`render/shaders/crease.ts`), and the ball of
   "Crumple the card" is see-through there (`crumple/show/holes.ts`). By candlelight a hole is as open as a window
   without tissue and brown paper lets less through (`candle/pass.ts`). A moving part takes its holes with it
