@@ -52,8 +52,6 @@ export interface Put {
   reads?: boolean;
   /** What can be made ready for it before it may be laid, whatever lies under it: done when there is nothing else to do. */
   ahead?: () => Generator<void, void>;
-  /** Nobody waits for it: when there is nothing else to do, or all have to be there. */
-  last?: boolean;
 }
 
 interface Slot<T, S> extends Put {
@@ -72,7 +70,7 @@ interface Slot<T, S> extends Put {
 const settled = (s: Slot<unknown, unknown>): boolean => s.done || (!!s.reads && s.begun);
 const ready = (s: Slot<unknown, unknown>): boolean => !s.done && (!s.waits || s.waits.done) && (s.begun || s.on.every((b) => b.done));
 /** A paper that came back, or may be laid now: others wait for it, and a worker may be free. */
-const frees = (s: Slot<unknown, unknown>): boolean => !s.reads && !s.last && (!!s.waits || !s.begun) && ready(s);
+const frees = (s: Slot<unknown, unknown>): boolean => !s.reads && (!!s.waits || !s.begun) && ready(s);
 
 export class Abreast<T, S> {
   private open: Slot<T, S>[] = [];
@@ -95,7 +93,7 @@ export class Abreast<T, S> {
     const slot: Slot<T, S> = { ...put, work: work(about), state, on, waits: null, making: null, begun: false, done: false, got: null };
     this.open.push(slot);
     // (begun at once if it can be: a worker may have it while the page makes the next one ready)
-    if (!put.last && ready(slot)) yield* this.go(slot);
+    if (ready(slot)) yield* this.go(slot);
   }
 
   /** What has been made and not been taken yet, in the order of the card (asked by a sheet for what lies under it: that is all there). */
@@ -110,8 +108,8 @@ export class Abreast<T, S> {
 
   /** One step of the first that can go on. */
   private *step(): Generator<void, void> {
-    const s = this.open.find(frees) ?? this.open.find((q) => !q.last && ready(q)) ?? this.open.find(ready) ?? this.taken();
-    if (!s && this.ahead()) return yield;
+    const s = this.open.find(frees) ?? this.open.find(ready) ?? (this.aside ? undefined : this.taken());
+    if (!s && (this.meanwhile() || this.ahead())) return yield;
     if (!s) {
       // (all wait for workers: whoever runs the steps waits with them)
       this.beside.waits = this.open.find((q) => !q.done && q.waits && !q.waits.done)?.waits ?? null;
@@ -124,6 +122,26 @@ export class Abreast<T, S> {
   private taken(): Slot<T, S> | undefined {
     for (let i = this.open.length - 1; i >= 0; i--) { const s = this.open[i]; if (!s.done && s.waits && !s.waits.done && this.beside.take?.(s.waits)) return s; }
     return undefined;
+  }
+
+  /** Work that lies on nothing and that nobody in the row waits for: done when there is nothing else to do, and by end() at the latest. */
+  private aside: { work: Generator<void, void>; state: S } | null = null;
+  apart(state: S, work: Generator<void, void>): void { this.aside = { work, state }; }
+  private meanwhile(): boolean {
+    const a = this.aside;
+    if (!a) return false;
+    const mine = this.swap(a.state);
+    try {
+      if (a.work.next().done) this.aside = null;
+    } finally {
+      a.state = this.swap(mine);
+    }
+    return true;
+  }
+  /** Until all are made and taken, and that work is done too. */
+  *end(): Generator<void, void> {
+    yield* this.all();
+    while (this.meanwhile()) yield;
   }
 
   /** One step of what can be made ready for the first that may not be laid yet. */

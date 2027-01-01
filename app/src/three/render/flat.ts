@@ -78,8 +78,9 @@ function unholed(m: BurnMap): BurnMap {
   return u;
 }
 
+type Film = Decal3D & { fbo: WebGLFramebuffer; early?: boolean; base: string; ppm: number };
 export class FlatPainter {
-  private made = new Map<string, Decal3D & { fbo: WebGLFramebuffer; early?: boolean; base: string; ppm: number }>();
+  private made = new Map<string, Film>();
   private ids = new WeakMap<object, number>();
   private n = 0;
   painted = 0;
@@ -104,26 +105,17 @@ export class FlatPainter {
    */
   sync(scene: Scene3D, input: RenderInput, pxPerMm: number, out: Map<string, Decal3D>, pages?: Partial<Record<PageId, RenderInput>>, small = false): void {
     const seen = new Set<string>();
+    this.last = { pxPerMm, small };
     for (const s of scene.sheets) {
-      const d = s.material.decal;
-      if (d?.what !== 'flat') continue;
-      const rl = input.layers.find((l) => l.layer.id === s.layerId), page = pageOfMarks(s.id);
-      const from = rl ? input : s.id === PEELS_ID ? input : page ? (pages ? pages[page] : input) : undefined;
-      if (!from) continue;
-      const { project } = from;
-      const side = Math.max(d.rect[2] - d.rect[0], d.rect[3] - d.rect[1]);
+      const ask = this.asked(s, input, pxPerMm, pages, small);
+      if (!ask) continue;
+      const { key } = ask;
       let e = this.made.get(s.id);
-      let ppm = Math.min(LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1], MAX_SIDE / side);
-      if (small && e && e.ppm > ppm) ppm = e.ppm;
-      const what = rl ? [this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join()] : [this.id(project.peels), this.id(project.burn), this.id(project.spill), this.id(project.background)];
-      const key = ['flat', ...what, d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(from.backgroundImage), this.id(project.lighting), this.id(from.style), project.background.paper.type].join('|');
       if (!e || e.base !== key || (e.early && !this.waiting())) {
-        const again = e?.base === key;
+        const again = e?.base === key, ready = this.spare.get(s.id);
         if (e) this.drop(e);
-        const made = rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, from, ppm);
-        this.painted++;
-        // (painted again it has a name of its own, each time: by that the sheet takes up the new texture instead of the one just thrown away)
-        e = { ...made, ppm, base: key, key: again ? `${key}|again ${this.painted}` : key, early: this.waiting() };
+        if (!again && ready?.base === key && !ready.early) this.spare.delete(s.id), (e = ready);
+        else e = this.film1(s, ask, again);
         this.made.set(s.id, e);
       }
       seen.add(s.id);
@@ -134,6 +126,46 @@ export class FlatPainter {
         this.drop(e);
         this.made.delete(id);
       }
+  }
+
+  /** What a flat film is painted from, and its name: null: this sheet is none, or what is on it is not in the picture. */
+  private asked(s: Sheet3D, input: RenderInput, pxPerMm: number, pages: Partial<Record<PageId, RenderInput>> | undefined, small: boolean): { rl?: RenderLayer; from: RenderInput; input: RenderInput; ppm: number; key: string } | null {
+    const d = s.material.decal;
+    if (d?.what !== 'flat') return null;
+    const rl = input.layers.find((l) => l.layer.id === s.layerId), page = pageOfMarks(s.id);
+    const from = rl ? input : s.id === PEELS_ID ? input : page ? (pages ? pages[page] : input) : undefined;
+    if (!from) return null;
+    const { project } = from;
+    const side = Math.max(d.rect[2] - d.rect[0], d.rect[3] - d.rect[1]), e = this.made.get(s.id);
+    let ppm = Math.min(LEVELS.find((l) => l >= pxPerMm * 0.9) ?? LEVELS[LEVELS.length - 1], MAX_SIDE / side);
+    if (small && e && e.ppm > ppm) ppm = e.ppm;
+    const what = rl ? [this.id(rl.layer), this.id(rl.built), Array.from(rl.layerMatrix).join()] : [this.id(project.peels), this.id(project.burn), this.id(project.spill), this.id(project.background)];
+    const key = ['flat', ...what, d.rect.join(), ppm, s.castsShadow, project.background.color, this.id(from.backgroundImage), this.id(project.lighting), this.id(from.style), project.background.paper.type].join('|');
+    return { rl, from, input, ppm, key };
+  }
+  private film1(s: Sheet3D, { rl, from, input, ppm, key }: NonNullable<ReturnType<FlatPainter['asked']>>, again = false): Film {
+    const made = rl ? this.paint(s, rl, input, ppm) : this.paintPeels(s, from, ppm);
+    this.painted++;
+    // (painted again it has a name of its own, each time: by that the sheet takes up the new texture instead of the one just thrown away)
+    return { ...made, ppm, base: key, key: again ? `${key}|again ${this.painted}` : key, early: this.waiting() };
+  }
+  /** Films of a card that is on its way, painted one a step while the one before is in the picture: sync() finds them. As sharp as the last ones were. */
+  private spare = new Map<string, Film>();
+  private last = { pxPerMm: 0, small: false };
+  *ahead(scene: Scene3D, input: RenderInput): Generator<void, void> {
+    this.dropSpare();
+    if (!this.last.pxPerMm) return;
+    for (const s of scene.sheets) {
+      const ask = this.asked(s, input, this.last.pxPerMm, undefined, this.last.small);
+      if (!ask || this.made.get(s.id)?.base === ask.key) continue;
+      this.spare.set(s.id, this.film1(s, ask));
+      yield;
+    }
+  }
+  /** It is not shown after all, or it is and these were not wanted. */
+  dropSpare(): void {
+    for (const e of this.spare.values()) this.drop(e);
+    this.spare.clear();
   }
 
   /** The part of the card under the film, as the standard renderer frames it. */
@@ -208,11 +240,12 @@ export class FlatPainter {
 
   get bytes(): number {
     let n = 0;
-    for (const e of this.made.values()) n += e.bytes;
+    for (const e of [...this.made.values(), ...this.spare.values()]) n += e.bytes;
     return n;
   }
 
   dispose(): void {
+    this.dropSpare();
     for (const e of this.made.values()) this.drop(e);
     this.made.clear();
   }

@@ -43,8 +43,9 @@ export function insideOf(rings: readonly Ring[]): (x: number, y: number) => bool
 }
 
 /** Do these outlines lie in the paper, all of them, with nothing of the paper's outline inside them? */
-export function liesWithin(inner: readonly Ring[], paper: readonly Ring[]): boolean {
-  const onPaper = insideOf(paper), within = insideOf(inner);
+/** (`onPaper`: insideOf(paper), for who asks about the same paper often.) */
+export function liesWithin(inner: readonly Ring[], paper: readonly Ring[], onPaper = insideOf(paper)): boolean {
+  const within = insideOf(inner);
   for (const h of inner) for (const [x, y] of h) if (!onPaper(x, y)) return false;
   for (const r of paper) for (const [x, y] of r) if (within(x, y)) return false;
   for (const h of inner) {
@@ -79,25 +80,30 @@ export const cutAway = (hole: readonly Ring[], paper: readonly Ring[]): Ring[] =
 export const cutAwaySteps = (hole: readonly Ring[], paper: readonly Ring[]): Generator<void, Ring[]> => joinedSteps(paper, hole, without);
 /** What is left of the paper inside `keep`. */
 export const keptInside = (keep: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, keep, Math.min);
+export const keptInsideSteps = (keep: readonly Ring[], paper: readonly Ring[]): Generator<void, Ring[]> => joinedSteps(paper, keep, Math.min);
 
-/** `ready`: makes the field in steps, for who can wait; the first number asked for makes it in one go. */
-export type Away = ((X: number, Y: number) => number) & { ready(): Generator<void, void> };
+export interface Distance {
+  (X: number, Y: number): number;
+  /** Makes its field now and in small parts, for whoever will ask it and has a page to keep alive. */
+  soon(): Generator<void, void>;
+}
 /** Distance to the outlines, + outside them, never more than `FAR_MM`. The field is made when it is first asked. */
-export function distanceTo(rings: readonly Ring[], FAR_MM = 8): Away {
-  if (!rings.length) return Object.assign(() => FAR_MM, { *ready() {} });
+export function distanceTo(rings: readonly Ring[], FAR_MM = 8): Distance {
+  if (!rings.length) return Object.assign(() => FAR_MM, { *soon(): Generator<void, void> {} });
   const b = bounds(rings), x0 = b.minX - FAR_MM, y0 = b.minY - FAR_MM, W = b.maxX - b.minX + 2 * FAR_MM, H = b.maxY - b.minY + 2 * FAR_MM;
   const n = Math.min(NEAR_PX, Math.sqrt(MOST / (W * H)));
   let near: { d: Float32Array; w: number; h: number } | null = null;
-  const make = function* (): Generator<void, NonNullable<typeof near>> {
+  const soon = function* (): Generator<void, void> {
+    if (near) return;
     const w = Math.ceil(W * n) + 2, h = Math.ceil(H * n) + 2, cover = rasterizeCoverage(rings.map((r) => r.map(([x, y]) => [(x - x0) * n, (y - y0) * n])), w, h);
     yield;
-    return { d: yield* sdfFromCoverageSteps(cover, w, h), w, h };
+    near = { d: yield* sdfFromCoverageSteps(cover, w, h), w, h };
   };
-  const at = (X: number, Y: number): number => {
+  return Object.assign((X: number, Y: number): number => {
     if (X < x0 || Y < y0 || X > x0 + W || Y > y0 + H) return FAR_MM;
-    const { d, w, h } = (near ??= finish(make())), fx = Math.min(w - 1.001, Math.max(0, (X - x0) * n - 0.5)), fy = Math.min(h - 1.001, Math.max(0, (Y - y0) * n - 0.5));
+    if (!near) finish(soon());
+    const { d, w, h } = near!, fx = Math.min(w - 1.001, Math.max(0, (X - x0) * n - 0.5)), fy = Math.min(h - 1.001, Math.max(0, (Y - y0) * n - 0.5));
     const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * w + i;
     return Math.min(FAR_MM, -((d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + w] * (1 - u) + d[k + w + 1] * u) * v) / n);
-  };
-  return Object.assign(at, { *ready() { if (!near) { const made = yield* make(); near ??= made; } } });
+  }, { soon });
 }

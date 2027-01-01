@@ -87,8 +87,8 @@ import { holesIn, wholeInput } from '../holes/whole';
 import { shadeSheet } from '../holes/shadeSheet';
 import { punched, punchedNow, withShade } from './shape/poked';
 import { withLaced } from './shape/laced';
-import type { Workers } from './shape/beside';
-import { sceneBeside } from './shape/sceneBeside';
+import { sceneBeside, type Workers } from './shape/sceneBeside';
+import { getPiecePool } from '../build/worker/pool';
 import { sheetsBeside, type SheetsBeside } from './shape/sheetsBeside';
 import { LIFE, lies } from './shape/life';
 import { cornerOf, placeRiser, raise, riserInputs, riserScenes, type RiserScene } from './shape/popup';
@@ -932,8 +932,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       await rest();
     }
   }
-  /** gently() for the scenes of a photo: their sheets settle in workers (shape/beside.ts), which end with it or when the photo is given up. */
+  /** gently() for the scenes of a photo: their sheets are laid in workers (shape/sceneBeside.ts), which end with it or when the photo is given up. */
   private async besidePage<T>(scenes: (beside: Workers) => Generator<void, T>, rest: () => Promise<void>): Promise<T> {
+    // (the workers that made its pieces are done, and hold more than these need)
+    getPiecePool()?.goHome();
     const beside = sceneBeside();
     try {
       const made = await this.gently(scenes(beside), rest, beside);

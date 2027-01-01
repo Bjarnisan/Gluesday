@@ -1002,11 +1002,11 @@ export class Engine {
     this.requestRender();
   }
 
-  /** Makes ready what a pose needs of the card as it is now (EngineRenderer.poseSoon). Undefined: given up, or this view makes it at its first picture. */
-  async poseSoon<T>(make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>): Promise<T | undefined> {
+  /** Makes ready what a pose needs of the card as it is now (EngineRenderer.poseSoon). `parts`: scenes whose programs and pictures are wanted with it. Undefined: given up, or this view makes it at its first picture. */
+  async poseSoon<T>(make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>): Promise<T | undefined> {
     const p = this.project;
     if (!p || !this.renderer?.poseSoon) return undefined;
-    return this.renderer.poseSoon(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true), make);
+    return this.renderer.poseSoon(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true), make, parts);
   }
 
   /** Render inputs for cards that are not on screen (the other pages of a folded card), their pieces built. */

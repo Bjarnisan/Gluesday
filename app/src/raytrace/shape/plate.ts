@@ -89,6 +89,7 @@ export function* rest(p: Plate, rounds: readonly number[] = ROUNDS): Generator<v
       const W = (q.w >> 1) + 1, H = (q.h >> 1) + 1, down = (a: Float32Array, most = false): Float32Array => halved(a, q.w, q.h, W, H, most);
       const held = down(q.hold), to = down(q.hold.map((v, k) => v * q.to[k])).map((v, k) => (held[k] > 0 ? v / held[k] : 0));
       const c: Plate = { ...q, w: W, h: H, cell: 2 * q.cell, z: down(q.z), low: down(q.low, true), to, hold: held, limit: down(q.limit) }, from = c.z.slice(), y = yield* run(c, level + 1);
+      yield;
       // (only what changed comes up, so that what was fine stays fine)
       const by = c.z.map((v, k) => v - from[k]);
       for (let j = 0; j < q.h; j++) for (let i = 0; i < q.w; i++) {
@@ -201,6 +202,9 @@ export function* asPaper(b: Grid, support: Grid, o: Laid): Generator<void, void>
 
 /** A loose sheet asked to take the shape `want` (heights, mm), as paper takes it. In place. */
 export function* gathered(want: Grid, thicknessMm: number, seed: number): Generator<void, void> {
-  const { w, h, cell } = want, n = w * h;
-  yield* rest({ w, h, cell, z: want.z, low: new Float32Array(n).fill(-1e9), to: want.z.slice(), hold: keeps(want, thicknessMm), press: 0, limit: uneven(want, GATHER, seed), lean: QUICK }, [240, 320, 400]);
+  const { w, h, cell } = want, n = w * h, hold = keeps(want, thicknessMm);
+  yield;
+  const limit = uneven(want, GATHER, seed);
+  yield;
+  yield* rest({ w, h, cell, z: want.z, low: new Float32Array(n).fill(-1e9), to: want.z.slice(), hold, press: 0, limit, lean: QUICK }, [240, 320, 400]);
 }

@@ -7,6 +7,7 @@ import { breathe } from '../../src/raytrace/photo/heavy';
 import { seenThrough } from '../../src/burn/underPage';
 import { hasHoles } from '../../src/model/burn';
 import * as assets from '../../src/assets/assetStore';
+import { getPiecePool } from '../../src/build/worker/pool';
 import { createCraftLayer } from '../../src/craftbox/model';
 import { creaseMap, startBake } from '../../src/crumple/maps';
 import { engine } from '../../src/engine/Engine';
@@ -118,15 +119,18 @@ const K = {
     const i = wholeInput(engine.renderInput(st().project));
     return { input: i, scene: run(photo.buildSteps(i, { light: lightOf(i), photo: LIFE }), told) };
   },
-  /** The same with the sheets settled in workers (raytrace/shape/beside.ts), as a photo does it; code without them does it on the spot. `forget`: nothing is known from before. */
+  /** The same with the sheets laid in workers (raytrace/shape/sceneBeside.ts), as a photo does it; code without them does it on the spot. `forget`: nothing is known from before. */
   async photoBeside(told: Told = { ms: 0, longest: 0 }, { count, forget = true }: { count?: number; forget?: boolean } = {}) {
-    const files = import.meta.glob('../../src/raytrace/shape/beside.ts'), load = Object.values(files)[0] as (() => Promise<any>) | undefined, B = await load?.();
-    if (!B) return K.photo(told);
-    if (forget) B.forgetSettled();
+    // (older code has the workers for it, and what was settled, in beside.ts)
+    const of = async (files: Record<string, unknown>): Promise<any> => (Object.values(files)[0] as (() => Promise<any>) | undefined)?.();
+    const S = await of(import.meta.glob('../../src/raytrace/shape/sceneBeside.ts')), B = await of(import.meta.glob('../../src/raytrace/shape/beside.ts')), kept = (await of(import.meta.glob('../../src/raytrace/shape/settled.ts'))) ?? B, workers = S?.sceneBeside ?? B?.settleBeside;
+    if (!workers) return K.photo(told);
+    if (forget) kept.forgetSettled();
     const glued = Object.values(import.meta.glob('../../src/three/scene3d/photoGlue.ts'))[0], G: any = await glued?.();
     // (as a photo: its hot glue is worked out in workers first, and only then the sheets are made)
     await G?.photoGlue?.([wholeInput(engine.renderInput(st().project))]);
-    const i = wholeInput(engine.renderInput(st().project)), beside = ((await (Object.values(import.meta.glob('../../src/raytrace/shape/sceneBeside.ts'))[0] as any)?.())?.sceneBeside ?? B.settleBeside)(count);
+    (getPiecePool() as any)?.goHome?.();
+    const i = wholeInput(engine.renderInput(st().project)), beside = workers(count);
     const scene = await stepped(photo.buildSteps(i, { light: lightOf(i), photo: LIFE, beside } as any), beside, told);
     beside.close();
     // (as a photo: the structure of its papers comes from a worker)

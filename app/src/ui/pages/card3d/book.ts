@@ -946,11 +946,32 @@ export function restAngle(b: Book, springRad: number): number {
   return Math.min(0.2, lift + springRad);
 }
 
+/** What poseBook needs of each mesh in every pose, one a step: it finds them made. */
+export function* flatSteps(b: Book): Generator<void, void> {
+  for (const s of panels(b)) yield void flat(s.mesh.position, dentedLift(b, s.page, (_x, _y, z) => z), s.page);
+  for (const page of LEAF_ORDER) {
+    const { sheets, solids } = b.pages[page], lift = liftOf(b, page);
+    for (const q of sheets.slice(1)) {
+      const onFace = q.id === PEELS_ID ? marksOnPanel(b, page, q.mesh) : null;
+      if (onFace) flat(onFace.position, dentedLift(b, page, (_x, _y, z) => z), page);
+      else flat((q.id === PEELS_ID ? filmAlong(b, page, q.mesh) : q.mesh).position, lift, page);
+      yield;
+    }
+    for (const q of solids) yield void flat(q.mesh.position, lift, page);
+  }
+}
+/** The card with nothing on it: its own bounds and how it leans are those of the card with everything. */
+export const bareBook = (b: Book): Book => {
+  const bare = { ...b, pages: Object.fromEntries(Object.entries(b.pages).map(([page, s]) => [page, { ...s, sheets: s.sheets.slice(0, 1), solids: [], inks: [] }])) as unknown as Book['pages'] };
+  slabs.set(bare, panels(b));
+  return bare;
+};
+
 /** The leaves in the order of the first four sheets. */
 const LEAF_ORDER: PageId[] = ['inside-right', 'back', 'inside-left', 'front'];
 const LEAF_OF: Record<PageId, string> = { 'inside-right': 'card', back: 'card-back', 'inside-left': 'card-inside-left', front: 'card-front' };
 
-const restOf = new WeakMap<Float32Array, { rest: string; dent: Lift['dent']; mesh: unknown; version: string }>();
+const restOf = new WeakMap<Float32Array, { of: Book; rest: string; dent: Lift['dent']; mesh: unknown; version: string }>();
 
 const slabs = new WeakMap<Book, { id: string; page: PageId; mesh: Mesh3D }[]>();
 function panels(b: Book): { id: string; page: PageId; mesh: Mesh3D }[] {
@@ -1145,12 +1166,13 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   const edge = freeEdge(b, pose);
   // The resting leaves (inside right, the back under it) do not move while the other swings; only their valley deepens. So
   // they are used again while the angle stays within a step: the same mesh and meshVersion, so nothing is made or sent anew. At rest
-  // they are made for the angle itself: the card at rest is the same whatever angles it came through.
+  // they are made for the angle itself: the card at rest is the same whatever angles it came through. (Only for this book: in another, whose glue keeps it
+  // open a little further, the very same mesh of a page that did not change would be that of the angle before.)
   const rest = `${pose.still ? `=${pose.theta}` : Math.round((pose.theta / Math.PI) * 24)}|${pose.stand}|${pose.flip}|${pose.stand ? pose.theta : ''}`;
   const keep = <M extends { position: Float32Array; normal: Float32Array }>(page: PageId, src: M, lift: Lift): { mesh: M; meshVersion: string } => {
     if (page !== 'inside-right' && page !== 'back') return { mesh: mapped(src, lift, posed(page), page), meshVersion: key };
     let had = restOf.get(src.position);
-    if (!had || had.rest !== rest || had.dent !== lift.dent) restOf.set(src.position, (had = { rest, dent: lift.dent, mesh: mapped(src, lift, posed(page), page), version: key }));
+    if (!had || had.of !== b || had.rest !== rest || had.dent !== lift.dent) restOf.set(src.position, (had = { of: b, rest, dent: lift.dent, mesh: mapped(src, lift, posed(page), page), version: key }));
     return { mesh: had.mesh as M, meshVersion: had.version };
   };
   for (const s of panels(b)) {
