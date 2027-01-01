@@ -1,5 +1,5 @@
 /**
- * The top-level error boundary around <App/> (main.tsx). When it trips:
+ * The top-level error boundary around <App/> (program.tsx). When it trips:
  *   1. noteFatalError (diag/fatal.ts), while rendering: marks the session crashed and logs the error
  *      at once (so it is not lost if the crash screen fails as well);
  *   2. handleFatalError, once committed: adds the component stack, forces an autosave (gives up

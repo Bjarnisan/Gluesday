@@ -62,7 +62,7 @@ The type check names every table that lacks a row. These are the places it does 
   `raytrace/__tests__/everyKind.test.ts` ask.
 
 ## Rules that tests hold
-- `start.ts` only begins `main.tsx`, which is only what a new browser shows first; everything else begins in `program.tsx`. What the start need not read comes `later` (`util/later.tsx`), not by React's `lazy` where it is the first thing to show: `util/__tests__/later.test.tsx`.
+- `start.ts` only begins one of two: `main.tsx`, which is only the question a new browser shows first, or `program.tsx`, everything else. Both do nothing until their `run` is called. What the start need not read comes `later` (`util/later.tsx`), not by React's `lazy` where it is the first thing to show: `util/__tests__/later.test.tsx`.
 - Skill has two scales: the ladder (what is stored and shown) and `Research` (what the cutting tables take, a type of its own); turn it with
   the functions of `model/skill.ts`, never read `cut.skill` raw: `model/__tests__/cutSkillReads.test.ts`.
 - A new field of a card: say in `WHOSE` (`model/pages.ts`) whether each page has its own; turning, saving and clearing go by that list.

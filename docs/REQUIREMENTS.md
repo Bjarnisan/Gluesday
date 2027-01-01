@@ -12824,7 +12824,9 @@ Said on the review page about our 16 cards of the two blind tests.
 
 - A start is two files (`app/firstPlugin.ts`): the first page, "How do you want to start?" (`main.tsx`, 283 KB, 96 packed, of which React is three quarters), and the program (`program.tsx`, 2.93 MB, 1.07 packed). `index.html` names both, so they are read side by side; the program is run once the question has been painted. Whoever presses before that keeps the question until what was chosen can be shown, never an empty page.
 - One file each, not the eighteen the bundler makes of it. A browser reads a file on one thread, and paints on the same few threads: with four large files at once the kept frame of a second start was painted 40 ms later, and the question's pictures and letters came 50 ms later.
-- At a second start nothing of the program runs until the kept frame is on the screen (`start.ts`), not even the small first part: 11 ms of it made the painting 12 to 20 ms later.
+- At a second start nothing of the program runs until the page has done its part of painting the kept frame (`start.ts`: one screen frame, then a turn). It used to wait until the frame was on the screen. That is up to the graphics process, which does not need the page for it, and the program began 50 ms later for nothing. Where nothing is asked first, `start.ts` begins `program.tsx` itself.
+- On a graphics card (RTX 3080, four rounds by turns with main, before this) the kept frame stood there at 0.12 s in place of 0.30, but the page was the real one 75 ms later than in main and the card of an empty start 110 ms later. Cured in the cloud container; still to be timed on that card. Second start, page until it is the real one, by turns, middle of nine, ms (`start.ts` and the frame held back alike in all, so that only this is seen): main 408, before 451 to 456, now 410 to 414, the frame painted at the same 290. Of that the wait was 30, and 7 to 8 each came from two more things: the craft look and the theme were put on after the sheets of paper had measured themselves, so that the style of every button was worked out twice (an insertion effect now), and three tables were made at every start that nobody had asked for yet.
+- The first picture itself: 40 of its 120 ms went into the flat stand-in for the wrinkles (`raytrace/smoothed.ts`), a million dots worked out one by one. Programs that come first are looked after every 4 ms in the first two seconds, not every 16.
 - What is not in the program any more, 290 KB, is fetched as soon as the card stands (`util/later.tsx`), so it is there also when the helper has gone: the properties of a piece and the right-click menu first, the reference library, Arrange, and what the page does itself only when a worker has failed (craft things, fire, ink, the glitter run).
 - Nothing moves when the program comes: the question stays the same elements. The row of the card that was open last has its place and its name from the beginning (before, it pushed the two others down by 104 px a moment after the page was there); it takes a press when the program is there.
 - `frame.js`, which puts up the frame of the last start, is asked for first: it waited behind the large files, as a browser fetches six at a time. The program's styles are on the page from the beginning, or that frame would stand there without them.
@@ -12847,10 +12849,12 @@ Said on the review page about our 16 cards of the two blind tests.
 
   Only the start question is clearly sooner. The rest moved by less than it does from run to run.
 - On a graphics card (RTX 3080, four rounds by turns with main) the empty card of a second start came at 723 to 1032 ms, 544 to 582 in main. What fits all of it, though it is not yet confirmed on that card: the weakness is in both, and the order of things decides whom it hits. The program asks the graphics process twice about each of some 44 drawing programs, for 4 ms in a turn, and whoever was asked went behind all the others. Where an answer takes 2 ms, because the page is being painted just then, the twelve programs an empty card needs waited for everybody's turn. They are asked about first now (`GLKit.first`), and for up to 12 ms while they say that they are ready.
-- A card that comes while the renderer still prepares is asked about at once (`Engine.setProject`). Behind the question there is no card yet, so it had begun to wait for every program, and a press meanwhile changed nothing.
+- Both of this only where it wins something: the order where the programs are kept from an earlier start, the second asking behind the question. A new browser without a question goes main's way: there the card came 0.8 s later on the graphics card (5.3 to 6.7 s, main 4.8 to 5.5), with single stops of 1.0 to 2.7 s (main 0.5 to 2.0). **That loss was never seen here**, real or imitated, so this is a way back and no proven cure.
+- Behind the question the canvas for the drawing was opened 300 ms after the question at the latest, in a new browser in the middle of the first painting of the page, and the page stood still until that was done. It waits for the sign that the page is on the screen and calm (`render/screenShown.ts`, `whenShown`).
+- A card that comes while the renderer still prepares without one is asked about at once (`Engine.setProject`). Behind the question there is no card yet, so it had begun to wait for every program, and a press meanwhile changed nothing.
 - Both seen without a graphics card, by imitating its answers (`tests/perf/tocard.mjs`, middle of 5, second start of 9, ms; to be timed on a real one):
 
-  | an answer takes 2 ms | main | before this | now |
+  | an answer takes 2 ms | main | before this | with both everywhere |
   |---|---|---|---|
   | second start, empty card | 926 | 948 | 699 |
   | ... where it takes none | 640 | 656 | 655 |
@@ -12860,7 +12864,18 @@ Said on the review page about our 16 cards of the two blind tests.
   | ... pressed after 1.5 s | 426 | 599 | 248 |
   | ... pressed after 3 s | 366 | 531 | 175 |
 
-  Weak: at a first start all programs together are ready some 0.3 s later (3.4 to 3.7 s), as the card is drawn meanwhile.
+  The rows of a first start are as they were with both at every start; without a question it goes main's way again, so its times are main's. Weak then: at a first start all programs together are ready some 0.3 s later (3.4 to 3.7 s), as the card is drawn meanwhile.
+- With a graphics process in which everything stands in one line, the painting of the page too (`tocard.mjs --busy`, by turns, middle of 3 to 7, ms; rough costs, good for which order is better and not for how long it takes). Before is `cloud/lean-start-3`:
+
+  | | main | before | now |
+  |---|---|---|---|
+  | second start, empty card | 663 | 636 | 605 |
+  | second start, the sample card | 786 | 787 | 680 |
+  | first start, empty card | 3276 | 3007 | 3270 |
+  | the question is there | 301 | 157 | 150 |
+  | ... longest stop behind it | 448 | 1803 | 364 |
+  | ... the card after a press 3 s later | 583 | 547 | 603 |
+
 - The kept frame of a second start is painted 4 to 8 ms later than in main (half a screen frame), on a page 4 times slower at the same time.
 - An earlier figure for that, 372 against 944 ms, was of the script and not of the program: it ended the first start before a frame was kept, and then there was none to paint. `firstparts.mjs --again` waits for it now.
 - Less to read gains little. Tried in builds without it: taking out of the start the properties panel, the right-click menu, the reference library, the log viewer and the crash note (290 KB): 11 ms. Everything that cuts and builds pieces besides (520 KB more): 17 ms. At 4 times slower neither gained anything. Setting the look before React begins, so that the page is not styled twice: nothing at normal speed, 40 ms for the frame at 4 times slower, and the card 80 ms later. No file costs more than 3 ms to run once, but for the work the card needs anyway.

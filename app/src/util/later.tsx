@@ -2,7 +2,7 @@
  * Parts of the page whose program is not read at the start: the windows, the closed panes on the right, the pieces that leave and
  * arrive. A start read four times what its first picture runs. They are fetched one after the other as soon as the card stands
  * there (loadLater), so that opening one is as quick as ever, and at once when somebody opens one before that: it then comes a moment
- * later, in its place, and nothing else moves. What is the first thing on the screen is waited for before React begins (main.tsx).
+ * later, in its place, and nothing else moves. What is the first thing on the screen is waited for before React begins (program.tsx).
  *
  * Code that is no part of the page comes the same way (laterCode): what the page does itself only when a worker has failed, or after a press on a
  * button. It too is fetched after the start, and not only when it is needed: the helper may be gone by then.

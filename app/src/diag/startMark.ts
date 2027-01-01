@@ -8,7 +8,7 @@
  *
  *   beginStartMark()   the page starts (install.ts)
  *   cardComing()       a card is about to be loaded (restored, or opened: autosave.ts, io.ts): waited for
- *   watchStart()       it has been drawn: the mark goes (main.tsx)
+ *   watchStart()       it has been drawn: the mark goes (program.tsx)
  *   pagehide           closed or loaded anew by hand: the mark goes too. Where that write came too late, the session said goodbye all the
  *                      same, and that counts
  *   lastStarts()       the next start asks (startup.ts). One such start is only noted: the computer may have been switched off. Two in a
