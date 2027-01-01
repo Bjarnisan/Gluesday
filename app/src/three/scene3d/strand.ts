@@ -58,7 +58,7 @@ const empty = (): Buf => ({ p: [], n: [], t: [], s: [], i: [] });
 /** What the builder gives a site (craft.ts) for a strand that is round: nothing for any other thing, for one as it was before, and for one whose picture has more on it than a strand (paint, holes, what fire left: a photo makes that too, 3D paper shows the picture of it). */
 export function roundStrand(input: RenderInput, rl: RenderLayer, on: (X: number, Y: number) => boolean, lies: (X: number, Y: number) => number): { strand?: StrandOf & { on: typeof on; lies: typeof lies } } {
   const l = rl.layer;
-  if (l.kind !== 'craft' || (isPipe(l.yarn) ? l.stemV : l.roundV) !== 1 || l.spill || l.pokes || l.burn) return {};
+  if (l.kind !== 'craft' || !(isPipe(l.yarn) ? l.stemV : l.roundV === 1) || l.spill || l.pokes || l.burn) return {};
   const strand = strandOf(input, rl);
   return strand ? { strand: { ...strand, on, lies } } : {};
 }

@@ -96,7 +96,7 @@ describe('a pipe cleaner that lies on the card', () => {
     expect(was.skin?.part).toBe('body');
     expect(was.stem).toBeUndefined();
     const now = toNewestLook({ ...card(), layers: [old] }).layers[0] as CraftLayer;
-    expect(now.stemV).toBe(1);
+    expect(now.stemV).toBe(2);
     const fire = { v: 1, seed: 3, w: 1, h: 1 } as unknown as NonNullable<CraftLayer['burn']>;
     const { roundStrand } = await import('../strand'), input = await build({ ...card(), layers: [stem('a', 'tinsel', across(30))] }), rl = input.layers[0];
     expect(roundStrand(input, rl, () => true, () => 0).strand).toBeDefined();
@@ -105,7 +105,7 @@ describe('a pipe cleaner that lies on the card', () => {
   }, 60_000);
 
   it('only pipe cleaners and tinsel have the mark, and a file keeps it for them alone', () => {
-    expect((['cord', 'wool', 'pipe', 'tinsel'] as const).map((yarn) => createCraftLayer('yarn', 0, 0, { yarn }).stemV)).toEqual([undefined, undefined, 1, 1]);
+    expect((['cord', 'wool', 'pipe', 'tinsel'] as const).map((yarn) => createCraftLayer('yarn', 0, 0, { yarn }).stemV)).toEqual([undefined, undefined, 1, 2]);
     const p = card(), l = stem('a', 'pipe', across(30));
     p.layers = [l, { ...l, id: 'b', yarn: 'cord' }, { ...l, id: 'c', stemV: 2 as unknown as 1 }];
     expect(normalizeProject(JSON.parse(JSON.stringify(p))).layers.map((q) => (q as CraftLayer).stemV)).toEqual([1, undefined, undefined]);

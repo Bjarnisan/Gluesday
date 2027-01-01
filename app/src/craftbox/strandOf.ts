@@ -31,6 +31,7 @@ export function strandOf(input: Pick<RenderInput, 'project' | 'layers'>, rl: Ren
     look: {
       sizeMm: spec.sizeMm * big, soft: spec.yarn !== 'cord', seed: spec.seed, ...(spec.cord && { cotton: true as const }), ...(l.sewV === 2 && { v: 2 as const }),
       ...((spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(spec.yarn === 'tinsel' && { tinsel: true as const }), ...(spec.pipeV === 2 && { crisp: true as const }), ...(spec.furV === 1 && { dense: true as const }),
+      ...(spec.yarn === 'tinsel' && l.stemV === 2 && { round: true as const }),
       ...(l.sewV === 2 && { poor: Math.max(0, 1 - 2 * spec.skill) }),
     },
     to,

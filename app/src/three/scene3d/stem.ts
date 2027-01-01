@@ -3,6 +3,7 @@
  * those of one that stands (handle.ts) and looked at in the same way (render/pomLook.ts). Its line, kinks and all, is that of its picture and of a photo
  * (raytrace/shape/pipe.ts, tinsel.ts). One that was burnt stays its picture: what the fire left of it, its wires, is only there. In the world: mm, y up.
  */
+import { aside } from '../../craftbox/aside';
 import { wireStub } from '../../craftbox/pipe';
 import { add, cross, unit, type V3 } from '../../craftbox/pompom';
 import type { YarnLine } from '../../craftbox/sprites';
@@ -20,7 +21,7 @@ const WIRE_MM = 0.55;
 const STEEP = 0.18;
 
 /** A line as it lies, `high` over the ground (y down), as a wire that fur stands on. */
-function laid({ pts, lift }: YarnLine, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, high: number): FurWire & { at: V3[] } {
+function laid({ pts, lift }: YarnLine, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, high: number, round = false): FurWire & { at: V3[] } {
   const at = pts.map(([a, b], i): V3 => { const [x, y] = to(a, b); return [x, y, ground(x, y) + lift[i] + high]; }), n = at.length, s = [0];
   for (let i = 1; i < n; i++) at[i][2] = Math.max(at[i][2], at[i - 1][2] - STEEP);
   for (let i = n - 2; i >= 0; i--) at[i][2] = Math.max(at[i][2], at[i + 1][2] - STEEP);
@@ -34,12 +35,12 @@ function laid({ pts, lift }: YarnLine, to: (x: number, y: number) => [number, nu
       const t = Math.min(1, Math.max(0, (d - s[lo - 1]) / (s[lo] - s[lo - 1] || 1))), along = unit(add(ways[lo - 1], add(ways[lo], ways[lo - 1], -1), t)), side = unit(cross([0, 0, 1], along));
       return { from: add(at[lo - 1], add(at[lo], at[lo - 1], -1), t), along, side, up: cross(along, side) };
     },
-    settle: (p) => { p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.03); return p; },
+    settle: round ? (p, from, d) => aside(p, from, d, ground, 0.03) : (p) => { p[2] = Math.max(p[2], ground(p[0], p[1]) + 0.03); return p; },
   };
 }
 
 export function* stemSolids(o: StrandSite): Generator<void, Solid3D[]> {
-  const { look, to } = o.strand, tinsel = !!look.tinsel, slop = look.pipe ?? 0, R = look.sizeMm / 2, b = liveParts(), wire = empty(), wires = o.strand.lines().filter((l) => l.pts.length > 1).map((l) => laid(l, to, o.ground, tinsel ? R * REST : R));
+  const { look, to } = o.strand, tinsel = !!look.tinsel, slop = look.pipe ?? 0, R = look.sizeMm / 2, b = liveParts(), wire = empty(), wires = o.strand.lines().filter((l) => l.pts.length > 1).map((l) => laid(l, to, o.ground, tinsel ? R * REST : R, look.round));
   yield;
   const whole = wires.reduce((a, w) => a + w.total, 0), share = Math.min(1, WHOLE_MM / Math.max(1, whole));
   for (const [i, w] of wires.entries()) {
