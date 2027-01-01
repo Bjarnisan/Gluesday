@@ -639,7 +639,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (take) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, dark ? Math.max(lamps.hard ?? 0, 0.8) : lamps.hard, light.second ?? 1 - 0.8 * aimOf(keyColour, [0, 0]).cool);
     even(warm);
     // (their shadow: a shade on the finished light; no lamp is touched by it)
-    const shade = someone ? cast(faceOf(), size.shadow ?? 0.5, someone, own.camera, size.softness, size.strength, byDay(lamps)).data : undefined;
+    const shade = someone ? cast(faceOf(), size.shadow ?? 0.5, someone, own.camera, size.softness, size.strength, byDay(lamps), lamps.lamps).data : undefined;
     const free = clear();
     const ofWhite = lamps.lamps[0]?.radiance ?? lamps.suns[0]?.color ?? [1, 1, 1], most = Math.max(...ofWhite, 1e-6), night = nightOf(lamps.key?.kind), middle: V3 = [w / 2, h / 2, top];
     // (of a card that stands it goes by the pages in the picture, not by the table)
