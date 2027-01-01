@@ -15,7 +15,7 @@ import { useStore } from '../../../state/store';
 import { setGroupClosed } from '../../../state/groupUi';
 import { setPieceDefault } from '../../../state/pieceDefaults';
 import { beginDrag, endDrag } from '../../../project/history/coalesce';
-import { mountCounted, type CountedPage } from './standInPage';
+import { mountCounted, textIn, type CountedPage } from './standInPage';
 import { BESIDE, crowdedCard, PER_GROUP, TOP } from './crowdedCard';
 
 const st = () => useStore.getState();
@@ -55,6 +55,22 @@ describe('a crowded card: what is drawn anew in the list and the panel', () => {
     expect(st().project.layers).toHaveLength(150);
     await count(() => st().setProject({ ...crowdedCard(), id: 'p_other', canvas: { ...st().project.canvas, dpi: 301 } }));
     expect(new Set(page.rows).size).toBe(150);
+  });
+
+  it('of 150 rows only those in and near sight are drawn whole, the others as their name alone', async () => {
+    await count(() => st().setProject({ ...crowdedCard(), id: 'p_whole', canvas: { ...st().project.canvas, dpi: 302 } }));
+    expect(page.drawn.get('WholeLayerRow')! + (page.drawn.get('WholeGroupRow') ?? 0)).toBeLessThanOrEqual(24);
+    expect(page.drawn.get('FarRow')).toBeGreaterThan(120);
+    // (every name is on the page all the same: it can be searched for)
+    const names = page.find((p) => p.className === 'lp-far').map(textIn);
+    for (const l of st().project.layers.slice(0, 100)) expect(names).toContain(l.name);
+  });
+
+  it('a pick far down: its row and those about it are whole, so that the list can roll there', async () => {
+    await count(() => st().select(['s20']));
+    const whole = page.find((p) => typeof p.className === 'string' && p.className.startsWith('lp-row') && !!p['data-node-id']).map((n) => page.propsOf(n)['data-node-id']);
+    for (const id of ['s18', 's19', 's20', 's21', 's22']) expect(whole).toContain(id);
+    expect(whole.length).toBeLessThanOrEqual(34);
   });
 
   it('a pick: the two rows that look different, once each', async () => {
