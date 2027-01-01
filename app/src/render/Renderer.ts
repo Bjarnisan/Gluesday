@@ -100,6 +100,7 @@ import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
 import { ProgramSteps } from './programSteps';
+import { pageTurns } from './pageTurns';
 import { shownBefore } from './screenShown';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
@@ -629,8 +630,9 @@ export class Renderer {
     // (let the driver finish whatever it defers to a program's first draw, off the main thread)
     // (in software one by one: what the page asks meanwhile, and a page that is left, then wait for one of them and not for all. And not
     // at all where the real draw makes the program anew: the first picture came 3 s later for it)
-    const primed = async (list: readonly Source[]): Promise<void> => {
+    const primed = async (list: readonly Source[], forFirst = false): Promise<void> => {
       if (kit.software === 'per draw') return;
+      if (kit.turns) return kit.turns.each(list, ([, vs, fs]) => vs.length + fs.length, (some) => this.prime(some), forFirst);
       for (const part of kit.software ? list.map((p) => [p]) : [list]) {
         if (pageGone()) return;
         this.prime(part);
@@ -638,21 +640,22 @@ export class Renderer {
       }
     };
     const small = app && LEAN_PIECE ? (this.bridge = new PieceBridge(kit, PROG['render-piece'] as Source)) : null;
-    const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)])).catch(() => {});
+    const standIn = (s: SmallPiece): Promise<void> => small!.ask(s).then(() => primed([small!.source(s)], s === BLANK_SHEET)).catch(() => {});
     // (what a card with nothing on it needs, the largest of it first: that card is what a new browser shows)
     const bare = first.filter(([n]) => BARE.includes(n)), more = first.filter(([n]) => !BARE.includes(n));
-    // (only where they come from the browser's store: while they are being made, seconds, the order of asking wins nothing)
-    if (app && shownBefore()) kit.first = (n) => BARE.includes(n) || n === BLANK_SHEET.name;
+    if (app && !kit.software && !shownBefore()) kit.turns = pageTurns(kit.gl);
+    if (kit.turns || (app && shownBefore())) kit.first = (n) => BARE.includes(n) || n === BLANK_SHEET.name;
     if (small) this.sheetWait = standIn(BLANK_SHEET).then(() => void (this.sheetWait = null));
     const bareJobs = ask(bare);
     if (small)
       this.bareWarm = Promise.all(bareJobs)
-        .then(() => primed(bare))
+        .then(() => primed(bare, true))
         .catch(() => {}) // (firstWarm says what is wrong)
         .then(() => {
           this.bareDone = true;
           times.bare = Math.round(performance.now() - t0);
         });
+    void Promise.all([this.sheetWait, small && this.bareWarm]).then(() => kit.turns?.firstDone());
     const firstJobs = [...bareJobs, ...ask(more), glueWarm('first')];
     this.firstWarm = Promise.all(firstJobs)
       .then(() => {
@@ -685,6 +688,8 @@ export class Renderer {
       .catch((e: unknown) => console.error('[renderer] warm-up priming failed', e))
       .then(() => {
         this.warmDone = true;
+        kit.turns?.dispose();
+        kit.turns = null;
         this.warmUpMs = performance.now() - t0;
         times.idle = Math.round(this.warmUpMs);
         this.invalidate();

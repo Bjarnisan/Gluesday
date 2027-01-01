@@ -1026,7 +1026,9 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
   const overComing = new Set<number>();
   const overProgram = (tid: number): [string, string, string, 2] => [`glue-surface-${tid}-over`, GLUE_VS, glueFS(tid).replace('\n', '\n#define HG_OVER\n'), 2];
 
-  async function prime(list: [string, string, string, 1 | 2][]): Promise<void> {
+  // (in a new browser a few at a time, and the page its turn between them: render/pageTurns.ts)
+  const prime = (list: [string, string, string, 1 | 2][]): Promise<void> => (kit.turns ? kit.turns.each(list, ([, vs, fs]) => vs.length + fs.length, (some) => void primeNow(some)) : primeNow(list));
+  async function primeNow(list: readonly [string, string, string, 1 | 2][]): Promise<void> {
     // (drawing in software: the first real draw makes it anew, gpu/software.ts)
     if (gl.isContextLost() || kit.software === 'per draw') return;
     const cf = kit.colorBufferFloat

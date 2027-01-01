@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GLKit } from '../glkit';
+import { PageTurns } from '../pageTurns';
 import { RENDER_PROGRAMS, cameraFor } from '../Renderer';
 import type { Project } from '../../model/types';
 
@@ -299,6 +300,44 @@ describe('GLKit', () => {
     const plain = await wait(false, 0);
     expect(await wait(true, 0)).toBeLessThan(plain / 2);
     expect(await wait(true, 3000)).toBe(plain);
+  });
+
+  it('in a new browser they are made ready in turns: a few at a time, those of the first picture first, none after a press until its frames', async () => {
+    const frames: (() => void)[] = [], f = fakeGl(), kit = new GLKit(f.gl), there: string[] = [];
+    let press = (): void => {};
+    kit.first = (n) => n.startsWith('bare');
+    kit.turns = new PageTurns({ now: () => performance.now(), after: (ms, cb) => void setTimeout(cb, ms), frame: (cb) => void frames.push(cb), mark: () => () => true, onPress: (cb) => ((press = cb), () => {}) });
+    const long = 'x'.repeat(9000);
+    for (const n of ['a', 'b', 'c', 'bare']) void kit.programAsync(n, n, long).then(() => there.push(n));
+    f.finishAll();
+    const ready = (): number => f.calls.filter((c) => c === 'validate').length;
+    await vi.advanceTimersByTimeAsync(5);
+    expect(ready()).toBeLessThanOrEqual(2); // (9 KB each: one goes, and one may stand behind it)
+    press();
+    await vi.advanceTimersByTimeAsync(5);
+    const then = ready();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(ready()).toBe(then);
+    for (let i = 0; i < 4; i++) frames.splice(0).forEach((cb) => cb()), await vi.advanceTimersByTimeAsync(1);
+    for (let i = 0; i < 40; i++) frames.splice(0).forEach((cb) => cb()), await vi.advanceTimersByTimeAsync(16);
+    expect(there[0]).toBe('bare');
+    expect([...there].sort()).toEqual(['a', 'b', 'bare', 'c']);
+    expect(ready()).toBe(4);
+  });
+
+  it('in turns, a program that cannot be linked says so, and one without the extension comes too', async () => {
+    const turns = (): PageTurns => new PageTurns({ now: () => performance.now(), after: (ms, cb) => void setTimeout(cb, ms), frame: (cb) => void setTimeout(cb, 16), mark: () => () => true, onPress: () => () => {} });
+    const bad = fakeGl({ failLink: 'vBad' }), kit = new GLKit(bad.gl);
+    kit.turns = turns();
+    const wrong = expect(kit.programAsync('bad', 'vBad', 'f')).rejects.toThrow(/link bad: bad link/);
+    bad.finishAll();
+    await vi.advanceTimersByTimeAsync(300);
+    await wrong;
+    const old = fakeGl({ parallel: false }), plain = new GLKit(old.gl);
+    plain.turns = turns();
+    const p = plain.programAsync('a', 'v', 'f');
+    await vi.advanceTimersByTimeAsync(300);
+    expect((await p).name).toBe('a');
   });
 
   it('those that come first hold nobody up while they are still being made', async () => {

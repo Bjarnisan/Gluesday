@@ -6,6 +6,7 @@ import { softwareDrawing, type SoftwareDrawing } from '../gpu/software';
 import { TEST_SWITCHES } from '../testSwitches';
 import { pageGone, whileThere } from './pageSight';
 import { ProgramsAhead } from './programsAhead';
+import type { PageTurns } from './pageTurns';
 import { screenShown } from './screenShown';
 
 /** Off with ?keepprograms=0 in a test build: then the browser forgets the large programs, as before 28 Dec 2026. */
@@ -43,6 +44,8 @@ interface PendingProgram {
   made: { program: WebGLProgram; shaders: [WebGLShader, WebGLShader] } | null;
   /** Compiled, and handed to the graphics process to be made ready (poll()). */
   readying?: boolean;
+  /** The driver said that it has been made (pollInTurns). */
+  compiled?: boolean;
   /** Nobody waits for it yet (programAsync). */
   ahead: boolean;
   since: number;
@@ -84,6 +87,8 @@ export class GLKit {
    */
   first: ((name: string) => boolean) | null = null;
   private readonly born = performance.now();
+  /** In a new browser: the page and the programs take turns (pageTurns.ts; the renderer sets it, and takes it away when all are there). */
+  turns: PageTurns | null = null;
   /** KHR_parallel_shader_compile, to ask whether a program is ready without waiting for it (undefined: not asked for yet). */
   private parallelCompile: { COMPLETION_STATUS_KHR: number } | null | undefined;
   /** Without a graphics card (null: with one): programs are handed over a few at a time (programSteps.ts). */
@@ -223,7 +228,8 @@ export class GLKit {
       kit.hand = (pause) => this.hand(pause);
       return kit;
     };
-    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely), this.software ? 1 : undefined);
+    // (opening and closing such a canvas waits for all that the graphics process has to do: in a new browser not before the start's own are there)
+    return new ProgramsAhead(kitOn, undefined, (pause) => (this.turns ? 2 : this.hand(pause)), (surely) => this.askable(surely), this.software ? 1 : undefined);
   }
 
   /** Hands a program to the driver, and asks about it from the next poll on. */
@@ -255,7 +261,7 @@ export class GLKit {
 
   /** ms between two looks. Several follow one another before the first picture, and where the programs are there already the card waits for the looking. */
   private step(): number {
-    return this.first && performance.now() - this.born < QUICK_MS ? 4 : 16;
+    return this.turns || (this.first && performance.now() - this.born < QUICK_MS) ? 4 : 16;
   }
 
   private schedulePoll(): void {
@@ -280,6 +286,7 @@ export class GLKit {
     if (pageGone()) return this.schedulePoll();
     // (not before the page's first pictures are on the screen: the answer waited behind their painting, the page with it)
     if (!screenShown()) return this.schedulePoll();
+    if (this.turns) return this.pollInTurns(this.turns);
     const now = performance.now();
     const due = [...this.pending.values()].filter((p) => {
       if (!p.made || now < p.askAt) return false;
@@ -332,6 +339,41 @@ export class GLKit {
         if (performance.now() > end) break;
       }
     }
+    this.schedulePoll();
+  }
+
+  /**
+   * In a new browser (pageTurns.ts). Whatever needs an answer happens in the moments in which the graphics process has nothing of ours to do: the page
+   * waits for each answer. Making ready needs none, so a share of that may already stand behind the one that is being worked on.
+   */
+  private pollInTurns(turns: PageTurns): void {
+    if (!turns.free(true)) return this.schedulePoll();
+    const gl = this.gl, now = performance.now(), first = this.first;
+    const before = (p: PendingProgram): number => (first?.(p.name) ? 0 : 1);
+    // (the first picture's own drawings wait for a turn: only what it needs goes before them)
+    const line = [...this.pending.values()].filter((p) => p.made && !(turns.wanted && before(p))).sort((a, b) => before(a) - before(b));
+    if (turns.free() && (!KEEP_PROGRAMS || this.askable())) {
+      const ext = this.parallel();
+      for (const p of line) {
+        if (performance.now() - now > ASK_FIRST_MS) break;
+        if (p.readying || (p.compiled && !ext)) {
+          // (who waits for it draws with it at once, the paper's pictures do: that belongs to this share)
+          turns.room(1000);
+          this.tryFinish(p);
+        } else if (!p.compiled && now >= p.askAt) {
+          // (without the question there is no telling: the mark behind all of them says that they are there)
+          p.compiled = !ext || !!gl.getProgramParameter(p.made!.program, ext.COMPLETION_STATUS_KHR);
+          if (!p.compiled) p.askAt = now + Math.min(100, (now - p.since) / 16);
+        }
+      }
+    }
+    for (const p of line) {
+      if (!this.parallelCompile || !p.compiled || p.readying || !this.pending.has(p.name)) continue;
+      if (!turns.room(p.vs.length + p.fs.length)) break;
+      gl.validateProgram(p.made!.program);
+      p.readying = true;
+    }
+    turns.end();
     this.schedulePoll();
   }
 
@@ -534,6 +576,8 @@ export class GLKit {
     for (const p of [...this.pending.values()]) this.freePending(p);
     if (this.caughtUp) this.gl.deleteSync(this.caughtUp.sync);
     this.caughtUp = null;
+    this.turns?.dispose();
+    this.turns = null;
     this.wanted?.dispose();
     this.ahead?.dispose();
     for (const p of this.programs.values()) p.dispose();
