@@ -193,8 +193,6 @@ const THREAD_ROUGH = 0.06;
 const THREAD_PASS = 0.95;   // what a round rod lets through to the eye, the rest goes aside
 const LOOSE_GLOW = 0.5;   // share of the light on strewn flakes that goes on from flake to flake
 const CLEAR_VEIL = 0.09;
-// (a strip that shows where it leaves the card, TAP-006, marked by a blue of 0: the lines of its cut edges out there, made all but solid)
-const CLEAR_OFF_LINE = 0.45;
 // Glitter tape (TAP-004; one real strip in one photo): how much the flakes lean, the share of their light that comes back from all sides,
 // how much lighter that is than their dye, the two ends of the colour family, the share of bare silver ones, and how pale they all are.
 const GT_LEAN = 0.36;
@@ -326,7 +324,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (a tape ends where its side stands, not a texel further on: that was a pale stepped line along it)
     if (M.kind < 3.5 && c.a < (*m).color.x) { return 0u; }
     // (clear tape: the picture's veil stands for its shine too, which is real here; it never lies quite flat, so it mirrors a window in streaks)
-    if (M.kind < 3.5 && M.free == 0.0 && M.wall == 0.0) { milk *= select(CLEAR_VEIL, mix(CLEAR_VEIL, CLEAR_OFF_LINE, smoothstep(0.93, 1.0, c.a)), (*m).color.z == 0.0); n = normalize(n - vec3f(CLEAR_WAVES * cockle(0.55 * (*o + *d * h.t).xy), 0.0)); if (n.z < 0.05) { n = nOut; }
+    if (M.kind < 3.5 && M.free == 0.0 && M.wall == 0.0) { milk *= CLEAR_VEIL; n = normalize(n - vec3f(CLEAR_WAVES * cockle(0.55 * (*o + *d * h.t).xy), 0.0)); if (n.z < 0.05) { n = nOut; }
       // where it was held, at its ends: the print of a finger in the gum, and dust. And small bubbles anywhere, where it does not touch
       let at = (*o + *d * h.t).xy; let held = 1.0 - ramp(0.02, 0.15, min(q.x, 1.0 - q.x));
       if (held > 0.0) {

@@ -13000,10 +13000,10 @@ Said on the review page about our 16 cards of the two blind tests.
 
 **TAP-006 · Clear tape shows where it leaves the card** - *Partly, waits for the owner's yes* · user
 
-- Past the edge of the card a clear strip has its cut sides as thin lines (brighter towards the lamp), its toothed end, a soft band of light on the bow down to the table and faintly dulled ground further out. On the card it is unchanged. Strips laid from now on (`TapeLayer.edgeV`); saved cards keep their look until updated.
-- It looks like tape because the cut faces of the film and its teeth catch the light as lines, and the bowed film throws back one band of the lamp.
-- A small program of its own over the strip (`glue/shaders.ts` `TAPE_OFF_FS`): the tape's own programs are the very ones they were. In photos the lines are made all but solid (`raytrace/shape/tapeReal.ts` `offCard`, `CLEAR_OFF_LINE`).
-- Weak: clear in Standard and 3D paper; in a photo little changes but the toothed end (on a dark table the strip already showed as a grey pane). The card's edge is taken as its rectangle. Drawn from knowledge of tape: no reference photo of a strip past an edge.
+- Past the edge of the card a clear strip has its cut sides and toothed end as lines that catch the light only here and there (by seed, brighter towards the lamp) with a dark line beside them, a soft band of light on the bow down to the table and faintly dulled ground further out. On the card it is unchanged. On screen and in saved pictures, with or without a table round the card. Strips laid from now on (`TapeLayer.edgeV`); saved cards keep their look until updated.
+- It looks like tape because the cut faces of the film and its teeth catch the light as lines where they turn to it, and the bowed film throws back one band of the lamp.
+- A small program of its own over the strip (`glue/shaders.ts` `TAPE_OFF_FS`): the tape's own programs are the very ones they were. Photos are left as they were (`PassContext.noTapeEdge`): the strip already showed there.
+- Weak: the card's edge is taken as its rectangle.
 - Test: `project/__tests__/tapeEdge.test.ts`.
 **TAP-005 · Paper tape browns, chars and burns through** - *Built, waits for the owner's yes* · stated
 

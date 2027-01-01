@@ -508,10 +508,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** `where`: which sheet of the card it is, a page (else the one that is open) or one that stands on it. */
-  private adapt(scene: Scene3D, input: RenderInput, where: string = openPage(input.project)): Pick<AdapterOptions, 'seed' | 'dustSeed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeBurnt' | 'tapeTurn' | 'tapeFlakes' | 'tapeEdge' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors' | 'sheen'> {
+  private adapt(scene: Scene3D, input: RenderInput, where: string = openPage(input.project)): Pick<AdapterOptions, 'seed' | 'dustSeed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeBurnt' | 'tapeTurn' | 'tapeFlakes' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors' | 'sheen'> {
     const seed = hashSeed(input.project.id, 'raytrace');
     return { seed, dustSeed: dustSeed(input.project, seed, where), dust: dustStrength(input.project), mirrors: input.project.mirroredAs === 1, sheen: input.project.sheenAs === 1, ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
-      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), tapeBurnt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.burn && l.tape === 'masking' && burnsAsPaper(l) ? [l.id] : []))), tapeFlakes: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.flakeV === 2 ? [l.id] : []))), tapeEdge: { ids: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.tape === 'clear' && l.edgeV ? [l.id] : []))), wMm: (input.project.canvas.widthPx / input.project.canvas.dpi) * 25.4, hMm: (input.project.canvas.heightPx / input.project.canvas.dpi) * 25.4 }, glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
+      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), tapeBurnt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.burn && l.tape === 'masking' && burnsAsPaper(l) ? [l.id] : []))), tapeFlakes: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.flakeV === 2 ? [l.id] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
       yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
         const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, big = Math.abs(l.transform.scale);
         // (sewn words and seams, by the very spec the other views draw. Burnt ones stay the picture: what the fire took is only in there. So does the back, with its knots and tape)
@@ -1004,7 +1004,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number], intensity: real.intensity * real.dir[2] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
     return {
-      input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),
+      input, light, camera: cam, noise: this.noise, noTapeEdge: true, fibreK: this.fibreStrength(project),
       env: room ? { tex: room.tex, floor: room.floor, m: light.rig!.envM } : undefined,
       gpu: (rl, piece) => {
         const t = this.cache.bare(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));

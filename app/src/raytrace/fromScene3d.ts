@@ -27,7 +27,7 @@ import { roughOf } from '../build/marks/bite';
 import { bubbleMesh, threadMesh } from './matter/field';
 import { driedStick } from './matter/stick';
 import { glueMatter, tapeMatter } from './matter/table';
-import { browned, offCard, realTape } from './shape/tapeReal';
+import { browned, realTape } from './shape/tapeReal';
 import type { Quality } from './quality';
 import { hashSeed } from '../util/random';
 import { dustSteps } from './matter/dust';
@@ -81,8 +81,6 @@ export interface AdapterOptions {
   tapeTurn?: ReadonlyMap<string, number>;
   /** Which strips of tape have the flakes of today (TapeLayer.flakeV). */
   tapeFlakes?: ReadonlySet<string>;
-  /** The clear strips that show where they leave the card (TapeLayer.edgeV), and the card's size. */
-  tapeEdge?: { ids: ReadonlySet<string>; wMm: number; hMm: number };
   /** Which layers are loose (poured) glitter. */
   glitter?: ReadonlySet<string>;
   /** Yarn by its layer: how it is made, and where on the card (canvas axes) a point of it lies, mm. For a photo. */
@@ -345,8 +343,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   const tapeFilm = (s: Sheet3D, painted: RtFilm): RtFilm => {
     const wideMm = painted.crop[2] * (s.material.decal!.rect[2] - s.material.decal!.rect[0]);
     const kind = o.tape?.get(s.layerId ?? '');
-    const real = realTape(withoutPaintedHairs(painted, wideMm, kind === 'clear'), kind, wideMm, s.material.seed);
-    const film = kind === 'clear' && o.tapeEdge?.ids.has(s.layerId ?? '') ? offCard(real, s.material.decal!.rect, o.tapeEdge.wMm, o.tapeEdge.hMm) : real;
+    const film = realTape(withoutPaintedHairs(painted, wideMm, kind === 'clear'), kind, wideMm, s.material.seed);
     return o.tapeBurnt?.has(s.layerId ?? '') ? browned(film, s.material.faceColor) : film;
   };
   /** Felt pen and ballpoint: ink in the paper, with no skin of its own (that of a pen with a bite says how hard it bore down). */
@@ -387,7 +384,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId), o.tapeReal?.has(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
     // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts; any
     // other film is multiplied by its colour)
-    if (photo && !ink && s.kind === 'tape' && material.matter) { const rim = rimOf(film.tex.data, 3, 4, o.tape?.get(s.layerId ?? '') === 'clear') / 255; material.color = [rim, rim, o.tapeEdge?.ids.has(s.layerId ?? '') ? 0 : rim]; }
+    if (photo && !ink && s.kind === 'tape' && material.matter) { const rim = rimOf(film.tex.data, 3, 4, o.tape?.get(s.layerId ?? '') === 'clear') / 255; material.color = [rim, rim, rim]; }
     // (glitter tape makes its own flakes in the shader, out of the tape's colour: the painted ones are only its outline)
     if (photo && !ink && s.kind === 'tape' && material.matter === 'tape-glitter') {
       material.color = s.material.faceColor;

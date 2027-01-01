@@ -820,22 +820,26 @@ void main() {
   float at = dOff - 2.6 - 1.4 * (vn(vec2(p.y * 0.16 + u_seed, 3.0)) - 0.5) - 0.06 * p.y;
   over(acc, white, 0.26 * exp(-at * at / 1.4) * (0.35 + 0.65 * vn(vec2(p.y * 0.3 + u_seed * 3.0, 11.0))));
   over(acc, dark, 0.035 * exp(-pow(at - 2.0, 2.0) / 2.0));
-  // the cut sides: the one towards the lamp bright, the other one dim with a little light in it
-  float w = max(0.11, aa);
-  float inS = hw - abs(p.y);
-  float lit = smoothstep(-0.25, 0.25, (p.y < 0.0 ? -1.0 : 1.0) * lt.y);
-  float along = 0.55 + 0.45 * vn(vec2(p.x * 0.35 + u_seed, p.y < 0.0 ? 1.0 : 7.0));
-  over(acc, dark, mix(0.3, 0.16, lit) * exp(-pow((inS - 0.34) / w, 2.0)));
-  over(acc, white, mix(0.42, 0.85, lit) * along * exp(-pow((inS - 0.08) / w, 2.0)));
-  // the ends: the teeth of the dispenser (or the snip of scissors), following the very outline
-  float left = p.x - e.x, right = e.y - p.x;
+  // the cut faces catch the light only where they happen to turn to it (by seed): long faint stretches, a short bright one here and
+  // there, brighter on what faces the lamp; a dark line beside the bright one is the thickness of the film
+  float w = max(0.1, aa);
+  float inS = hw - abs(p.y), side = p.y < 0.0 ? -1.0 : 1.0;
+  float lit = smoothstep(-0.25, 0.25, side * lt.y);
+  float glim = smoothstep(0.52, 0.8, vn(vec2(p.x * 0.23 + u_seed * 1.7, side * 5.0 + 9.0)));
+  float here = mix(0.25, 1.0, vn(vec2(p.x * 0.11 + u_seed, side * 3.0)));
+  over(acc, dark, (0.08 + 0.2 * glim + 0.08 * (1.0 - lit)) * here * exp(-pow((inS - 0.3) / w, 2.0)));
+  over(acc, white, (0.05 * here + mix(0.2, 0.5, lit) * glim) * exp(-pow((inS - 0.08) / w, 2.0)));
+  // the ends: the teeth of the dispenser (or the snip of scissors), following the very outline; some teeth bright, most faint
+  float left = p.x - e.x, right = e.y - p.x, atEnd = left < right ? -1.0 : 1.0;
   vec2 e2 = ends(p.y + 0.08);
   float slope = (left < right ? e2.x - e.x : e2.y - e.y) / 0.08;
   float inE = min(left, right) / sqrt(1.0 + min(slope * slope, 9.0));
-  over(acc, dark, 0.22 * exp(-pow((inE - 0.38) / w, 2.0)));
-  over(acc, white, 0.88 * exp(-pow((inE - 0.09) / w, 2.0)));
-  // (a millimetre of film beside a tooth catches more)
-  over(acc, white, 0.1 * exp(-inE / 0.8));
+  float tooth = smoothstep(0.56, 0.72, vn(vec2(p.y * 0.85 + u_seed * 2.3, atEnd * 4.0 + 13.0)));
+  float facing = smoothstep(-0.3, 0.3, atEnd * lt.x);
+  over(acc, dark, (0.04 + 0.2 * tooth) * exp(-pow((inE - 0.32) / w, 2.0)));
+  over(acc, white, (0.04 + mix(0.35, 0.65, facing) * tooth) * exp(-pow((inE - 0.08) / w, 2.0)));
+  // (a millimetre of film beside a bright tooth catches a little)
+  over(acc, white, 0.08 * tooth * exp(-inE / 0.8));
   o = acc * (cov * smoothstep(0.0, 0.35, dOff) * clamp(u_opacity, 0.0, 1.0));
 }`;
 

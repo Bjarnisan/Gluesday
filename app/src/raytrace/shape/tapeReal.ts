@@ -12,7 +12,6 @@ import { FLAT } from '../skin';
 
 /** Clear tape: how far in from its outline the edge line reaches, mm, how far its skin leans there, and how opaque it is at least. */
 const EDGE_MM = 0.16, EDGE_LEAN = 0.45, EDGE_COVER = 0.3;
-const OFF_LINE = 0.4, OFF_SOLID = 238, OFF_BASE = 0.6;
 /** Duct tape: how far a thread wanders, mm, and over what length. */
 const WANDER_MM = 0.3, WANDER_AT = 7;
 /** Duct tape: lighter and darker (share), lean of its skin, and roughness more and less (share), over broad patches. */
@@ -31,31 +30,6 @@ export function realTape(film: RtFilm, kind: string | undefined, widthMm: number
   if (kind === 'clear') return edged(film, widthMm, seed);
   if (kind === 'duct') return satin(film, widthMm, seed);
   return film;
-}
-
-/**
- * Clear tape that shows where it leaves the card (TAP-006). A photo hardly takes the painted veil of a clear film (matter/clear.ts
- * CLEAR_VEIL: on the card its own mirroring does that), so past the card's edge, where there is nothing else to tell it by, the painted
- * lines of the cut sides and teeth are made all but solid, which matter/clear.ts takes for more on such a strip. The faint paint of the
- * whole film is thinned, or it was a smoked pane on a dark table. `rect`: what the picture covers, canvas mm.
- */
-export function offCard(film: RtFilm, rect: readonly [number, number, number, number], wMm: number, hMm: number): RtFilm {
-  const { width: w, height: h, data: from } = film.tex, [cx, cy, cw, ch] = film.crop, [x0, y0, x1, y1] = rect;
-  let tex: Uint8Array | null = null;
-  for (let y = 0; y < h; y++) {
-    const Y = y0 + (cy + ((y + 0.5) / h) * ch) * (y1 - y0);
-    for (let x = 0; x < w; x++) {
-      const X = x0 + (cx + ((x + 0.5) / w) * cw) * (x1 - x0);
-      const i = 4 * (y * w + x), a = from[i + 3];
-      if (!a || (X >= 0 && X <= wMm && Y >= 0 && Y <= hMm)) continue;
-      tex ??= new Uint8Array(from);
-      const line = Math.min(1, Math.max(0, (a / 255 - OFF_LINE) / 0.4));
-      const up = (line > 0 ? OFF_SOLID + (255 - OFF_SOLID) * line : a * OFF_BASE) / a;
-      for (let c = 0; c < 3; c++) tex[i + c] = byte(LIN[from[i + c]] * up);
-      tex[i + 3] = Math.round(a * up);
-    }
-  }
-  return tex ? { ...film, tex: { ...film.tex, data: tex } } : film;
 }
 
 /** The outline of a clear tape: there its thickness turns the light, a line that is bright on the side of the lamp and dark on the other. */

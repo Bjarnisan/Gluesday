@@ -774,7 +774,8 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     setLight(p, ctx);
     kit.drawQuad();
     // clear tape shows where it leaves the card (TAP-006): only on a card whose surroundings are seen
-    if (spec.edge && spec.kind === 'clear' && ctx.mirror !== 'map' && layoutOf(ctx.project).surround === 'cut') {
+    const around = layoutOf(ctx.project).surround;
+    if (spec.edge && spec.kind === 'clear' && !ctx.noTapeEdge && ctx.mirror !== 'map' && (around === 'cut' || around === 'table')) {
       const q = kit.program('glue-tape-off', TAPE_VS, TAPE_OFF_FS).use()
         .mat3('u_view', ctx.view)
         .mat3('u_mat', m)
