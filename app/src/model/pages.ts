@@ -17,7 +17,8 @@ import type { GroupSet } from './groups';
 import { mirrorBurn, type BurnMap } from './burn';
 import type { SpillMap } from './spill';
 import { mirrorPokes, type Pokes } from './pokes';
-import { overTheFold } from './foldCreases';
+import { throughTheCard } from './foldCreases';
+import { foldedAt } from './foldShape';
 import type { Pinches } from './pinches';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
@@ -157,23 +158,24 @@ export function withFace(bg: Background, face: PageFace): Background {
 
 const isInside = (page: PageId): boolean => page === 'inside-left' || page === 'inside-right';
 
-const NONE: object = {}, crossed = new WeakMap<object, { other: object; page: string; list: Pinches | undefined }[]>(), withEnds = new WeakMap<object, object>();
-/** The page across the fold, on the same side of the sheet. */
-const ACROSS: Record<PageId, PageId> = { front: 'back', back: 'front', 'inside-left': 'inside-right', 'inside-right': 'inside-left' };
-/** The creases of the open page as they are drawn, with the ends of those that come over the fold (foldCreases.ts). For drawing only. The same card gives the same object. */
-export function creasesDrawn<P extends Pick<Project, 'opening' | 'pinches' | 'canvas'>>(p: P): P {
-  const o = p.opening, own = p.pinches, other = o?.parked[ACROSS[o.open]]?.pinches, { widthPx: W, heightPx: H, dpi } = p.canvas;
-  if (!o || !(own ?? other)) return p;
-  const had = withEnds.get(p);
+const through = new WeakMap<object, { of: (Pinches | undefined)[]; page: string; list: Pinches | undefined }[]>(), withAll = new WeakMap<object, object>();
+/** The creases of the open page as they are drawn, with those that came through from the other pages (foldCreases.ts). For drawing only. The same card gives the same object. */
+export function creasesDrawn<P extends Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'opening' | 'pinches' | 'canvas'>>(p: P): P {
+  const o = p.opening;
+  if (!o) return p;
+  const had = withAll.get(p);
   if (had) return had as P;
-  const page = `${o.fold} ${o.open} ${W} ${H} ${dpi}`, key = own ?? NONE, known = crossed.get(key) ?? [];
-  let hit = known.find((k) => k.other === (other ?? NONE) && k.page === page);
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, px = dpi / 25.4, of = PAGE_IDS.map((id) => (id === o.open ? p.pinches : o.parked[id]?.pinches)), key = of.find((q) => q?.list.some((c) => c.across));
+  if (!key) return p;
+  const { off, slope } = foldedAt(p), page = `${o.fold} ${o.open} ${W} ${H} ${dpi} ${off} ${slope}`, known = through.get(key) ?? [];
+  let hit = known.find((k) => k.page === page && k.of.every((q, i) => q === of[i]));
   if (!hit) {
-    hit = { other: other ?? NONE, page, list: overTheFold(own, other, { edge: HINGE_EDGE[o.fold][o.open], across: HINGE_EDGE[o.fold][ACROSS[o.open]], W, H, pxPerMm: dpi / 25.4 }) };
-    crossed.set(key, [hit, ...known].slice(0, 4));
+    const over = (id: PageId, x: number, y: number): [number, number] => (otherFaceAxis(o.fold, id) === 'x' ? [W - x, y] : [x, H - y]);
+    hit = { of, page, list: throughTheCard(Object.fromEntries(PAGE_IDS.map((id, i) => [id, of[i]])) as Record<PageId, Pinches | undefined>, o.open, { top: o.fold === 'top', W, H, off: off * px, slope, over }, px) };
+    through.set(key, [hit, ...known].slice(0, 8));
   }
-  const made = hit.list === own ? p : { ...p, pinches: hit.list };
-  withEnds.set(p, made);
+  const made = hit.list === p.pinches ? p : { ...p, pinches: hit.list };
+  withAll.set(p, made);
   return made;
 }
 

@@ -1,49 +1,85 @@
 /**
- * A crease that runs up to the fold of a folding card goes on over it (CUT-227; creases placed since, `Pinch.across`): the sheet was knocked as one
- * sheet, so the page across the fold has the end of the very same crease. It gets that crease in its own coordinates, going on some cm
- * further than it did, so that its height, its wander and its broken fibres are the same on either side of the fold. Worked out for drawing only
- * (model/pages.ts creasesDrawn), never saved. Pure.
+ * A crease on a folding card goes through both its leaves (CUT-227; creases placed since, `Pinch.across`). The card got it while it was folded shut: both leaves
+ * lay on each other, and one and the same line went through both. So each of the four pages shows it:
+ *
+ *  - the page it was put on, as it was put there: a ridge;
+ *  - the page that looks the same way when the card is shut (front and inside right; inside left and back): the same line at the same spot, a ridge too;
+ *  - the other face of either leaf: a valley. So a ridge on the outside of the front is a valley on the outside of the back, and shut the two leaves lie in each other.
+ *
+ * Opened up, the one leaf has the mirror image of the other about the fold, over its whole length, from edge to edge as the one it comes from. About the fold as it
+ * is (model/foldShape.ts): where that is off centre and askew the leaves of the shut card do not lie edge on edge, and the two lines show it.
+ *
+ * The leaf that the hand did not press took it a little softer (sheet/pinch.ts SOFT). Worked out for drawing only (model/pages.ts creasesDrawn), never saved. Pure.
  */
-import type { Pinch, Pinches } from './pinches';
+import type { PageId } from './pages';
+import { edgeToEdge, type Pinch, type Pinches } from './pinches';
 
-type Edge = 'left' | 'right' | 'top' | 'bottom';
-/** How much further a crease goes on than the end it has beyond the fold (12 mm, ui/viewport/pinchTool.ts), mm: a light knock, and a hard one besides. It dies away over the last cm and a half. */
-const ON_MM = 4, ON_HARD_MM = 16;
-/** It has to come to the fold: its end no further from it than this, mm. */
-const REACHES_MM = 1;
+/** The page that looks the same way while the card is shut, on the other leaf. */
+export const SAME_WAY: Record<PageId, PageId> = { front: 'inside-right', 'inside-right': 'front', 'inside-left': 'back', back: 'inside-left' };
+const OTHER: Record<PageId, PageId> = { front: 'inside-left', 'inside-left': 'front', 'inside-right': 'back', back: 'inside-right' };
+const INSIDE: Record<PageId, boolean> = { front: false, back: false, 'inside-left': true, 'inside-right': true };
+/** On the leaf that turns when the card is opened. */
+const TURNS: Record<PageId, boolean> = { front: true, 'inside-left': true, 'inside-right': false, back: false };
 
-/** `edge`: which of the page's edges is the fold; `there`: a spot of the page (px, also beyond the fold) as the page across has it. */
-export interface Fold { edge: Edge; across: Edge; W: number; H: number; pxPerMm: number }
-
-/** A spot of the page across the fold, as this page has it: the two lie side by side on one sheet, and one of them may be turned half round. */
-function here({ edge, across, W, H }: Fold, x: number, y: number): [number, number] {
-  if (edge === across) return edge === 'top' || edge === 'bottom' ? [W - x, (edge === 'top' ? 0 : 2 * H) - y] : [(edge === 'left' ? 0 : 2 * W) - x, H - y];
-  return edge === 'left' ? [x - W, y] : edge === 'right' ? [x + W, y] : edge === 'top' ? [x, y - H] : [x, y + H];
+/** The card as a sheet; all in one unit, y down. */
+export interface Folded {
+  /** It opens upwards: the fold lies level. */
+  top: boolean;
+  /** A page. */
+  W: number;
+  H: number;
+  /** Where it is folded (model/foldShape.ts foldedAt): so far beside the middle, and so much more for each step along it. */
+  off: number;
+  slope: number;
+  /** How a page comes out on the other face of its leaf (model/pages.ts otherFaceAxis). */
+  over(page: PageId, x: number, y: number): [number, number];
 }
 
-/** The crease, going on over the fold at the end that comes to it; the same object when none does. */
-function goesOn(p: Pinch, f: Fold, edge: Edge): Pinch {
-  if (p.kind !== 'crease' || !p.across || p.x2 === undefined || p.y2 === undefined) return p;
-  const beyond = (x: number, y: number): number => (edge === 'left' ? -x : edge === 'right' ? x - f.W : edge === 'top' ? -y : y - f.H) / f.pxPerMm;
-  const a = beyond(p.x, p.y), b = beyond(p.x2, p.y2), k = (0 - a) / (b - a);
-  // (one end on this side of the fold and one on the other, and it meets the fold where there is paper)
-  if (Math.max(a, b) < -REACHES_MM || Math.min(a, b) > -REACHES_MM || !Number.isFinite(k)) return p;
-  const x = p.x + (p.x2 - p.x) * k, y = p.y + (p.y2 - p.y) * k, along = edge === 'left' || edge === 'right' ? y / f.H : x / f.W;
-  if (along < 0 || along > 1) return p;
-  const more = ON_MM + ON_HARD_MM * p.much;
-  return { ...p, on: a > b ? [more, 0] : [0, more] };
+/** A spot of the open sheet seen from inside, the fold by its middle at 0, as a page has it. */
+const onPage = (f: Folded, to: PageId, u: number, v: number): [number, number] => {
+  const [x, y] = !TURNS[to] ? [u, v] : f.top ? [u, v + f.H] : [u + f.W, v];
+  return INSIDE[to] ? [x, y] : f.over(OTHER[to], x, y);
+};
+/** A spot of one page, as another page has it that lies over or under it in the shut card. `turned` false: as it has the very same spot of the sheet, also beyond its edge. */
+export function sameSpot(f: Folded, from: PageId, to: PageId, x: number, y: number, turned = TURNS[from] !== TURNS[to]): [number, number] {
+  let [u, v] = INSIDE[from] ? [x, y] : f.over(from, x, y);
+  if (TURNS[from]) f.top ? (v -= f.H) : (u -= f.W);
+  if (turned) {
+    // (turned about the fold: a reflection on the sheet)
+    const [dx, dy, px, py] = f.top ? [1, f.slope, f.W / 2, f.off] : [f.slope, 1, f.off, f.H / 2], k = (2 * ((u - px) * dx + (v - py) * dy)) / (dx * dx + dy * dy);
+    [u, v] = [2 * px + k * dx - u, 2 * py + k * dy - v];
+  }
+  return onPage(f, to, u, v);
 }
 
-/** What a page shows: its own creases, and the ends of those that come over the fold from the page across. */
-export function overTheFold(own: Pinches | undefined, other: Pinches | undefined, f: Fold): Pinches | undefined {
-  const back = { ...f, edge: f.across, across: f.edge };
-  const mine = (own?.list ?? []).map((p) => goesOn(p, f, f.edge));
-  const come = (other?.list ?? []).flatMap((p) => {
-    const q = goesOn(p, back, f.across);
-    if (!q.on) return [];
-    const [x, y] = here(f, q.x, q.y), [x2, y2] = here(f, q.x2!, q.y2!);
-    return [{ ...q, x, y, x2, y2 }];
-  });
-  if (!come.length && mine.every((p, i) => p === own!.list[i])) return own;
-  return { v: 1, list: [...mine, ...come] };
+/** So far past the edge a crease lies that runs over it, mm (ui/viewport/pinchTool.ts). */
+const PAST_MM = 12;
+/** A fold that comes no further into a page than this is at its edge, mm. */
+const AT_EDGE_MM = 0.2;
+const goesThrough = (p: Pinch): boolean => p.kind === 'crease' && !!p.across && p.x2 !== undefined && p.y2 !== undefined;
+
+/** What a page shows: its own creases, and those that came through the sheet or through the shut card from the three others. The same object when none did. px: canvas px to a mm. */
+export function throughTheCard(all: Record<PageId, Pinches | undefined>, page: PageId, f: Folded, px: number): Pinches | undefined {
+  const isOut = (x: number, y: number): boolean => x <= 0 || y <= 0 || x >= f.W || y >= f.H, half = (f.top ? f.W : f.H) / 2, far = Math.abs(f.slope) * half;
+  // (the fold runs through this page: beyond it there is a strip of the other leaf, and the crease turns there)
+  const strip = (TURNS[page] ? far - f.off : f.off + far) > AT_EDGE_MM * px, ends = [0, 2 * half].map((t) => { const s = f.off + f.slope * (t - half); return f.top ? onPage(f, page, t, s) : onPage(f, page, s, t); });
+  const [[ax, ay], [bx, by]] = ends, mine = (bx - ax) * (f.H / 2 - ay) - (by - ay) * (f.W / 2 - ax) > 0;
+  const cut = (own: boolean): [number, number, number, number] => (own === mine ? [ax, ay, bx, by] : [bx, by, ax, ay]);
+  const as = (p: Pinch, from: PageId, turned: boolean, own: boolean): Pinch => {
+    const a = sameSpot(f, from, page, p.x, p.y, turned), b = sameSpot(f, from, page, p.x2!, p.y2!, turned), dip = INSIDE[from] === INSIDE[page] ? turned : !turned;
+    // (the leaves do not lie edge on edge: one that ran over the edge there does so here, without being another crease for it)
+    const [c, d] = edgeToEdge(a, b, [0, 0, f.W, f.H], PAST_MM * px), len = Math.hypot(b[0] - a[0], b[1] - a[1]), past = (q: readonly number[], end: readonly number[], way: number): number => Math.max(0, (way * ((q[0] - end[0]) * (b[0] - a[0]) + (q[1] - end[1]) * (b[1] - a[1]))) / len) / px;
+    const on: [number, number] = turned ? [isOut(p.x, p.y) ? past(c, a, -1) : 0, isOut(p.x2!, p.y2!) ? past(d, b, 1) : 0] : [0, 0];
+    return {
+      ...p, x: a[0], y: a[1], x2: b[0], y2: b[1],
+      // (the leaf that lies in the hollow of it, or the one that has to go over the ridge)
+      seen: { ...(dip ? { dip: 1, flip: 1 } : {}), ...(turned ? { soft: INSIDE[from] ? 'over' : 'under' } : {}), ...(on[0] || on[1] ? { on } : {}), ...(strip ? { cut: cut(own) } : {}), ...(own ? {} : { strip: 1 }) },
+    };
+  };
+  const through = (from: PageId): Pinch[] => (all[from]?.list ?? []).filter(goesThrough), froms = [SAME_WAY[page], OTHER[page], SAME_WAY[OTHER[page]]] as const;
+  const come = froms.flatMap((from) => through(from).map((p) => as(p, from, TURNS[from] !== TURNS[page], true)));
+  const beyond = strip ? ([page, ...froms] as const).flatMap((from) => through(from).map((p) => as(p, from, TURNS[from] === TURNS[page], false))) : [];
+  const own = all[page];
+  if (!come.length && !beyond.length) return own;
+  return { v: 1, list: [...(own?.list ?? []).map((p) => (strip && goesThrough(p) ? { ...p, seen: { cut: cut(true) } } : p)), ...come, ...beyond] };
 }

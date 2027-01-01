@@ -1324,7 +1324,7 @@ export class Engine {
    * rectangle (the interface says so, ui/cardShape/words.ts). From a card that opens nothing sticks out: it could not be shut.
    */
   asDrawn(p: Project): Project {
-    // (creases that come over the fold from the page across)
+    // (creases that came through from the other pages)
     p = creasesDrawn(p);
     // (holes poked through the card: every way of drawing it looks through them, holes/drawn.ts)
     // (last, the inside of a gold card: its holes go by the sheet's own paper, model/pages.ts)

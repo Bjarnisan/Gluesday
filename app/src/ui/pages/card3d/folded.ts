@@ -14,7 +14,7 @@ import { smoothed } from '../../../three/scene3d/heightfield';
 import { rimOf, type Rim } from '../../../three/scene3d/rim';
 import { burntRings, pokedEdge } from '../../../three/scene3d/build';
 import type { Ring } from '../../../geometry/polygon';
-import { foldShape } from '../foldLine';
+import { foldedAt } from '../../../model/foldShape';
 import { pageDents } from './dents';
 import { leafBend } from './leafBend';
 import { alongFold, bentOf, crumpleOf, placedPages, putDown, restAngle, type Book, type Crease, type V3 } from './book';
@@ -94,9 +94,8 @@ function legsOf(b: Book): number {
 export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Record<PageId, Scene3D>, sheet: SheetAtRest | null, read: (p: Project) => CreaseHeights | null = creaseHeights, runMm?: number): Book {
   const { W, H, t } = pageSize(of.front);
   // the same crease the flat spread draws; `at` is measured across the middle of the sheet, towards the resting page
-  const line = foldShape(of.front);
-  const slope = (line.at(60) - line.at(-60)) / 120;
-  const crease = { off: line.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
+  const { off, slope } = foldedAt(of.front);
+  const crease = { off, skew: Math.atan(fold === 'side' ? -slope : slope) };
   const rims = of.front.background.shape || of.front.background.edge === 'torn' || of.front.background.edge === 'burned' ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
   const cut = rims.length && rims.every((r) => r) ? { rims: Object.fromEntries(PAGE_IDS.map((page, i) => [page, rims[i]])) as Record<PageId, Rim> } : {};
   const burnt = burntOf(of, fold, W, H), shape = of.front.background.shape, legs = !!of.front.leggedAs && fold === 'top', rests = (!!cut.rims && !!shape && (!!shape.foot || shape.kind === 'star')) || (legs && !shape);

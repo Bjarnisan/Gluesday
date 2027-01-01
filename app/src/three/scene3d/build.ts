@@ -584,7 +584,8 @@ export class SceneBuilder {
     // (one sheet in every render mode: sheet/card.ts; crumpled, or never handled: none)
     // (the creases are not in it: the meshes make them finer than it could)
     const sheet = lies || opts.flat ? null : cardSheet(project, false, false);
-    const dents = (this.marks = opts.flat ? null : cardPinches(project));
+    // (a page on its own has no fold to be seen: its creases run straight on to its edge)
+    const dents = (this.marks = opts.flat ? null : cardPinches(project, undefined, true));
     // (a page of a folding card: the book bends it, so here only its picture gets the broken fibres and its sheets fine triangles)
     this.dented = opts.flat ? opts.dented : undefined;
     this.painted = this.dented ? cardPinches(project) : this.marks;
@@ -597,7 +598,8 @@ export class SceneBuilder {
     const wrinkled = !crease && !opts.flat ? this.cardFolds(project, W, H, 0) : undefined, lift = wrinkled && cornerLift(wrinkled, W, H);
     const lies0 = kept ? (x: number, y: number) => lain(x, y) + kept.z(x, y) : crease ? (x: number, y: number) => flat(x, y) + crease.at(x, -y) : flat;
     const slow = lift ? (x: number, y: number) => lies0(x, y) + lift(x, y) : lies0;
-    const bow = dents ? (x: number, y: number) => slow(x, y) + dents.z(x, -y) : slow;
+    // (a sheet with a crease of its back on it rests on its valleys: nothing of it goes down into the table)
+    const bow = dents ? (x: number, y: number) => slow(x, y) + dents.z(x, -y) + dents.deep : slow;
     this.lies += wrinkled ? `|lift ${wrinkled.slope.toFixed(4)} ${wrinkled.at.join()}` : '';
     this.lies += dents ? `|pinched ${hashSeed(JSON.stringify(project.pinches))}` : '';
     this.lies += own0 ? `|${swell!.key}` : '';

@@ -20,10 +20,14 @@ export interface Pinch {
   skill: number;
   /** Seed. */
   n: number;
-  /** Placed since: on a folding card it runs up to the fold and over it (model/foldCreases.ts). Absent = it runs out before the fold. */
+  /** Placed since: a folding card got it while it was shut, so it goes through both leaves (model/foldCreases.ts). Absent = it is on its own leaf and runs out before the fold. */
   across?: 1;
-  /** Never saved: goes on so many mm past its first and its second end (foldCreases.ts), without being another crease for it. */
-  on?: [number, number];
+  /**
+   * Never saved: how another page than its own shows it (foldCreases.ts). dip: as a valley, from the back of the sheet; flip: left for right; soft: on the leaf
+   * that the hand did not press, which lay in its hollow ('under') or over its ridge ('over'); on: it goes on so many mm past its first and its second end;
+   * cut: only what lies to the right of this line (x, y to x2, y2; y down) is seen, the fold; strip: this is the other leaf's, on the strip of it beyond the fold.
+   */
+  seen?: { dip?: 1; flip?: 1; soft?: 'under' | 'over'; on?: [number, number]; cut?: [number, number, number, number]; strip?: 1 };
 }
 
 export interface Pinches {

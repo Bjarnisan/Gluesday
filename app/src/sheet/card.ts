@@ -59,12 +59,13 @@ const PINCH_PX_PER_MM = 4;
 
 /**
  * The card's own creases and puckers (model/pinches.ts), in card mm, y down. Null: none, or a sheet that shows none (ink for a printer, or
- * crumpled: that sheet has another shape).
+ * crumpled: that sheet has another shape). `whole`: every crease straight on to the page's edge, without the turn at the card's own fold (Pinch.seen cut, strip).
  */
-export function cardPinches(p: Project, which: (q: Pinch) => boolean = () => true): PinchShape | null {
+export function cardPinches(p: Project, which: (q: Pinch) => boolean = () => true, whole = false): PinchShape | null {
   if (!p.pinches || p.finish.pressed || p.crease) return null;
   const mm = 25.4 / p.canvas.dpi;
-  return pinchShape(p.pinches.list.filter(which), (x, y) => [x * mm, y * mm]);
+  const list = p.pinches.list.filter(which);
+  return pinchShape(whole ? list.filter((q) => !q.seen?.strip).map((q) => (q.seen?.cut ? { ...q, seen: { ...q.seen, cut: undefined } } : q)) : list, (x, y) => [x * mm, y * mm]);
 }
 
 /** How much lighter (or, on white, a trace darker) the broken fibres are than the card, as a share of its light. */
@@ -81,12 +82,12 @@ const STEEP = 1.35;
 
 /** The sheet with the creases on it. */
 function creased(base: SheetAtRest, marks: PinchShape, tone: number, key: string): SheetAtRest {
-  const E = 0.2, z = marks.z;
+  const E = 0.2;
   return {
     key, w: base.w, h: base.h,
-    height: (x, y) => base.height(x, y) + z(x, y),
+    height: (x, y) => base.height(x, y) + marks.z(x, y),
     slope: (x, y) => {
-      const [a, b] = base.slope(x, y);
+      const [a, b] = base.slope(x, y), z = marks.beside?.(x, y) ?? marks.z;
       return [a + (STEEP * (z(x + E, y) - z(x - E, y))) / (2 * E), b + (STEEP * (z(x, y + E) - z(x, y - E))) / (2 * E)];
     },
     tone: (x, y) => base.tone(x, y) + tone * marks.line(x, y),
