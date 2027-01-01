@@ -866,7 +866,9 @@ threads (`KHR_parallel_shader_compile`), completion is polled and never waited f
 per tick as there is time for). It begins with the card view, or behind the start question (`quick/AskLast.tsx`, `engine/early.ts`). What a card with nothing
 on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first and asked about before all others (`GLKit.first`), and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
-warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
+warm-up settles. **In a new browser** the page and the programs take turns (`render/pageTurns.ts`): making ready and first drawings go to the graphics process a
+few at a time, with a screen frame for the page between them, and after a press nothing until it has been painted. Whoever gives that process something
+large in these seconds goes through `kit.turns`. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
 programs are handed over at once; table, tape and glue follow one at a time with a rest between, once the picture is out and
 nothing has gone on for 3 s (`render/programSteps.ts`), or at once if somebody waits (a card that has them, the tool in hand, a
 file). There the tiny first draw (`prime`) is left out where the browser makes a program anew for its real draw. What is asked
