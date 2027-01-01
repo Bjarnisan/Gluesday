@@ -1042,6 +1042,11 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
   much changed (`three/render/held.ts` `muchChanged`) is built in steps and made ready (`ThreeRenderer.dress`), that is all of the card from before, never a mix; a file never asks. It is
   not begun before all pieces are cut, and thrown away when the card changes meanwhile. `Engine.whenShown` waits for the new card: before something over the card is taken away.
   A card that stands open is made ready the same way (`poseSoon`, `ScenePose.late`).
+- **One changed thing in 3D paper** goes the same way (`anew.one`), with two differences: what is on its way is finished and shown before the next is begun (typing, a slider), and a
+  hand that takes hold of a piece has it finished at once. `SceneBuilder` lays only those sheets anew whose ground differs (`Cached.rest`, `on`: all else in the key, and the cells under
+  the sheet by name); a burnt edge is cut up by the plan kept from the last time (`burntSheet.ts` `CutPlan`).
+- **A strip picture in 3D** has its scene built in steps when nothing else waits (`ThreeRenderer.readyFile`), its hot glue awaited from the workers (`follow.ts`), which is what a file
+  presses itself. **The table in the look from the side** (`desk/ui/useTiltedDesk.ts`) is painted in steps, one painting at a time; `desk/ready.ts` has it made before the look begins.
 - **The torn edge of a card** is made beside the page for every view: `build/cardEdgeSoon.ts` asks a piece worker for the outline and its distances, and what calls `cardOutline` or `cardEdgeField`
   afterwards finds them. `Engine.edgeAway` keeps the last picture until then (not under a hand), `Engine.ownSoon` tears what lies across the edge, and `Engine.edgesReady` has all of it ready before a file is drawn.
 - **Meanwhile the edit counts as made** (`state/unfinished.ts`): the store has it worked out on the page at once and written before any other edit,

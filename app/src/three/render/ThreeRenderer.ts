@@ -6,7 +6,7 @@
  * once and refines while nothing moves; exports run all of them.
  */
 import * as THREE from 'three';
-import { SLICE_MS, SOON, runInSteps, yieldToMain, type StepJob } from '../../util/stepRunner';
+import { IDLE, SLICE_MS, SOON, runInSteps, yieldToMain, type StepJob } from '../../util/stepRunner';
 import { createGluePass } from '../../glue/gluePass';
 import { tapePrograms } from '../../raytrace/photo/programs';
 import { foreseeMarks } from '../../render/peelBake';
@@ -29,6 +29,7 @@ import type { RasterSpec } from '../../model/captureLayout';
 import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
 import { SceneBuilder, hexLinear, type Scene3D, type Sheet3D } from '../scene3d';
+import { followSteps } from '../scene3d/follow';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
 import { SampledLights, sample2, type Bounds2, MOVING_SKY, TILE, spotsOf, glowSpot } from './lighting';
@@ -65,6 +66,8 @@ const GLUE_WAIT_MS = 3000;
 const GLUE_REST_MS = 80;
 /** A card that is built within this (ms) is shown at once, whatever changed (rebuilt). */
 const QUICK_MS = 40;
+/** A small picture waits no longer than this for its hot glue, ms. */
+const FILE_GLUE_MS = 30_000;
 /** One thing that changes is not waited for longer than this, ms, while its pieces are being cut: what is there by then is shown. */
 const CUT_WAIT_MS = 250;
 /** No move at all (held.ts Move). */
@@ -530,7 +533,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    * Before a card is shown standing open, or has changed there: its open page, and what `make` makes of it, in steps beside the picture. Undefined: given up,
    * as something else is made since. The next picture with a pose finds the page ready.
    */
-  async poseSoon<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>): Promise<T | undefined> {
+  async poseSoon<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>): Promise<T | undefined> {
     const { input: asked, key, swell } = this.sceneAsk(input, true, false), { background } = input.project, now = this.scene, { builder } = this;
     const { light } = this.sceneLight(input, background.paper.thicknessMm ?? getPaperType(background.paper.type).thicknessMm);
     const had = now && now.key.length === key.length && key.every((v, i) => v === now.key[i]) ? now.built : null;
@@ -543,6 +546,11 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.posing = job;
     const done = await job.done;
     if (!done || this.gone) return undefined;
+    // (the programs and pictures its pages need, page by page: the sheets themselves are made for the pose)
+    for (const part of parts?.(done.made) ?? []) await this.dress(input, part, () => this.posing === job);
+    this.sheets.dropSpare();
+    // (something else is made since: whoever asked puts this away)
+    if (this.posing !== job || this.gone) return done.made;
     this.ahead = { key, built: done.built };
     return done.made;
   }
@@ -823,21 +831,30 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   /**
-   * The card of a file is built in steps before it is drawn; renderToPixels() then finds it. Only for a card without hot glue: that is pressed for a file in
-   * one go with the drawing (hotSimSync).
+   * The card of a small picture is built in steps before it is drawn, when nothing more urgent waits; renderToPixels() then finds it. Its hot glue is that of
+   * a file: the scene is taken once all of it has come from the workers and lies still, which is what a file presses itself, bit for bit (follow.ts).
    */
   async readyFile(input: RenderInput): Promise<void> {
     if (!this.ready || this.gone || this.pose || this.scene?.pose !== undefined) return;
-    if (input.layers.some((rl) => (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue') || rl.built?.pieces.some((p) => p.look.glue.type === 'hot-glue'))) return;
     const asFile = <T>(make: () => T): T => { const was = this.filing; this.filing = true; try { return make(); } finally { this.filing = was; } };
-    const ask = asFile(() => this.sceneAsk(input)), had = this.scene, same = (from: unknown[]) => from.length === ask.key.length && ask.key.every((v, i) => v === from[i]);
-    if (had && same(had.key)) return;
+    const ask = asFile(() => this.sceneAsk(input)), had = this.scene, same = (from: unknown[], key: unknown[]) => from.length === key.length && key.every((v, i) => v === from[i]);
+    if (had && same(had.key, ask.key)) return;
     const { background } = input.project, { light } = asFile(() => this.sceneLight(input, background.paper.thicknessMm ?? getPaperType(background.paper.type).thicknessMm));
-    const shapes = hotSimGeneration(), built = await runInSteps(this.builder.buildSteps(this.toBuild(ask.input), { light, swell: ask.swell }), { urgency: SOON }).done;
+    const hot = input.layers.some((rl) => (rl.layer.kind === 'glue' && rl.layer.glue === 'hot-glue') || rl.built?.pieces.some((p) => p.look.glue.type === 'hot-glue'));
+    let built: Scene3D | undefined;
+    if (hot) {
+      const part = await runInSteps(followSteps(this.toBuild(ask.input), { light, swell: ask.swell, whose: 'a file' }, () => {}, this.builder), { urgency: IDLE }).done;
+      // (glue that does not come is pressed with the drawing)
+      const there = part && (await Promise.race([part.settled().then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), FILE_GLUE_MS))]));
+      built = there ? part.scene : undefined;
+      part?.stop();
+    } else built = await runInSteps(this.builder.buildSteps(this.toBuild(ask.input), { light, swell: ask.swell }), { urgency: IDLE }).done;
     if (!built || this.gone || this.scene !== had) return;
-    await this.paperFirst(input, built);
+    await this.dress(input, built, () => this.scene === had);
     if (this.gone || this.kit.gl.isContextLost() || this.scene !== had) return;
-    this.scene = { key: ask.key, built, scene: built, epoch: (had?.epoch ?? 0) + 1, shapes, from: ask.input, raw: input };
+    // (the count of slow shapes is in the key)
+    const now = asFile(() => this.sceneAsk(input));
+    this.scene = { key: now.key, built, scene: built, epoch: (had?.epoch ?? 0) + 1, shapes: hotSimGeneration(), from: now.input, raw: input };
   }
 
   /** A piece's textures for what is painted on it. */

@@ -112,6 +112,7 @@ const poseOf = (v: Live): Pose => {
   return { theta, lag: v.stand > 0.02 ? 0 : trail(v.swing), stand: smooth(v.stand), flip: smooth(v.flip), still };
 };
 
+const pagesOf = (made: NonNullable<Live['made']>): Scene3D[] => Object.values(made.book.pages);
 /** Nothing is on its way any more for these pages: each keeps the scene it has. */
 function still(made: Live['made'] | undefined): void {
   for (const f of Object.values(made?.pages ?? {})) f.stop();
@@ -366,7 +367,7 @@ export async function showCard(pose: CardPose): Promise<void> {
           // (the pages are laid and bent beside the picture: the flat card stays in it meanwhile)
           const pages = { project, inputs, builders };
           // (and what lies on the table, which the straight view shows till then. Not waited for for ever: a print may never come)
-          [made] = await Promise.all([engine.poseSoon((open, input, light) => makeSteps(pages, open, input, light)), Promise.race([deskReady(), new Promise((r) => setTimeout(r, DESK_WAIT_MS))])]);
+          [made] = await Promise.all([engine.poseSoon((open, input, light) => makeSteps(pages, open, input, light), pagesOf), Promise.race([deskReady(), new Promise((r) => setTimeout(r, DESK_WAIT_MS))])]);
           if (mine !== token) return still(made);
         }
         const now = useStore.getState().project;
@@ -477,7 +478,7 @@ function watch(): void {
       if (mine !== token || live !== v) return;
       // (until all of it is there the picture is of the card from before: `late`. Its glue stays as it is: the pages to come ask for the same layers' glue)
       still(v.made);
-      const made = await engine.poseSoon((open, input, light) => makeSteps({ project, inputs, builders: v.builders }, open, input, light));
+      const made = await engine.poseSoon((open, input, light) => makeSteps({ project, inputs, builders: v.builders }, open, input, light), pagesOf);
       if (mine !== token || live !== v) return still(made);
       v.project = project;
       v.inputs = inputs;

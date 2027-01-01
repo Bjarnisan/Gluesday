@@ -319,3 +319,25 @@ describe('the glue of a photo', { timeout: 120000 }, () => {
     expect(differs(made, new w.SceneBuilder().build(anew(input), LIFE))).toBe('');
   });
 });
+
+describe('a small picture of a card with hot glue', { timeout: 120000 }, () => {
+  it('has its scene made in steps, with the glue that a file presses itself, bit for bit, and takes nothing from the card on screen', async () => {
+    const w = await started(), p = card(w, 2), input = await inputOf(w, p), { ThreeRenderer } = await import('../../render/ThreeRenderer'), { computeLight } = await import('../../../render/light'), { followSteps } = await import('../follow');
+    expect(typeof followSteps).toBe('function');
+    const key = (i: RenderInput): unknown[] => [i.project, ...i.layers.flatMap((l) => [l.layer, l.built]), w.cache.hotSimGeneration()];
+    const r = Object.assign(Object.create(ThreeRenderer.prototype, { ready: { value: true } }), {
+      scene: null, builder: new w.SceneBuilder(), filing: false, gone: false, pose: undefined, kit: { gl: { isContextLost: () => false } },
+      sceneAsk: (i: RenderInput) => ({ input: i, key: key(i), swell: undefined }), sceneLight: () => ({ light: computeLight(input.project) }), dress: async () => {},
+    }) as unknown as { readyFile(i: RenderInput): Promise<void>; scene: { built: Scene3D; key: unknown[] } | null };
+    // (the card on screen shows the same glue, and goes on waiting for it)
+    const shown = w.follow(anew(input), FLAT, () => {});
+    await r.readyFile(input);
+    expect(r.scene).not.toBeNull();
+    expect(r.scene!.key).toEqual(key(input));
+    await shown.settled();
+    expect(glueOf(shown.scene).length).toBeGreaterThan(0);
+    shown.stop();
+    w.cache.hotSimSync(true);
+    try { expect(differs(r.scene!.built, new w.SceneBuilder().build(anew(input)))).toBe(''); } finally { w.cache.hotSimSync(false); }
+  });
+});

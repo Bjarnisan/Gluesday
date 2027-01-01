@@ -72,7 +72,7 @@ import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulat
 import type { Beside, Hole, Kept, Lies, PhotoShape, Tear } from './photo';
 import { Abreast } from './abreast';
 import { cardEdgeTool } from '../../cut/cardOutline';
-import { singe } from './singed';
+import { singe, singeSteps } from './singed';
 import { rimOf, type Rim } from './rim';
 import { cornerChance, knocked } from './corners';
 import { LIFE } from '../../raytrace/shape/life';
@@ -849,7 +849,7 @@ export class SceneBuilder {
           yield* this.pause();
           if (spec.kind !== 'film') stampAll(top, coverOf(spec, 0.5 * ground.cell), knownOf(top));
           const version = hit.version ?? String(hashSeed(key));
-          const material = piece && !spec.decal ? pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0, !this.photo) : filmMaterial(rl, spec);
+          const material = piece && !spec.decal ? yield* this.inParts(pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0, !this.photo)) : filmMaterial(rl, spec);
           const sheet: Sheet3D = {
             id: spec.id, layerId: rl.layer.id, kind: spec.kind, mesh, meshVersion: version,
             materialVersion: [piece?.version ?? '', spec.decal ? spec.decal.rect : '', material.faceColor, material.thicknessMm, material.backUp, material.lip ?? 0, ...(material.foil ? [material.foil] : []), material.trace ? Object.values(material.trace) : ''].join('|'), material, piece,
@@ -1087,7 +1087,7 @@ export class SceneBuilder {
         this.meshes.set(id, hit);
       }
       if (!hit.value.mesh.index.length) continue;
-      const material = pieceMaterial(rl, piece, spec, F, input.project.finish.handling ?? 0);
+      const material = finish(pieceMaterial(rl, piece, spec, F, input.project.finish.handling ?? 0));
       out.push({ id, layerId: rl.layer.id, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: [piece.version, material.faceColor, material.thicknessMm, ...(material.folds ? [material.folds.slope, !!material.folds.marked] : [])].join('|'), material, piece, castsShadow: true });
       yield* this.pause();
     }
@@ -1951,22 +1951,31 @@ function pixelsOf(image: ImageBitmap): ImageData {
 }
 /** A piece cut out with the Burned edge, its picture browned along the edge. Kept by the picture it was made from. */
 const singedPieces = new WeakMap<object, Picture>();
-function singedAlbedo(piece: BuiltPiece, F: Frame, edge: (x: number, y: number) => number): Picture {
+/** The same by what it is and where it lies, as long as somebody has it: the page strip's small pictures are made from copies of the pieces on screen. */
+const singedAlike = new Map<string, WeakRef<Picture>>();
+function* singedAlbedo(piece: BuiltPiece, F: Frame, edge: (x: number, y: number) => number): Generator<void, Picture> {
   let made = singedPieces.get(piece.albedo);
   if (!made) {
-    const { width: w, height: h } = piece, data = new Uint8ClampedArray(piece.albedo.data);
-    // (where a texel lies on the sheet, mm, y down)
-    const at = (i: number, j: number): [number, number] => {
-      const u = (i + 0.5) * F.sx, v = -(j + 0.5) * F.sy;
-      return [F.a * u + F.c * v + F.e, -(F.b * u + F.d * v + F.f)];
-    };
-    // (outside the piece nothing is seen; inside, the distance comes from the outline: the fields hold it only a few texels deep)
-    singe(data, w, h, (i, j) => {
-      if (piece.fields[4 * (j * w + i)] <= 0) return 0;
-      const [x, y] = at(i, j);
-      return edge(x, -y);
-    }, at);
-    singedPieces.set(piece.albedo, (made = { ...piece.albedo, data } as Picture));
+    const name = [piece.version, piece.width, piece.height, F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy].join('|');
+    made = singedAlike.get(name)?.deref();
+    if (!made) {
+      const { width: w, height: h } = piece, data = new Uint8ClampedArray(piece.albedo.data);
+      // (where a texel lies on the sheet, mm, y down)
+      const at = (i: number, j: number): [number, number] => {
+        const u = (i + 0.5) * F.sx, v = -(j + 0.5) * F.sy;
+        return [F.a * u + F.c * v + F.e, -(F.b * u + F.d * v + F.f)];
+      };
+      // (outside the piece nothing is seen; inside, the distance comes from the outline: the fields hold it only a few texels deep)
+      yield* singeSteps(data, w, h, (i, j) => {
+        if (piece.fields[4 * (j * w + i)] <= 0) return 0;
+        const [x, y] = at(i, j);
+        return edge(x, -y);
+      }, at);
+      made = { ...piece.albedo, data } as Picture;
+      for (const [k, ref] of singedAlike) if (!ref.deref()) singedAlike.delete(k);
+      singedAlike.set(name, new WeakRef(made));
+    }
+    singedPieces.set(piece.albedo, made);
   }
   return made;
 }
@@ -1983,7 +1992,7 @@ function singedCard(W: number, H: number, edge: (x: number, y: number) => number
   return { width: w, height: h, data } as Picture;
 }
 
-function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame, handling: number, paint = false): SheetMaterial {
+function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame, handling: number, paint = false): Generator<void, SheetMaterial> {
   const { look, paper } = piece;
   const lay = rl.layer;
   const print = resolvePrintMode(look.paper, paper);
@@ -2035,7 +2044,7 @@ function pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: F
     made.charred = edge ? (x, y) => Math.min(hole(x, y), edge(x, y)) : hole;
   }
   // (3D paper draws no scorch of its own: it goes into the picture. A final picture lays it over: raytrace/shape/charred.ts)
-  if (paint && burnt && look.cut.eaten) made.albedo = singedAlbedo(piece, F, burnt.burntEdge!);
+  if (paint && burnt && look.cut.eaten) made.albedo = yield* singedAlbedo(piece, F, burnt.burntEdge!);
   return made;
 }
 
