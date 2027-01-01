@@ -13064,6 +13064,7 @@ Said on the review page about our 16 cards of the two blind tests.
 - Weak: the card's edge is taken as its rectangle.
 - Test: `project/__tests__/tapeEdge.test.ts`.
 - Owner, 1 Jan, 10:23, to before and after: "Yes, show it like this".
+
 **TAP-005 · Paper tape browns, chars and burns through** - *Met* (owner, 31 Dec: "Yes, burn it like this") · stated
 
 - Masking and washi tape are thin paper: on a strip laid from now on they brown, char and burn through with the paper they are stuck on. Over a hole or beside the card they hang free and burn a third faster. What is cut loose and lies on no paper falls off. Right at the rim the glue came through: a little darker and shinier. Clear, glitter, duct and electrical tape shrink and darken as before.
