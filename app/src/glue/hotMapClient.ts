@@ -5,9 +5,11 @@
 // and the views paint as they did.
 import type { LaidGlue } from '../three/scene3d/glueField';
 import type { HandedMap, MapWork } from './strokes';
+import type { HotStringPath } from './hotStringMap';
+import type { ThreadWork } from './strings/pieces';
 import { hotArrived } from './hotSim/cache';
 
-interface Job { slot: string; key: string; family: string; work: MapWork; done?: () => void }
+interface Job { slot: string; key: string; family: string; work: MapWork | ThreadWork; done?: (made?: unknown) => void }
 let worker: Worker | null = null, broken = false, nextId = 1, running: { id: number; job: Job } | null = null;
 /** Waiting to be sent, by slot: views first, then what only makes ready (warm). */
 const queue = new Map<string, Job>(), ready: Job[] = [];
@@ -57,7 +59,7 @@ function start(): Worker | null {
       } else if (asked && e.data.map) {
         come.delete(job.slot); come.set(job.slot, { job, map: e.data.map });
       }
-      job.done?.();
+      job.done?.(e.data.map);
       pump();
       settleWaiters();
       if (asked) hotArrived();
@@ -98,7 +100,7 @@ export function takeHotMap(slot: string, family: string): { key: string; map: Ha
   if (got?.job.family !== family) return undefined;
   come.delete(slot); wanted.delete(slot);
   pump();
-  return { key: got.job.key, map: got.map as HandedMap, work: got.job.work };
+  return { key: got.job.key, map: got.map as HandedMap, work: got.job.work as MapWork };
 }
 /** The same for work that asked for heights (MapWork.field). */
 export function takeHotField(slot: string, family: string): { key: string; laid: LaidGlue; work: MapWork } | undefined {
@@ -114,7 +116,15 @@ export function dropHotMap(slot: string): void {
 export function warmHotMap(work: MapWork): Promise<void> {
   if (!start()) return Promise.resolve();
   return new Promise((done) => {
-    ready.push({ slot: '', key: '', family: '', work, done });
+    ready.push({ slot: '', key: '', family: '', work, done: () => done() });
+    pump();
+  });
+}
+/** The threads of a piece, drawn out of the melt after everything else that waits (strings/pieces.ts); null in it: it could not be done there. Null: no worker. */
+export function hotThreads(work: ThreadWork): Promise<HotStringPath[] | null> | null {
+  if (!start()) return null;
+  return new Promise((done) => {
+    ready.push({ slot: '', key: '', family: '', work, done: (made) => done((made as HotStringPath[] | undefined) ?? null) });
     pump();
   });
 }

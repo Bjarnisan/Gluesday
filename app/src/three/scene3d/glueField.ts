@@ -16,6 +16,8 @@ import type { StrokeShape } from '../../glue/hotSim/stroke';
 import { contactTan } from '../../glue/hotSim/free';
 import { atFoot, meetAt, wanderer } from '../../glue/hotSim/meet';
 import { hotStringPaths, type HotStringPath } from '../../glue/hotStringMap';
+import { piecesThreads } from '../../glue/strings/pieces';
+import { dropHigh } from '../../glue/strings/roots';
 import { overlayMapSteps } from '../../glue/overlay';
 import type { PressInput } from '../../glue/hotPress';
 import { askHotMap, hotMapAsked, hotMapsDone, takeHotField, warmHotMap } from '../../glue/hotMapClient';
@@ -38,6 +40,8 @@ export interface HeightField {
   extra: Float32Array;
   /** The heights are the glue gun study's own, with their own foot at the outline: the mesh rounds nothing there. */
   true_?: boolean;
+  /** A drop so small that its mesh has to be finer than a bead's. */
+  small?: boolean;
   /** Glue over the edges of pieces (glue/hotSim/over.ts), per node, mm over the bare card: its surface, its underside, and the top of what lies there. */
   over?: { top: Float32Array; base: Float32Array; ground: Float32Array };
 }
@@ -147,6 +151,14 @@ export function* pieceFieldSteps(piece: BuiltPiece, what: 'under' | 'over', pxPe
   const o = yield* overlayMapSteps(piece, pxPerMm);
   yield;
   return o ? heightField({ ...o, x0: 0, y0: 0 }, type, 1 / pxPerMm, wet) : null;
+}
+
+/** The drop a drawn thread of a piece leaves (glue/strings/roots.ts), in texels of the piece. */
+export function dropField([x, y]: readonly [number, number], r: number, pxPerMm: number): HeightField {
+  const mm = 0.12, n = Math.ceil((r + 0.4) / mm), w = 2 * n + 1, d = new Float32Array(w * w), z = new Float32Array(w * w);
+  for (let j = 0, k = 0; j < w; j++) for (let i = 0; i < w; i++, k++) { const far = Math.hypot(i - n, j - n) * mm; d[k] = r - far; z[k] = dropHigh(r, far); }
+  const step = mm * pxPerMm;
+  return { w, h: w, x0: x - n * step, y0: y - n * step, step, d, z, extra: new Float32Array(w * w), true_: true, small: true };
 }
 
 /** Fields of single strokes: one more line does not make the others again. */
@@ -351,10 +363,10 @@ export function* layerFieldsSteps(layer: GlueLayer, pxPerMm: number, h: GlueHand
 }
 
 const inUnits = (p: HotStringPath[], k: number, x0: number, y0: number): HotStringPath[] =>
-  p.map((s) => ({ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + x0) * k, (y + y0) * k] as [number, number]) }));
+  p.map((s) => ({ widthMm: s.widthMm, pts: s.pts.map(([x, y]) => [(x + x0) * k, (y + y0) * k] as [number, number]), ...(s.thread ? { thread: s.thread } : {}), ...(s.drop ? { drop: s.drop } : {}) }));
 
-/** The threads of a piece's hot glue, in texels of the piece (hotStringMap.ts buildStringMap paints the same). */
-export function pieceStrings(piece: BuiltPiece, pxPerMm: number): HotStringPath[] {
+/** The threads of a piece's hot glue, in texels of the piece (hotStringMap.ts buildStringMap paints the same); `wait`: they are still being drawn out (strings/pieces.ts). */
+export function pieceStrings(piece: BuiltPiece, pxPerMm: number, now = true): { paths: HotStringPath[]; wait?: Promise<void> } {
   const rings = piece.rings.map((r) => r.map(([x, y]) => [(x - piece.x) / pxPerMm, (y - piece.y) / pxPerMm] as [number, number]));
   let area2 = 0;
   for (const r of rings)
@@ -363,5 +375,6 @@ export function pieceStrings(piece: BuiltPiece, pxPerMm: number): HotStringPath[
       area2 += a[0] * b[1] - b[0] * a[1];
     }
   const { skill } = piece.look.cut; // a LADDER value, passed on
-  return inUnits(hotStringPaths({ seed: piece.seed, skill, mess: piece.look.glue.mess, rings, areaMm2: Math.abs(area2) / 2 }), pxPerMm, 0, 0);
+  const { paths, wait } = piecesThreads(piece, pxPerMm, () => hotStringPaths({ seed: piece.seed, skill, mess: piece.look.glue.mess, rings, areaMm2: Math.abs(area2) / 2 }), now);
+  return { paths: inUnits(paths, pxPerMm, 0, 0), wait };
 }

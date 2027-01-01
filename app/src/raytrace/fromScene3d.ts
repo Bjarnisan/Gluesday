@@ -550,7 +550,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   yield;
   addInks(Infinity);
   // (hot glue that knows its own threads: not the live view's as well)
-  const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.strands?.length ? [s.layerId] : [])) : []);
+  const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.look !== 'thread' && s.mesh.strands?.length ? [s.layerId] : [])) : []);
   for (const s of sc.solids) {
     yield;
     if (spun.has(s.layerId) && isGlueMesh(s.mesh) && s.mesh.look === 'thread') continue;
@@ -574,6 +574,12 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
       continue;
     }
     const glue = isGlueMesh(s.mesh) ? s.mesh : null;
+    // (threads drawn out of the glue of a piece: the bead's own clear matter, not a white solid)
+    if (photo && glue?.drawn && glue.strands) {
+      const its = { ...glue, look: 'hot' as const };
+      if (glue.strands.length) out.push(threadMesh(glue.strands.map((p) => ({ pts: p.map(([x, y, ...rest]) => [x, -y, ...rest]) })), { x0: 0, y0: 0, z0: 0 }, materials.push({ transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: 0.05, f0: ((s.ior - 1) / (s.ior + 1)) ** 2, color: v3(s.color), ...glueMaterial(its, v3(s.color), s.opacity, 0.2), matter: 'glue-hot' }) - 1));
+      continue;
+    }
     const base = { transmit: 0, thicknessMm: 0.3, tooth: 0, roughness: glue ? s.roughness ** 2 : Math.max(0.05, s.roughness), f0: ((s.ior - 1) / (s.ior + 1)) ** 2 };
     materials.push({ ...base, color: v3(s.color), opacity: s.opacity, ...(glue && { ...glueMaterial(glue, v3(s.color), s.opacity, s.roughness), matter: glue.set && glue.look === 'hot' ? (glue.foot === undefined ? 'glue-hot-set' as const : glue.shade ? 'glue-hot-shade' as const : 'glue-hot-foot' as const) : glue.look === 'pva' && beside.has(s) ? 'glue-seep' as const : glue.film && glue.look === 'pva' ? 'glue-film' as const : glueMatter(glue.look, s.roughness > DULL_GLUE) }) });
     // (what a point of glue needs to know: glueUvs)

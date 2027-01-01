@@ -474,6 +474,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.holeV !== undefined && glue.holeV !== 2) delete glue.holeV;
   if (glue && glue.fitV !== undefined && glue.fitV !== 1) delete glue.fitV;
+  if (glue && glue.threadV !== undefined && glue.threadV !== 1) delete glue.threadV;
   if (glue && glue.wet !== undefined && glue.wet !== true) delete glue.wet;
   if (l.wet !== undefined && !(layer.kind === 'glue' && l.wet === true)) delete l.wet;
   const paper = isObj(l.look) && isObj((l.look as Record<string, unknown>).paper) ? ((l.look as Record<string, unknown>).paper as Record<string, unknown>) : undefined;
@@ -487,7 +488,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     const v = l.laid;
     // a smear has one version of the record; tape has had TAPE_LAID_VERSION of them (glue/tapeSkill.ts)
     const known = isObj(v) && (layer.kind === 'glue' ? v.v === 1 : layer.kind === 'tape' && typeof v.v === 'number' && Number.isInteger(v.v) && v.v >= 1 && v.v <= TAPE_LAID_VERSION);
-    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2 | 3 | 4, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}), ...(layer.kind === 'glue' && v.meet === 1 ? { meet: 1 } : {}), ...(layer.kind === 'glue' && v.foot === 1 ? { foot: 1 } : {}), ...(layer.kind === 'glue' && v.shade === 1 ? { shade: 1 } : {}), ...(layer.kind === 'glue' && (v.gel === 1 || v.gel === 2) ? { gel: v.gel as 1 | 2 } : {}), ...(layer.kind === 'glue' && v.film === 1 ? { film: 1 } : {}), ...(layer.kind === 'glue' && v.bridge === 1 ? { bridge: 1 } : {}) };
+    if (known && isObj(v) && typeof v.skill === 'number' && Number.isFinite(v.skill)) l.laid = { v: v.v as 1 | 2 | 3 | 4, skill: Math.min(1, Math.max(0, v.skill)), ...(layer.kind === 'glue' && v.over === 1 ? { over: 1 } : {}), ...(layer.kind === 'glue' && v.meet === 1 ? { meet: 1 } : {}), ...(layer.kind === 'glue' && v.foot === 1 ? { foot: 1 } : {}), ...(layer.kind === 'glue' && v.shade === 1 ? { shade: 1 } : {}), ...(layer.kind === 'glue' && (v.gel === 1 || v.gel === 2) ? { gel: v.gel as 1 | 2 } : {}), ...(layer.kind === 'glue' && v.film === 1 ? { film: 1 } : {}), ...(layer.kind === 'glue' && v.thread === 1 ? { thread: 1 } : {}), ...(layer.kind === 'glue' && v.bridge === 1 ? { bridge: 1 } : {}) };
     else delete l.laid;
   }
   sanitizeCandleFields(layer);

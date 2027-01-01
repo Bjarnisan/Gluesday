@@ -38,6 +38,7 @@ import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
+import { threadsState } from './strings/pieces';
 import { hotCluster } from './hotMerge';
 import { buildStrokeMap, paintHere, planHotLayerMap, riseBox, settledHotWork, type HandedMap, type Rise, type HotPlan, type HotStroke, type MapWork, type StrokeMap } from './strokes';
 import { askHotMap, dropHotMap, hotMapAsked, hotMapFailed, hotMapsDone, hotMapWorker, takeHotMap, warmHotMap } from './hotMapClient';
@@ -226,7 +227,7 @@ function hotMass(ctx: Pick<PassContext, 'project' | 'pxPerMm'>, layer: GlueLayer
   const cluster = hotCluster(ctx.project, layer.id, ctx.pxPerMm, skillOf);
   if (!cluster) return null;
   const beads: HotStroke[] = cluster.strokes.length ? cluster.strokes : layer.strokes;
-  const own = `${layer.seed}|${skillOf(layer)}|${ctx.pxPerMm}|${beads.map((st) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
+  const own = `${layer.seed}|${skillOf(layer)}|${ctx.pxPerMm}|${beads.map((st) => `${st.thread ? 't' : ''}${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
   return { cluster, beads, slot: `${layer.id}|hot`, own };
 }
 const hotTarget = (press: string, own: string, settle: string): string => `hotlayer|${press}|${own}|${settle}`;
@@ -925,7 +926,9 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
   function stringsFor(piece: BuiltPiece, pxPerMm: number): StrokeEntry | null {
     const g = piece.look.glue;
     const { skill } = piece.look.cut;
-    const key = `${piece.version}|${g.mess}|${skill}|${pxPerMm}`;
+    // (drawn out of the melt: a file has them at once)
+    const drawn = hotSimSyncing() && g.threadV === 1 ? '|drawn' : threadsState(piece, pxPerMm);
+    const key = `${piece.version}|${g.mess}|${skill}|${pxPerMm}${drawn}`;
     if (hotStrs.has(key)) {
       const e = hotStrs.get(key)!;
       if (e) e.used = ++serial;

@@ -86,6 +86,8 @@ export const MARKS: Record<string, true | string> = {
   'GlueLayer.laid.shade': true,
   'GlueLayer.laid.gel': true,
   'GlueLayer.laid.bridge': true,
+  'GlueParams.threadV': 'comes with drawV 11 (model/look.ts)',
+  'GlueLayer.laid.thread': true,
   'GlueLayer.laid.film': true,
   'GlitterLayer.metal': true,
   'TextLayer.written.e': true,
@@ -264,8 +266,8 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     }
   }
   if (isPiece(l) && l.drawV !== NEW_PIECE_MARKS.drawV) {
-    // (from drawV 10 on only patterned scissors cut another way: cut/seatedJoins.ts)
-    const shows = l.drawV !== 10 || ['pinking', 'deckle'].includes(resolveLook(d as Project, l as Layer).cut.tool);
+    // (from drawV 10 on only patterned scissors cut another way, cut/seatedJoins.ts, and the threads of hot glue are others)
+    const look = resolveLook(d as Project, l as Layer), shows = l.drawV !== 10 || ['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue';
     l.drawV = NEW_PIECE_MARKS.drawV;
     if (shows && !written(l)) note('cut');
   }

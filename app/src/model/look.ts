@@ -61,6 +61,8 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (d >= 5) look = { ...look, paper: { ...look.paper, template: true } };
   // (6 is 5 shaded with the grain it is cut with: build/oneGrain.ts; 7 is 6 with curves cut by a hand that steers, cut/steered.ts, and a rim that comes and goes, model/rimWander.ts; 8 is 7 with the glue stick put on by a hand, glue/stickHand.ts; 9 is 8 with small rounds cut round, cut/smallRound.ts; 10 is 9 with patterned scissors whose joins show, cut/snipJoins.ts; 11 is 10 with the blades set in again in the last tooth, cut/seatedJoins.ts)
   if (d >= 6) look = { ...look, paper: { ...look.paper, oneGrain: true } };
+  // (11 is 10 with patterned scissors whose cuts go on from each other, cut/seatedJoins.ts, and with threads of hot glue drawn out of the melt, glue/strings/)
+  if (d >= 11 && follows && look.glue.type === 'hot-glue') look = { ...look, glue: { ...look.glue, threadV: 1 } };
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.tracedAs) look = { ...look, paper: { ...look.paper, remains: true } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };

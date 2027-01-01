@@ -45,7 +45,7 @@ export function glueLaid(glue: GlueTypeId, skill: number): NonNullable<GlueLayer
   return {
     v: 1,
     skill,
-    ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const } : {}),
+    ...(glue === 'hot-glue' ? { over: 1 as const, meet: 1 as const, foot: 1 as const, shade: 1 as const, bridge: 1 as const, thread: 1 as const } : {}),
     ...(glue === 'glitter-glue' ? { gel: 2 as const } : {}),
     ...(glue === 'pva' || glue === 'glue-stick' ? { film: 1 as const } : {}),
   };
