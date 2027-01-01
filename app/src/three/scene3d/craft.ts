@@ -291,7 +291,7 @@ interface Eye { px: readonly [number, number]; X: number; Y: number; a: number; 
 /** Each of the two lies on what is under it (CraftLayer.bodyV), leaning where that is an edge. Null: a pair of before, one stiff thing. */
 function eyesOf(site: CraftSite, size: number): Eye[] | null {
   const { layer, at: [a, b, c, d, e, f] } = site;
-  if (layer.craft !== 'eyes' || layer.bodyV !== 1) return null;
+  if (layer.craft !== 'eyes' || !layer.bodyV) return null;
   const k = size / Math.hypot(a, b);
   return eyePair(layer.sizeMm, site.skill ?? 1, layer.seed >>> 0).map((p): Eye => {
     const px = [p.x * k, p.y * k] as const, X = a * px[0] + c * px[1] + e, Y = b * px[0] + d * px[1] + f, r = p.r * size;
@@ -324,7 +324,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
   // (burnt: what the fire left of it is in its picture only; but a ball made since stays one)
   const fire = layer.craft === 'pompom' && layer.bodyV === 1 && layer.burn && site.pxPerMm ? { map: layer.burn, pxPerMm: site.pxPerMm } : undefined, ball = layer.craft === 'pompom' && (!layer.burn || !!fire), wad = site.cotton ?? null, flush = !!layer.mend, relief = yield* reliefOf(s, layer.craft, size / mmPx, flush, ball || !!wad);
   const opacity = layer.opacity ?? 1;
-  const key = [site.spriteVersion, ...site.at, size, opacity, site.version, ...(site.photo && (layer.craft === 'pompom' || wad) ? ['photo'] : [])].join('|');
+  const key = [site.spriteVersion, ...site.at, size, opacity, site.version, ...(site.photo && (layer.craft === 'pompom' || wad) ? ['photo'] : []), ...(layer.craft === 'eyes' && layer.bodyV === 2 ? ['clear'] : [])].join('|');
   if (relief.last?.key === key) return relief.last.solids;
   const rest = restOf(site, size), eyes = eyesOf(site, size);
   const flip = a * -d - b * -c < 0;
@@ -408,7 +408,7 @@ export function* craftSolidsSteps(site: CraftSite): Generator<void, Solid3D[]> {
     const skin: Skin3D = {
       version: site.spriteVersion, part: p.part, width: s.w, height: s.h,
       albedo: s.alb, normal: s.nrm, light: s.ext, surface: relief.surface, turn: [ux, uy, vx, vy], sizeMm: [s.w * mmPx, s.h * mmPx],
-      topMm: relief.topMm * size, topZ: topZ(s.drape || eyes ? most : rest + AIR_MM), airy: s.drape || (layer.craft === 'cotton' && !wad), wool: layer.craft === 'cotton' && !wad, opacity, ...(layer.craft === 'gold' && p.part === 'body' ? { metal: flush ? ('powder' as const) : (true as const) } : layer.craft === 'yarn' && layer.yarn === 'tinsel' ? { metal: 'tinsel' as const } : {}),
+      topMm: relief.topMm * size, topZ: topZ(s.drape || eyes ? most : rest + AIR_MM), airy: s.drape || (layer.craft === 'cotton' && !wad), wool: layer.craft === 'cotton' && !wad, opacity, ...(layer.craft === 'eyes' && layer.bodyV === 2 ? { clear: true as const } : {}), ...(layer.craft === 'gold' && p.part === 'body' ? { metal: flush ? ('powder' as const) : (true as const) } : layer.craft === 'yarn' && layer.yarn === 'tinsel' ? { metal: 'tinsel' as const } : {}),
     };
     return {
       id: `${layer.id}#${p.part}`, layerId: layer.id, kind: 'craft', mesh: { position, normal, index, uv, topCount: m + 6 * nr }, meshVersion: version,

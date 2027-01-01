@@ -243,6 +243,9 @@ function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) =>
   return { positions: Float32Array.from(p), normals: Float32Array.from(nor), indices: Uint32Array.from(ix) };
 }
 
+/** Share of the light on what lies under a clear dome that comes straight from above: with the dome's own steep foot it was a ring of dark hairlines. */
+const CLEAR_DOME = 0.9;
+
 /** What a pipe cleaner is of: its hairs further in and further out, or the deep strips of film and those that flash. */
 function pipeMatter(c: V3, tinsel: boolean, crisp = true): [RtMaterial, RtMaterial] {
   if (!tinsel) return [{ color: c, texture: undefined, transmit: 0.22, thicknessMm: isPale(c) ? PALE_FUR : FIBRE_MM, roughness: 0.7, f0: 0, tooth: 0 }, { color: c, transmit: 0.38, thicknessMm: isPale(c) ? PALE_FUR : FIBRE_MM, roughness: 0.6, f0: 0.004, tooth: 0 }];
@@ -418,7 +421,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (!isSoft(skin)) {
       const k = hardSkin(skin);
       const own: V3 = skin.metal === 'powder' ? [1.02, 1.045, 1.2] : [1, 1, 1]; // (grains hide a part of the room from each other, their white glints take off some of the colour, and they scatter more than half of the light: without that the gold is black in lamplight)
-        materials.push({ color: own, texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, ...(skin.metal ? { metal: skin.metal === 'powder' ? 0.42 : 0.92 } : {}), skin: { texture: tex(k.skin), relief: 'whole' } });
+        materials.push({ color: own, texture: tex(k.tex), transmit: 0, thicknessMm: 0.3, roughness: 0.3, f0: 0.04, tooth: 0, ...(skin.metal ? { metal: skin.metal === 'powder' ? 0.42 : 0.92 } : {}), skin: { texture: tex(k.skin), ...(skin.clear && photo ? { relief: 'soft' as const, round: CLEAR_DOME } : { relief: 'whole' as const }) } });
       out.push({ ...mesh, indices: index, material: materials.length - 1 });
       return;
     }

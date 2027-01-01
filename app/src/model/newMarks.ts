@@ -19,6 +19,8 @@ export const PIPE_MARK = { pipeV: 2, furV: 1 } as const;
 export const COTTON_MARK = { cottonV: 2 } as const;
 /** Googly eyes that each lie on what is under them, a pom-pom that fire leaves as a ball, and a tinsel stem of which it leaves the bent wires (CraftLayer.bodyV). */
 export const BODY_MARK = { bodyV: 1 } as const;
+/** The same of googly eyes, which are also seen in photos as a white card under a clear dome. */
+export const EYES_MARK = { bodyV: 2 } as const;
 /** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
 export const TAPE_FLAKES = 2 as const;
 /** The brighter metal of poured glitter (glitter/render/look.ts). */

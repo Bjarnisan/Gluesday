@@ -634,8 +634,8 @@ export interface CraftLayer extends LayerBase {
   sewV?: 2;
   /** Cotton wool: 2 = a dense wad with a rim of fine fibres, in all three views (craftbox/cotton.ts). Absent = the see-through tuft of before. */
   cottonV?: 2;
-  /** Googly eyes: 1 = in 3D paper and photos each of the two lies on what is under it. Pom-pom: 1 = burnt it is a smaller, charred ball, in all three views (craftbox/pompom.ts singed). Tinsel stem: 1 = burnt, its bare wires are left, black and bent (craftbox/tinsel.ts burntStem). Absent = one stiff pair; a picture with a hole in it. */
-  bodyV?: 1;
+  /** Googly eyes: 1 = in 3D paper and photos each of the two lies on what is under it, 2 = and in photos they are a white card under a clear dome. Pom-pom: 1 = burnt it is a smaller, charred ball, in all three views (craftbox/pompom.ts singed). Tinsel stem: 1 = burnt, its bare wires are left, black and bent (craftbox/tinsel.ts burntStem). Absent = one stiff pair; a picture with a hole in it. */
+  bodyV?: 1 | 2;
   /** With sewV 2: torn, laced holes for a careless hand (craftbox/thread.ts). Absent = needle holes, as before. */
   holeV?: 2;
   /** With sewV 2: 1 = the needle hole fits its thread and two stitches share the hole at a corner (craftbox/thread.ts). Absent = as before. */

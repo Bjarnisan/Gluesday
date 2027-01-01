@@ -219,6 +219,8 @@ export interface Skin3D {
   wool: boolean;
   /** Gold: a metal body (its see-through part, the torn lips, is not). */
   metal?: true | 'powder' | 'tinsel';
+  /** A white card under a clear dome (googly eyes, CraftLayer.bodyV 2): light comes through its steep foot and falls on the card, in photos. */
+  clear?: true;
   opacity: number;
 }
 

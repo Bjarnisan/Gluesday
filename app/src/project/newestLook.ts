@@ -190,6 +190,7 @@ const SAY = {
   tape: (n: number) => s(n, '1 strip of tape lies the way real tape does.', '# strips of tape lie the way real tape does.'),
   glue: (n: number) => s(n, '1 smear of glue looks more like real glue.', '# smears of glue look more like real glue.'),
   sewn: (n: number) => s(n, '1 sewn or yarn thing is drawn as thread and yarn really lie.', '# sewn or yarn things are drawn as thread and yarn really lie.'),
+  eyeDomes: (n: number) => s(n, 'In photos the clear domes of 1 pair of googly eyes are clean.', 'In photos the clear domes of # pairs of googly eyes are clean.'),
   eyes: (n: number) => s(n, 'In 3D paper and photos each of the 2 googly eyes lies on what is under it.', 'In 3D paper and photos each of the googly eyes of # pairs lies on what is under it.'),
   burntStem: (n: number) => s(n, 'Of 1 burnt tinsel stem the bare wires are left, black and bent.', 'Of # burnt tinsel stems the bare wires are left, black and bent.'),
   burntBall: (n: number) => s(n, '1 burnt pom-pom is a charred ball, not a picture with a hole in it.', '# burnt pom-poms are charred balls, not pictures with a hole in them.'),
@@ -323,11 +324,14 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     Object.assign(l, N.COTTON_MARK);
     note('cotton');
   }
-  if (l.kind === 'craft' && (l.craft === 'eyes' || l.craft === 'pompom' || (l.craft === 'yarn' && l.yarn === 'tinsel')) && l.bodyV !== N.BODY_MARK.bodyV) {
+  if (l.kind === 'craft' && l.craft === 'eyes' && l.bodyV !== N.EYES_MARK.bodyV) {
+    note(l.bodyV ? 'eyeDomes' : 'eyes');
+    Object.assign(l, N.EYES_MARK);
+  }
+  if (l.kind === 'craft' && (l.craft === 'pompom' || (l.craft === 'yarn' && l.yarn === 'tinsel')) && l.bodyV !== N.BODY_MARK.bodyV) {
     Object.assign(l, N.BODY_MARK);
     // (a ball or a stem that never burnt looks as it did)
-    if (l.craft === 'eyes') note('eyes');
-    else if (l.burn && !l.handle) note(l.craft === 'pompom' ? 'burntBall' : 'burntStem');
+    if (l.burn && !l.handle) note(l.craft === 'pompom' ? 'burntBall' : 'burntStem');
   }
   // a strip or a smear that a hand laid is laid as that hand lays one today. One without a record of a hand (a strip or smear the
   // program put there itself) stays the plain one it is today too. A strip of a moving part is as the maker of those lays it.
