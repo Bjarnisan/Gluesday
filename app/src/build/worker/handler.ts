@@ -38,7 +38,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
     const piece = wire(p), transfer = pieceTransfer(piece);
     let last: WireLast | undefined;
     if (ask) {
-      const worn = ask.worn > 0 ? wornParts(p, { pxPerMm: ask.pxPerMm, chance: ask.worn }) : null;
+      const worn = ask.worn > 0 ? wornParts(p, { pxPerMm: ask.pxPerMm, chance: ask.worn, pressed: ask.pressed }) : null;
       const shade = packMap((worn ?? p).fields, p.width, p.height, ...shadowSize(p.paper, ask.shade.pxPerMm, ask.shade.buildScale));
       last = { shade, ...(worn ? { lift: maxLift(worn.fields) } : {}), worn: worn && { fields: worn.fields, worn: worn.worn, albedo: worn.albedo, soft: worn.soft, version: worn.version, rings: worn.rings === p.rings ? null : packRings(worn.rings) } };
       for (const a of [shade.runs, shade.lift, ...(worn ? [worn.fields, worn.worn, worn.albedo.data, worn.soft.data] : [])]) if (a) transfer.push(a.buffer as ArrayBuffer);

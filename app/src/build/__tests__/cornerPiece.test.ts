@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { cornerPieces, cornerSteps, wornCorners, wornHeight } from '../cornerPiece';
 import { runInSteps } from '../../util/stepRunner';
-import { layerWornChance, wornChance } from '../../model/wornCorners';
+import { packProject, unpackProject } from '../../project/zip';
+import { layerWornChance, pressedCorners, wornChance } from '../../model/wornCorners';
 import { buildKey } from '../builder';
 import { createProject, createShapeLayer } from '../../model/factory';
 import { resolveLook } from '../../model/look';
@@ -82,6 +83,40 @@ describe('worn corners', () => {
     expect(seen.size).toBe(crushed + bent);
   });
 
+  it('a knocked corner of a new piece is pressed blunt: next to no paper is missing, its edge is round and not ragged, and a soft fold stands up behind it', () => {
+    /** How much the edge turns to and fro along the corner, radians, beyond the turn that it has to make. */
+    const ragged = (line: readonly (readonly [number, number])[]): number => {
+      const a = line.slice(1).map(([x, y], i) => Math.atan2(y - line[i][1], x - line[i][0])), d = a.slice(1).map((v, i) => Math.atan2(Math.sin(v - a[i]), Math.cos(v - a[i])));
+      return d.reduce((s, v) => s + Math.abs(v), 0) - Math.abs(d.reduce((s, v) => s + v, 0));
+    };
+    let seen = 0, was = 0;
+    for (let seed = 0; seed < 400; seed++) {
+      const now = wornCorners([rect()], seed, 0.1, 20, true), old = wornCorners([rect()], seed, 0.1, 20);
+      // (the same corners of the same pieces, and bent ones as they were)
+      expect(now?.corners.map((c) => [c.at, c.kind === 'bent'])).toEqual(old?.corners.map((c) => [c.at, c.kind === 'bent']));
+      if (!now || !old) continue;
+      expect(now.corners.filter((c) => c.kind === 'bent')).toEqual(old.corners.filter((c) => c.kind === 'bent'));
+      now.cuts.forEach((cut, i) => {
+        seen++;
+        was += ragged(old.cuts[i].line);
+        expect(ragged(cut.line)).toBeLessThan(0.05);
+        // (the tip is blunt by half a millimetre at the most)
+        const tip = Math.min(...cut.line.map(([x, y]) => Math.hypot(x - cut.at[0], y - cut.at[1])));
+        expect(tip).toBeGreaterThan(0.12);
+        expect(tip).toBeLessThan(0.5);
+      });
+      if (now.cuts.length) expect(area(rect()) - area(now.rings[0])).toBeLessThan(0.5 * now.cuts.length);
+      for (const c of now.corners) if (c.kind === 'press') {
+        const up = (d: number): number => wornHeight(c, c.at[0] + d * c.in[0], c.at[1] + d * c.in[1]);
+        expect(up(0.45 * c.long)).toBeGreaterThan(1.25 * up(0.02));
+        expect(up(0.45 * c.long)).toBeGreaterThan(0.12);
+        expect(up(1.5 * c.long)).toBe(0);
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
+    expect(was / seen).toBeGreaterThan(0.5);
+  });
+
   it('are put into the picture: the outline, the raised paper and the two faces', () => {
     let crush = false, bend = false;
     for (let seed = 0; seed < 300 && !(crush && bend); seed++) {
@@ -152,7 +187,10 @@ describe('a card saved before', () => {
 
   it('keeps its pieces, with no mark and with the older one; a new piece gets the new one', () => {
     const p = project(), l = createShapeLayer(p, 'rect');
-    expect(l.handV).toBe(2);
+    expect(l.handV).toBe(3);
+    expect([pressedCorners(l), pressedCorners({ ...l, handV: 2 })]).toEqual([true, false]);
+    expect(buildKey(p, { ...l, handV: 2 })).not.toBe(buildKey(p, l));
+    for (const handV of [1, 2, 3] as const) expect(unpackProject(packProject({ ...p, layers: [{ ...l, handV }] }, [])).project.layers[0].handV).toBe(handV);
     const chance = (q: typeof l) => layerWornChance(p, q, resolveLook(p, q));
     expect(chance(l)).toBeGreaterThan(0);
     const older = { ...l, handV: 1 as const }, oldest = { ...l, handV: undefined };

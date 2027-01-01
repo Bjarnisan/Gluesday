@@ -32,7 +32,7 @@ import { makerOf } from '../model/maker';
 import { sheetColour } from '../model/pulp';
 import { getStyle } from '../model/styles';
 import { pxPerMm } from '../model/units';
-import { layerWornChance } from '../model/wornCorners';
+import { layerWornChance, pressedCorners } from '../model/wornCorners';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
 import { joinGrain } from './oneGrain';
 import { buildDrawn } from './drawn';
@@ -111,7 +111,7 @@ export function buildKey(project: Project, layer: Layer): string {
   // (project.id: which sheets it was cut from, model/sheetShade.ts)
   // (worn corners: by the hand and the piece's wrinkles; 0 for every piece made before they were)
   const worn = layerWornChance(project, layer, look);
-  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, project.id, ...climb, ...(written ? [written] : []), ...(worn ? [`worn ${worn}`] : [])]);
+  return JSON.stringify([rest, look, buildScaleFor(layer), project.canvas.dpi, project.styleId, light, project.id, ...climb, ...(written ? [written] : []), ...(worn ? [`worn ${worn}${pressedCorners(layer) ? ' pressed' : ''}`] : [])]);
 }
 
 /** The key of the cut alone: the cut reads none of what is put on the pieces afterwards. */
@@ -851,7 +851,7 @@ export class LayerBuilder {
       t2 = nowMs();
       timing.sourcesMs = t2 - t1;
       const group = sources.some((s) => s.look.glue.type === 'tape-corners');
-      const last = straight ? { worn, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, shade: { pxPerMm: canvasPxPerMm, buildScale } } : null;
+      const last = straight ? { worn, pressed: pressedCorners(layer), pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, shade: { pxPerMm: canvasPxPerMm, buildScale } } : null;
       // (letters whose glue goes by the letters beside them are cut together)
       const word = layer.kind === 'text' && !preview && !group && sources.length > 1 && new Set(sources.map((s) => s.key)).size === sources.length;
       const how = JSON.stringify([canvasPxPerMm, last]), signs = word ? sources.map((s) => sourceSign(s, how)) : null, had = signs ? this.letters.get(id) : undefined;
@@ -927,7 +927,7 @@ export class LayerBuilder {
     // a corner now and then crushed or bent (build/cornerPiece.ts): last, so that what lay on the piece before goes with it
     if (worn) {
       const { cornerSteps, withCorners } = await import('./cornerPiece');
-      const steps = cornerSteps(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn });
+      const steps = cornerSteps(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn, pressed: pressedCorners(layer) });
       pieces = pieces.every((p) => corners.has(p)) ? pieces.map((p) => withCorners(p, corners.get(p)!)) : this.inSlices || layer.burn ? await sliced(steps, signal) : finish(steps);
     }
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
