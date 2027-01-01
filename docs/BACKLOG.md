@@ -345,6 +345,7 @@ In order: what makes the finished card look more real, then faults, then ease of
 
 | What is missing | Where | Size | What the owner gets |
 |---|---|---|---|
+| Burn the edges of a folded card | Seen 1 Jan, 08:20 in a photo: all four sides of the front burn, the fold too, so the front stands loose. Asked on the review desk (q-burn-fold): three open sides of both halves, of the front only, or as it is. |
 | Thin paper that crumples like thin paper | Five tries by 1 Jan, none better than today. What is left is a finer simulation of the sheet itself (today’s folds are right, the small ones between them are missing), not a pattern laid over it. Rest it until there is a new idea | large | Crumpled copy paper that is full of small faces. |
 | Clear tape that sticks out over the card’s edge is almost invisible on the table and on the mat (0.15 of what is behind it; seen 1 Jan while looking at the home PDF, which is fine). Real clear tape shows its toothed end, a line along its sides and a glint. New cards only; before and after to the owner. | the tape shader, all three views | small | Clear tape one can see where it leaves the card. |
 | A new blind test (white paper, torn edges, whole cards). Round 2 of the guessing game needs better pictures. Needs this computer and the real photos. | scripts, review page | middle | The list of what still gives our cards away |
