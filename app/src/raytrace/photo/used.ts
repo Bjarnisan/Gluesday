@@ -170,10 +170,10 @@ void worn(vec2 pmm, float w, float pix, inout vec3 c, inout vec2 grad, inout flo
   grad.y += edge * p * 0.05;
   float m = fbm3(pmm * 0.11 + key * 0.13) - 0.5, n = vnoise(pmm * 0.37 + key) - 0.5;
   float blot = (m + 0.45 * n) * (0.35 + 0.65 * w);
-  gloss *= (1.08 - 0.40 * w) * (1.0 + 0.7 * blot) * (1.0 - 0.4 * p) * (1.0 + 0.3 * g1 * open);
-  rough += -0.035 + 0.17 * w - 0.14 * blot + 0.06 * p - 0.06 * g1 * open;
+  gloss *= (1.08 - 0.40 * w) * (1.0 + 0.32 * blot) * (1.0 - 0.4 * p) * (1.0 + 0.3 * g1 * open);
+  rough += -0.035 + 0.17 * w - 0.05 * blot + 0.06 * p - 0.06 * g1 * open;
   c *= 1.0 + 0.085 * blot;
-  grad += (vnoised(pmm / 6.0 + 5.0).yz * 0.6 + vnoised(pmm / 2.3 + 11.0).yz * 0.4) * 0.016 * w * mid;
+  grad += (vnoised(pmm / 6.0 + 5.0).yz * 0.6 + vnoised(pmm / 2.3 + 11.0).yz * 0.4) * 0.006 * w * mid;
   float s = hairMarks(pmm, pix) * (0.4 + 0.6 * w);
   gloss *= 1.0 - 0.3 * s;
   rough += 0.1 * s;
