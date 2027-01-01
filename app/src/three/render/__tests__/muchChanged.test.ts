@@ -165,13 +165,59 @@ describe('3D paper when much of the card changes', () => {
     sameBits(picture(burnt), new Builder().build(make(burnt)));
   }, 60_000);
 
-  it('is for large changes: two pieces or more, or the card itself, and not one piece, another card or another size', () => {
+  it('goes the same way for one thing that changed, but not for another card, another size, or one thing under a hand on the card', () => {
     const edit = (n: number): Project => ({ ...start, layers: start.layers.map((l, i) => (i < n ? { ...l, opacity: 0.9 } : l)) });
-    const goes = (p: Project): boolean => { picture(p); const on = !!r.anew; r.dropAnew(); return on; };
-    expect([goes(start), goes(edit(1)), goes(edit(2))]).toEqual([false, false, true]);
-    expect([goes({ ...start, layers: start.layers.slice(1) }), goes({ ...start, layers: [] })]).toEqual([false, true]);
-    expect(goes({ ...start, background: { ...start.background, edge: 'torn' } })).toBe(true);
-    expect([goes({ ...burnt, id: 'another' }), goes({ ...burnt, canvas: { ...burnt.canvas } })]).toEqual([false, false]);
+    const goes = (p: Project): string => { picture(p); const on = r.anew ? (r.anew.one ? 'one' : 'much') : 'no'; r.dropAnew(); return on; };
+    expect([goes(start), goes(edit(1)), goes(edit(2))]).toEqual(['no', 'one', 'much']);
+    expect([goes({ ...start, layers: start.layers.slice(1) }), goes({ ...start, layers: [] })]).toEqual(['one', 'much']);
+    expect(goes({ ...start, background: { ...start.background, edge: 'torn' } })).toBe('much');
+    expect([goes({ ...burnt, id: 'another' }), goes({ ...burnt, canvas: { ...burnt.canvas } })]).toEqual(['no', 'no']);
+    state.holding = true;
+    expect(goes(edit(1))).toBe('no');
+  });
+
+  it('one thing that goes on changing is seen on the way: each that was begun is finished and shown, and the last one comes', async () => {
+    const made = [0, 1, 2, 3, 4].map((o): Project => ({ ...start, layers: start.layers.map((l, i) => (i ? l : { ...l, transform: { ...l.transform, x: l.transform.x + o } })) })), seen = (n: number): Project => made[n];
+    const now = (): number => r.scene.raw.project.layers[0].transform.x - start.layers[0].transform.x;
+    picture(seen(1));
+    const { anew } = r;
+    expect([look(make(seen(2))), look(make(seen(3)))]).toEqual([whole, whole]);
+    expect(r.anew, 'not begun anew').toBe(anew);
+    await built();
+    const first = picture(seen(3));
+    expect(now()).toBe(1);
+    sameBits(first, new Builder().build(make(seen(1))));
+    // (the next picture, which was asked for, begins the last)
+    picture(seen(3));
+    await built();
+    sameBits(picture(seen(3)), new Builder().build(make(seen(3))));
+    expect([now(), r.anew]).toEqual([3, null]);
+    // taken back on the way: what was there stays, and nothing else is shown
+    const there = r.scene.built;
+    picture(seen(4));
+    expect([picture(seen(3)), r.anew]).toEqual([there, null]);
+  }, 60_000);
+
+  it('a hand that takes hold while one thing is on its way goes on from that, finished', () => {
+    const other = { ...start, layers: start.layers.map((l, i) => (i ? l : { ...l, transform: { ...l.transform, x: l.transform.x + 7 } })) }, moved = { ...other, layers: other.layers.map((l, i) => (i ? { ...l, transform: { ...l.transform, x: l.transform.x + 2 } } : l)) };
+    picture(other);
+    state.holding = true;
+    // (pressed, and nothing moved yet: it goes on behind)
+    expect(picture(other)).toBe(whole);
+    const input = make(moved);
+    expect(r.shownFor(input)).toBe(input);
+    expect([r.anew, r.scene.raw.project]).toEqual([null, other]);
+    sameBits(r.scene.built, new Builder().build(make(other)));
+  }, 60_000);
+
+  it('does not wait long for a piece that is being cut again and again', () => {
+    const edit = (o: number): Project => ({ ...start, layers: start.layers.map((l, i) => (i ? l : { ...l, opacity: o })) });
+    state.building = true;
+    picture(edit(0.9));
+    expect(r.anew.job).toBeNull();
+    for (let n = 0; n < 3; n++) picture(edit(0.8 - n / 10));
+    expect(r.anew.job, 'a quarter of a second is over').not.toBeNull();
+    r.dropAnew();
   });
 
   it('is in the very next picture when it is quick', () => {

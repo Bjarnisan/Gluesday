@@ -231,17 +231,26 @@ export function soften(a: Float32Array, support: Grid, mm: number): void {
   for (let i = 0; i < a.length; i++) a[i] = c[i] > 1e-4 ? Math.max(0, a[i] / c[i]) : 0;
 }
 
-/** The part of `g` under a box, with NONE wherever `covers` says there is no paper. */
-export function supportUnder(g: Grid, x0: number, y0: number, x1: number, y1: number, covers: (x: number, y: number) => boolean): Grid {
+/** The cells of `g` that lie under a box: the first, and how many. */
+function cellsUnder(g: Grid, x0: number, y0: number, x1: number, y1: number): { i0: number; j0: number; w: number; h: number } {
   const i0 = Math.max(0, Math.floor((x0 - g.x0) / g.cell) - 1);
   const j0 = Math.max(0, Math.floor((y0 - g.y0) / g.cell) - 1);
   const i1 = Math.min(g.w - 1, Math.ceil((x1 - g.x0) / g.cell) + 1);
   const j1 = Math.min(g.h - 1, Math.ceil((y1 - g.y0) / g.cell) + 1);
-  const w = Math.max(2, i1 - i0 + 1);
-  const h = Math.max(2, j1 - j0 + 1);
+  return { i0, j0, w: Math.max(2, i1 - i0 + 1), h: Math.max(2, j1 - j0 + 1) };
+}
+/** Which of them `covers` says there is paper over: 1, else 0. */
+export function coveredCells(g: Grid, x0: number, y0: number, x1: number, y1: number, covers: (x: number, y: number) => boolean): Uint8Array {
+  const { i0, j0, w, h } = cellsUnder(g, x0, y0, x1, y1), out = new Uint8Array(w * h), left = g.x0 + i0 * g.cell, low = g.y0 + j0 * g.cell;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (covers(left + i * g.cell, low + j * g.cell)) out[j * w + i] = 1;
+  return out;
+}
+/** The part of `g` under a box, with NONE wherever `covers` says there is no paper (asked, or as coveredCells gave it). */
+export function supportUnder(g: Grid, x0: number, y0: number, x1: number, y1: number, covers: ((x: number, y: number) => boolean) | Uint8Array): Grid {
+  const { i0, j0, w, h } = cellsUnder(g, x0, y0, x1, y1), there = typeof covers === 'function' ? coveredCells(g, x0, y0, x1, y1, covers) : covers;
   const out: Grid = { x0: g.x0 + i0 * g.cell, y0: g.y0 + j0 * g.cell, w, h, cell: g.cell, z: new Float32Array(w * h).fill(NONE) };
   for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) if (covers(out.x0 + i * g.cell, out.y0 + j * g.cell)) out.z[j * w + i] = g.z[Math.min(g.h - 1, j0 + j) * g.w + Math.min(g.w - 1, i0 + i)];
+    for (let i = 0; i < w; i++) if (there[j * w + i]) out.z[j * w + i] = g.z[Math.min(g.h - 1, j0 + j) * g.w + Math.min(g.w - 1, i0 + i)];
   return out;
 }
 

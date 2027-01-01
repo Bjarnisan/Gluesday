@@ -57,7 +57,7 @@ import { creaseHeights, type CreaseHeights } from '../../crumple/heights';
 import { foldShadows, ridgesOf } from '../foldShadows';
 import { paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import { KeptFew } from './keptFew';
-import { bendRadiusMm, CELL_MM, clearOf, covered, type Covered, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, supportUnder, type Grid } from './heightfield';
+import { bendRadiusMm, CELL_MM, clearOf, covered, type Covered, drapeSteps, GAP_MM, makeGrid, runOut, sampleGrid, smoothed, soften, stamp, coveredCells, supportUnder, type Grid } from './heightfield';
 import { askHotGlue, dropHotGlue, glueSolidsSteps, hotGlueNear, isSolidGlue, raiseGround, type GlueSite } from './glue';
 import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
@@ -66,7 +66,7 @@ import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { pressPoms } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
-import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
+import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, marksOver, thinSteps, type Curl, type PlanKept } from './burntSheet';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
 import type { Beside, Hole, Kept, Lies, PhotoShape, Tear } from './photo';
@@ -442,6 +442,23 @@ interface Cached<T> {
   value: T;
   /** What the value is known by (meshVersion): of the key it was made for, kept while what is made anew is the same to the bit. */
   version?: string;
+  /** Besides the key, where that only says which sheets lie near: all else that is in it, and the very ground the sheet was laid on (groundName). */
+  rest?: string;
+  on?: string;
+  /** Which cells of the ground it covers, as supportUnder asked them. */
+  cover?: Uint8Array;
+}
+
+/** What a sheet was laid on, in two numbers of 32 bits. */
+function groundName(z: Float32Array): string {
+  const u = new Uint32Array(z.buffer, z.byteOffset, z.length);
+  let a = 2166136261, b = 0x9e3779b9;
+  for (let i = 0; i < u.length; i++) {
+    a = Math.imul(a ^ u[i], 16777619);
+    a ^= a >>> 15;
+    b = Math.imul((b << 13 | b >>> 19) ^ u[i], 0x85ebca6b);
+  }
+  return `${u.length} ${a >>> 0} ${b >>> 0}`;
 }
 
 /** The same to the bit: numbers and their arrays as stored, what holds them part by part. A function is never the same. */
@@ -536,6 +553,8 @@ export class SceneBuilder {
   private tris = new Map<string, Cached<Tri2D | null>>();
   /** For each top of a mesh: where it covers the ground (heightfield.ts stamp). It goes with the top. */
   private covered = new WeakMap<Grid, Covered>();
+  /** How the burnt pieces were cut up near the fire, by sheet (burntSheet.ts CutPlan). */
+  private plans = new Map<string, PlanKept & { of: string }>();
   private meshes = new Map<string, Cached<{ mesh: Mesh3D; top: Grid | null; pads?: Solid3D['mesh'] | null }>>();
   /** What the last build did (tests, status). */
   stats = { meshed: 0, triangulated: 0, ms: 0 };
@@ -804,10 +823,17 @@ export class SceneBuilder {
           const raise = spec.kind === 'paper' ? rl.elevationMm + (piece?.elevationMm ?? 0) : 0;
           const hairs = piece && (piece.look.cut.tool === 'torn' || spec.ripped) && spec.kind === 'paper' && !photo && fringeOf(piece.paper.id) ? edgeFibresStrength(project.finish) : 0;
           const land = landOf(box);
-          const key = [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...under, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...land.special, ...(spec.out ? ['out'] : []), ...(spec.rims ? ['rims'] : []), ...(this.dented ? [this.dented.key] : []), ...(swell?.on(rl.layer.id) ? [swell.key] : [])].join('|');
+          const named = (...near: string[]): string => [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...near, ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...land.special, ...(spec.out ? ['out'] : []), ...(spec.rims ? ['rims'] : []), ...(this.dented ? [this.dented.key] : []), ...(swell?.on(rl.layer.id) ? [swell.key] : [])].join('|');
+          const key = named(...under);
           let hit = this.meshes.get(spec.id);
+          // (something near it is another, which mostly changes nothing under this very sheet: then it lies as it lay. In a photo a sheet asks the others for more)
+          const anew = !photo && (!hit || hit.key !== key), rest = anew ? named() : undefined, cover = anew ? (hit?.rest === rest && hit?.cover) || coverUnder(land.ground, box, spec) : undefined;
+          const support = cover && supportUnder(land.ground, box.x0, box.y0, box.x1, box.y1, cover);
+          // (long fibres sink down beside the sheet, pads stand on what is under it, covered or not)
+          const on = support && `${groundName(support.z)} ${hairs || raise >= RAISED_MM ? groundName(supportUnder(land.ground, box.x0 - FRINGE_MM, box.y0 - FRINGE_MM, box.x1 + FRINGE_MM, box.y1 + FRINGE_MM, () => true).z) : ''}`;
+          if (hit && support && hit.rest === rest && hit.on === on) this.meshes.set(spec.id, (hit = { ...hit, key, version: hit.version ?? String(hashSeed(hit.key)) }));
           if (!hit || hit.key !== key) {
-            const made = yield* this.layDown(spec, raise, land, box, !!crease?.creased(rl.layer), hairs, spec.decal ? null : swell?.on(rl.layer.id));
+            const made = yield* this.layDown(spec, raise, land, box, !!crease?.creased(rl.layer), hairs, spec.decal ? null : swell?.on(rl.layer.id), support);
             // (cut out with a flame: every side of it is char, or the core would show as a pale line all round)
             // (and a hole's sides are char, not the colour of the sheet's core)
             const hole = made && piece?.byFire ? byHole(piece, F) : null, whole = !photo && !!piece?.look.cut.eaten;
@@ -815,7 +841,7 @@ export class SceneBuilder {
             const value = made ?? { mesh: EMPTY_MESH, top: null }, was = hit;
             // (laid down anew because something changed near it, and the same to the bit: the very same mesh, top and name, so that what is
             // worked out from them (thinned, the cover of its top, what lies on it) is found again. The new key, that it is not laid down again)
-            hit = was && sameBits(was.value, value) ? { key, value: was.value, version: was.version ?? String(hashSeed(was.key)) } : { key, value };
+            hit = was && sameBits(was.value, value) ? { key, value: was.value, version: was.version ?? String(hashSeed(was.key)), rest, on, cover } : { key, value, rest, on, cover };
             this.meshes.set(spec.id, hit);
           }
           const { mesh, top } = hit.value;
@@ -869,7 +895,7 @@ export class SceneBuilder {
     }
     if (solids.some((s) => s.pom && !s.stem)) pressPoms(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i])));
     for (const s of solids) topMm = Math.max(topMm, highest(s.mesh.position));
-    for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
+    for (const map of [this.tris, this.meshes, this.plans] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 
     const behind = this.holes.length ? yield* this.behind(input, ppm, W, H, bow, used) : [];
     sheets.push(...behind);
@@ -918,7 +944,10 @@ export class SceneBuilder {
       const card = s.kind === 'card', key = `edge ${s.meshVersion}`, on = card ? [...gluedOn({ sheets, solids })] : [], mesh = s.mesh;
       let made: Curl | null = null;
       const lift: Curl = { key, at: (x, y) => (made ??= edgeLift(edge, boxOf(mesh), card ? RIM_LIFT.card : RIM_LIFT.piece, key, on)).at(x, y) };
-      s.mesh = yield* this.inParts(thinSteps(s.mesh, edge, s.material.thicknessMm, lift, BENT_MM));
+      // (what fire did to a piece is in the piece: the same one, in the same place, burns the same)
+      let plan = s.piece ? this.plans.get(s.id) : undefined;
+      if (s.piece && plan?.of !== s.materialVersion) this.plans.set(s.id, (plan = { of: s.materialVersion }));
+      s.mesh = yield* this.inParts(thinSteps(s.mesh, edge, s.material.thicknessMm, lift, BENT_MM, 0, plan));
       if (card) for (const f of sheets) if (f.kind === 'film' && f.mesh.index.length) f.mesh = yield* this.inParts(thinSteps(f.mesh, edge, 0, lift, BENT_MM));
       s.meshVersion += `~${hashSeed(lift.key)}`;
       // (the shadow maps end at topMm: what stands above it casts nothing)
@@ -1189,13 +1218,13 @@ export class SceneBuilder {
     return false;
   }
 
-  private *layDown(spec: SheetSpec, raise: number, { ground, z: bare }: Land, box: { x0: number; y0: number; x1: number; y1: number }, creased = false, hairs = 0, swelling: ((x: number, y: number) => number) | null = null): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
+  private *layDown(spec: SheetSpec, raise: number, { ground, z: bare }: Land, box: { x0: number; y0: number; x1: number; y1: number }, creased = false, hairs = 0, swelling: ((x: number, y: number) => number) | null = null, known?: Grid): Generator<void, { mesh: Mesh3D; top: Grid; pads: Solid3D['mesh'] | null } | null> {
     const tri = yield* this.triFor(spec);
     if (!tri) return null;
     yield* this.pause();
     this.stats.meshed++;
     const F = spec.frame;
-    const support = supportUnder(ground, box.x0, box.y0, box.x1, box.y1, coverOf(spec, ground.cell + (spec.over ?? 0)));
+    const support = known ?? supportOf(ground, box, spec);
     // (a letter that lies quite beside the card, on nothing: on the table)
     if ((this.rim || spec.out) && (!spec.out || support.z.some((v) => v > 0))) {
       // (beyond its edge the card goes on, for what lies on it: paper does not fold down there)
@@ -1861,6 +1890,12 @@ function onCard(xy: ArrayLike<number>, F: Frame): Float32Array {
   return out;
 }
 
+/** The ground under a sheet. */
+const supportOf = (g: Grid, b: { x0: number; y0: number; x1: number; y1: number }, s: SheetSpec): Grid => supportUnder(g, b.x0, b.y0, b.x1, b.y1, coverOf(s, g.cell + (s.over ?? 0)));
+/** Its cells, for the next time. */
+const coverUnder = (g: Grid, b: { x0: number; y0: number; x1: number; y1: number }, s: SheetSpec): Uint8Array => coveredCells(g, b.x0, b.y0, b.x1, b.y1, coverOf(s, g.cell + (s.over ?? 0)));
+/** No fibre that stands out of a tear reaches further (fringe.ts), mm. */
+const FRINGE_MM = 6;
 function coverOf(s: SheetSpec, grow: number): (X: number, Y: number) => boolean {
   return (X, Y) => {
     const [u, v] = toSheet(s.frame, X, Y);
