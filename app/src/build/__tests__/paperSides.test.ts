@@ -99,10 +99,13 @@ describe('every view', () => {
     shows(m.piece, RED, getPaperType('foil').backColor, m.door);
   }, 60000);
   it('is coloured inside too when a card of plain coloured paper is folded, and pale inside glitter card', () => {
-    const inside = (type: PaperTypeId): RGB => { const p = createProject(); return pageContent(foldCard({ ...p, background: { ...p.background, color: GREEN, paper: { ...p.background.paper, type, tint: null } } }, 'side'), 'inside-right').face.color; };
+    const inside = (type: PaperTypeId, old = false): RGB => { const p = createProject(); if (old) delete p.backedAs; return pageContent(foldCard({ ...p, background: { ...p.background, color: GREEN, paper: { ...p.background.paper, type, tint: null } } }, 'side'), 'inside-right').face.color; };
     expect(inside('cardstock')).toBe(GREEN);
     expect(inside('construction')).toBe(GREEN);
-    expect(inside('glitter')).toBe(getPaperType('glitter').baseColor);
+    expect(inside('glitter')).toBe(getPaperType('glitter').backColor);
+    // (a card from before Project.backedAs keeps what it had)
+    expect(inside('glitter', true)).toBe(getPaperType('glitter').baseColor);
+    expect(inside('construction', true)).toBe(GREEN);
   });
   it('cuts the back of a door from a bare sheet: nothing on it, nothing that happened to the card', () => {
     const p = createProject(), q = bareSheet({ ...p, burn: {} as never, peels: [] }, 'kraft', '#ab8150');

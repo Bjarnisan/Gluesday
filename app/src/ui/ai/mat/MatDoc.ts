@@ -99,6 +99,7 @@ interface Step {
   session: SessionSnap | null;
   /** The kept items (shared: an item's mask is never changed once kept). */
   items: Uint8Array[];
+  home: number | null;
 }
 
 const MAX_UNDO = 60;
@@ -122,6 +123,11 @@ export class MatDoc {
    * selection. Working-res masks, never changed once kept (undo steps share them).
    */
   items: Uint8Array[] = [];
+  /**
+   * Where the current selection belongs among the items: it is a kept one that was taken up again to be changed, and it goes back between the
+   * others there (0 = underneath them all). null = a new one: on top.
+   */
+  home: number | null = null;
   /** True once the user changed anything. */
   edited = false;
   /** Set when the initial mask came from the image's own transparency. */
@@ -235,35 +241,48 @@ export class MatDoc {
   // Items (several pieces from one photo)
   // -------------------------------------------------------------------------
 
-  /** Keeps the current selection as an item and starts the next one empty. One undo step. */
+  /** The items with the current selection among them, in its place; without one, the items. */
+  private withSelection(mask: Uint8Array): Uint8Array[] {
+    if (this.isEmpty()) return this.items;
+    const at = this.home ?? this.items.length;
+    return [...this.items.slice(0, at), mask, ...this.items.slice(at)];
+  }
+
+  /** Keeps the current selection as an item (one that was taken up again: in its old place) and starts the next one empty. One undo step. */
   keepItem(): boolean {
     if (this.isEmpty()) return false;
     this.checkpoint('Keep item');
     this.session = null;
-    this.items = [...this.items, this.mask.data.slice()];
+    this.items = this.withSelection(this.mask.data.slice());
+    this.home = null;
     this.mask.data.fill(0);
     this.changed('all');
     return true;
   }
 
-  /** Item i becomes the selection to change; what was selected (if anything) is kept as an item in its place. */
+  /** Item i becomes the selection to change; what was selected (if anything) is kept as an item where it belongs. */
   editItem(i: number): void {
     const it = this.items[i];
     if (!it) return;
     this.checkpoint('Change item');
     this.session = null;
-    const items = this.items.slice();
-    if (this.isEmpty()) items.splice(i, 1);
-    else items[i] = this.mask.data.slice();
-    this.items = items;
+    const all = this.withSelection(this.mask.data.slice());
+    this.home = all.indexOf(it);
+    this.items = all.filter((x) => x !== it);
     this.mask.data.set(it);
     this.changed('all');
+  }
+
+  /** The number of item i among all pieces, from underneath, 1 the first: a piece that is being changed keeps its number free. */
+  numberOf(i: number): number {
+    return i + 1 + (this.home !== null && i >= this.home && !this.isEmpty() ? 1 : 0);
   }
 
   removeItem(i: number): void {
     if (!this.items[i]) return;
     this.checkpoint('Remove item');
     this.items = this.items.filter((_, j) => j !== i);
+    if (this.home !== null && i < this.home) this.home--;
     this.changed('all');
   }
 
@@ -275,12 +294,17 @@ export class MatDoc {
     const items = this.items.filter((_, j) => j !== from);
     items.splice(to, 0, it);
     this.items = items;
+    // (the piece that is being changed stays between the same two; one that was moved past it is past it)
+    if (this.home !== null) {
+      const gap = this.home - (from < this.home ? 1 : 0);
+      this.home = to < gap || (to === gap && to < from) ? gap + 1 : gap;
+    }
     this.changed('all');
   }
 
-  /** What "Cut out" makes: the kept items, then the current selection when there is one. */
+  /** What "Cut out" makes, from underneath to on top: the kept items and the current selection when there is one. */
   pieces(): Uint8Array[] {
-    return this.isEmpty() ? this.items : [...this.items, this.mask.data];
+    return this.withSelection(this.mask.data);
   }
 
   // -------------------------------------------------------------------------
@@ -312,6 +336,7 @@ export class MatDoc {
       mask: pack(this.mask.data),
       session: s ? { mode: s.mode, base: pack(s.base), points: s.points.map((p) => ({ ...p })), box: s.box ? [...s.box] : null, text: s.text } : null,
       items: this.items,
+      home: this.home,
     };
   }
 
@@ -320,6 +345,7 @@ export class MatDoc {
     const s = step.session;
     this.session = s ? { mode: s.mode, base: unpack(s.base).slice(), points: s.points, box: s.box, text: s.text, candidates: [], scores: [], chosen: 0 } : null;
     this.items = step.items;
+    this.home = step.home;
     this.changed('all');
   }
 

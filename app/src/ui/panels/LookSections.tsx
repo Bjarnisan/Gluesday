@@ -21,11 +21,13 @@ import { getStyle } from '../../model/styles';
 import { defaultPressing } from '../../glue/contact';
 import { formatSkill, skillName, SKILL_END_NAMES, SKILL_LADDER, SKILL_WORDS } from '../../model/skill';
 import { Button, ChoiceChips, ColorSwatch, Select, Slider } from '../kit';
+import { useAnew } from '../kit/anew';
 import { ovrLabel, Section, Stops } from './controls';
 import { customNowStatus, defaultValueName, followAgainStatus, isNoopPick, type FollowChoice } from './defaultsText';
 import { FollowRow } from './FollowRow';
 import { Setting } from '../level/Setting';
 import { PinchRow } from './PinchRow';
+import { useWho } from './who';
 import { editLayers, effectiveLook, recutLayers, resetLook, setLook } from './layerOps';
 import { isPhotoPaper } from '../../build/printBorder';
 import { glueSwatch, paperSwatch, sheetSwatch } from './swatches';
@@ -169,7 +171,7 @@ export function chooseFollow(ids: ID[], field: PieceDefaultField, current: Follo
 }
 
 function useSection<S extends 'cut' | 'paper' | 'glue'>(props: Props, section: S) {
-  const ids = props.layers.map((l) => l.id);
+  const ids = useWho(props.layers);
   const ovr = (f: string) => props.layers.some((l) => isOverridden(l, section, f));
   const any = props.layers.some((l) => l.look[section] && Object.keys(l.look[section]!).length > 0);
   const mixed = mixedFields(props.project, props.layers, section);
@@ -183,8 +185,8 @@ export function CutSection(props: Props) {
   const { project, layers } = props;
   const look = effectiveLook(project, layers[0]).cut;
   const { ids, ovr, any, mixed, fmt } = useSection(props, 'cut');
-  const set = (patch: Partial<CutParams>, key?: string) => setLook(ids, 'cut', patch, key);
-  const reset = (f: keyof CutParams) => () => setLook(ids, 'cut', { [f]: undefined } as Partial<CutParams>);
+  const set = (patch: Partial<CutParams>, key?: string) => setLook(ids(), 'cut', patch, key);
+  const reset = (f: keyof CutParams) => () => setLook(ids(), 'cut', { [f]: undefined } as Partial<CutParams>);
   const L = (text: string, f: keyof CutParams) => ovrLabel(text, ovr(f), reset(f));
   const tool = getCutTool(look.tool);
   const skillState = followState(project, layers, 'cut', 'skill');
@@ -196,7 +198,7 @@ export function CutSection(props: Props) {
   const shapesOnly = layers.every((l) => l.kind === 'shape');
   // order: measured impact x how often it is used; conditional controls sit under their parent
   return (
-    <Section title="Cut" id="cut" level="simple" collapsible onReset={() => resetLook(ids, 'cut')} canReset={any} className="pp-cut">
+    <Section title="Cut" id="cut" level="simple" collapsible onReset={() => resetLook(ids(), 'cut')} canReset={any} className="pp-cut">
       {isImage && (
         <>
           <Setting level="simple" changed={ovr('marginMm')}>
@@ -249,14 +251,14 @@ export function CutSection(props: Props) {
         field="skill"
         state={skillState}
         valueName={mixed('skill') ? null : skillName(look.skill)}
-        onChoose={(c) => chooseFollow(ids, 'skill', skillState, c)}
+        onChoose={(c) => chooseFollow(ids(), 'skill', skillState, c)}
         onOpenStyleTab={openStyleTab}
       />
       {/* (always the same element: a touch that makes the piece custom must not remount the slider under the pointer) */}
       <div className={skillState === 'follow' ? 'pp-follow-on' : undefined}>
         <Slider
           label="Skill"
-          fx="skill"
+          fx={mixed('tool') ? 'skill' : look.tool === 'torn' ? 'skillTearing' : look.tool === 'folded' ? 'skillFolding' : 'skill'}
           value={look.skill}
           min={0}
           max={1}
@@ -302,7 +304,7 @@ export function CutSection(props: Props) {
       )}
       <Setting level="more">
         <div className="pp-actions">
-          <Button icon="refresh" onClick={() => recutLayers(ids)} title="Cut it again: same settings, a new random wobble">
+          <Button icon="refresh" onClick={() => recutLayers(ids())} title="Cut it again: same settings, a new random wobble">
             New wobble
           </Button>
         </div>
@@ -311,14 +313,17 @@ export function CutSection(props: Props) {
   );
 }
 
+/** The creases of the piece the panel is about now (the section around it may have been drawn for one that looks the same). */
+const PiecePinch = ({ id }: { id: ID }) => <PinchRow target={useAnew() || id} />;
+
 const borderText = (v: number): string => (v > 0 ? `${v} mm` : 'None');
 
 export function PaperSection(props: Props) {
   const { project, layers } = props;
   const look = effectiveLook(project, layers[0]).paper;
   const { ids, ovr, any, mixed, fmt } = useSection(props, 'paper');
-  const set = (patch: Partial<PaperParams>, key?: string) => setLook(ids, 'paper', patch, key);
-  const reset = (f: keyof PaperParams) => () => setLook(ids, 'paper', { [f]: undefined } as Partial<PaperParams>);
+  const set = (patch: Partial<PaperParams>, key?: string) => setLook(ids(), 'paper', patch, key);
+  const reset = (f: keyof PaperParams) => () => setLook(ids(), 'paper', { [f]: undefined } as Partial<PaperParams>);
   const L = (text: string, f: keyof PaperParams) => ovrLabel(text, ovr(f), reset(f));
   const pt = getPaperType(look.type);
   /** A pointer is on the Dot size slider (a drag or a click): without one the change came from a key (see dotLpiForPitch). */
@@ -332,7 +337,7 @@ export function PaperSection(props: Props) {
   // and the paper's own colour under a photo, are one chip away: the style and the paper already chose them to match
   // order: measured impact x how often it is used; Dot size sits under Print, which switches it on
   return (
-    <Section title="Paper" id="paper" level="simple" collapsible onReset={() => resetLook(ids, 'paper')} canReset={any} className="pp-paper">
+    <Section title="Paper" id="paper" level="simple" collapsible onReset={() => resetLook(ids(), 'paper')} canReset={any} className="pp-paper">
       <Setting level="more" changed={ovr('printMode')}>
       <Select<PrintModeId>
         label={L(mixed('printMode') ? 'Print (mixed)' : 'Print', 'printMode')}
@@ -389,7 +394,7 @@ export function PaperSection(props: Props) {
           ...sheetsOf(project).map((h) => ({ value: `sheet:${h.id}`, label: sheetLabel(h).replace('Handmade', 'Own'), swatch: sheetSwatch(h), hint: `${sheetLabel(h)} paper: ${HANDMADE_PAPER.description}` })),
         ]}
         // (already on watercolour paper: it keeps its surface)
-        onChange={(v) => (v === 'watercolor' && !mixed('type') && !look.sheet && isWatercolour(look.type) ? undefined : v.startsWith('sheet:') ? cutFrom(v.slice(6), ids) : set({ type: v as PaperTypeId, ...(layers.some((l) => l.look.paper?.sheetId) ? UNDRESS : {}) }))}
+        onChange={(v) => (v === 'watercolor' && !mixed('type') && !look.sheet && isWatercolour(look.type) ? undefined : v.startsWith('sheet:') ? cutFrom(v.slice(6), ids()) : set({ type: v as PaperTypeId, ...(layers.some((l) => l.look.paper?.sheetId) ? UNDRESS : {}) }))}
       />
       <p className="pp-desc">{mixed('type') ? 'The selected pieces are on different papers: pick one for all of them.' : pt.description}</p>
       {!mixed('type') && !look.sheet && isWatercolour(look.type) && <WatercolourSurface value={look.type} onChange={(type) => set({ type })} />}
@@ -409,7 +414,7 @@ export function PaperSection(props: Props) {
       {/* (on the print itself, not the paper's look: build/printBorder.ts) */}
       {!mixed('type') && isPhotoPaper(look.type) && layers.every((l) => l.kind === 'image') && (
         <Setting level="more">
-        <Slider label="White border" fx="margin" value={(layers[0] as ImageLayer).printBorderMm ?? 0} min={0} max={6} step={0.5} ends={['None', 'Wide']} format={borderText} hint="The white edge a photo shop leaves round a print: cut the piece to another shape and the border is cut with it" onChange={(v) => editLayers(ids, (l) => void (v > 0 ? ((l as ImageLayer).printBorderMm = v) : delete (l as ImageLayer).printBorderMm), 'White border', 'print-border')} />
+        <Slider label="White border" fx="margin" value={(layers[0] as ImageLayer).printBorderMm ?? 0} min={0} max={6} step={0.5} ends={['None', 'Wide']} format={borderText} hint="The white edge a photo shop leaves round a print: cut the piece to another shape and the border is cut with it" onChange={(v) => editLayers(ids(), (l) => void (v > 0 ? ((l as ImageLayer).printBorderMm = v) : delete (l as ImageLayer).printBorderMm), 'White border', 'print-border')} />
         </Setting>
       )}
       <Setting level="more" changed={ovr('aging')}>
@@ -418,7 +423,7 @@ export function PaperSection(props: Props) {
       <Setting level="more" changed={ovr('wrinkle')}>
       <Slider label={L('Wrinkles', 'wrinkle')} fx="wrinkles" value={look.wrinkle} min={0} max={1} step={0.01} ends={['Flat', 'Crumpled']} {...fmt('wrinkle', pct, pctText)} hint="Crumples and handling creases" onChange={(v) => set({ wrinkle: v, folds: 1 }, 'wrinkle')} />
         {/* (on one piece of paper: cut-outs, pictures and lettering; handwriting is ink) */}
-        {layers.length === 1 && (layers[0].kind === 'image' || layers[0].kind === 'shape' || (layers[0].kind === 'text' && !layers[0].written)) && <PinchRow target={layers[0].id} />}
+        {layers.length === 1 && (layers[0].kind === 'image' || layers[0].kind === 'shape' || (layers[0].kind === 'text' && !layers[0].written)) && <PiecePinch id={layers[0].id} />}
       </Setting>
     </Section>
   );
@@ -446,8 +451,8 @@ export function GlueSection(props: Props) {
   const look = full.glue;
   const { skill: cutSkill } = full.cut; // ladder value, only to show the maker's default pressing
   const { ids, ovr, any, mixed, fmt } = useSection(props, 'glue');
-  const set = (patch: Partial<GlueParams>, key?: string) => setLook(ids, 'glue', patch, key);
-  const reset = (f: keyof GlueParams) => () => setLook(ids, 'glue', { [f]: undefined } as Partial<GlueParams>);
+  const set = (patch: Partial<GlueParams>, key?: string) => setLook(ids(), 'glue', patch, key);
+  const reset = (f: keyof GlueParams) => () => setLook(ids(), 'glue', { [f]: undefined } as Partial<GlueParams>);
   const L = (text: string, f: keyof GlueParams) => ovrLabel(text, ovr(f), reset(f));
   const loose = look.type === 'none';
   const sewn = look.type === 'stitched';
@@ -462,7 +467,7 @@ export function GlueSection(props: Props) {
   const keep = shapesOnly && (glueState !== 'follow' || ovr('type'));
   // order: "Stuck down with" first (it switches the sliders below on and off), then measured impact (plan 1.4)
   return (
-    <Section title="Glue" id="glue" level="simple" collapsible defaultCollapsed={flat} onReset={() => resetLook(ids, 'glue')} canReset={any} className="pp-glue">
+    <Section title="Glue" id="glue" level="simple" collapsible defaultCollapsed={flat} onReset={() => resetLook(ids(), 'glue')} canReset={any} className="pp-glue">
       {/* the label has no round reset mark: the Follow default / Custom chips below say whether it is the piece's own */}
       <Setting level={gl} changed={ovr('type')} keepWhen={keep}>
       <div className="pp-sub">Stuck down with</div>
@@ -470,7 +475,7 @@ export function GlueSection(props: Props) {
         field="glueType"
         state={glueState}
         valueName={mixed('type') ? null : defaultValueName('glueType', look.type)}
-        onChoose={(c) => chooseFollow(ids, 'glueType', glueState, c)}
+        onChoose={(c) => chooseFollow(ids(), 'glueType', glueState, c)}
         onOpenStyleTab={openStyleTab}
       />
       <div className={glueState === 'follow' ? 'pp-follow-on' : undefined}>

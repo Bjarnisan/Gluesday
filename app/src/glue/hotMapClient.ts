@@ -5,9 +5,11 @@
 // and the views paint as they did.
 import type { LaidGlue } from '../three/scene3d/glueField';
 import type { HandedMap, MapWork } from './strokes';
+import type { HotStringPath } from './hotStringMap';
+import type { ThreadWork } from './strings/pieces';
 import { hotArrived } from './hotSim/cache';
 
-interface Job { slot: string; key: string; family: string; work: MapWork; done?: () => void }
+interface Job { slot: string; key: string; family: string; work: MapWork | ThreadWork; done?: (made?: unknown) => void }
 let worker: Worker | null = null, broken = false, nextId = 1, running: { id: number; job: Job } | null = null;
 /** Waiting to be sent, by slot: views first, then what only makes ready (warm). */
 const queue = new Map<string, Job>(), ready: Job[] = [];
@@ -16,8 +18,11 @@ const wanted = new Map<string, Job>(), come = new Map<string, { job: Job; map: H
 const failed = new Set<string>(), KEPT = 8;
 let waiters: (() => void)[] = [];
 
+/** So much has come that nobody has taken yet: no more is painted until some of it is (a card with sixty lines of glue asks for all at once). */
+const full = (): boolean => come.size >= KEPT;
+
 function settleWaiters(): void {
-  if (running || queue.size) return;
+  if (running || (queue.size && !full())) return;
   const w = waiters;
   waiters = [];
   for (const f of w) f();
@@ -53,9 +58,8 @@ function start(): Worker | null {
         if (asked) wanted.delete(job.slot);
       } else if (asked && e.data.map) {
         come.delete(job.slot); come.set(job.slot, { job, map: e.data.map });
-        if (come.size > KEPT) come.delete(come.keys().next().value!);
       }
-      job.done?.();
+      job.done?.(e.data.map);
       pump();
       settleWaiters();
       if (asked) hotArrived();
@@ -66,7 +70,7 @@ function start(): Worker | null {
 
 function pump(): void {
   if (running || !worker) return;
-  const next = queue.values().next().value ?? ready.shift();
+  const next = (full() ? undefined : queue.values().next().value) ?? ready.shift();
   if (!next) return;
   if (!next.done) queue.delete(next.slot);
   running = { id: nextId++, job: next };
@@ -86,6 +90,8 @@ export function askHotMap(slot: string, key: string, family: string, work: MapWo
   const job = { slot, key, family, work };
   wanted.set(slot, job);
   queue.set(slot, job);
+  // (something is asked for and nothing taken: what came first is of a layer that is gone, or of one that asks for it again)
+  if (full()) { const old = come.keys().next().value!; come.delete(old); wanted.delete(old); }
   pump();
 }
 /** The map that has come for this change, once, and what it was made from. */
@@ -93,7 +99,8 @@ export function takeHotMap(slot: string, family: string): { key: string; map: Ha
   const got = come.get(slot);
   if (got?.job.family !== family) return undefined;
   come.delete(slot); wanted.delete(slot);
-  return { key: got.job.key, map: got.map as HandedMap, work: got.job.work };
+  pump();
+  return { key: got.job.key, map: got.map as HandedMap, work: got.job.work as MapWork };
 }
 /** The same for work that asked for heights (MapWork.field). */
 export function takeHotField(slot: string, family: string): { key: string; laid: LaidGlue; work: MapWork } | undefined {
@@ -102,13 +109,22 @@ export function takeHotField(slot: string, family: string): { key: string; laid:
 }
 /** This slot shows something else now: what it waited for is not wanted any more. */
 export function dropHotMap(slot: string): void {
-  wanted.delete(slot); queue.delete(slot); come.delete(slot);
+  wanted.delete(slot); queue.delete(slot);
+  if (come.delete(slot)) pump();
 }
 /** Paints a map only so that it is there when asked for (a settling about to begin). Resolves when it is painted. */
 export function warmHotMap(work: MapWork): Promise<void> {
   if (!start()) return Promise.resolve();
   return new Promise((done) => {
-    ready.push({ slot: '', key: '', family: '', work, done });
+    ready.push({ slot: '', key: '', family: '', work, done: () => done() });
+    pump();
+  });
+}
+/** The threads of a piece, drawn out of the melt after everything else that waits (strings/pieces.ts); null in it: it could not be done there. Null: no worker. */
+export function hotThreads(work: ThreadWork): Promise<HotStringPath[] | null> | null {
+  if (!start()) return null;
+  return new Promise((done) => {
+    ready.push({ slot: '', key: '', family: '', work, done: (made) => done((made as HotStringPath[] | undefined) ?? null) });
     pump();
   });
 }

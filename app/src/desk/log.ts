@@ -3,6 +3,7 @@
  * Pure. Every function gives back the same object when nothing changes, and `undefined` for a desk with nothing to remember:
  * such a card has no `desk` key at all and saves byte for byte as before.
  */
+import { readKept } from '../glitter/spots/record';
 import { CUT_TOOLS } from '../model/cutTools';
 import { GLUE_TYPES } from '../model/glues';
 import { PAPER_TYPES } from '../model/papers';
@@ -147,8 +148,9 @@ function readEvent(e: unknown, readLayer?: ReadLayer): DeskEvent | null {
       const read = e.src !== undefined ? readLayer?.(e.src) : null;
       // (a sound layer is kept as written, so that saving an opened card again changes no byte)
       const src = read && same(read, e.src) ? (JSON.parse(JSON.stringify(e.src)) as Layer) : read;
+      const spots = src?.kind === 'image' ? readKept(e.spots) : null;
       const taken = Array.isArray(e.taken) ? e.taken.filter((k): k is string => typeof k === 'string' && k.length <= 60).slice(0, DESK_MAX_PIECES * 2) : [];
-      return { ...base, k: 'discard', of, how: e.how as DiscardManner, tool: e.tool as CutToolId, paper, out, ...torn, ...(ink.length ? { ink } : {}), ...(e.flip === true ? { flip: true as const } : {}), ...(fin(e.far) && e.far > 0 ? { far: Math.min(1, e.far) } : {}), ...(src ? { src } : {}), ...(taken.length ? { taken } : {}) };
+      return { ...base, k: 'discard', of, how: e.how as DiscardManner, tool: e.tool as CutToolId, paper, out, ...torn, ...(ink.length ? { ink } : {}), ...(e.flip === true ? { flip: true as const } : {}), ...(fin(e.far) && e.far > 0 ? { far: Math.min(1, e.far) } : {}), ...(src ? { src } : {}), ...(spots ? { spots } : {}), ...(taken.length ? { taken } : {}) };
     }
     case 'dot': {
       const paper = readPaper(e.paper), dots = e.dots;

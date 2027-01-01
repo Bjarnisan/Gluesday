@@ -3,6 +3,7 @@
  * along the cut edge, hot-glue blobs that climbed over the edge. Built lazily on the CPU per piece
  * version, at cell resolution (~0.25 mm), and drawn with the glue surface shader.
  */
+import { finish } from '../util/steps';
 import type { BuiltPiece } from '../build/types';
 import { Rng, hashSeed } from '../util/random';
 import { GlueField } from './field';
@@ -55,7 +56,9 @@ function resample(pts: [number, number][], step: number): [number, number][] {
   return out;
 }
 
-export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap | null {
+export const buildOverlayMap = (piece: BuiltPiece, pxPerMm: number): OverlayMap | null => finish(overlayMapSteps(piece, pxPerMm));
+/** buildOverlayMap() in small parts. */
+export function* overlayMapSteps(piece: BuiltPiece, pxPerMm: number): Generator<void, OverlayMap | null> {
   const type = piece.look.glue.type;
   if (type !== 'glitter-glue' && type !== 'hot-glue') return null;
   const M = piece.look.glue.mess;
@@ -120,9 +123,13 @@ export function buildOverlayMap(piece: BuiltPiece, pxPerMm: number): OverlayMap 
     const ringsMm = rings.map((r) => r.map(([x, y]) => [x / pxPerMm, y / pxPerMm] as [number, number]));
     const climbed = climbLobes(ringsMm, { seed: hashSeed(piece.seed, 'glue', type), mess: M, amount: A, over: hotOverdose(piece.look.hands?.gluing ?? piece.look.cut?.skill ?? 0.5) });
     if (climbed.lobes.length) {
+      yield;
       f.setShape(piece.rings, piece.x, piece.y);
+      yield;
       renderHot(f, { lobes: climbed.lobes, tails: climbed.tails, seed: rng.int(0, 1 << 30), wobble: 0.35, tuck: false });
+      yield;
       meltTogether(f, 0.45);
+      yield;
       for (let k = 0; k < f.surf.length; k++) if (f.surf[k] > 0) f.surf[k] = Math.min(f.surf[k], hotEncodeD(f.sd[k] + 0.25));
       painted = true;
     }

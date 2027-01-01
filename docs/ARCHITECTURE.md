@@ -625,7 +625,7 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 
 | Worker | Files | What it does | Without it |
 |---|---|---|---|
-| Piece workers | `app/src/build/worker/pieceWorker.ts` (entry), `handler.ts`, `pool.ts`, `protocol.ts`; driven by `app/src/build/pieceJobs.ts` | Cut + rasterize: signed distance field, fields, glue map, albedo; resampling of image masks | Main thread, bit-identical results |
+| Piece workers | `app/src/build/worker/pieceWorker.ts` (entry), `handler.ts`, `pool.ts`, `protocol.ts`; driven by `app/src/build/pieceJobs.ts` | Cut + rasterize: signed distance field, fields, glue map, albedo; resampling of image masks. And all that fire does (`burn/work.ts`, asked for by `burn/ask.ts`) | Main thread, bit-identical results |
 | Magic wand | `app/src/ai/wand.worker.ts`, `ai/wand.ts` | The cutting mat's magic wand (the picture is sent once, each click only sends a point) | Main thread |
 | UI textures | `app/src/ui/theme/textures.worker.ts`, `textures.ts`, `textureGen.ts` | Procedural paper, desk and tape textures of the UI themes | Main thread |
 
@@ -863,7 +863,7 @@ names or typed text (the name on the envelope is part of its picture).
 
 **Warm-up.** `Renderer.warmUp()` hands every program to the driver at once; they compile in parallel on the driver's
 threads (`KHR_parallel_shader_compile`), completion is polled and never waited for (without the extension: as many
-per tick as there is time for). It begins before React puts the page together (`program.tsx`, `engine/early.ts`). What a card with nothing
+per tick as there is time for). It begins with the card view, or behind the start question (`quick/AskLast.tsx`, `engine/early.ts`). What a card with nothing
 on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first, and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
 warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
@@ -875,7 +875,7 @@ over or asked (`render/pageSight.ts`). In software no picture is begun from `bef
 one back, and the page stands still that long. The log gets `[renderer] shaders ready in N ms` with per-program times (`Renderer.warmTimes`). The
 Render tab's gallery tiles show "Preparing..." until their idle program is ready (`CAPTURE_CAPS.ready`).
 
-**What the start reads.** Two parts. `main.tsx` is small: the log, React and "How do you want to start?" (`quick/AskPage.tsx`), which a new browser shows first. `program.tsx` is all the rest, asked for with `import()`; `index.html` names its files (`firstPlugin.ts`), and `public/frame.js` lets them come as soon as it is done. The question stays on the page while the program is run behind it, and what needs the program (`quick/AskLast.tsx`) is added in a place kept free (NFR-205). The windows, the closed panes on the right, what leaves and arrives and the folded card's 3D view are parts that come
+**What the start reads.** Two parts. `main.tsx` is small: the log, React and "How do you want to start?" (`quick/AskPage.tsx`), which a new browser shows first. `program.tsx` is all the rest, asked for with `import()`; `index.html` names its files (`firstPlugin.ts`), and `public/frame.js` lets them come as soon as it is done. The question stays on the page while the program is run behind it, and what needs the program (`quick/AskLast.tsx`) is added in a place kept free (NFR-207). The windows, the closed panes on the right, what leaves and arrives and the folded card's 3D view are parts that come
 `later` (`util/later.tsx`): fetched one after the other once the card stands there, or when they are opened. Not React's `lazy`, which keeps back for
 0.3 s what has come once its empty place was shown. The quick card's program is there before React begins.
 `util/__tests__/later.test.tsx` follows every import from `main.tsx` and `program.tsx` and names the road by which something comes in again; `tests/budget/first.mjs` holds the built size. The build takes
@@ -1031,7 +1031,19 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - **Nothing waits after a press**: the pictures and the grid are made once, when the match is taken (about 1 s), and the
   fire goes on in the same grid. The builder rebuilds the card behind the live view, which leaves when the real picture
   is ready. Undo and redo put the grid back from memory (one snapshot per project the match has seen).
-- **One press = one undo step**, written when the fire is out. Escape or Ctrl+Z while it burns leaves nothing.
+- **Paper tape** (masking, washi; strips with `TapeLayer.charV`, `burn/tape.ts`) burns as a glued piece of paper and gets a burn map of its own. It has no built
+  pieces: its outline is cut by `build/tapeHoles.ts` (as `ownEdge`, for all views), its brown and char come from `burn/tapeFire.ts` into a program of
+  its own in the tape pass (`tapeFS(kind, debug, true)`). Other tape, and older strips, shrink and darken.
+- **Beside the page**: what the fire did is worked out by the piece workers, as jobs of plain numbers (`burn/work.ts` lists them; `burn/ask.ts` asks): the
+  marks (`burn/result.ts`), each burnt piece (`build/burnPiece.ts`), the card's own colours (`render/burnCard.ts`), what is left beyond a burnt edge
+  (`render/burntShape.ts`). Each is one generator, which a worker runs to its end and a page without workers runs in steps, so the bits are the same
+  (`burn/__tests__/worker.test.ts`). Large arrays are copied in steps and then handed over. A draw that lacks one of them says so (`Renderer.lack`).
+- **3D paper after a burn** is built in steps while the card from before stays in the picture (`ThreeRenderer.rebuilt`, `three/render/held.ts` `burntSince`), and not before the
+  burnt pieces are there. It is thrown away when the card changes meanwhile. The live view of the fire leaves when the new card is in the picture.
+- **Meanwhile the edit counts as made** (`state/unfinished.ts`): the store has it worked out on the page at once and written before any other edit,
+  undo, redo or another card, and so does every press of the hand or a key except on what is marked `data-unfinished-ok` (picking a piece, the match).
+  Burns are written in the order they were made, with what was picked then (`updateProject` `asOf`). Tests: `burn/__tests__/meanwhile.test.ts`.
+- **One press = one undo step**, worked out when the fire is out. Escape or Ctrl+Z while it burns leaves nothing.
 - **Skill is the hand** (`burn/hand.ts`): shake, lag, how long it holds on, how far the fire gets from the flame.
   God-like burns exactly where it points.
 - The fire goes out by itself when 42 % of the card shows as a hole (counted where the picture cuts it, `HOLE_F`);
@@ -1068,7 +1080,9 @@ Pictures are stored, everything else is deflated (`app/src/project/zip.ts`). Rea
 everything in one folder and a bare `project.json`; a missing asset is a warning, not a failure.
 `app/src/project/io.ts` saves to the backend (`Ctrl+S`, save as, open, list, delete) and falls back to a browser
 download when the backend is not running; dropping a project file opens it, dropping photos imports them
-(`project/lifecycle.ts`). On disk the backend keeps projects in `projects\` (or `CCC_PROJECTS_DIR`): a save streams to
+(`project/lifecycle.ts`). The page writes the card's description and its undo steps; the photos are read, cleaned of
+camera notes and zipped in a worker (`project/pack.ts`; on the page itself when there is no worker, with the same bytes).
+`Ctrl+S` while a save runs is followed by another save if the card has changed since that one began. On disk the backend keeps projects in `projects\` (or `CCC_PROJECTS_DIR`): a save streams to
 a temporary file, checks that it is a zip with a `project.json` and no unsafe paths, and keeps the previous version in
 `projects\.backups\`; a delete moves the file to `projects\.trash\` (newest 40 entries, 30 days).
 
@@ -1159,7 +1173,8 @@ panel came unglued", logged at error level, the rest keeps working and the sessi
 **Autosave** (`app/src/project/autosave.ts`, `idb.ts`) writes the card and its pictures to IndexedDB: one record pair
 per browser window (`autosave:<session>` and its earlier copy `autosave-prev:<session>`, rotated at most every 5
 minutes; pictures in a shared `blobs` store). It saves 2.5 s after the last change (at the latest 12 s into continuous
-editing, in an idle moment), every 20 s as a safety net, when the tab is hidden, synchronously on page hide, and as a
+editing, in an idle moment; while a hand drags something it waits until the hand is still, but not beyond those 12 s:
+`project/hand.ts`), every 20 s as a safety net, when the tab is hidden, synchronously on page hide, and as a
 checkpoint before risky work (export, generate, cutting mat, photo import, opening another card). At start-up the pairs
 of windows that are gone are checked: unsaved work is offered (the crashed window's own card first), saved or empty
 pairs are deleted, at most 10 recoverable pairs are kept.

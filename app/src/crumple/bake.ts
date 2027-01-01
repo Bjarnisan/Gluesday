@@ -7,6 +7,7 @@
 import type { CreaseSheet } from './format';
 import { cracksAlong, harmOf, nearBits, type Bit } from './cracks';
 import { cracksAlong as cracksAlongV1 } from './cracksV1';
+import { BOW, facetsOf } from './facets';
 import { creaseLines, straightened, type CreaseLine } from './lines';
 
 export interface CreaseMap {
@@ -25,6 +26,8 @@ export interface CreaseRim {
   width: number;
   height: number;
   data: Float32Array;
+  /** Of a sheet that was told its paper (format.ts `feel`): its corners may go a long way, and edge.ts sees to that. */
+  felt?: boolean;
 }
 const RIM_PX_PER_MM = 2;
 
@@ -40,12 +43,15 @@ const FOLD_MM = 0.22;
 /** A fold keeps a fine raised (or sunk) line of its own: how steep its sides are at most, and how wide it is (mm). */
 const LINE_SLOPE = 0.42;
 const LINE_MM = 0.34;
+/** On a sheet with facets a crease shorter than this (end to end, mm) gets no line of its own. */
+const STAR_MM = 8;
 
 export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   const W = Math.max(8, Math.round(s.w * pxPerMm)), H = Math.max(8, Math.round(s.h * pxPerMm));
   const kx = W / s.w, ky = H / s.h;
   const nt = s.tris.length / 3, nv = s.mat.length / 2;
-  const { tris, z } = s;
+  const { tris } = s;
+  let { z } = s;
   const lines = s.ruled ? straightened(creaseLines(s)) : creaseLines(s);
   // the mesh's zigzag along a fold is not the paper's: its points move onto the drawn-out line
   const mat = Float32Array.from(s.mat);
@@ -55,7 +61,13 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   for (let i = 0; i < nv; i++) if (sum[i * 3 + 2] > 0 && inside(i)) { mat[i * 2] = sum[i * 3] / sum[i * 3 + 2]; mat[i * 2 + 1] = sum[i * 3 + 1] / sum[i * 3 + 2]; }
   for (const l of lines) l.ids.forEach((i, k) => (l.pts[k] = [mat[i * 2], mat[i * 2 + 1]]));
   // canvas mm: x right, y down
-  const X = (i: number) => mat[i * 2] + s.w / 2, Y = (i: number) => s.h / 2 - mat[i * 2 + 1];
+  let X = (i: number) => mat[i * 2] + s.w / 2, Y = (i: number) => s.h / 2 - mat[i * 2 + 1];
+  // (a sheet that was told its paper has flat facets of the paper's width: facets.ts)
+  const flat = s.feel === undefined ? null : facetsOf(s, Float64Array.from({ length: nv }, (_, i) => X(i)), Float64Array.from({ length: nv }, (_, i) => Y(i)));
+  if (flat) {
+    (X = (i) => flat.x[i]), (Y = (i) => flat.y[i]);
+    z = flat.z;
+  }
   const face = new Float32Array(nt * 3); // slope x, slope y, area
   const around: number[][] = Array.from({ length: nv }, () => []);
   for (let t = 0; t < nt; t++) {
@@ -93,6 +105,11 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
       }
       corner[e * 2] = w ? gx / w : sx;
       corner[e * 2 + 1] = w ? gy / w : sy;
+      // a facet slopes as one, with a little bow left in it: so the edge between two facets is sharp
+      if (flat) {
+        corner[e * 2] = flat.gx[t] * (1 - BOW) + corner[e * 2] * BOW;
+        corner[e * 2 + 1] = flat.gy[t] * (1 - BOW) + corner[e * 2 + 1] * BOW;
+      }
     }
     const [a, b, c] = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]];
     const ax = X(a) * kx - 0.5, ay = Y(a) * ky - 0.5, bx = X(b) * kx - 0.5, by = Y(b) * ky - 0.5, cx = X(c) * kx - 0.5, cy = Y(c) * ky - 0.5;
@@ -116,9 +133,11 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   }
   soften(data, W, H, FOLD_MM * pxPerMm);
   for (let i = 3; i < data.length; i += 4) data[i] = NO_CRACK_MM;
-  ridges(s, lines, data, W, H, kx, ky);
+  // (with facets the short scraps of line are left out: where they ran together they made little stars)
+  ridges(s, flat ? lines.filter((l) => Math.hypot(l.pts[l.pts.length - 1][0] - l.pts[0][0], l.pts[l.pts.length - 1][1] - l.pts[0][1]) > STAR_MM) : lines, data, W, H, kx, ky);
+  if (flat) ridges(s, flat.edges, data, W, H, kx, ky, false);
   const bits = cracks(s, lines, data, W, H, kx, ky);
-  return { width: W, height: H, data, ...(bits ? { bits } : {}), ...(s.off ? { rim: bakeRim(s, s.off) } : {}) };
+  return { width: W, height: H, data, ...(bits ? { bits } : {}), ...(s.off ? { rim: bakeRim(flat ? { ...s, z } : s, s.off) } : {}) };
 }
 
 /**
@@ -164,7 +183,7 @@ export function bakeRim(s: CreaseSheet, off: Float32Array): CreaseRim {
         data[o + 2] = u * s.z[a] + v * s.z[b] + w * s.z[c];
       }
   }
-  return { width: W, height: H, data };
+  return { width: W, height: H, data, ...(s.feel === undefined ? {} : { felt: true }) };
 }
 
 /** A small Gaussian over slope and height: the round back of a fold. */
@@ -212,7 +231,7 @@ function along(ax: number, ay: number, bx: number, by: number, reach: number, W:
 }
 
 /** The fine line every fold leaves, on top of the bend between its two faces. */
-function ridges(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number): void {
+function ridges(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number, ends = true): void {
   const reach = LINE_MM * 3;
   const near = new Float32Array(W * H).fill(reach);
   const gx = new Float32Array(W * H), gy = new Float32Array(W * H);
@@ -225,7 +244,7 @@ function ridges(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number,
         if (r >= near[at]) return;
         near[at] = r;
         // (runs out towards its ends)
-        const end = Math.min(1, (i + u) / 1.5, (n - 1 - i - u) / 1.5);
+        const end = ends ? Math.min(1, (i + u) / 1.5, (n - 1 - i - u) / 1.5) : 1;
         const q = r / LINE_MM;
         const v = -h * end * q * Math.exp(0.5 - 0.5 * q * q);
         gx[at] = nx * v;

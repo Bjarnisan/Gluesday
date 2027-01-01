@@ -775,8 +775,36 @@ void main() {
   o = vec4(0.0, 0.0, 0.0, clamp(u_dark * (inU * inT + 0.8 * edge * step(0.0, min(d.x, d.y) + aa)), 0.0, 0.5));
 }`;
 
-/** Tape fragment shader for one kind (0 clear 1 masking 2 washi 3 duct 4 electrical). */
-function tapeText(kind: number, debug: number): string {
+/**
+ * Paper tape that burnt (burn/tape.ts), a program of its own so that every other strip has the very one it had: the brown and the char of its marks
+ * (build/burnPiece.ts bakeStripSteps, sRGB) on its lit colour. Char is matt; right at the rim the glue under the tape came to the top and
+ * dried there, a little darker and shinier.
+ */
+const TAPE_FIRE_IN = /* glsl */ `
+uniform sampler2D u_fireMul, u_fireAdd;
+uniform mat3 u_fireUv;       // canvas px -> the picture of the marks
+uniform vec3 u_fireOwn;      // the colour it was reckoned with, sRGB
+`;
+const TAPE_FIRE = /* glsl */ `
+  {
+    vec2 q = (u_fireUv * vec3(v_canvas, 1.0)).xy;
+    if (all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) {
+      vec3 m = textureLod(u_fireMul, q, 0.0).rgb;
+      vec4 a = textureLod(u_fireAdd, q, 0.0);
+      col *= toLin(clamp(u_fireOwn * m + a.rgb, 0.0, 1.0)) / toLin(u_fireOwn);
+      float charred = 1.0 - dot(m, vec3(0.3333)), rim = ss(0.35, 0.7, a.a) * (1.0 - ss(0.88, 0.97, a.a)) * (0.4 + 0.6 * vn(p * 1.3 + u_seed));
+      // (the glue shines where it went brown; char is dull)
+      rim *= 1.0 - ss(0.45, 0.72, charred);
+      col *= 1.0 - 0.18 * rim;
+      col += 0.05 * rim * envL(reflect(-V, N), 0.22, 1.2);
+      gMuch = mix(gMuch, 0.12, charred) + 0.5 * rim;
+      gA = mix(gA, 0.24, rim);
+      through *= 1.0 - 0.8 * charred;
+    }
+  }`;
+
+/** Tape fragment shader for one kind (0 clear 1 masking 2 washi 3 duct 4 electrical). `fire`: for a strip that burnt. */
+function tapeText(kind: number, debug: number, fire: boolean): string {
   return /* glsl */ `${G_HEADER}
 #define TK ${kind | 0}
 #define TAPE_DEBUG ${debug | 0}
@@ -818,7 +846,7 @@ uniform float u_eoK;         // Edge shadow strength (finish.edgeOcclusion x cap
 uniform float u_eoSoft;      // the key's softness 0..1 (the shadow pass's eoSoft(par.x))
 uniform vec3 u_eoAmb;        // the ambient share of the light per channel, 1 - sTint of the shadow slot
 uniform vec3 u_eoClip;       // card w, h (canvas px), on: the ring stops at the card edge when the table shows (as a piece's)
-out vec4 o;
+out vec4 o;${fire ? TAPE_FIRE_IN : ''}
 ${G_COMMON}
 ${G_LIGHT}
 ${edgeOcclusionGlsl()}
@@ -1697,7 +1725,7 @@ void main() {
 #if TK != 0
   // lifted, unstuck parts are a touch lighter (no contact shadowing)
   col = mix(col, col * 1.04 + 0.01, ss(0.05, 0.4, lift));
-#endif
+#endif${fire ? TAPE_FIRE : ''}
   vec3 outc = mix(Cs, col, tot);
   outc = mix(C, outc, clamp(u_opacity, 0.0, 1.0));
   o = vec4(toSrgb(outc), 1.0);
@@ -1735,4 +1763,4 @@ function once(key: string, make: () => string): string {
   return t;
 }
 export const glueFS = (type: number): string => once(`glue ${type | 0}`, () => glueText(type));
-export const tapeFS = (kind: number, debug = 0): string => once(`tape ${kind | 0} ${debug | 0}`, () => tapeText(kind, debug));
+export const tapeFS = (kind: number, debug = 0, fire = false): string => once(`tape ${kind | 0} ${debug | 0} ${fire}`, () => tapeText(kind, debug, fire));

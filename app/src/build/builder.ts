@@ -23,6 +23,7 @@
  *    go, in the same order.
  *  - ensure() / Engine.whenIdle() resolve on FULL builds only (export and the harness never see a preview).
  */
+import { AssetMissing } from '../assets/assetStore';
 import { handSkill } from '../model/tasks';
 import type { BuiltLayer, BuiltPiece, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project } from '../model/types';
@@ -41,11 +42,12 @@ import { shapeSources } from './shapes';
 import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
 import { buildCraft, CRAFT_PREVIEW_FACTOR, mendFactor, POST_FACTOR } from '../craftbox/build';
-import { BuildCancelledError, buildPieces, yieldToMain, type BuildPiecesStats } from './pieceJobs';
-import { IDLE, runInSteps, SOON } from '../util/stepRunner';
+import { BuildCancelledError, buildPieces, sliced, yieldToMain, type BuildPiecesStats } from './pieceJobs';
+import { SOON } from '../util/stepRunner';
 import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { sourceSign } from './sourceSign';
+import { keptBeside } from './beside';
 import { getPiecePool, registerImageBlob } from './worker/pool';
 import type { WornParts } from './cornerPiece';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
@@ -176,6 +178,8 @@ interface LayerState {
 }
 
 const RETRY_FAILED_MS = 2000;
+/** So long the pieces of a card may outlive its pictures while the next one is opened. */
+const LEAVING_MS = 3000;
 /** Cut pieces kept per layer: the one in use and the one before. */
 const CUTS_PER_LAYER = 2;
 
@@ -476,6 +480,11 @@ export class LayerBuilder {
     return !!d && !d.preview && d.key === buildKey(project, layer);
   }
 
+  /** Did the last try to make this layer go wrong (a picture that is not there)? Then nothing of it is on its way. */
+  failed(layerId: string): boolean {
+    return (this.states.get(layerId)?.failedKey ?? null) !== null;
+  }
+
   /** Number of layers waiting for a build (queued, building, or showing only a preview). */
   pendingCount(): number {
     let n = 0;
@@ -727,7 +736,11 @@ export class LayerBuilder {
         st.failedKey = null;
       }
     } else if (err && !cancelled) {
-      console.error('build failed', id, err);
+      const tell = (): void => console.error('build failed', id, err);
+      // (another card is being opened and has taken the pictures of this one away under its pieces: they go in a moment. A piece that is
+      // still wanted after that really lacks its picture)
+      if (err instanceof AssetMissing) setTimeout(() => { if (this.states.get(id) === st && st.failedKey === run.key) tell(); }, LEAVING_MS);
+      else tell();
       if (!run.preview) {
         st.failedKey = run.key;
         st.failedAt = nowMs();
@@ -773,6 +786,8 @@ export class LayerBuilder {
     const factor = !preview ? (post ? POST_FACTOR : layer.kind === 'craft' && layer.mend ? mendFactor(project.canvas.widthPx * full, project.canvas.heightPx * full, pxPerMm(project.canvas.dpi) * full) : 1) : layer.kind === 'craft' ? CRAFT_PREVIEW_FACTOR : PREVIEW_FACTOR;
     const buildScale = full * factor;
     const canvasPxPerMm = pxPerMm(project.canvas.dpi);
+    /** What fire did to the layer is worked out beside the page too. */
+    const byWorkers = { signal, pool: this.useWorkers ? getPiecePool() : null, priority: preview ? 1 : 0 };
     if (layer.kind === 'craft') {
       const spec = craftSpec(project, layer, buildScale);
       const t = nowMs();
@@ -780,9 +795,9 @@ export class LayerBuilder {
       Object.assign(timing, { path, piecesMs: nowMs() - t, totalMs: nowMs() - t0 });
       let craft = sprite;
       if (layer.burn) {
-        const { burnSprite } = await import('./burnPiece');
+        const { burnSpriteSoon } = await import('../burn/ask');
         const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-        craft = burnSprite(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn' || layer.craft === 'thread' || layer.craft === 'pins' || layer.craft === 'pompom');
+        craft = await burnSpriteSoon(sprite, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: '' }, layer.craft === 'cotton' || layer.craft === 'yarn' || layer.craft === 'thread' || layer.craft === 'pins' || layer.craft === 'pompom', byWorkers);
       }
       if (layer.spill) {
         const { spillSprite } = await import('./spillPiece');
@@ -799,7 +814,7 @@ export class LayerBuilder {
     /** What the workers made of the last step (below) already. */
     const corners = new Map<BuiltPiece, WornParts | null>();
     let pieces: BuiltPiece[];
-    const pool = this.useWorkers ? getPiecePool() : null;
+    const { pool } = byWorkers;
     let t2 = nowMs();
     const stats: BuildPiecesStats = { path: 'kept', workerMs: 0 };
     if (cut) {
@@ -884,9 +899,8 @@ export class LayerBuilder {
     // fetched back from the desk (build/keptPiece.ts, loaded only for such a layer): before stains and burns, which lie on it
     const kept = layer.fromDesk;
     if (kept && (kept.text === undefined || (layer.kind === 'text' && layer.text === kept.text))) {
-      const { keptPieces } = await import('./keptPiece');
       const kpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-      pieces.splice(0, pieces.length, ...keptPieces(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }));
+      pieces.splice(0, pieces.length, ...(await keptBeside(pieces, { map: kept, buildScale, pxPerMm: kpmm, tag: `d${hashString(JSON.stringify(kept))}` }, byWorkers)));
     }
     // what spilt cocoa left on it (build/spillPiece.ts, loaded only for a stained layer)
     if (layer.spill) {
@@ -894,11 +908,11 @@ export class LayerBuilder {
       const spmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
       pieces.splice(0, pieces.length, ...spillPieces(pieces, { map: layer.spill, buildScale, pxPerMm: spmm, tag: `s${hashString(layer.spill.data)}` }));
     }
-    // what fire left on it (build/burnPiece.ts, loaded only for a burnt layer)
+    // what fire left on it (build/burnPiece.ts, by the workers: burn/ask.ts, loaded only for a burnt layer)
     if (layer.burn) {
-      const { burnPieces } = await import('./burnPiece');
+      const { burnPiecesSoon } = await import('../burn/ask');
       const bpmm = preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm;
-      pieces.splice(0, pieces.length, ...burnPieces(pieces, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: `b${hashString(layer.burn.data)}` }));
+      pieces.splice(0, pieces.length, ...(await burnPiecesSoon(pieces, { map: layer.burn, buildScale, pxPerMm: bpmm, tag: `b${hashString(layer.burn.data)}` }, byWorkers)));
     }
     // holes poked through it (build/pokePiece.ts, loaded only for a layer that has any)
     const poked = layer.pokes && { pokes: layer.pokes, buildScale, pxPerMm: canvasPxPerMm, tag: `h${hashString(JSON.stringify(layer.pokes))}` };
@@ -913,7 +927,7 @@ export class LayerBuilder {
     if (worn) {
       const { cornerSteps, withCorners } = await import('./cornerPiece');
       const steps = cornerSteps(pieces, { pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, chance: worn });
-      pieces = pieces.every((p) => corners.has(p)) ? pieces.map((p) => withCorners(p, corners.get(p)!)) : this.inSlices ? await sliced(steps, signal) : finish(steps);
+      pieces = pieces.every((p) => corners.has(p)) ? pieces.map((p) => withCorners(p, corners.get(p)!)) : this.inSlices || layer.burn ? await sliced(steps, signal) : finish(steps);
     }
     // needle and thread round the edge (or the holes it left): loaded only for such a piece
     let seam: import('../craftbox/canvas').Sprite | undefined;
@@ -922,7 +936,7 @@ export class LayerBuilder {
       const spec = seamSpec(look, layer.seed, pieces, canvasPxPerMm * buildScale, look.glue.type !== 'stitched', layer.reverse);
       if (spec) seam = (await buildCraft(spec, canvasPxPerMm * buildScale, factor, pool, signal, preview ? 1 : 0)).sprite;
     // (cotton thread burns with the paper it lies on)
-    if (seam && layer.burn) seam = (await import('./burnPiece')).burnSprite(seam, { map: layer.burn, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: '' }, true);
+    if (seam && layer.burn) seam = await (await import('../burn/ask')).burnSpriteSoon(seam, { map: layer.burn, buildScale, pxPerMm: preview ? canvasPxPerMm * (buildScale / full) : canvasPxPerMm, tag: '' }, true, byWorkers);
     if (seam && poked) seam = (await import('./pokePiece')).pokeSprite(seam, poked);
     }
     const t3 = nowMs();
@@ -932,17 +946,6 @@ export class LayerBuilder {
     // (seen from behind there is no piece, only its thread)
     return { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
   }
-}
-
-/** `steps` with pauses for the page; given up when the build is. */
-async function sliced<T>(steps: Generator<void, T>, signal: AbortSignal, urgency = IDLE): Promise<T> {
-  if (signal.aborted) throw new BuildCancelledError();
-  const job = runInSteps(steps, { urgency });
-  signal.addEventListener('abort', job.cancel, { once: true });
-  const made = await job.done;
-  signal.removeEventListener('abort', job.cancel);
-  if (made === undefined) throw new BuildCancelledError();
-  return made;
 }
 
 /**

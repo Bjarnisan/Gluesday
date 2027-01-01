@@ -53,35 +53,42 @@ export function smoothed(f: (x: number, y: number) => number, x0: number, y0: nu
   };
 }
 
-/** Runs `f(line, n)` over every row, then every column. */
-function lines(a: Float32Array, w: number, h: number, f: (line: Float32Array, n: number) => void): void {
-  const row = new Float32Array(Math.max(w, h));
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) row[x] = a[y * w + x];
-    f(row, w);
-    for (let x = 0; x < w; x++) a[y * w + x] = row[x];
-  }
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) row[y] = a[y * w + x];
-    f(row, h);
-    for (let y = 0; y < h; y++) a[y * w + x] = row[y];
+/*
+ * Three filters that go over every row and then over every column. A column is far apart in memory, one number in every row, and walking down one after
+ * the other was mostly waiting. So a running sum or a largest value goes down all columns at once, a row at a time; what has to see a column whole
+ * (envelope) gets some of them laid side by side.
+ */
+
+/** So many columns are laid out at once. */
+const ABREAST = 16;
+
+/** Runs `f(a, o)` over every row (it begins at `o`) and `g(a, o)` over every column, laid out from `o` on. */
+function lines(a: Float32Array, w: number, h: number, f: (a: Float32Array, o: number) => void, g: (a: Float32Array, o: number) => void): void {
+  for (let y = 0; y < h; y++) f(a, y * w);
+  const laid = new Float32Array(ABREAST * h);
+  for (let x = 0; x < w; x += ABREAST) {
+    const n = Math.min(ABREAST, w - x);
+    for (let y = 0; y < h; y++) for (let c = 0, o = y * w + x; c < n; c++) laid[c * h + y] = a[o + c];
+    for (let c = 0; c < n; c++) g(laid, c * h);
+    for (let y = 0; y < h; y++) for (let c = 0, o = y * w + x; c < n; c++) a[o + c] = laid[c * h + y];
   }
 }
 
-/** In place: max over y of a(y) - k (x - y)^2 (the upper envelope of parabolas, linear time). */
-function envelope(n: number, k: number): (a: Float32Array) => void {
+/** In place, of the `n` numbers from `o` on: max over y of a(y) - k (x - y)^2 (the upper envelope of parabolas, linear time). */
+function envelope(n: number, k: number): (a: Float32Array, o: number) => void {
   const at = new Int32Array(n);
   const z = new Float64Array(n + 1);
   const f = new Float64Array(n);
-  return (a) => {
+  return (a, o) => {
     let m = -1;
-    for (let q = 0; q < n; q++) f[q] = a[q];
+    for (let q = 0; q < n; q++) f[q] = a[o + q];
     for (let q = 0; q < n; q++) {
-      if (f[q] <= NONE / 2) continue;
+      const v = f[q];
+      if (v <= NONE / 2) continue;
       let s = -Infinity;
       while (m >= 0) {
         const p = at[m];
-        s = (k * (q * q - p * p) - (f[q] - f[p])) / (2 * k * (q - p));
+        s = (k * (q * q - p * p) - (v - f[p])) / (2 * k * (q - p));
         if (s > z[m]) break;
         m--;
       }
@@ -94,41 +101,62 @@ function envelope(n: number, k: number): (a: Float32Array) => void {
     for (let q = 0; q < n; q++) {
       while (c < m && z[c + 1] < q) c++;
       const d = q - at[c];
-      a[q] = f[at[c]] - k * d * d;
+      a[o + q] = f[at[c]] - k * d * d;
     }
   };
 }
 
 function parabolaMax(a: Float32Array, w: number, h: number, k: number): void {
-  const ew = envelope(w, k);
-  const eh = w === h ? ew : envelope(h, k);
-  lines(a, w, h, (l, n) => (n === w ? ew(l) : eh(l)));
+  lines(a, w, h, envelope(w, k), envelope(h, k));
 }
 
+/** The mean of the `2 r + 1` numbers about each, of the row of `n` from `o` on, into `t`. */
+function meanRow(a: Float32Array, t: Float32Array, o: number, n: number, r: number): void {
+  let s = 0;
+  for (let i = -r; i <= r; i++) s += a[o + Math.min(n - 1, Math.max(0, i))];
+  for (let i = 0; i < n; i++) {
+    t[o + i] = s / (2 * r + 1);
+    s += a[o + Math.min(n - 1, i + r + 1)] - a[o + Math.max(0, i - r)];
+  }
+}
+/** One row of the means down all columns: `s` has the sums, `come` and `go` begin the rows that enter and leave them. */
+function meanDown(t: Float32Array, a: Float32Array, s: Float64Array, o: number, w: number, come: number, go: number, many: number): void {
+  for (let x = 0; x < w; x++) {
+    const v = s[x];
+    a[o + x] = v / many;
+    s[x] = v + (t[come + x] - t[go + x]);
+  }
+}
 function blur(a: Float32Array, w: number, h: number, r: number, passes = 2): void {
-  const t = new Float32Array(Math.max(w, h));
-  for (let p = 0; p < passes; p++)
-    lines(a, w, h, (l, n) => {
-      let s = 0;
-      for (let i = -r; i <= r; i++) s += l[Math.min(n - 1, Math.max(0, i))];
-      for (let i = 0; i < n; i++) {
-        t[i] = s / (2 * r + 1);
-        s += l[Math.min(n - 1, i + r + 1)] - l[Math.max(0, i - r)];
-      }
-      l.set(t.subarray(0, n));
-    });
+  const t = new Float32Array(w * h), s = new Float64Array(w);
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < h; y++) meanRow(a, t, y * w, w, r);
+    s.fill(0);
+    for (let i = -r; i <= r; i++) for (let x = 0, o = Math.min(h - 1, Math.max(0, i)) * w; x < w; x++) s[x] += t[o + x];
+    for (let y = 0; y < h; y++) meanDown(t, a, s, y * w, w, Math.min(h - 1, y + r + 1) * w, Math.max(0, y - r) * w, 2 * r + 1);
+  }
 }
 
+/** `n` numbers of `t` from `o` on: raised to those from `q` on where these are larger. */
+function raise(t: Float32Array, o: number, q: number, n: number): void {
+  for (let i = 0; i < n; i++) if (t[q + i] > t[o + i]) t[o + i] = t[q + i];
+}
+/**
+ * The largest within `r` of each number, along rows and then along columns. First the largest of 2, of 4, of 8 from each on, each made of two of those
+ * before; two of the last cover all there is to see. (Beyond the border there is nothing: `t` has `r` places more on each side.)
+ */
 function maxFilter(a: Float32Array, w: number, h: number, r: number): void {
-  const t = new Float32Array(Math.max(w, h));
-  lines(a, w, h, (l, n) => {
-    for (let i = 0; i < n; i++) {
-      let m = l[i];
-      for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) if (l[k] > m) m = l[k];
-      t[i] = m;
-    }
-    l.set(t.subarray(0, n));
-  });
+  const wide = w + 2 * r, high = h + 2 * r, see = 2 * r + 1, line = new Float32Array(wide), t = new Float32Array(w * high).fill(-Infinity);
+  let long = 1;
+  while (2 * long <= see) long *= 2;
+  for (let y = 0; y < h; y++) {
+    line.fill(-Infinity);
+    for (let x = 0; x < w; x++) line[r + x] = a[y * w + x];
+    for (let l = 1; l < long; l *= 2) raise(line, 0, l, wide - l);
+    for (let x = 0, o = (y + r) * w; x < w; x++) { const p = line[x], q = line[x + see - long]; t[o + x] = p > q ? p : q; }
+  }
+  for (let l = 1; l < long; l *= 2) for (let y = 0; y + l < high; y++) raise(t, y * w, (y + l) * w, w);
+  for (let k = 0, q = (see - long) * w; k < a.length; k++, q++) a[k] = t[k] > t[q] ? t[k] : t[q];
 }
 
 /** Tightest bend (mm radius) a glued sheet of this stiffness (PaperType.stiffness, 0..1) makes over a step: tissue ~3, card ~110. */
@@ -258,44 +286,28 @@ export function* clearOf(b: Grid, support: Grid, xy: Float32Array, index: ArrayL
 }
 
 /**
- * What `covers` said in the cells of one top before, two bits a cell: asked, and yes. The places asked are the top's own (its x0, y0)
- * on a lattice of `cell` mm, whatever ground it is stamped on; a ground of another cell asks anew.
+ * A top as it was stamped before: its height in every cell that `covers` was asked for and said yes, NONE where it said no, NaN where it was not asked
+ * yet. The places asked are the top's own (its x0, y0) on a lattice of `cell` mm, whatever ground it is stamped on; a ground of another cell asks anew.
  */
 export interface Covered {
   cell: number;
-  asked: Uint32Array;
-  yes: Uint32Array;
+  z: Float32Array;
 }
 
-export function covered(top: Grid, cell: number): Covered {
-  const n = (top.w * top.h + 31) >>> 5;
-  return { cell, asked: new Uint32Array(n), yes: new Uint32Array(n) };
-}
+export const covered = (top: Grid, cell: number): Covered => ({ cell, z: new Float32Array(top.w * top.h).fill(NaN) });
 
 /** Raises `g` to the top of a sheet: `top` where `covers`. The grids share one lattice. `known`: what `covers` said before for this top. */
 export function stamp(g: Grid, top: Grid, covers: (x: number, y: number) => boolean, known?: Covered): void {
-  const kept = known && known.cell === g.cell ? known : null;
-  const i0 = Math.round((top.x0 - g.x0) / g.cell);
-  const j0 = Math.round((top.y0 - g.y0) / g.cell);
-  for (let j = 0; j < top.h; j++) {
-    const gj = j0 + j;
-    if (gj < 0 || gj >= g.h) continue;
-    for (let i = 0; i < top.w; i++) {
-      const gi = i0 + i;
-      if (gi < 0 || gi >= g.w) continue;
-      const v = top.z[j * top.w + i];
-      const k = gj * g.w + gi;
-      if (!(v > g.z[k])) continue;
-      if (!kept) {
-        if (covers(top.x0 + i * g.cell, top.y0 + j * g.cell)) g.z[k] = v;
-        continue;
+  const z = known?.cell === g.cell ? known.z : new Float32Array(top.w * top.h).fill(NaN);
+  const i0 = Math.round((top.x0 - g.x0) / g.cell), j0 = Math.round((top.y0 - g.y0) / g.cell), from = Math.max(0, -i0), to = Math.min(top.w, g.w - i0);
+  for (let j = Math.max(0, -j0), end = Math.min(top.h, g.h - j0); j < end; j++) {
+    for (let i = from, n = j * top.w + from, k = (j0 + j) * g.w + i0 + from; i < to; i++, n++, k++) {
+      const v = z[n];
+      if (v > g.z[k]) g.z[k] = v;
+      else if (v !== v && top.z[n] > g.z[k]) {
+        if (covers(top.x0 + i * g.cell, top.y0 + j * g.cell)) g.z[k] = z[n] = top.z[n];
+        else z[n] = NONE;
       }
-      const n = j * top.w + i, w = n >>> 5, b = 1 << (n & 31);
-      if (!(kept.asked[w] & b)) {
-        kept.asked[w] |= b;
-        if (covers(top.x0 + i * g.cell, top.y0 + j * g.cell)) kept.yes[w] |= b;
-      }
-      if (kept.yes[w] & b) g.z[k] = v;
     }
   }
 }

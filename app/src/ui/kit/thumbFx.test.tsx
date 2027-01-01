@@ -10,6 +10,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { TASKS_OF_THE_MAKER } from '../../model/tasks';
+import { TASK_FX } from '../panels/TaskFaders';
 import { Slider } from './index';
 import { THUMB_FX, THUMB_KINDS, thumbFxProps, type ThumbFxKey } from './thumbFx';
 
@@ -49,6 +51,18 @@ describe('thumb effect registry', () => {
     expect(THUMB_KINDS).toHaveLength(18);
     for (const k of ['wonkiness', 'roughness', 'skill', 'wrinkles', 'handling', 'mess', 'glueAmount', 'liftedEdges', 'age', 'warmth', 'kelvin', 'dots', 'tolerance', 'edgeShadow'] as const) expect(keys, k).toContain(k);
     expect(keys, 'the dead capture slider key is gone').not.toContain('occlusion');
+  });
+
+  it('every task of the card maker, writing, tearing and folding show themselves, each its own way, and only cutting shows a cut', () => {
+    const tasks = Object.values(TASK_FX);
+    expect(Object.keys(TASK_FX).sort()).toEqual(TASKS_OF_THE_MAKER.map((t) => t.id).sort());
+    const all = [...tasks, 'skillWriting', 'skillTearing', 'skillFolding'] as ThumbFxKey[];
+    const looks = all.map((k) => JSON.stringify([THUMB_FX[k], thumbFxProps(k)]));
+    expect(new Set(looks).size).toBe(all.length);
+    expect(all.filter((k) => !('mode' in THUMB_FX[k]))).toEqual(['skill']);
+    expect(TASK_FX.cutting).toBe('skill');
+    // (those with a shape of their own: it changes from the clumsy end to the perfect one)
+    for (const k of ['skillWriting', 'skillTearing', 'skillGluing'] as const) expect(thumbFxProps(k)['--fx-a'], k).toMatch(/^polygon\(.*var\(--v\)/);
   });
 
   it('every kind and mode has CSS', () => {

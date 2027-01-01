@@ -76,6 +76,8 @@ export interface ScenePose {
   /** Each page as drawn on its own: what its own marks (burn, peels, spills) are painted from. */
   readonly pages?: Partial<Record<PageId, RenderInput>>;
   apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
+  /** The picture is put together from scenes of its own (the pop-up card): `scene` is the bare card, no piece of it is built for nothing. */
+  readonly apart?: boolean;
   /** Where the corner of the card that is edited lies in the posed scene (world x, y): the desk goes with it. Absent = (0, 0). */
   readonly desk?: readonly [number, number];
 }
@@ -182,6 +184,8 @@ export interface RenderModeHost {
   progressChanged(): void;
   /** A hand holds something right now (Engine.setInteracting). */
   interacting?(): boolean;
+  /** Pieces of the card are still being cut and printed (LayerBuilder.isBusy). */
+  building?(): boolean;
   /** Only photos are taken with it (raytrace/photo): nothing for a view has to be made. */
   photo?: boolean;
 }

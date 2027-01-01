@@ -38,7 +38,7 @@ const sum = (a, k) => a.reduce((s, f) => s + f[k], 0);
 const noMap = files.filter((f) => f.ext !== '.map');
 const js = files.filter((f) => f.ext === '.js');
 const css = files.filter((f) => f.ext === '.css');
-// (all that the start reads, by the page's own list: main-*.js alone is only the first page since NFR-205, and the gate would pass for that)
+// (all that the start reads, by the page's own list: main-*.js alone is only the first page since NFR-207, and the gate would pass for that)
 const page = existsSync(join(DIST, 'index.html')) ? readFileSync(join(DIST, 'index.html'), 'utf8') : '';
 const main = js.filter((f) => /(^|\/)main-/.test(f.file) || page.includes(`/${f.file}"`));
 const kb = (b) => (b / 1024).toFixed(1).padStart(9);

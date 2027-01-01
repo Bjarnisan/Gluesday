@@ -75,6 +75,28 @@ export class NearestOn {
     return out;
   }
 
+  /**
+   * Whether the nearest place is surely no further than `limit`: any piece of the rings that is, near by, says so, and it need not be the
+   * nearest. `false`: not known, ask at(). (Both rounds of cells looked at here are always looked at by at(), so what is found here it finds as
+   * well, or something nearer; the hair's breadth taken off the limit is for the rounding of the two ways to work out a distance.)
+   */
+  surelyWithin(x: number, y: number, limit: number): boolean {
+    const c0 = this.col(x), r0 = this.row(y), seg = this.seg, most = limit * limit * (1 - 1e-9);
+    for (let k = 0; k <= 1; k++)
+      for (let r = Math.max(0, r0 - k); r <= r0 + k && r < this.h; r++)
+        for (let c = Math.max(0, c0 - k); c <= c0 + k && c < this.w; c++) {
+          if (k && r === r0 && c === c0) continue;
+          const there = this.cells.get(this.key(c, r));
+          if (!there) continue;
+          for (let i = 0; i < there.length; i++) {
+            const s = 4 * there[i], ax = seg[s], ay = seg[s + 1], dx = seg[s + 2] - ax, dy = seg[s + 3] - ay;
+            const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), ex = x - ax - t * dx, ey = y - ay - t * dy;
+            if (ex * ex + ey * ey <= most) return true;
+          }
+        }
+    return false;
+  }
+
   inside(x: number, y: number): boolean {
     let ins = false;
     for (const r of this.rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > y !== r[j][1] > y && x < r[j][0] + ((y - r[j][1]) / (r[i][1] - r[j][1])) * (r[i][0] - r[j][0])) ins = !ins;
@@ -120,13 +142,14 @@ export function safetyNet(res: CutResult, wanted: Rings, tool: CutToolId, ladder
       const out: Ring = [];
       for (const p of r) {
         if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) { caught++; continue; }
+        if (near.surelyWithin(p[0], p[1], limit)) { out.push(p); continue; }
         const q = near.at(p[0], p[1]);
         if (q[2] <= limit || (free && near.inside(p[0], p[1]))) out.push(p);
         else { caught++; out.push([q[0], q[1]]); }
       }
       return caught === before ? r : out;
     }).filter((r) => r.length >= 3);
-  const sound = (pts: readonly Vec2[]): boolean => pts.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && (near.at(p[0], p[1])[2] <= limit || near.inside(p[0], p[1])));
+  const sound = (pts: readonly Vec2[]): boolean => pts.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && (near.surelyWithin(p[0], p[1], limit) || near.at(p[0], p[1])[2] <= limit || near.inside(p[0], p[1])));
   const had = res.rings.length;
   res.rings = hold(res.rings);
   if (had && !res.rings.length) res.rings = wanted.map((r) => r.map((p): Vec2 => [p[0], p[1]]));

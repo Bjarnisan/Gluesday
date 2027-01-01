@@ -105,7 +105,8 @@ import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
 import { bareCard, BLANK_SHEET, CARD_SHEET, CUT_PIECE, KNIFE_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
 import { withFire } from '../holes/drawn';
-import { afterFire, pastTheEdge, wholeCard } from './burntShape';
+import { afterFire, keepBeyond, knowsBeyond, pastTheEdge, wholeCard } from './burntShape';
+import { askFire } from '../burn/ask';
 import { creaseRuns, CreasePass, type CreaseFrame } from './creaseDraw';
 import { EdgeWarp, wavyEdge } from './edgeWarp';
 import { SpillCardPass } from './spillCard';
@@ -124,8 +125,9 @@ import { besides, throughWindow } from './window';
 import { HeldAbove, onHeldPicked, onHeldPressed, picked, trialOn as heldTrialOn, type Raw, noFurther } from './heldAbove';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
-import { CORNER_KEEP_FS, CornerKeep, type Box4, type OwnLineTex } from './cornerKeep';
+import { CORNER_KEEP_FS, CornerKeep, dotsOnCard, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
+import { endsOnItsLine } from '../build/tapeHoles';
 import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
 import { sticksOut } from '../model/cardShapes';
 import { CutSheet } from './cutSheet';
@@ -1004,6 +1006,10 @@ export class Renderer {
   private fullPieceFailed = false;
   /** The new torn edge of the card that a draw did without (cardTearTex.ts). */
   private tearWait: Promise<void> | null = null;
+  /** What fire left on the card, being painted by a worker (burnCard.ts). */
+  private burnWait: Promise<void> | null = null;
+  /** What fire means beyond the card's edge, being worked out by one (beyondThere). */
+  private beyondWait: Promise<void> | null = null;
 
   /** The picture on screen holds a lean stand-in (cleared whenever the view's scene is drawn again). */
   private standInDrawn = false;
@@ -1013,9 +1019,10 @@ export class Renderer {
     return this.standInDrawn && this.fullPieceWait !== null;
   }
 
-  /** The compile that draws are waiting for, or null. It resolves when the next frame will have the feature. */
+  /** What draws are waiting for (a compile, the torn edge, a burn), or null. It resolves when the next frame will have it. */
   pieceWait(): Promise<void> | null {
-    return this.fullPieceWait ?? this.tearWait ?? this.lookWait ?? null;
+    // (the burn first: it comes soon, and the frame drawn then asks for the next)
+    return this.beyondWait ?? this.burnWait ?? this.fullPieceWait ?? this.tearWait ?? this.lookWait ?? null;
   }
 
   private lookWait: Promise<void> | null = null;
@@ -1234,7 +1241,7 @@ export class Renderer {
     const c = input.candle;
     const code = c ? candleCode() : null;
     if (c && code) {
-      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? (this.burnPass ??= new BurnCardPass(this.kit)).mask(p.burn, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null,
+      this.candlePass ??= new code.CandlePass({ kit: this.kit, cache: this.cache, float: this.floatTargets, noise: () => this.noise, picture: (i) => this.bgTexture(i.backgroundImage), creases: (p) => (this.creases ??= new CreasePass(this.kit, this.floatTargets)).sheet(p), burn: (p) => p.burn ? this.burnt((pass) => pass.mask(p.burn!, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p, null)) : null, spill: (p) => p.spill ? (this.spillPass ??= new SpillCardPass(this.kit)).mask(p.spill, p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4) : null,
         outline: (p, project, k) => void setTear(p.f('u_pxPerMm', project.canvas.dpi / 25.4), this.kit, project.background.shape ? this.tear : null, k, this.cache.dummyTex()) });
       if (this.bentCandle) [this.candlePass.bent, this.bentCandle] = [this.bentCandle, null];
       this.candlePass.after(input, c, reg, f, info.lightDir, this.flame);
@@ -1296,12 +1303,65 @@ export class Renderer {
   /** Where one looks through the card at what lies under it. */
   private seenThrough({ project: p, underImage }: RenderInput): WebGLTexture | null {
     if (!p.burn || underImage || !hasHoles(p.burn)) return null;
-    return (this.burnPass ??= new BurnCardPass(this.kit)).mask(this.burnOf(p.burn), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p);
+    return this.burnt((pass) => pass.mask(this.burnOf(p.burn!), p.canvas.widthPx, p.canvas.heightPx, p.canvas.dpi / 25.4, !!getPaperType(p.background.paper.type).metallic, p, this.tear?.tear.shaped ? this.tear.tear : null));
   }
-  /** The card's burn: on a card with a shape its holes run on past the edge. */
-  private burnOf(burn: BurnMap): BurnMap {
+  /** Something done with the card's own burn. Where it is not painted yet it is drawn without it, or as it was, and drawn again when it is there. */
+  private burnt<T>(draw: (pass: BurnCardPass) => T): T {
+    const pass = (this.burnPass ??= new BurnCardPass(this.kit));
+    pass.later = this.burnLater();
+    const made = draw(pass), wait = pass.wait;
+    pass.wait = null;
+    if (wait) {
+      if (wait !== this.burnComes) {
+        this.burnComes = wait;
+        this.burnWait = wait.then(() => {
+          if (this.burnComes === wait) this.burnComes = this.burnWait = null;
+          this.invalidate();
+        });
+      }
+      this.lack('what fire left on the card', this.burnWait!);
+    }
+    return made;
+  }
+  private burnComes: Promise<void> | null = null;
+  /** What fire means beyond the edge, on its way, by the fire: the view and a file may each want one, and neither stops the other. */
+  private readonly beyondComes = new Map<BurnMap, { key: string; wait: Promise<void>; stop: AbortController }>();
+  private readonly beyondHere = new WeakSet<BurnMap>();
+  /** Is it known what the fire means beyond the edge `o` (burntShape.ts)? If not a worker finds out, and the draw does without for now. */
+  private beyondThere(fire: BurnMap, o: CardOutline): boolean {
+    if (!this.burnLater() || this.beyondHere.has(fire) || knowsBeyond(fire, o)) return true;
+    let c = this.beyondComes.get(fire);
+    if (c?.key !== o.key) {
+      c?.stop.abort();
+      const stop = new AbortController(), wait = askFire<'beyond'>({ what: 'beyond', map: fire, outline: o }, { signal: stop.signal, priority: 2 }).then(
+        (made) => keepBeyond(fire, o, made),
+        (e: unknown) => {
+          if (stop.signal.aborted) return;
+          // (then the page does it, as it would without this)
+          console.error('what fire left of the card could not be worked out beside the page', e);
+          this.beyondHere.add(fire);
+        },
+      ).then(() => {
+        if (this.beyondComes.get(fire)?.stop !== stop) return;
+        this.beyondComes.delete(fire);
+        this.beyondWait = this.beyondComes.values().next().value?.wait ?? null;
+        this.invalidate();
+      });
+      this.beyondComes.set(fire, (c = { key: o.key, wait, stop }));
+    }
+    this.beyondWait = c.wait;
+    this.lack('what fire left of the card', c.wait);
+    return false;
+  }
+  /** May a draw do without what is still worked out of a burn? Not where its picture is kept (outlineNow). */
+  protected burnLater(): boolean {
+    return this.deferFullPiece && !this.outlineNow;
+  }
+  /** The card's burn: on a card with a shape its holes run on past the edge. null: that is being worked out. */
+  private burnOf(burn: BurnMap): BurnMap | null {
     const fire = this.fireAt ? fireOf(burn) : undefined;
     if (!fire || !hasHoles(fire)) return burn;
+    if (!this.beyondThere(fire, this.fireAt!)) return null;
     const past = pastTheEdge(fire, this.fireAt!);
     return burn.pokes ? withFire(burn, past) : past;
   }
@@ -3098,6 +3158,9 @@ export class Renderer {
     this.spillPass = null;
     this.burnPass?.dispose();
     this.burnPass = null;
+    for (const c of this.beyondComes.values()) c.stop.abort();
+    this.beyondComes.clear();
+    this.beyondWait = null;
     this.creases?.rest();
     this.creases = null;
     this.sheetPass?.rest();
@@ -3564,7 +3627,7 @@ export class Renderer {
     // (a card that opens: under what burnt away lies its inside, which still has the whole shape and its shadow)
     this.fireAt = burntThrough && hasHoles(fireOf(project.burn)) && (shaped || showTable) && !input.underImage ? this.tear?.tear ?? wholeCard(W, H, pxPerMm) : null;
     // (the table: what fire took from the card throws no shadow)
-    const ground = this.fireAt && showTable && !this.tears?.wait ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(fireOf(project.burn)!, this.fireAt)) ?? this.tear : this.tear;
+    const ground = this.fireAt && showTable && !this.tears?.wait && this.beyondThere(fireOf(project.burn)!, this.fireAt) ? (this.fireTears ??= new CardTearTex(kit)).shadowOf(afterFire(fireOf(project.burn)!, this.fireAt)) ?? this.tear : this.tear;
     if (ground === this.tear) this.fireTears?.rest();
     const beside = (low: number, shadow: number): void => {
       // the card's rectangle was filled with the card's height: beside its shape lies something else
@@ -3758,8 +3821,8 @@ export class Renderer {
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
         this.holdCorner = (box, gone, air, own) =>
           keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough, hole: air && hole ? { gone: hole, heights: f.hread.textures[0], top: cardThick + 0.02 } : null }, box) ?? (() => {});
-      } else if (input.layers.some((l) => l.layer.kind === 'tape' && l.ownEdge && l.layer.pokes)) {
-        // (tape with holes in it, build/tapeHoles.ts: only along its own line, whatever is around the card)
+      } else if (input.layers.some(endsOnItsLine)) {
+        // (tape with holes in it, or that burnt, build/tapeHoles.ts: only along its own line, whatever is around the card)
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets));
         this.holdCorner = (box, _gone, _air, own) =>
           (own && keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner: null, tear: null, dummy, size: [W, H], pxPerMm, tool: this.clip[3] }, box)) || (() => {});
@@ -3775,10 +3838,10 @@ export class Renderer {
       // what fire left on the card (render/burnCard.ts)
       if (project.burn) {
         try {
-          (this.burnPass ??= new BurnCardPass(kit)).draw(this.burnOf(project.burn), {
+          this.burnt((pass) => pass.draw(this.burnOf(project.burn!), {
             view, widthPx: W, heightPx: H, pxPerMm, foil: !!cardPaper.metallic, light: light.dir, inside: input.underImage ?? null,
             beyondPx: this.tear ? EF_REACH_MAX_MM * pxPerMm : this.fireAt ? 0.6 * pxPerMm : 0, open, cast: ground !== this.tear, shape: this.tear?.tear.shaped ? this.tear.tear : null, project, edge: this.tear?.tear ?? null,
-          });
+          }));
         } catch (e) {
           console.error('burn marks failed', e);
           gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -3874,7 +3937,8 @@ export class Renderer {
 
     // glue never ends up on the table: scissor glue passes to the card when the table is shown
     {
-      const [sx0, sy0, sx1, sy1] = cardBox;
+      // (with nothing around the card only dots whose middle is on it: glue takes what is under it for paper, and wrote "nothing" back as black)
+      const [sx0, sy0, sx1, sy1] = open ? dotsOnCard(reg, W, H) : cardBox;
       this.cardScissor = onSurface
         ? () => {
             gl.enable(gl.SCISSOR_TEST);

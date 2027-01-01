@@ -82,12 +82,23 @@ function useClearOfControls(strip: React.RefObject<HTMLElement | null>, shown: b
   }, [strip, shown]);
 }
 
+/** What changes in a drag and shows in none of the faces, their shape or the names of the pages: the pieces themselves show in the small pictures, which follow by themselves (pageThumbs.ts). */
+const NOT_SEEN: ReadonlySet<string> = new Set<keyof Project>(['layers', 'groups', 'peels', 'desk', 'updatedAt']);
+function sameForStrip(a: Project, b: Project): boolean {
+  if (a === b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Project>;
+  for (const k of keys) if (!NOT_SEEN.has(k) && a[k] !== b[k]) return false;
+  return true;
+}
+
 export function PageStrip() {
   const strip = useRef<HTMLElement>(null);
-  const project = useStore((s) => s.project);
+  // (nothing of a card that does not open; of one that does, not where its pieces lie)
+  const kept = useRef<Project | null>(null);
+  const project = useStore((s) => (!s.project.opening ? null : kept.current && sameForStrip(kept.current, s.project) ? kept.current : (kept.current = s.project)));
   const [saving, setSaving] = useState(false);
-  const folded = !!project.opening;
-  const pictures = usePageThumbs(project);
+  const folded = !!project;
+  const pictures = usePageThumbs();
   useClearOfControls(strip, folded);
 
   useEffect(() => {
@@ -102,7 +113,7 @@ export function PageStrip() {
     return () => window.removeEventListener('keydown', onKey);
   }, [folded]);
 
-  if (!project.opening) return null;
+  if (!project?.opening) return null;
   const { fold } = project.opening;
   const open = openPage(project);
   return (

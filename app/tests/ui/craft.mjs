@@ -136,7 +136,10 @@ async function reallyDrawn() {
   check('SKL-50 their edges are cut deeper in small hands and straight at God-like', falls('depth', at[2].depth * 0.05) && at[2].depth > at[4].depth, `${list('depth')} px`);
   check('SKL-50 panel title strips sit askew only below Weekend crafter', at[0].strips > at[1].strips && at[1].strips > 0 && at.slice(2).every((x) => x.strips === 0), list('strips'));
   check('SKL-50 the tape on the front tab follows too', falls('tape'), list('tape'));
-  check('SKL-55 Weekend crafter is given the kit its own defaults', at[2].offset === '0px' && (await page.evaluate(() => { window.__craft.pin(0.5); return ['--pk-tilt', '--pk-rough', '--pk-tape-mess'].map((n) => document.documentElement.style.getPropertyValue(n)).join(); })) === '1,1,1');
+  // (the root takes the new look half way through the wave)
+  await page.evaluate(() => window.__craft.pin(0.5));
+  await settle(page);
+  check('SKL-55 Weekend crafter is given the kit its own defaults', at[2].offset === '0px' && (await page.evaluate(() => ['--pk-tilt', '--pk-rough', '--pk-tape-mess'].map((n) => document.documentElement.style.getPropertyValue(n)).join())) === '1,1,1');
   await ctx.close();
 }
 

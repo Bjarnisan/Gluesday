@@ -9,11 +9,13 @@ export function* facetsOf(at: (x: number, y: number) => number, W: number, H: nu
   const nx = Math.max(2, Math.round(W / step)) + 1, ny = Math.max(2, Math.round(H / step)) + 1, n = nx * ny;
   const X = new Float64Array(n), Y = new Float64Array(n), Z = new Float64Array(n), Q = new Float64Array(10 * n), rim = new Uint8Array(n);
   for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+    if (!i && j % 64 === 63) yield;
     X[k] = (i / (nx - 1)) * W; Y[k] = (j / (ny - 1)) * H; Z[k] = at(X[k], Y[k]);
     rim[k] = (i === 0 ? 1 : 0) | (i === nx - 1 ? 2 : 0) | (j === 0 ? 4 : 0) | (j === ny - 1 ? 8 : 0);
   }
   const T: number[] = [], of: number[][] = Array.from({ length: n }, () => []);
   for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
+    if (!i && j % 32 === 0) yield;
     const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
     // (cut along the way that bends less)
     const one = Math.abs(Z[a] - Z[d]) < Math.abs(Z[b] - Z[c]);
@@ -25,6 +27,7 @@ export function* facetsOf(at: (x: number, y: number) => number, W: number, H: nu
     Q[o] += w * a * a; Q[o + 1] += w * a * b; Q[o + 2] += w * a * c; Q[o + 3] += w * a * d; Q[o + 4] += w * b * b; Q[o + 5] += w * b * c; Q[o + 6] += w * b * d; Q[o + 7] += w * c * c; Q[o + 8] += w * c * d; Q[o + 9] += w * d * d;
   };
   for (let t = 0; t < T.length; t += 3) {
+    if (t % 24000 === 0) yield;
     const [a, b, c] = [T[t], T[t + 1], T[t + 2]], ux = X[b] - X[a], uy = Y[b] - Y[a], uz = Z[b] - Z[a], vx = X[c] - X[a], vy = Y[c] - Y[a], vz = Z[c] - Z[a];
     const px = uy * vz - uz * vy, py = uz * vx - ux * vz, pz = ux * vy - uy * vx, l = Math.hypot(px, py, pz) || 1, d = -(px * X[a] + py * Y[a] + pz * Z[a]) / l;
     // (weighted by a third of the area over the whole of a corner's: the error is a mean distance in mm, squared)
@@ -56,7 +59,10 @@ export function* facetsOf(at: (x: number, y: number) => number, W: number, H: nu
     if (best) push({ e: e + 1e-9 * Math.hypot(X[v] - X[w], Y[v] - Y[w]), v, w, x: best[0], y: best[1], z: best[2], s: stamp[v] + stamp[w] });
   };
   const round = (v: number): Set<number> => { const s = new Set<number>(); for (const t of of[v]) if (live[t]) for (let k = 0; k < 3; k++) if (T[3 * t + k] !== v) s.add(T[3 * t + k]); return s; };
-  for (let v = 0; v < n; v++) for (const w of round(v)) if (w > v) offer(v, w);
+  for (let v = 0; v < n; v++) {
+    if (v % 3000 === 2999) yield;
+    for (const w of round(v)) if (w > v) offer(v, w);
+  }
   let left = n, done = 0;
   // (the error is a sum over the area round a corner: per mm2 of a facet some mm wide)
   const stop = off * off;
@@ -73,7 +79,7 @@ export function* facetsOf(at: (x: number, y: number) => number, W: number, H: nu
     return true;
   };
   while (heap.length && left > least) {
-    if (++done % 4000 === 0) yield;
+    if (++done % 1500 === 0) yield;
     const m = pop();
     if (m.e > stop * 60) break;
     if (gone[m.v] || gone[m.w] || stamp[m.v] + stamp[m.w] !== m.s) continue;
@@ -93,6 +99,7 @@ export function* facetsOf(at: (x: number, y: number) => number, W: number, H: nu
     stamp[v] += 1e4;
     for (const k of round(v)) offer(v, k);
   }
+  yield;
   const no = new Int32Array(n).fill(-1);
   let c = 0;
   for (let v = 0; v < n; v++) if (!gone[v]) no[v] = c++;
@@ -102,18 +109,19 @@ export function* facetsOf(at: (x: number, y: number) => number, W: number, H: nu
 }
 
 /** A Gaussian of `sigma` texels, held at the rim. */
-function blurred(a: Float32Array, w: number, h: number, sigma: number): Float32Array {
+function* blurred(a: Float32Array, w: number, h: number, sigma: number): Generator<void, Float32Array> {
   const r = Math.ceil(2.6 * sigma), k = Array.from({ length: r + 1 }, (_, i) => Math.exp((-i * i) / (2 * sigma * sigma))), sum = k.reduce((s, v, i) => s + (i ? 2 * v : v), 0);
-  const pass = (s: Float32Array, n: number, len: number, step: number, next: number): Float32Array => {
-    const o = new Float32Array(s.length), l = new Float32Array(len + 2 * r);
+  const pass = function* (s: Float32Array, n: number, len: number, step: number, next: number): Generator<void, Float32Array> {
+    const o = new Float32Array(s.length), l = new Float32Array(len + 2 * r), some = Math.max(8, Math.round(1600 / (r + 4)));
     for (let q = 0; q < n; q++) {
+      if (q % some === 0) yield;
       const at = q * next;
       for (let i = -r; i < len + r; i++) l[i + r] = s[at + step * Math.min(len - 1, Math.max(0, i))];
       for (let i = 0; i < len; i++) { let v = l[i + r] * k[0]; for (let j = 1; j <= r; j++) v += k[j] * (l[i + r - j] + l[i + r + j]); o[at + step * i] = v / sum; }
     }
     return o;
   };
-  return pass(pass(a, h, w, 1, w), w, h, w, 1);
+  return yield* pass(yield* pass(a, h, w, 1, w), w, h, w, 1);
 }
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -139,9 +147,10 @@ const ARM_MM = [1.5, 8], ARM_SLOPE = [0.08, 0.3], ARM_WIDE = [0.16, 0.42], APART
 /** The pinches leave the sheet as high as it was over anything longer than the first; the second: how softly it comes down on the table, mm. */
 const STAND_MM = 3.5, REST_MM = 0.12;
 interface Tip { x: number; y: number; by: number }
-function pinches(z: Float32Array, w: number, h: number, mm: number, tips: readonly Tip[], rnd: () => number): void {
+function* pinches(z: Float32Array, w: number, h: number, mm: number, tips: readonly Tip[], rnd: () => number): Generator<void, void> {
   const mix = ([a, b]: readonly number[], t: number): number => a + (b - a) * t;
   for (const { x, y, by } of tips) {
+    yield;
     const first = 2 * Math.PI * rnd(), up = rnd() < 0.5 ? 1 : -1;
     const arms = Array.from({ length: 1 + Math.floor(2.6 * rnd()) }, (_, i) => ({
       a: first + (i ? (i === 1 ? 1 : -1) * (0.9 + 1.5 * rnd()) : 0), l: mix(ARM_MM, rnd() ** 2) * (0.6 + 0.4 * by), s: (i % 2 ? -up : up) * mix(ARM_SLOPE, rnd()) * by, w: mix(ARM_WIDE, rnd()), bow: 0.05 * (rnd() - 0.5),
@@ -173,7 +182,7 @@ export function* refolded(z: Float32Array, w: number, h: number, mm: number, noi
   const tap = (a: Float32Array, x: number, y: number): number => { const p = Math.min(w - 1.001, Math.max(0, x / mm - 0.5)), q = Math.min(h - 1.001, Math.max(0, y / mm - 0.5)), i = Math.floor(p), j = Math.floor(q), s = p - i, t = q - j, k = j * w + i; return (a[k] * (1 - s) + a[k + 1] * s) * (1 - t) + (a[k + w] * (1 - s) + a[k + w + 1] * s) * t; };
   const f = yield* facetsOf((x, y) => tap(z, x, y), W, H, STEP_MM * Math.max(0.7, fine), OFF_MM * fine * fine, 40), flat = z.slice(), edges = new Map<string, { a: number; b: number; gx: number; gy: number; bend: number }>();
   for (let t = 0; t < f.tris.length; t += 3) {
-    if (t % 3000 === 0) yield;
+    if (t % 900 === 0) yield;
     const [a, b, c] = f.tris.subarray(t, t + 3), D = (f.x[b] - f.x[a]) * (f.y[c] - f.y[a]) - (f.y[b] - f.y[a]) * (f.x[c] - f.x[a]);
     if (!D) continue;
     const zb = f.z[b] - f.z[a], zc = f.z[c] - f.z[a], gx = (zb * (f.y[c] - f.y[a]) - zc * (f.y[b] - f.y[a])) / D, gy = (zc * (f.x[b] - f.x[a]) - zb * (f.x[c] - f.x[a])) / D;
@@ -188,7 +197,9 @@ export function* refolded(z: Float32Array, w: number, h: number, mm: number, noi
     }
   }
   const hard = new Float32Array(n);
+  let some = 0;
   for (const { a, b, bend } of edges.values()) {
+    if (++some % 150 === 0) yield;
     const by = smooth(HARD[0], HARD[1], bend), dx = f.x[b] - f.x[a], dy = f.y[b] - f.y[a], l2 = dx * dx + dy * dy;
     if (!(by > 0)) continue;
     for (let j = Math.max(0, Math.floor((Math.min(f.y[a], f.y[b]) - REACH_MM) / mm)); j <= Math.min(h - 1, (Math.max(f.y[a], f.y[b]) + REACH_MM) / mm); j++) for (let i = Math.max(0, Math.floor((Math.min(f.x[a], f.x[b]) - REACH_MM) / mm)); i <= Math.min(w - 1, (Math.max(f.x[a], f.x[b]) + REACH_MM) / mm); i++) {
@@ -199,19 +210,21 @@ export function* refolded(z: Float32Array, w: number, h: number, mm: number, noi
   yield;
   const near = new Float32Array(n), far = 2 * POINT_MM;
   for (let v = 0; v < f.x.length; v++) {
+    if (v % 40 === 39) yield;
     for (let j = Math.max(0, Math.floor((f.y[v] - far) / mm)); j <= Math.min(h - 1, (f.y[v] + far) / mm); j++) for (let i = Math.max(0, Math.floor((f.x[v] - far) / mm)); i <= Math.min(w - 1, (f.x[v] + far) / mm); i++) {
       const d = (((i + 0.5) * mm - f.x[v]) ** 2 + ((j + 0.5) * mm - f.y[v]) ** 2) / (POINT_MM * POINT_MM), k = j * w + i;
       if (d < 4) near[k] = Math.max(near[k], Math.exp(-d));
     }
   }
   yield;
-  const sharp = blurred(flat, w, h, (SHARP_MM * fine) / mm), wide = blurred(flat, w, h, (LINE_MM * fine) / mm);
+  const sharp = yield* blurred(flat, w, h, (SHARP_MM * fine) / mm), wide = yield* blurred(flat, w, h, (LINE_MM * fine) / mm);
   yield;
-  const soft = blurred(flat, w, h, (SOFT_MM * fine) / mm);
+  const soft = yield* blurred(flat, w, h, (SOFT_MM * fine) / mm);
   yield;
-  const rest = blurred(z.map((v, k) => v - flat[k]), w, h, (WAVES_MM * fine) / mm), out = new Float32Array(n);
+  const rest = yield* blurred(z.map((v, k) => v - flat[k]), w, h, (WAVES_MM * fine) / mm), out = new Float32Array(n);
   yield;
   for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) {
+    if (!i && j % 32 === 31) yield;
     const s = Math.min(1, Math.max(0, 0.08 + hard[k] * (0.75 + 0.4 * near[k]) + 0.8 * noise((i + 0.5) * mm, (j + 0.5) * mm)));
     out[k] = s * sharp[k] + (1 - s) * soft[k] + WAVES * rest[k] + LINE * s * (sharp[k] - wide[k]);
   }
@@ -223,10 +236,10 @@ export function* refolded(z: Float32Array, w: number, h: number, mm: number, noi
   for (let i = Math.round((PER_CM2 * W * H) / 100); i > 0; i--) put(rnd() * W, rnd() * H, 0.25 + 0.4 * rnd());
   // (they change the shape close by, not how high the sheet stands; and paper that comes down to the table lies on it)
   const add = new Float32Array(n);
-  pinches(add, w, h, mm, tips, rnd);
+  yield* pinches(add, w, h, mm, tips, rnd);
   yield;
   // (the heights were fitted to the slopes and may dip under 0: that is where the table is, not the lowest dip)
-  const long = blurred(add, w, h, STAND_MM / mm), low = Math.max(0, z.reduce((m, v) => Math.min(m, v), Infinity));
+  const long = yield* blurred(add, w, h, STAND_MM / mm), low = Math.max(0, z.reduce((m, v) => Math.min(m, v), Infinity));
   yield;
   for (let k = 0; k < n; k++) {
     const up = out[k] + add[k] - long[k] - low;

@@ -77,6 +77,24 @@ export function movedSince(was: RenderInput, now: RenderInput, whole?: Set<strin
   return moved;
 }
 
+/**
+ * Has fire been at the card between these two, or been taken back, with everything still where it was? Then the picture from before can stay until the
+ * card is built anew (ThreeRenderer.rebuilt). A thing that was moved as well would jump back in it.
+ */
+export function burntSince(was: RenderInput, now: RenderInput): boolean {
+  if (was.project.id !== now.project.id || was.project.canvas !== now.project.canvas) return false;
+  let burnt = was.project.burn !== now.project.burn;
+  const before = new Map(was.layers.map((rl) => [rl.layer.id, rl]));
+  for (const rl of now.layers) {
+    const old = before.get(rl.layer.id);
+    if (!old) continue;
+    // (or its pieces have only now come)
+    if (old.layer.burn !== rl.layer.burn || (rl.layer.burn && old.layer === rl.layer && old.built !== rl.built)) burnt = true;
+    if (!old.layerMatrix.every((v, k) => v === rl.layerMatrix[k])) return false;
+  }
+  return burnt;
+}
+
 /** Whether all that was moved has something to move in `scene` (a drawing on a piece that stays has not). */
 export function canHold(scene: Scene3D, moved: ReadonlyMap<string, Move>, unseen: (layerId: string) => boolean): boolean {
   const shaped = new Set([...scene.sheets, ...scene.solids].map((s) => s.layerId));

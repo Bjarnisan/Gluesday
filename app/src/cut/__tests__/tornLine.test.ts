@@ -42,9 +42,10 @@ function dists(a: Ring, b: Ring, step = 4): number[] {
     for (let j = 0; j < b.length; j++) {
       const p = b[j], q = b[(j + 1) % b.length], ex = q[0] - p[0], ey = q[1] - p[1], L2 = ex * ex + ey * ey;
       const t = L2 > 0 ? Math.min(1, Math.max(0, ((a[i][0] - p[0]) * ex + (a[i][1] - p[1]) * ey) / L2)) : 0;
-      m = Math.min(m, Math.hypot(a[i][0] - p[0] - ex * t, a[i][1] - p[1] - ey * t));
+      const dx = a[i][0] - p[0] - ex * t, dy = a[i][1] - p[1] - ey * t;
+      m = Math.min(m, dx * dx + dy * dy);
     }
-    out.push(m / MM);
+    out.push(Math.sqrt(m) / MM);
   }
   return out;
 }
@@ -67,7 +68,10 @@ function fineSd(r: Ring, win = 3): number {
   return Math.sqrt(s / Math.ceil(n / 3)) / MM;
 }
 const mean = (v: readonly number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-const sd = (v: readonly number[]) => Math.sqrt(mean(v.map((x) => (x - mean(v)) ** 2)));
+const sd = (v: readonly number[]) => {
+  const m = mean(v); // (once: worked out for every value anew it took most of this file's time)
+  return Math.sqrt(mean(v.map((x) => (x - m) ** 2)));
+};
 const quant = (v: readonly number[], q: number) => [...v].sort((a, b) => a - b)[Math.floor(q * (v.length - 1))];
 
 /** A circle of `rMm` (a curve that nobody can crease). */

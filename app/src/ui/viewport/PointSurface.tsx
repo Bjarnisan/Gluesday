@@ -39,13 +39,13 @@ export function PointSurface() {
   // the slider is being moved: the tint shows what it takes, the glitter is laid when it lets go
   const [moving, setMoving] = useState(false);
   const { zoom, panX, panY } = useShownView();
-  const project = useStore((s) => s.project);
+  const project = useStore((s) => (of ? s.project : null)); // (put away it asks nothing of the card: a drag never draws it)
   const [peek, setPeek] = useState<Peek | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<[number, number] | null>(null);
   const timer = useRef(0);
   const turn = useRef(0);
-  const place = of ? placeOf(project, of) : null;
+  const place = of && project ? placeOf(project, of) : null;
   const on = !!place;
 
   useEffect(() => {

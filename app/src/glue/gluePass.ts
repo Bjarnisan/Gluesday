@@ -18,6 +18,8 @@ import type { BuiltPiece } from '../build/types';
 import type { GlitterLayer, GlueLayer, GlueTypeId, Layer, Project, TapeLayer } from '../model/types';
 import { GLITTER_PROGRAM, createGlitterPass } from '../glitter/render/glitterPass';
 import { charTexture } from '../burn/charTex';
+import { burnsAsPaper } from '../burn/tape';
+import { TapeFire, type TapeFireOn } from '../burn/tapeFire';
 import { GLITTER_SLOTS_FS, GLITTER_SLOTS_VS } from '../glitter/render/shaders';
 import { getPaperType } from '../model/papers';
 import { GLITTER_GLUE as GG } from '../three/render/markLook';
@@ -28,13 +30,15 @@ import { ambientColor, effectiveLighting, lightNorm } from '../render/light';
 import { EDGE_AO_REACH_MM, edgeOcclusionSoft } from '../render/edgeOcclusion';
 import { effectiveDefault } from '../state/pieceDefaults';
 import { boxesOverlap, layerFootprints } from '../engine/stacking';
-import { liesOnHotGlue } from './onHot';
+import { liesOnHotGlue, placeKey } from './onHot';
 import { effectivePressing } from './contact';
 import type { PressInput } from './hotPress';
+import { lean, type Lean } from './hotSim/lean';
 import { hashSeed } from '../util/random';
 import { GLUE_HEIGHT_MM } from './glueMap';
 import { buildOverlayMap } from './overlay';
 import { buildStringMap } from './hotStringMap';
+import { threadsState } from './strings/pieces';
 import { hotCluster } from './hotMerge';
 import { buildStrokeMap, paintHere, planHotLayerMap, riseBox, settledHotWork, type HandedMap, type Rise, type HotPlan, type HotStroke, type MapWork, type StrokeMap } from './strokes';
 import { askHotMap, dropHotMap, hotMapAsked, hotMapFailed, hotMapsDone, hotMapWorker, takeHotMap, warmHotMap } from './hotMapClient';
@@ -223,7 +227,7 @@ function hotMass(ctx: Pick<PassContext, 'project' | 'pxPerMm'>, layer: GlueLayer
   const cluster = hotCluster(ctx.project, layer.id, ctx.pxPerMm, skillOf);
   if (!cluster) return null;
   const beads: HotStroke[] = cluster.strokes.length ? cluster.strokes : layer.strokes;
-  const own = `${layer.seed}|${skillOf(layer)}|${ctx.pxPerMm}|${beads.map((st) => `${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
+  const own = `${layer.seed}|${skillOf(layer)}|${ctx.pxPerMm}|${beads.map((st) => `${st.thread ? 't' : ''}${st.layerSeed}.${st.index}.${st.skill}.${st.widthMm}:${hashPoints(st.points)}`).join(',')}`;
   return { cluster, beads, slot: `${layer.id}|hot`, own };
 }
 const hotTarget = (press: string, own: string, settle: string): string => `hotlayer|${press}|${own}|${settle}`;
@@ -677,7 +681,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
    * `reach` (mm) > 0 drapes the tape over big height steps with the tent field (costs ~8 tiny
    * passes); 0 uses a cheap local ring (fine for tape over flat-glued paper).
    */
-  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0], pressedTop = Infinity, id = '', layer = id) {
+  function drawTape(ctx: PassContext, spec: TapeSpec, m: Mat3, opacity = 1, reach = 0, part: [number, number, number] = [0, 0, 0], pressedTop = Infinity, id = '', layer = id, fire: { on: TapeFireOn; uv: Mat3 } | null = null) {
     if (!there(ctx, `glue-tape-${TAPE_KIND_ID[spec.kind] ?? 0}`, layer)) return;
     const ring = tapeRing(ctx);
     // room for the shadow of tape spanning a step (offset ~ step height / tan(light elevation)), and for the edge-shadow ring
@@ -716,7 +720,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     // debug views of the tape height model (harness: &tdebug=1 gap/height/shadow, 2 slope,
     // 10-12 grey gap/shadow/tent height; see the end of tapeFS)
     const dbg = ctx.noTapeShadow ? 5 : ((globalThis as { __glueTapeDebug?: number }).__glueTapeDebug ?? 0) | 0;
-    const p = timed(`program glue-tape-${kid}`, () => kit.program(`glue-tape-${kid}${dbg ? `-d${dbg}` : ''}`, TAPE_VS, tapeFS(kid, dbg)));
+    const p = timed(`program glue-tape-${kid}`, () => kit.program(`glue-tape-${kid}${fire ? '-fire' : ''}${dbg ? `-d${dbg}` : ''}`, TAPE_VS, tapeFS(kid, dbg, !!fire)));
     p.use()
       .mat3('u_view', ctx.view)
       .mat3('u_mat', m)
@@ -766,8 +770,29 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     if (lb) gl.uniform4fv(lb, bubbles);
     setMat2(p, 'u_rot', normRot(m2));
     setMat2(p, 'u_m2t', m2t);
+    if (fire) p.tex('u_fireMul', fire.on.mul).tex('u_fireAdd', fire.on.add).mat3('u_fireUv', fire.uv).f('u_fireOwn', ...fire.on.own);
     setLight(p, ctx);
     kit.drawQuad();
+  }
+
+  let tapeFire: TapeFire | null = null;
+  /** Programs for burnt tape that are being made. */
+  const fireComing = new Map<string, Promise<void>>();
+  /** What fire left on this strip, for drawTape; null: nothing, or it is not there yet (then the picture says so). */
+  function fireOn(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, color: string): { on: TapeFireOn; uv: Mat3 } | null {
+    if (!layer.burn || !burnsAsPaper(layer)) return null;
+    const kid = TAPE_KIND_ID[layer.tape], name = `glue-tape-${kid}-fire`, k = kit as GLKit & { programAsync?: GLKit['programAsync'] };
+    if (ctx.lack && typeof k.programAsync === 'function' && !kit.isReady(name, TAPE_VS, tapeFS(kid, 0, true))) {
+      let made = fireComing.get(name);
+      if (!made) {
+        made = k.programAsync(name, TAPE_VS, tapeFS(kid, 0, true)).then(() => {}, (e: unknown) => console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`)).then(() => hotAnew());
+        fireComing.set(name, made);
+      }
+      ctx.lack(`the shader '${name}'`, made, [layer.id]);
+      return null;
+    }
+    const on = (tapeFire ??= new TapeFire(kit, hotAnew)).of(layer.id, layer.burn, hexToRgb(color), ctx.pxPerMm, ctx.lack);
+    return on && { on, uv: mat3Mul(on.toUv, mat3Invert(rl.layerMatrix)) };
   }
 
   /**
@@ -853,10 +878,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
 
   /** A hot layer's map; `gen` is set while shapes of it are still being worked out (hotSim/cache.ts). */
   type HotEntry = StrokeEntry & { gen?: number; own: string; press: string; soak: number | null; foot: boolean; shade: boolean;
-    /** Where everything stood when it was made, and what it was made from. */
-    stood?: Stood; plan?: HotPlan;
+    /** Where everything stood when it was made, and what it was made from (looked at only when a hand lifts a piece off it: put away until then). */
+    stood?: Stood; plan?: Lean<HotPlan>;
     /** A step of the blend to the map without a lifted piece: from what, to which, how far. */
-    from?: HotPlan; to?: string; step?: number;
+    from?: Lean<HotPlan>; to?: string; step?: number;
     /** Was its soft rise over the pieces on it drawn? And where on the map it is. */
     rises?: boolean; rise?: Rise | null };
   /** What presses without the lifted pieces (worked out once a drag). */
@@ -901,7 +926,9 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
   function stringsFor(piece: BuiltPiece, pxPerMm: number): StrokeEntry | null {
     const g = piece.look.glue;
     const { skill } = piece.look.cut;
-    const key = `${piece.version}|${g.mess}|${skill}|${pxPerMm}`;
+    // (drawn out of the melt: a file has them at once)
+    const drawn = hotSimSyncing() && g.threadV === 1 ? '|drawn' : threadsState(piece, pxPerMm);
+    const key = `${piece.version}|${g.mess}|${skill}|${pxPerMm}${drawn}`;
     if (hotStrs.has(key)) {
       const e = hotStrs.get(key)!;
       if (e) e.used = ++serial;
@@ -1193,9 +1220,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
         const flat = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
         // the hand's lay: a small turn, and now and then a pinch that sends the rest of the strip off at an angle (tapePose)
         const pose = tapePose(layer);
+        const fire = fireOn(ctx, layer, rl, spec.color);
         for (const q of tapeParts(pose, spec.widthMm)) {
           const side = pose?.pinch?.side ?? 0;
-          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side], pressedTop, layer.id);
+          drawTape(ctx, spec, mat3Mul(flat, q.m), layer.opacity, TENT_REACH_LAYER, [q.x, q.keep, side], pressedTop, layer.id, layer.id, fire);
         }
         // (holes poked through it: it goes down with the paper round them)
         if (layer.pokes) { ctx.target.bindDrawBuffers([true, false]); withScissor(); (tapeLight ??= new TapeLight(kit)).draw(ctx, layer, rl, hexToRgb(spec.color)); }
@@ -1264,8 +1292,8 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
                   const to = planFor('to');
                   if (!to) return null;
                   // (not the simple glue in place of the study's while the piece is in the hand)
-                  if (kept!.plan?.paint.sim && !to.paint.sim) { waiting = hotSlowReady(); return null; }
-                  return from && step < LIFT_STEPS ? { plans: [from, to], blend: step / LIFT_STEPS } : { plans: [to] };
+                  if (kept!.plan?.value.paint.sim && !to.paint.sim) { waiting = hotSlowReady(); return null; }
+                  return from && step < LIFT_STEPS ? { plans: [from.value, to], blend: step / LIFT_STEPS } : { plans: [to] };
                 };
                 if (same && worker && !hotMapFailed(key)) {
                   // (steps of one settling are one change: the step being painted is shown, then the one wanted now)
@@ -1298,7 +1326,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
                   e = sm ? { tex: uploadRGBA(sm.data, sm.w, sm.h), w: sm.w, h: sm.h, cell: sm.cell, x0: sm.x0, y0: sm.y0, used: 0, dome: sm.dome ? uploadRGBA(sm.dome, sm.w, sm.h) : null, rise: sm.dome ? (sm.rise !== undefined ? sm.rise : riseBox(sm.dome, sm.w, sm.h)) : null, steps: sm.steps ? uploadSteps(sm.steps, sm.w, sm.h) : null, gen: sm.pending ? hotSimGeneration() : undefined,
                     own, press: press.key, soak: press.input.above.length && !press.input.meet?.foot ? null : soakUnder(press.input.meet, beads, ctx.pxPerMm), foot: !!press.input.meet?.foot, shade: !!press.input.meet?.shade,
                     // (a lifted piece stays noted where it was, so the draws to come still see it as lifted)
-                    stood: gone ? standing(ctx, rl, kept!.stood, gone) : standing(ctx, rl), plan, ...(gone ? { from, to: target, step } : {}) } : null;
+                    stood: gone ? standing(ctx, rl, kept!.stood, gone) : standing(ctx, rl), plan: plan && lean(plan), ...(gone ? { from, to: target, step } : {}) } : null;
                   strokes.set(made, e);
                   other = true;
                   // (the next step of the blend, or the one wanted by now: draw again)
@@ -1458,6 +1486,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     dispose() {
       glitter.dispose();
       tapeLight?.dispose();
+      tapeFire?.dispose();
       for (const e of overlays.values()) if (e) gl.deleteTexture(e.tex);
       for (const e of strokes.values()) if (e) freeStroke(e);
       for (const e of profiles.values()) gl.deleteTexture(e.tex);
@@ -1551,7 +1580,7 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'> & { projec
       const thick = piece.look.paper.thicknessMm ?? piece.paper.thicknessMm;
       (i > at ? input.above : input.below).push({ rings, pressing, mm, thick, raise: other.elevationMm + piece.elevationMm, ...(meet?.foot && i > at ? { meet: meetOf(getPaperType(piece.look.paper.type)) } : {}) });
       if (meet && i < at) meet.pieces.push({ rings, meet: meetOf(getPaperType(piece.look.paper.type)) });
-      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${Array.from(toLocal, (v) => Math.round(v * 100)).join(',')};`;
+      key += `${i > at ? 'a' : 'b'}${built.version}.${n}.${pressing.toFixed(2)}.${mm.toFixed(2)}.${placeKey(toLocal)};`;
     });
   });
   // (glue laid before it went over edges keeps the look it was saved with)

@@ -24,6 +24,7 @@ import type { Sprite } from '../../craftbox/canvas';
 import type { KeptOpts } from '../keptPiece';
 import type { WornParts } from '../cornerPiece';
 import type { PackedMap } from '../../render/shadowMap';
+import type { FireAsk, FireMade } from '../../burn/work';
 
 export interface PackedRings {
   /** Vertex count of each ring. */
@@ -108,6 +109,7 @@ export interface WireSource {
   elevationMm: number;
   lettering?: boolean;
   marginMm?: number;
+  cutOut?: true;
   seed: number;
   paperSeed?: number;
   layerId?: string;
@@ -170,6 +172,8 @@ export type ToWorker =
   | { type: 'relief'; id: number; ask: ReliefAsk }
   /** Tear pieces along a map, as build/keptPiece.ts keptPieces (a piece across the card's torn edge, build/ownTear.ts). Reply 'kept'. */
   | { type: 'kept'; id: number; pieces: KeptWire[]; opts: KeptOpts }
+  /** What fire did to a piece, a craft thing or the card (burn/work.ts). The arrays in it are the worker's to keep. Reply 'burnt'. */
+  | { type: 'burn'; id: number; ask: FireAsk }
   /** Forget a kept cut (the build was cancelled between the phases). No reply. */
   | { type: 'drop'; cutId: number };
 
@@ -181,6 +185,7 @@ export type FromWorker =
   | { type: 'fill'; id: number; albedo: Uint8ClampedArray; ms: number }
   | { type: 'craft'; id: number; sprite: Sprite; ms: number }
   | { type: 'kept'; id: number; pieces: WirePiece[]; ms: number }
+  | { type: 'burnt'; id: number; made: FireMade[FireAsk['what']]; ms: number }
   | { type: 'relief'; id: number; made: ReliefMade; ms: number }
   | { type: 'error'; id: number; message: string };
 

@@ -325,3 +325,30 @@ describe('what is put down after the glue', { timeout: 60000 }, () => {
     for (const g of over.glue) expect(g.above).toBeLessThanOrEqual(over.at);
   });
 });
+
+describe('glue laid in small parts', () => {
+  const LINES: Lines[] = [{ glue: 'hot-glue', strokes: [{ widthMm: 5, points: [[30, 40], [70, 46]] }] }, { glue: 'pva', strokes: [{ widthMm: 3, points: [[30, 90], [80, 100]] }] }];
+  const glueOf = (s: Scene3D): unknown => s.solids.filter((q) => q.kind === 'glue').map((q) => [q.id, q.meshVersion, q.mesh.position, q.mesh.normal, q.mesh.index]);
+  it('is the same when another builder lays the same glue elsewhere in between, or it was given up half way before', async () => {
+    const here = await inputFor([{ x: 0.4, y: 0.4, glue: 'hot-glue' }], LINES);
+    // (the very same layers, each a little further on)
+    const there = { ...here, layers: here.layers.map((l) => ({ ...l, layerMatrix: l.layerMatrix.map((v, i) => (i === 6 ? v + 17 : v)) as unknown as typeof l.layerMatrix })) };
+    const want = glueOf(new SceneBuilder().build(here));
+    new SceneBuilder().build(there);
+    for (const stops of [3, 10, 25, 60]) {
+      const given = new SceneBuilder().buildSteps(here);
+      for (let i = 0; i < stops; i++) given.next();
+      expect(glueOf(new SceneBuilder().build(here))).toEqual(want);
+      new SceneBuilder().build(there);
+    }
+    const steps = new SceneBuilder().buildSteps(here);
+    let n = 0, built: Scene3D | null = null;
+    while (!built) {
+      const r = steps.next();
+      if (r.done) built = r.value;
+      else n++, new SceneBuilder().build(there); // (at every stop: what is kept is another's each time)
+    }
+    expect(n).toBeGreaterThan(40);
+    expect(glueOf(built)).toEqual(want);
+  }, 30000);
+});

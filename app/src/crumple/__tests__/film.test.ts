@@ -50,15 +50,21 @@ describe('the throw', () => {
   });
 });
 
+/** The whole film of one card, played once: every picture of it, what it told on its way, and the card it ends as. The tests only look at it. */
+interface Played { frames: StoryFrame[]; news: string[]; marks: Marks; mat: Float32Array; ball: number; end: ReturnType<typeof runStory> }
+let played: Played | undefined;
+function film(): Played {
+  if (played) return played;
+  const p = { frames: [], news: [], ball: 0 } as unknown as Played;
+  p.end = runStory({ w: 60, h: 84, seed: 5, solid: () => 0 }, (f) => p.frames.push(f), { pressed: (_s, _p, done) => (p.news.push(done ? 'ball' : 'press'), done && (p.ball = p.frames.at(-1)!.time)), marks: (m) => (p.marks = m), sheet: (s) => (p.mat = s.mat) });
+  return (played = p);
+}
+
 describe('the film', () => {
-  const frames: StoryFrame[] = [];
-  const news: string[] = [];
-  let marks: Marks;
-  let mat: Float32Array;
-  let ball = 0;
+  let frames: StoryFrame[], news: string[], marks: Marks, mat: Float32Array, ball = 0;
   const [w, h] = [60, 84], big = Math.sqrt((w * h) / (127 * 177.8));
   beforeAll(() => {
-    runStory({ w, h, seed: 5, solid: () => 0 }, (f) => frames.push(f), { pressed: (_s, _p, done) => (news.push(done ? 'ball' : 'press'), done && (ball = frames.at(-1)!.time)), marks: (m) => (marks = m), sheet: (s) => (mat = s.mat) });
+    ({ frames, news, marks, mat, ball } = film());
   });
   const size = (f: StoryFrame) => range(f.pos, 0)[1] - range(f.pos, 0)[0];
   const at = (t: number) => frames.reduce((p, q) => (Math.abs(q.time - t) < Math.abs(p.time - t) ? q : p));
@@ -141,7 +147,7 @@ describe('when nobody is looking', () => {
   const steep = (z: Float32Array) => Math.sqrt(z.reduce((s, v) => s + v * v, 0) / z.length);
   it('shows nothing more, throws nothing, and ends in the same kind of card', () => {
     let shown = 0, thrown = 0, skip = false;
-    const whole = runStory({ w, h, seed: 5, solid: () => 0 }, () => {});
+    const whole = film().end;
     const r = runStory({ w, h, seed: 5, solid: () => 0 }, (f) => { shown++; if (f.time > 1) skip = true; }, { marks: () => thrown++ }, () => skip);
     expect(thrown).toBe(0);
     expect(shown).toBeLessThan(70);

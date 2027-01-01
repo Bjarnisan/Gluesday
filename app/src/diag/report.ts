@@ -43,6 +43,8 @@ export interface ReportInput {
   what: string;
   build: string;
   browser: string;
+  /** Said when the browser rounds otherwise than those the cards were made in (rounding.ts). */
+  rounding?: string | null;
   /** The error that brought the report up, if there is one (crash screen). */
   error?: string | null;
   stack?: string | null;
@@ -55,7 +57,7 @@ export interface ReportInput {
 export function reportDetails(d: Omit<ReportInput, 'what'>): string {
   const errors = d.records.filter(isError).slice(-MAX_ERRORS);
   const block = (r: LogRecord) => [cut(r.head), ...r.rest.slice(0, MAX_STACK).map(cut)].join('\n');
-  const out = [`Gluesday ${d.build}`, `Browser: ${d.browser}`];
+  const out = [`Gluesday ${d.build}`, `Browser: ${d.browser}`, ...(d.rounding ? [d.rounding] : [])];
   if (d.error) out.push('', `Error: ${cut(d.error)}`, ...(d.stack ?? '').split(/\r?\n/).filter((l) => l.trim()).slice(0, MAX_STACK + 4).map(cut));
   if (errors.length) out.push('', 'Errors:', ...errors.map(block));
   const last = d.records.filter((r) => r.level !== 'DEBUG' && r.level !== 'HEADER' && !isError(r)).slice(-LINES);

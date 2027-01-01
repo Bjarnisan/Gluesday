@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * How much program is read before something can be seen: a limit for each of the two parts of a start (docs/REQUIREMENTS.md NFR-205).
+ * How much program is read before something can be seen: a limit for each of the two parts of a start (docs/REQUIREMENTS.md NFR-207).
  *
  *   npm run build, then: node tests/budget/first.mjs [--dist <folder>]
  *

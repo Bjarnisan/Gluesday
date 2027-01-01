@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { bounds, pointInRing, signedArea } from '../../geometry/polygon';
-import { createProject } from '../../model/factory';
-import type { Project } from '../../model/types';
+import { bounds, pointInRing, signedArea, type Ring } from '../../geometry/polygon';
+import { rasterizeCoverage } from '../../geometry/raster';
+import { drawnShape } from '../../model/cardShapes';
+import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
+import { DEFAULT_STICKER } from '../../model/sticker';
+import type { Project, ShapeLayer, TapeLayer } from '../../model/types';
+import { layoutOf } from '../../render/capture/caps';
 import { cutSizeMm, defaultOptions, describePlan, planExport } from '../choices';
-import { cutRings, fillOut, nearestSeed, roomIn, runOn, type Pixels } from '../outline';
+import { filmsOut, onWhitePaper } from '../film';
+import { cutRings, fillOut, filmOnWhite, nearestSeed, roomIn, runOn, type Pixels } from '../outline';
 import { makePdfDoc } from '../pdf';
 
 /** A red disc with a blue right half, see-through beside it, and a round hole. */
@@ -33,6 +38,126 @@ describe('where to cut', () => {
     const p = disc();
     for (let y = 5; y < 10; y++) for (let x = 5; x < 10; x++) p.data.set([0, 0, 0, 255], 4 * (y * 200 + x));
     expect(cutRings(p, 10)).toHaveLength(2);
+  });
+});
+
+describe('a piece that sticks out over the edge', () => {
+  const K = 4, RED = [180, 30, 40], BLUE = [40, 110, 180];
+  /** A red card of 50 x 70 mm with a blue star lying at (x, y) mm, as the render gives it, and what of it is card and what is star. */
+  function page(kind: 'circle' | 'heart' | null, x: number, y: number): { p: Pixels; card: Uint8Array; star: Uint8Array } {
+    const room = 20, w = (50 + 2 * room) * K, h = (70 + 2 * room) * K, on = (r: Ring[]): Uint8Array => Uint8Array.from(rasterizeCoverage(r.map((q) => q.map(([a, b]) => [a + room * K, b + room * K])), w, h), (v) => (v > 0.5 ? 1 : 0));
+    const card = on(kind ? drawnShape({ v: 1, kind }, 50 * K, 70 * K, K).rings : [[[0, 0], [50 * K, 0], [50 * K, 70 * K], [0, 70 * K]]]);
+    const star = on([Array.from({ length: 10 }, (_, i) => { const a = (Math.PI * (i - 2.5)) / 5, r = (i % 2 ? 6 : 13) * K; return [x * K + r * Math.cos(a), y * K + r * Math.sin(a)]; })]);
+    const data = new Uint8ClampedArray(4 * w * h);
+    for (let i = 0; i < w * h; i++) if (card[i] || star[i]) data.set([...(star[i] ? BLUE : RED), 255], 4 * i);
+    return { p: { data, width: w, height: h }, card, star };
+  }
+
+  for (const [name, kind, x, y] of [['the side of a straight card', null, 50, 35], ['a corner', null, 50, 0], ['a round card', 'circle', 47, 28], ['a heart', 'heart', 47, 25]] as const)
+    it(`${name}: one line round both, and 3 mm of colour, the card's beside the card and the piece's beside the piece`, () => {
+      const { p, card, star } = page(kind, x, y), rings = cutRings(p, K), both = card.reduce((n, v, i) => n + (v || star[i] ? 1 : 0), 0);
+      expect(rings).toHaveLength(1);
+      expect(Math.abs(signedArea(rings[0])) / both).toBeCloseTo(1, 2);
+      const pad = 3 * K, g = runOn(p, pad, 3, K), seeds = [card, star].map((m) => nearestSeed(m, p.width, p.height));
+      for (let j = 0; j < p.height; j++) for (let i = 0; i < p.width; i++) {
+        const n = j * p.width + i;
+        if (card[n] || star[n]) continue;
+        const [toCard, toStar] = seeds.map((s) => Math.hypot((s[n] % p.width) - i, Math.floor(s[n] / p.width) - j) / K), c = at(g, i + pad, j + pad).slice(0, 3);
+        const want = Math.min(toCard, toStar) > 3.3 ? [255, 255, 255] : Math.min(toCard, toStar) > 2.7 || Math.abs(toCard - toStar) < 1.5 ? null : toCard < toStar ? RED : BLUE;
+        if (want && c.join() !== want.join()) expect.fail(`${c.join()} at ${i / K - 20}, ${j / K - 20} mm: ${toCard} mm from the card, ${toStar} from the piece`);
+      }
+    });
+});
+
+describe('clear tape that sticks out over the edge', () => {
+  /** A card with one strip across the middle of its right side, and its picture as the render gives it: the film hides 15 % of nothing. */
+  function taped(more: Partial<TapeLayer> = {}, over: 'out' | 'cut' = 'out'): { card: Project; picture: () => Pixels; scale: number; at: (xMm: number, yMm: number) => [number, number] } {
+    const p = createProject(), l = { ...createTapeLayer(p, p.canvas.widthPx, p.canvas.heightPx / 2), ...more }, scale = 0.2, card: Project = { ...p, background: { ...p.background, overEdge: over }, layers: [l] };
+    const [x0, y0, x1, y1] = layoutOf(card).frameRect, w = Math.round((x1 - x0) * scale), h = Math.round((y1 - y0) * scale), mm = p.canvas.dpi / 25.4, W = p.canvas.widthPx / mm, H = p.canvas.heightPx / mm;
+    const picture = (): Pixels => {
+      const data = new Uint8ClampedArray(4 * w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const X = ((x + 0.5) / scale + x0) / mm, Y = ((y + 0.5) / scale + y0) / mm;
+        if (X > 0 && Y > 0 && X < W && Y < H) data.set([180, 30, 40, 255], 4 * (y * w + x));
+        else if (over === 'out' && Math.abs(X - W) < l.lengthMm / 2 && Math.abs(Y - H / 2) < l.widthMm / 2) data.set([200, 200, 190, 38], 4 * (y * w + x));
+      }
+      return { data, width: w, height: h };
+    };
+    return { card, picture, scale, at: (X, Y) => [Math.round((X * mm - x0) * scale), Math.round((Y * mm - y0) * scale)] };
+  }
+  const K = (0.2 * 300) / 25.4;
+
+  it('is cut out with the card, as film on white paper, with none of the card’s colour under it', () => {
+    const { card, picture, scale, at: px } = taped(), p = picture(), films = filmsOut(card, scale);
+    const bare = bounds(cutRings(p, K));
+    expect(films).toHaveLength(1);
+    expect(filmOnWhite(p, films)).toBe(true);
+    const rings = cutRings(p, K), b = bounds(rings);
+    expect(rings).toHaveLength(1);
+    // (half of the 40 mm strip sticks out)
+    expect((b.maxX - bare.maxX) / K).toBeCloseTo(20, 0);
+    expect(pointInRing(...px(127 + 15, 177.8 / 2), rings[0])).toBe(true);
+    expect(pointInRing(...px(127 + 15, 177.8 / 2 + 11), rings[0])).toBe(false);
+    const g = runOn(p, 0, 3, K), of = (x: number, y: number): number[] => at(g, ...px(x, y));
+    for (const x of [128, 130, 140]) expect(Math.min(...of(x, 177.8 / 2).slice(0, 3))).toBeGreaterThan(240);
+    // (beside the strip the card's colour runs on as it always did)
+    expect(of(128.5, 60).slice(0, 3)).toEqual([180, 30, 40]);
+  });
+
+  it('under a strip that hides half of what is behind it the card’s colour does not show', () => {
+    const { card, picture, scale, at: px } = taped({ tape: 'washi' }), p = picture();
+    for (let i = 3; i < p.data.length; i += 4) if (p.data[i] === 38) p.data.set([230, 210, 200, 135], i - 3);
+    filmOnWhite(p, filmsOut(card, scale));
+    const [r, g, b] = at(runOn(p, 0, 3, K), ...px(128, 177.8 / 2));
+    expect(r - Math.min(g, b)).toBeLessThan(25);
+    expect(g).toBeGreaterThan(220);
+  });
+
+  it.each([['washi', 135], ['masking', 191]] as const)('%s beside the card is printed as on white paper, whatever the colour of the card', (tape, alpha) => {
+    const { card, picture, scale, at: px } = taped({ tape }), films = filmsOut(card, scale), pale = onWhitePaper(card, films)!;
+    // (what the render gives: the tape as it looks on this card's colour, and on a white card)
+    const shot = (rgb: number[], a: number = alpha): Pixels => { const p = picture(); for (let i = 3; i < p.data.length; i += 4) if (p.data[i] === 38) p.data.set([...rgb, a], i - 3); return p; };
+    const p = shot([210, 170, 150]), white = shot([240, 234, 210]);
+    expect(filmOnWhite(p, films, white)).toBe(true);
+    expect(at(p, ...px(140, 177.8 / 2))).toEqual([240, 234, 210, 255]);
+    // on the card nothing changes
+    expect(at(p, ...px(60, 60))).toEqual([180, 30, 40, 255]);
+    // at its rim there is less of it, on white
+    const rim = shot([210, 170, 150], Math.round(alpha * 0.6));
+    filmOnWhite(rim, films, white);
+    expect(at(rim, ...px(140, 177.8 / 2))[2]).toBeCloseTo(255 - 45 * 0.6, -1);
+    // a torn end goes some mm further than the strip is long: it belongs to it
+    expect(pointInRing(...px(127 + 22, 177.8 / 2), films[0].ring)).toBe(true);
+    expect(pointInRing(...px(127 + 10, 177.8 / 2 + 13), films[0].ring)).toBe(false);
+    // the white card is this very card but for its paper
+    expect({ ...pale, background: null, finish: null }).toEqual({ ...card, background: null, finish: null });
+    expect(pale.background).toMatchObject({ color: '#ffffff', imageAssetId: null, overEdge: card.background.overEdge });
+  });
+
+  it('clear tape needs no second picture', () => {
+    const { card, scale } = taped();
+    expect(onWhitePaper(card, filmsOut(card, scale))).toBeNull();
+  });
+
+  it('only a see-through strip that sticks out: any other card is printed as it was', () => {
+    const none = (more: Partial<TapeLayer>, over: 'out' | 'cut' = 'out'): void => expect(filmsOut(taped(more, over).card, 0.2), JSON.stringify([more, over])).toEqual([]);
+    none({}, 'cut');
+    none({ overEdge: 'cut' });
+    none({ visible: false });
+    none({ tape: 'duct' });
+    expect(filmsOut(taped({ overEdge: 'out' }, 'out').card, 0.2)).toHaveLength(1);
+    // (no colour of the card may show through these either)
+    for (const tape of ['washi', 'masking'] as const) expect(filmsOut(taped({ tape }).card, 0.2)).toHaveLength(1);
+    const { card } = taped(), star = createShapeLayer(card, 'star'), of = (more: Partial<ShapeLayer>): number => filmsOut({ ...card, layers: [{ ...star, ...more }] }, 0.2).length;
+    expect([of({}), of({ opacity: 0.6 }), of({ sticker: { ...DEFAULT_STICKER, backing: 'clear' } }), of({ sticker: DEFAULT_STICKER })]).toEqual([0, 1, 1, 0]);
+  });
+
+  it('does not touch what is solid, empty, or elsewhere', () => {
+    const { card, picture, scale } = taped(), p = picture(), was = picture();
+    p.data.set([10, 20, 30, 60], 0); // (a soft dot far from the strip)
+    filmOnWhite(p, filmsOut(card, scale));
+    expect(at(p, 0, 0)).toEqual([10, 20, 30, 60]);
+    for (let i = 4; i < was.data.length; i += 4) if (was.data[i + 3] !== 38) expect(p.data[i + 3]).toBe(was.data[i + 3]);
   });
 });
 

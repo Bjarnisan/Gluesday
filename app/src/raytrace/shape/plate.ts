@@ -10,6 +10,8 @@
  */
 import { fbm2D } from '../../geometry/noise';
 import { GAP_MM, makeGrid, sampleGrid, smoothed, soften, type Grid } from '../../three/scene3d/heightfield';
+import type { Beside } from '../../three/scene3d/photo';
+import { settle } from './settle';
 import { YIELD } from './yields';
 
 export interface Plate {
@@ -43,37 +45,16 @@ const LONG = 8, SHORT = 3;
 const SMALL = 8;
 
 /** One grid: `rounds` steps. `Y`: what the bends pull with (xx, yy, xy), kept between grids. */
-function* settle(p: Plate, Y: Float32Array, rounds: number): Generator<void, void> {
-  const { w, h, cell, z, low, to, hold, press, limit } = p, n = w * h, c2 = 1 / (cell * cell), q = 0.25 * c2;
+function steps(p: Plate, Y: Float32Array, rounds: number): Generator<void, void> {
+  const { w, h, cell, z, low, to, hold, press, limit } = p, n = w * h, c2 = 1 / (cell * cell), pressed = new Float64Array(n), held = new Float64Array(n), by = new Float64Array(n);
   // (the second derivatives and their transpose make nothing more than 32 / cell^4 times larger)
-  const L = 5.8 * c2, lean = p.lean ?? LEAN, tau = lean / L, sig = 1 / (lean * L), was = z.slice(), pull = new Float32Array(n);
-  for (let r = 0; r < rounds; r++) {
-    // what the bends pull at each point: the transpose of the second derivatives
-    pull.fill(0);
-    for (let j = 1; j + 1 < h; j++) for (let i = 1; i + 1 < w; i++) {
-      const k = j * w + i, a = Y[3 * k] * c2, b = Y[3 * k + 1] * c2, c = 2 * Y[3 * k + 2] * q;
-      pull[k - 1] += a; pull[k + 1] += a; pull[k - w] += b; pull[k + w] += b; pull[k] -= 2 * (a + b);
-      pull[k + w + 1] += c; pull[k - w - 1] += c; pull[k + w - 1] -= c; pull[k - w + 1] -= c;
-    }
-    for (let k = 0; k < n; k++) {
-      const old = z[k];
-      let v = (old - tau * (pull[k] + (low[k] > NONE ? press : 0)) + tau * hold[k] * to[k]) / (1 + tau * hold[k]);
-      if (v < low[k]) v = low[k];
-      z[k] = v;
-      was[k] = 2 * v - old;
-    }
-    for (let j = 1; j + 1 < h; j++) for (let i = 1; i + 1 < w; i++) {
-      const k = j * w + i, m = was[k];
-      const xx = Y[3 * k] + sig * c2 * (was[k - 1] + was[k + 1] - 2 * m), yy = Y[3 * k + 1] + sig * c2 * (was[k - w] + was[k + w] - 2 * m), xy = Y[3 * k + 2] + sig * q * (was[k + w + 1] + was[k - w - 1] - was[k + w - 1] - was[k - w + 1]);
-      // along the two ways it bends: weaker by what is elastic, and never more than the paper can stand
-      const mid = 0.5 * (xx + yy), d = 0.5 * (xx - yy), s = Math.sqrt(d * d + xy * xy), top = limit[k], soft = 1 / (1 + sig);
-      let e1 = (mid + s) * soft, e2 = (mid - s) * soft;
-      e1 = e1 > top ? top : e1 < -top ? -top : e1; e2 = e2 > top ? top : e2 < -top ? -top : e2;
-      const nm = 0.5 * (e1 + e2), f = s > 1e-12 ? (0.5 * (e1 - e2)) / s : 0;
-      Y[3 * k] = nm + d * f; Y[3 * k + 1] = nm - d * f; Y[3 * k + 2] = xy * f;
-    }
-    if (r % 12 === 11) yield;
+  const L = 5.8 * c2, lean = p.lean ?? LEAN, tau = lean / L, sig = 1 / (lean * L);
+  for (let k = 0; k < n; k++) {
+    pressed[k] = low[k] > NONE ? press : 0;
+    held[k] = tau * hold[k] * to[k];
+    by[k] = 1 + tau * hold[k];
   }
+  return settle({ w, h, z, low, limit, Y, press: pressed, held, by, c2, tau, sig }, rounds);
 }
 
 /** Every second point. `most`: the highest near it (what one lies on must not get lost between the points), else the mean. */
@@ -98,8 +79,9 @@ const tap = (a: Float32Array, W: number, H: number, x: number, y: number, k = 1,
   return (a[o] * (1 - u) + a[o + k] * u) * (1 - v) + (a[o + k * W] * (1 - u) + a[o + k * W + k] * u) * v;
 };
 
+const ROUNDS = [160, 260, 420, 600] as const;
 /** Lets the sheet come to rest. `rounds`: per grid, the finest first. */
-export function* rest(p: Plate, rounds: readonly number[] = [160, 260, 420, 600]): Generator<void, void> {
+export function* rest(p: Plate, rounds: readonly number[] = ROUNDS): Generator<void, void> {
   const run = function* (q: Plate, level: number): Generator<void, Float32Array> {
     const Y = new Float32Array(3 * q.w * q.h);
     const more = level + 1 < rounds.length, small = more && !(Math.max(q.w, q.h) > LONG && Math.min(q.w, q.h) > SHORT);
@@ -115,17 +97,27 @@ export function* rest(p: Plate, rounds: readonly number[] = [160, 260, 420, 600]
         for (let e = 0; e < 3; e++) Y[3 * k + e] = tap(y, W, H, i / 2, j / 2, 3, e);
       }
     }
-    yield* settle(q, Y, small ? SMALL * rounds[level] : rounds[level]);
+    yield* steps(q, Y, small ? SMALL * rounds[level] : rounds[level]);
     return Y;
   };
   yield* run(p, 0);
+}
+
+/** rest(), by a worker where there is one to ask; the same numbers either way. */
+function* settled(p: Plate, beside: Beside | undefined, rounds: readonly number[] = ROUNDS): Generator<void, void> {
+  if (!beside) return yield* rest(p, rounds);
+  const ask = beside.rest(p, rounds);
+  while (!ask.done) { beside.waits = ask; yield; }
+  if (ask.got) return p.z.set(ask.got);
+  yield* rest(p, rounds);
+  beside.keep(ask, p.z);
 }
 
 /**
  * A sheet laid over `low` and pressed on by a hand. It spans from one high spot to the next, comes down as far off as its stiffness says, and is then
  * held where the glue reached what is below: over a gap wider than the film of glue there is nothing to hold it.
  */
-export function* laid(o: { w: number; h: number; cell: number; low: Float32Array; thicknessMm: number; limit: Float32Array; /** 0..1: is there glue. */ glue: (k: number) => number; filmMm: number }): Generator<void, Float32Array> {
+export function* laid(o: { w: number; h: number; cell: number; low: Float32Array; thicknessMm: number; limit: Float32Array; /** 0..1: is there glue. */ glue: (k: number) => number; filmMm: number; beside?: Beside }): Generator<void, Float32Array> {
   const { w, h, cell, low, limit } = o, n = w * h;
   let top = -1e9, base = 1e9;
   for (const v of low) if (v > NONE) { top = Math.max(top, v); base = Math.min(base, v); }
@@ -134,10 +126,10 @@ export function* laid(o: { w: number; h: number; cell: number; low: Float32Array
   const hold = new Float32Array(n), to = new Float32Array(n), floor = low.map((v) => (v > NONE ? v : -1e9));
   const p: Plate = { w, h, cell, z: new Float32Array(n).fill(top), low: floor, to, hold, press: YIELD.press(o.thicknessMm), limit };
   // (nothing pulls on what is not paper: it only goes on where the paper does)
-  yield* rest(p);
+  yield* settled(p, o.beside);
   for (let k = 0; k < n; k++) if (floor[k] > NONE && p.z[k] - floor[k] < o.filmMm) { hold[k] = YIELD.grip * o.glue(k); to[k] = floor[k]; }
   p.press = 0;
-  yield* rest(p, [120, 200, 300]);
+  yield* settled(p, o.beside, [120, 200, 300]);
   return p.z;
 }
 
@@ -166,12 +158,12 @@ const uneven = (c: Grid, l: number, seed: number): Float32Array => {
   return o;
 };
 
-export interface Laid { thicknessMm: number; seed: number; /** 0..1: does glue hold it at this place of the world. */ held(X: number, Y: number): number }
+export interface Laid { thicknessMm: number; seed: number; /** 0..1: does glue hold it at this place of the world. */ held(X: number, Y: number): number; /** Workers to do the settling. */ beside?: Beside }
 
 /** The underside of a piece that was laid on `support` and pressed on (the place of drape() in a final picture). */
 export function* layOn(support: Grid, o: Laid): Generator<void, Grid> {
   const low = coarse(support, true), { w, h } = low;
-  const z = yield* laid({ w, h, cell: STEP_MM, low: low.z, thicknessMm: o.thicknessMm, limit: uneven(low, YIELD.limit(o), o.seed), glue: (k) => o.held(low.x0 + (k % w) * STEP_MM, low.y0 + Math.floor(k / w) * STEP_MM), filmMm: 0.05 });
+  const z = yield* laid({ w, h, cell: STEP_MM, low: low.z, thicknessMm: o.thicknessMm, limit: uneven(low, YIELD.limit(o), o.seed), glue: (k) => o.held(low.x0 + (k % w) * STEP_MM, low.y0 + Math.floor(k / w) * STEP_MM), filmMm: 0.05, beside: o.beside });
   const at = fine({ ...low, z }, support), out = new Float32Array(support.z.length);
   for (let j = 0, k = 0; j < support.h; j++) for (let i = 0; i < support.w; i++, k++) out[k] = Math.max(at(support.x0 + i * support.cell, support.y0 + j * support.cell), support.z[k]) + GAP_MM;
   return { ...support, z: out };
@@ -201,7 +193,7 @@ export function* asPaper(b: Grid, support: Grid, o: Laid): Generator<void, void>
   const want = coarse(b, false), low = coarse(support, true), n = want.z.length, z = want.z.slice(), hold = keeps(want, o.thicknessMm);
   // (beside its outline as closely: what drifts there takes the rim along)
   for (let k = 0; k < n; k++) if (low.z[k] <= NONE) low.z[k] = -1e9;
-  yield* rest({ w: want.w, h: want.h, cell: STEP_MM, z, low: low.z, to: want.z, hold, press: 0, limit: uneven(want, GATHER, o.seed ^ 0x2b7), lean: QUICK }, [240, 320, 400]);
+  yield* settled({ w: want.w, h: want.h, cell: STEP_MM, z, low: low.z, to: want.z, hold, press: 0, limit: uneven(want, GATHER, o.seed ^ 0x2b7), lean: QUICK }, o.beside, [240, 320, 400]);
   soften(z, want, TURN_MM);
   const by = fine({ ...want, z: z.map((v, k) => v - want.z[k]) }, b);
   for (let j = 0, k = 0; j < b.h; j++) for (let i = 0; i < b.w; i++, k++) b.z[k] = Math.max(b.z[k] + by(b.x0 + i * b.cell, b.y0 + j * b.cell), support.z[k]);

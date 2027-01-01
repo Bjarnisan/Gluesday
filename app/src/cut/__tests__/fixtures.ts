@@ -7,11 +7,23 @@ import { getCutTool } from '../../model/cutTools';
 
 export const MM = 300 / 25.4;
 
+/** The last masks painted, by their outline and size: most tests cut one subject many times. */
+const painted = new Map<string, Uint8Array>(), KEPT = 12;
+
+/** The outline painted as a mask. Every caller gets a copy of its own. */
 export function maskFromRings(rings: Vec2[][], w: number, h: number): Raster {
+  const key = `${w} ${h} ${JSON.stringify(rings)}`, data = painted.get(key) ?? paint(rings, w, h);
+  painted.delete(key);
+  painted.set(key, data);
+  if (painted.size > KEPT) painted.delete(painted.keys().next().value!);
+  return { width: w, height: h, data: data.slice() };
+}
+
+function paint(rings: Vec2[][], w: number, h: number): Uint8Array {
   const cov = rasterizeCoverage(rings, w, h);
   const data = new Uint8Array(w * h);
   for (let i = 0; i < data.length; i++) data[i] = Math.round(cov[i] * 255);
-  return { width: w, height: h, data };
+  return data;
 }
 
 /** The tree silhouette used by the harness (tiers with concave notches). size = box px. */

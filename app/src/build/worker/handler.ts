@@ -14,6 +14,7 @@ import { packRings, pieceToWire, pieceTransfer, translateRings, unpackRings, wir
 import { wornParts } from '../cornerPiece';
 import { packMap, shadowSize } from '../../render/shadowMap';
 import { keptPieces } from '../keptPiece';
+import { finish } from '../../util/steps';
 import { makeRelief } from './makeRelief';
 import { maxLift } from '../lift';
 
@@ -81,6 +82,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       elevationMm: w.elevationMm,
       lettering: w.lettering,
       marginMm: w.marginMm,
+      cutOut: w.cutOut,
       seed: w.seed,
       paperSeed: w.paperSeed,
       layerId: w.layerId,
@@ -116,6 +118,14 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         const from = m.pieces.map((k) => ({ ...wireToPiece(k.wire, { look: k.look } as PieceSource, getPaperType(k.paper)), ...(k.grainAngle !== undefined ? { grainAngle: k.grainAngle } : {}) }));
         const pieces = keptPieces(from, m.opts).map(wire);
         post({ type: 'kept', id: m.id, pieces, ms: now() - t0 }, pieces.flatMap(pieceTransfer));
+        return;
+      }
+      case 'burn': {
+        const t0 = now();
+        // (loaded with the first thing that burns: most cards never do)
+        const { fireSteps, buffersIn } = await import('../../burn/work');
+        const made = finish(fireSteps(m.ask, true));
+        post({ type: 'burnt', id: m.id, made, ms: now() - t0 }, [...buffersIn(made)]);
         return;
       }
       case 'craft': {
@@ -193,7 +203,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'kept' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' || m.type === 'relief' ? m.id : -1;
+        const id = m.type === 'kept' || m.type === 'burn' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' || m.type === 'relief' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );

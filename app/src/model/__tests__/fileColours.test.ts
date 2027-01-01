@@ -46,6 +46,8 @@ const PROJECT_TEXTS = new Set([
   '.advent.date', '.advent.behind{}.assetId', '.advent.behind{}.layerId', '.advent.behind{}.text', '.puppet.layerId', '.puppet.words', '.puppet.mine.assetId',
   '.finish.capture.film.stamp.date', '.finish.capture.film.stamp.time', '.finish.capture.vhs.stamp.date', '.finish.capture.vhs.stamp.time',
   '.desk.events[].id', '.desk.events[].of', '.desk.events[].pile.k', '.desk.events[].paper.pic.a', '.desk.events[].was.paper.pic.a', '.desk.events[].taken[]',
+  // (what a thrown-away photo keeps of its glitter: the same record as a glue layer's '.spots')
+  '.desk.events[].spots.rec.of', '.desk.events[].spots.rec.list[].ink', '.desk.events[].spots.rec.things[].ink', '.desk.events[].spots.rec.things[].p.ink2', '.desk.events[].spots.rec.things[].p.d', '.desk.events[].spots.rec.list[].p.ink2', '.desk.events[].spots.rec.list[].p.d',
   '.opening.parked.*.face.imageAssetId', '.opening.parked.*.burn.data', '.opening.parked.*.spill.data', '.opening.parked.*.peels[].layerId',
   '.opening.parked.*.groups.list[].id', '.opening.parked.*.groups.list[].name', '.opening.parked.*.groups.parent{}',
 ]);

@@ -7,8 +7,8 @@ const INF = 1e20;
 
 /**
  * In-place 1D squared EDT of grid[offset + q*stride], q < length. f, v, z are scratch buffers.
- * Samples >= INF add no parabola (same result, much faster on sparse lines); a line without any
- * finite sample is left as it is.
+ * Samples >= INF add no parabola and a run of zeros only two (same result, much faster on lines that are
+ * mostly one or the other); a line without any finite sample is left as it is.
  */
 function edt1d(grid: Float64Array | Float32Array, offset: number, stride: number, length: number, f: Float64Array, v: Int32Array, z: Float64Array): void {
   let k = -1;
@@ -21,21 +21,32 @@ function edt1d(grid: Float64Array | Float32Array, offset: number, stride: number
       v[0] = q;
       z[0] = -INF;
       z[1] = INF;
-      continue;
+    } else {
+      const q2 = q * q;
+      let s = 0;
+      do {
+        const r = v[k];
+        s = (fq - f[r] + q2 - r * r) / (q - r) / 2;
+      } while (s <= z[k] && --k > -1);
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = INF;
     }
-    const q2 = q * q;
-    let s = 0;
-    do {
-      const r = v[k];
-      s = (fq - f[r] + q2 - r * r) / (q - r) / 2;
-    } while (s <= z[k] && --k > -1);
+    if (fq !== 0) continue;
+    // A run of zeros: only its two ends can be the nearest to anything outside it, and what lies in it stays 0. (A zero is never pushed out by
+    // a later sample, so leaving out those between changes nothing for the rest.)
+    const first = q;
+    while (q + 1 < length && grid[offset + (q + 1) * stride] === 0) f[++q] = 0;
+    if (q === first) continue;
     k++;
     v[k] = q;
-    z[k] = s;
+    z[k] = (q * q - first * first) / (q - first) / 2;
     z[k + 1] = INF;
   }
   if (k < 0) return;
   for (let q = 0, j = 0; q < length; q++) {
+    if (f[q] === 0) continue;
     while (z[j + 1] < q) j++;
     const r = v[j];
     const qr = q - r;
@@ -158,6 +169,101 @@ function sdfOneSided(cov: Float32Array | Uint8Array, w: number, h: number, scale
   return out;
 }
 
+/** How far (squared) each cell of row `j` is from the point it knows; Infinity: none. */
+function knownRow(j: number, slot: Int32Array, qx: Float32Array, qy: Float32Array, d2: Float32Array, w: number, cell: number): void {
+  const cy = (j + 0.5) * cell;
+  for (let i = 0; i < w; i++) {
+    const c = j * w + i;
+    const s = slot[c];
+    if (s < 0) d2[c] = Infinity;
+    else {
+      const dx = (i + 0.5) * cell - qx[s], dy = cy - qy[s];
+      d2[c] = dx * dx + dy * dy;
+    }
+  }
+}
+
+// (hand-inlined neighbour tests: these run over millions of cells. A row each, not all in one function: that one ran once for a piece and was never compiled whole)
+
+/** Row `j` of the pass downwards: from the row above and the cell to the left, then back from the right. */
+function downRow(j: number, slot: Int32Array, qx: Float32Array, qy: Float32Array, d2: Float32Array, w: number, cell: number): void {
+  let s = 0, dx = 0, dy = 0, e = 0, best = 0, bs = 0;
+  const py = (j + 0.5) * cell;
+  const row = j * w;
+  for (let i = 0; i < w; i++) {
+    const c = row + i;
+    const px = (i + 0.5) * cell;
+    best = d2[c];
+    bs = slot[c];
+    if (j > 0) {
+      const up = c - w;
+      if (i > 0) {
+        s = slot[up - 1];
+        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+      }
+      s = slot[up];
+      if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+      if (i < w - 1) {
+        s = slot[up + 1];
+        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+      }
+    }
+    if (i > 0) {
+      s = slot[c - 1];
+      if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+    }
+    d2[c] = best;
+    slot[c] = bs;
+  }
+  // right-to-left sweep of the same row (helps along horizontal features)
+  for (let i = w - 2; i >= 0; i--) {
+    const c = row + i;
+    s = slot[c + 1];
+    if (s < 0) continue;
+    dx = (i + 0.5) * cell - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy;
+    if (e < d2[c]) { d2[c] = e; slot[c] = s; }
+  }
+}
+
+/** Row `j` of the pass upwards: from the row below and the cell to the right, then back from the left. */
+function upRow(j: number, slot: Int32Array, qx: Float32Array, qy: Float32Array, d2: Float32Array, w: number, h: number, cell: number): void {
+  let s = 0, dx = 0, dy = 0, e = 0, best = 0, bs = 0;
+  const py = (j + 0.5) * cell;
+  const row = j * w;
+  for (let i = w - 1; i >= 0; i--) {
+    const c = row + i;
+    const px = (i + 0.5) * cell;
+    best = d2[c];
+    bs = slot[c];
+    if (j < h - 1) {
+      const dn = c + w;
+      if (i < w - 1) {
+        s = slot[dn + 1];
+        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+      }
+      s = slot[dn];
+      if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+      if (i > 0) {
+        s = slot[dn - 1];
+        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+      }
+    }
+    if (i < w - 1) {
+      s = slot[c + 1];
+      if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
+    }
+    d2[c] = best;
+    slot[c] = bs;
+  }
+  for (let i = 1; i < w; i++) {
+    const c = row + i;
+    s = slot[c - 1];
+    if (s < 0) continue;
+    dx = (i + 0.5) * cell - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy;
+    if (e < d2[c]) { d2[c] = e; slot[c] = s; }
+  }
+}
+
 /**
  * Closest-point propagation ("dead reckoning", Grevera 2004) on a grid of cells of size `cell`
  * (cell (i, j) has its centre at ((i + .5) * cell, (j + .5) * cell)). `slot[c]` is -1 or the index
@@ -168,93 +274,9 @@ function sdfOneSided(cov: Float32Array | Uint8Array, w: number, h: number, scale
  */
 export function propagateClosestPoints(slot: Int32Array, qx: Float32Array, qy: Float32Array, w: number, h: number, cell = 1): Int32Array {
   const d2 = new Float32Array(w * h);
-  for (let j = 0; j < h; j++) {
-    const cy = (j + 0.5) * cell;
-    for (let i = 0; i < w; i++) {
-      const c = j * w + i;
-      const s = slot[c];
-      if (s < 0) d2[c] = Infinity;
-      else {
-        const dx = (i + 0.5) * cell - qx[s], dy = cy - qy[s];
-        d2[c] = dx * dx + dy * dy;
-      }
-    }
-  }
-  // (hand-inlined neighbour tests: this runs over millions of cells)
-  let s = 0, dx = 0, dy = 0, e = 0, best = 0, bs = 0;
-  for (let j = 0; j < h; j++) {
-    const py = (j + 0.5) * cell;
-    const row = j * w;
-    for (let i = 0; i < w; i++) {
-      const c = row + i;
-      const px = (i + 0.5) * cell;
-      best = d2[c];
-      bs = slot[c];
-      if (j > 0) {
-        const up = c - w;
-        if (i > 0) {
-          s = slot[up - 1];
-          if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-        }
-        s = slot[up];
-        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-        if (i < w - 1) {
-          s = slot[up + 1];
-          if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-        }
-      }
-      if (i > 0) {
-        s = slot[c - 1];
-        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-      }
-      d2[c] = best;
-      slot[c] = bs;
-    }
-    // right-to-left sweep of the same row (helps along horizontal features)
-    for (let i = w - 2; i >= 0; i--) {
-      const c = row + i;
-      s = slot[c + 1];
-      if (s < 0) continue;
-      dx = (i + 0.5) * cell - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy;
-      if (e < d2[c]) { d2[c] = e; slot[c] = s; }
-    }
-  }
-  for (let j = h - 1; j >= 0; j--) {
-    const py = (j + 0.5) * cell;
-    const row = j * w;
-    for (let i = w - 1; i >= 0; i--) {
-      const c = row + i;
-      const px = (i + 0.5) * cell;
-      best = d2[c];
-      bs = slot[c];
-      if (j < h - 1) {
-        const dn = c + w;
-        if (i < w - 1) {
-          s = slot[dn + 1];
-          if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-        }
-        s = slot[dn];
-        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-        if (i > 0) {
-          s = slot[dn - 1];
-          if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-        }
-      }
-      if (i < w - 1) {
-        s = slot[c + 1];
-        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-      }
-      d2[c] = best;
-      slot[c] = bs;
-    }
-    for (let i = 1; i < w; i++) {
-      const c = row + i;
-      s = slot[c - 1];
-      if (s < 0) continue;
-      dx = (i + 0.5) * cell - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy;
-      if (e < d2[c]) { d2[c] = e; slot[c] = s; }
-    }
-  }
+  for (let j = 0; j < h; j++) knownRow(j, slot, qx, qy, d2, w, cell);
+  for (let j = 0; j < h; j++) downRow(j, slot, qx, qy, d2, w, cell);
+  for (let j = h - 1; j >= 0; j--) upRow(j, slot, qx, qy, d2, w, h, cell);
   return slot;
 }
 

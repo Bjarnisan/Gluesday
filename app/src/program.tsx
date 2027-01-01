@@ -13,7 +13,6 @@ import { showBareCrashPage } from './ui/diag/CrashScreen';
 import { keepFrameLater } from './ui/startFrame';
 import { tellWhenDrawn } from './ai/drawn';
 import { engine } from './engine/Engine';
-import { startEarly } from './engine/early';
 import { useQuickEntry } from './quick/view';
 import { loadLater } from './util/later';
 
@@ -36,9 +35,7 @@ export async function prepare(): Promise<void> {
   const { view } = useQuickEntry.getState();
   // (the quick card is the first thing on the screen then: its program first, or an empty page would be. If it does not come, the page says so)
   if (view === 'quick' && !RayTest) return QuickApp.load().catch(() => {});
-  // (the drawing programs are made by other threads while React puts the page together: begun 0.15 s sooner than from the card view itself.
-  // Not where the frame of the last start is on the page: that is to be seen first, and the browser has kept the programs then)
-  if (view === 'full' && !RayTest && !document.querySelector('[data-shell]')) startEarly(true);
+  // (the card view begins the drawing programs itself. Begun here, before React, the page of a new browser stood still behind them: NFR-199)
 }
 
 export const Program = () => <AppErrorBoundary>{RayTest ? <Suspense><RayTest /></Suspense> : <App />}</AppErrorBoundary>;

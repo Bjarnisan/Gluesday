@@ -15,7 +15,8 @@ import type { Layer, Project } from '../../model/types';
 import type { ToolId } from '../../state/store';
 import { effectiveLook } from './layerOps';
 import { storedMode, type EditMode } from '../../state/mode';
-import { tapedSetOf, tapedSets } from '../../model/tapeHold';
+import { COST_OF_MOVING, costOfLook, type MoveCost } from '../../state/moveCost';
+import { tapedMap } from '../../state/tapedMap';
 
 export type HoldKind = 'loose' | 'glued' | 'taped' | 'foam' | 'smear' | 'tape-strip' | 'glitter';
 
@@ -32,19 +33,19 @@ export interface Hold {
 /** A cut piece (picture, lettering, shape): the things that are stuck down. */
 export const isStickable = (l: Layer): boolean => l.kind === 'image' || (l.kind === 'text' && !l.written) || l.kind === 'shape';
 
-/** What moving a held piece does in the card's mode: the sentence (tooltips) and the few words (the panel line). */
-export function moveNote(editMode: EditMode | undefined): { long: string; short: string } {
+/**
+ * What moving a held piece does in the card's mode: the sentence (tooltips) and the few words (the panel line). `cost`: what its own glue
+ * does to the paper when it is lifted, in the words of the sign on the card (state/moveCost.ts).
+ */
+export function moveNote(editMode: EditMode | undefined, cost: MoveCost = 'mark'): { long: string; short: string } {
   if (editMode === 'dry-fit') return { long: 'Moving it leaves no mark.', short: 'moving it leaves no mark' };
   if (editMode === 'keeps') return { long: 'Moving a stuck piece is not allowed. Change that at the bottom to move it.', short: 'moving it is not allowed' };
-  return { long: 'Moving it peels it off and leaves a mark where it was.', short: 'moving it leaves a mark' };
+  return { long: `Moving it ${COST_OF_MOVING[cost]}${cost === 'clean' ? '' : ' where it was'}.`, short: `moving it ${COST_OF_MOVING[cost]}` };
 }
 
 export type TapedTo = 'card' | 'pieces' | null;
 /** What tape holds a piece to: the card, other pieces only, or nothing. */
-export const tapedTo = (project: Project, layer: Layer): TapedTo => {
-  const t = isStickable(layer) ? tapedSetOf(project, layer.id) : undefined;
-  return t ? (t.anchors.length ? 'card' : 'pieces') : null;
-};
+export const tapedTo = (project: Project, layer: Layer): TapedTo => (isStickable(layer) ? (tapedMap(project).get(layer.id) ?? null) : null);
 
 /**
  * `project.layers` given: a piece that a strip of tape holds reads as taped. (`tapedTo`: what the tape holds it to, when the caller knows it
@@ -67,10 +68,10 @@ export function pieceHold(project: Pick<Project, 'styleId' | 'pieceDefaults' | '
     return layer.craft === 'thread' || layer.sewn
       ? { kind: 'glued', short: 'Sewn', text: 'Sewn on', tip: `Sewn through the card. ${moveNote(storedMode(project)).long}` }
       : { kind: 'glued', short: 'Glued', text: 'Glued on', tip: 'Stuck on with craft glue.' };
-  const id = effectiveLook(project, layer).glue.type;
+  const look = effectiveLook(project, layer), id = look.glue.type;
   const def = getGlueType(id);
   if (id === 'none') return { kind: 'loose', short: 'Loose', text: 'Loose', tip: 'Nothing holds this piece, it is just laid on the card: it moves freely and leaves no mark.' };
-  const move = moveNote(storedMode(project)).long;
+  const move = moveNote(storedMode(project), costOfLook(look)).long;
   if (id === 'tape-corners') return { kind: 'taped', short: 'Taped', text: 'Taped', tip: `Held by tape across the edges. ${move}` };
   if (id === 'stitched') return { kind: 'glued', short: 'Sewn', text: 'Sewn on', tip: `Held by thread at the stitches. ${move}` };
   if (id === 'foam-pads') return { kind: 'foam', short: 'Foam', text: 'Foam pads', tip: `Held on foam pads, raised a little. ${move}` };
@@ -117,8 +118,8 @@ export function cardMode(project: Pick<Project, 'styleId' | 'pieceDefaults' | 'l
   // (chosen "leaves no mark": glue is on, but nothing counts as stuck down yet, so it must not say that it is)
   const trying = chosen === 'dry-fit';
   // tape to the card holds in every answer (state/tapeRule.ts): those pieces do not move freely
-  const down = new Set(tapedSets(project as Project).flatMap((s) => (s.anchors.length ? s.pieces.map((p) => p.id) : [])));
-  const taped = pieces.filter((l) => down.has(l.id)).length;
+  const down = tapedMap(project);
+  const taped = pieces.filter((l) => down.get(l.id) === 'card').length;
   const text =
     held === 0 ? 'Nothing stuck yet'
     : trying ? (taped === 0 ? 'Pieces move freely' : taped === pieces.length ? 'Every piece is taped down' : `${taped} of ${pieces.length} pieces taped down`)
