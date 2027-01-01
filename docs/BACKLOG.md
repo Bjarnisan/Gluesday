@@ -37,6 +37,7 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
+| Released 1 Jan, 12:20 (97322146) | Undo, pages and pasting on very full cards, 3D paper without its long stops, burnt, crumpled and heart cards that stand as they should. Owner on the desk, 12:24: good. |
 | `cloud/burn-open-sides` (since 1 Jan, 11:05) | "Burn the edges" of a folded card. Owner, 1 Jan 10:33: "The three open sides, both halves": as if the card was held shut to the flame. The fold stays whole. New burns only. |
 | `team/next-clear-tape` (glue-paper, since 1 Jan, 05:31) | Clear tape where it leaves the card: toothed end, edge line, glint, dulled ground (TAP-005). On the card unchanged. **Second round done, 07:32 (f39a13e4): photos as before, edges glint in places; before and after are being taken for the review desk.** **On the review desk since 1 Jan, 07:55 (q-clear-tape); merge after a yes.** **Owner, 1 Jan 10:23: "Yes, show it like this". Being merged on `team/round-67`.** |
 | `team/next-thin-crumple` (a9ae63ea) | **Not taken, 1 Jan.** Thin paper of small faces from the start, two rounds: flat faces looked like a computer model, bent faces with long soft ridges were different but no better than today (CUT-241). Never shown to the owner, kept as a note. |
