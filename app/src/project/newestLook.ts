@@ -441,8 +441,9 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       note('pencil', 'card');
     }
     if (d.leggedAs !== NEW_CARD_MARKS.leggedAs) {
+      // (2: only for a foot narrower than the card)
+      if (d.opening && (!d.leggedAs || (d.opening.fold === 'top' && d.background.shape))) note('legs', 'card');
       d.leggedAs = NEW_CARD_MARKS.leggedAs;
-      if (d.opening) note('legs', 'card');
     }
     if (d.creasedAs !== NEW_CARD_MARKS.creasedAs) {
       d.creasedAs = NEW_CARD_MARKS.creasedAs;

@@ -618,7 +618,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.foiledAs;
   if (json.foiledAs === 1) p.foiledAs = 1;
   delete p.leggedAs;
-  if (json.leggedAs === 1) p.leggedAs = 1;
+  if (json.leggedAs === 1 || json.leggedAs === 2) p.leggedAs = json.leggedAs;
   delete p.creasedAs;
   if (json.creasedAs === 1) p.creasedAs = 1;
   delete p.woodAs;

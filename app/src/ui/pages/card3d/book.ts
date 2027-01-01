@@ -20,7 +20,7 @@ import { FINE_MM } from '../../../three/scene3d/pinched';
 import { isGlueMesh, type GlueMesh } from '../../../three/scene3d/glueMesh';
 import type { PageDent } from './dents';
 import type { LeafBend } from './leafBend';
-import { onItsLegs } from './legs';
+import { onItsLegs, type Foot } from './legs';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
 
 export interface Pose {
@@ -58,6 +58,8 @@ export interface Book {
   rests?: boolean;
   /** Its legs give so that all of its feet are on the table (Project.leggedAs, legs.ts): how unequal they are, mm. Only a card that opens upwards. */
   legs?: number;
+  /** ... and its foot, where that is narrower than the card (folded.ts footOf). */
+  foot?: Foot;
   /** A page that fire went through: its outline without what burnt away, page mm, y up (three/scene3d/build.ts burntRings). The
    *  burn tool writes a burn onto both faces of the board, so both pages of a panel have the hole. */
   burnt?: Partial<Record<PageId, Ring[]>>;

@@ -1324,8 +1324,9 @@ export interface Project {
   /**
    * A card made since it stands on both its legs: a tent whose fold is askew gives a little, so that all four corners are on the table, and an
    * unevenly cut foot that would touch on too narrow a line is pressed down (ui/pages/card3d/legs.ts, raytrace/shape/standing.ts). Absent = as it stood.
+   * 2: also one that stands on a foot narrower than itself (a heart), which was held up by its creases.
    */
-  leggedAs?: 1;
+  leggedAs?: 1 | 2;
   /** A card made since, crumpled and folded: in 3D paper its creases run up to the fold and over it, as in photos (ui/pages/card3d/book.ts foldGives). Absent = they fade out over the last 20 mm. */
   creasedAs?: 1;
   /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). Absent = as before. */
