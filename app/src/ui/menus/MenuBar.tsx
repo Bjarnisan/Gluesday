@@ -57,6 +57,7 @@ import { aliveMenuItems } from './aliveItems';
 import { useAlive } from '../../alive/choice';
 import { siblingMenuItems } from './siblingItems';
 import { siblingPieces, useSibling } from '../../sibling/choice';
+import { lookNow, toggleLook, useUpdates } from '../update/updates';
 
 /** Top menus; `code` is the Alt+letter mnemonic (by key position, so it works on any layout). */
 const MENUS = [
@@ -101,6 +102,7 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
   const siblingMade = useStore((s) => siblingPieces(s.project).length);
   const { level } = useInterfaceLevel();
   const appLook = useAppLookMenuItem();
+  const lookForNew = useUpdates((s) => s.look);
   // (only while the File menu is open: a drag never asks)
   const older = useStore((s) => id === 'file' && open && looksOlder(s.project));
   switch (id) {
@@ -113,12 +115,12 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'drawing', label: 'Turn a drawing into paper…', icon: 'scissors', action: () => void startDrawing(), hint: 'A photo or scan of a drawing becomes paper pieces on this card' },
         { id: 'open', label: 'My cards…', icon: 'open', accel: 'Ctrl+O', action: A.openProjectDialog, hint: 'All the cards you have saved, with pictures. Pick one to open it' },
         { id: 'sep1', label: '', separator: true },
-        { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Your own card, with everything: all photos, the mood board and the undo history' },
+        { id: 'save', label: 'Save', icon: 'save', accel: 'Ctrl+S', action: () => void A.save(), hint: 'Your own card, with everything: all photos and the undo history' },
         { id: 'saveas', label: 'Save as…', icon: 'duplicate', accel: 'Ctrl+Shift+S', action: A.saveAs },
         ...(older ? [{ id: 'update', label: 'Update the card’s look…', icon: 'magic' as const, action: () => useStore.getState().openDialog('update-card'), hint: 'This card has an older look. See it before and after, then choose' }] : []),
         { id: 'sep2', label: '', separator: true },
-        { id: 'download', label: 'Download my card file', icon: 'download', action: () => void A.downloadProject(), hint: 'Your own .gluesday file, to keep anywhere you like. It holds everything: all photos (also the ones you took off the card), the mood board and the undo history' },
-        { id: 'give', label: 'A copy to give to somebody…', icon: 'export', action: A.giveCopy, hint: 'A .gluesday file with only the card as it is now: no undo history, no unused photos, no mood board' },
+        { id: 'download', label: 'Download my card file', icon: 'download', action: () => void A.downloadProject(), hint: 'Your own .gluesday file, to keep anywhere you like. It holds everything: all photos (also the ones you took off the card) and the undo history' },
+        { id: 'give', label: 'A copy to give to somebody…', icon: 'export', action: A.giveCopy, hint: 'A .gluesday file with only the card as it is now: no undo history and no unused photos' },
         { id: 'openfile', label: 'Open project file…', icon: 'upload', accel: 'Ctrl+Shift+O', action: () => void A.openProjectFromFile(), hint: 'Open a .gluesday (or older .xmascard) file from your computer' },
         { id: 'sep3', label: '', separator: true },
         { id: 'import', label: 'Import photos…', icon: 'image', accel: 'Ctrl+I', action: () => void A.importPhotos() },
@@ -249,6 +251,9 @@ function useMenuItems(id: string, open: boolean): MenuItem[] {
         { id: 'crashlog', label: 'Crash log…', icon: 'file', action: () => void A.crashLog(), description: 'What happened, so a crash can be fixed' },
         { id: 'raytest', label: 'Ray tracing speed test', action: A.rayTest, description: 'How fast this computer draws cards with real light' },
         { id: 'logfolder', label: 'Open log folder', icon: 'open', action: () => void A.openLogFolder(), hint: 'Shows the log files on this computer' },
+        { id: 'sep-new', label: '', separator: true },
+        { id: 'lookauto', label: 'Look for new versions', checked: lookForNew, action: toggleLook, hint: 'Once a day. Nothing about you or this computer is sent' },
+        { id: 'looknow', label: 'Look now', action: () => void lookNow(), hint: 'Is there a newer Gluesday?' },
       ];
   }
   return [];

@@ -14,11 +14,11 @@ import { smoothed } from '../../../three/scene3d/heightfield';
 import { rimOf, type Rim } from '../../../three/scene3d/rim';
 import { burntRings, pokedEdge } from '../../../three/scene3d/build';
 import type { Ring } from '../../../geometry/polygon';
-import { foldShape } from '../foldLine';
+import { foldedAt } from '../../../model/foldShape';
 import { pageDents } from './dents';
 import { leafBend } from './leafBend';
-import { alongFold, bentOf, crumpleOf, placedPages, putDown, restAngle, type Book, type Crease, type V3 } from './book';
-import { byTheFold } from './legs';
+import { alongFold, bentOf, CLOSE_MM, crumpleOf, fromFold, placedPages, putDown, restAngle, type Book, type Crease, type V3 } from './book';
+import { byTheFold, type Foot } from './legs';
 
 export type CardPose = 'closed' | 'open' | 'standing';
 
@@ -90,20 +90,35 @@ function legsOf(b: Book): number {
   return Math.abs(fc) <= Math.abs(uneven(first)) ? c : first;
 }
 
+/** What is within this of the far end of a leg is its foot, mm. */
+const FOOT_MM = 4;
+/** The foot of a tent cut to a shape. Undefined: as wide as the card. */
+function narrowFoot(b: Book): Foot | undefined {
+  if (!b.rims) return undefined;
+  let reach = 0, lo = Infinity, hi = -Infinity;
+  const spots = (['front', 'back'] as const).flatMap((page) => b.rims![page].rings[0].map(([x, y]): [number, number] => [fromFold(b, page, x, y), -alongFold(b, page, x, y)]));
+  for (const [far] of spots) reach = Math.max(reach, far);
+  for (const [far, along] of spots) if (far > reach - FOOT_MM) (lo = Math.min(lo, along)), (hi = Math.max(hi, along));
+  const wide = (hi - lo) / b.W;
+  return wide < 0.9 && wide > 0.05 ? { reach: Math.min(1, reach / b.H), wide } : undefined;
+}
+
 /** `of`: the pages as single cards (pageProject); `pages`: their scenes, made on a flat card; `sheet`: how one panel bends (panelSheet of the front). `read`: the creases of a page; `runMm`: how close to the crease they come (absent: as on screen). */
 export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Record<PageId, Scene3D>, sheet: SheetAtRest | null, read: (p: Project) => CreaseHeights | null = creaseHeights, runMm?: number): Book {
   const { W, H, t } = pageSize(of.front);
   // the same crease the flat spread draws; `at` is measured across the middle of the sheet, towards the resting page
-  const line = foldShape(of.front);
-  const slope = (line.at(60) - line.at(-60)) / 120;
-  const crease = { off: line.at(0), skew: Math.atan(fold === 'side' ? -slope : slope) };
+  const { off, slope } = foldedAt(of.front);
+  const crease = { off, skew: Math.atan(fold === 'side' ? -slope : slope) };
   const rims = of.front.background.shape || of.front.background.edge === 'torn' || of.front.background.edge === 'burned' ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
   const cut = rims.length && rims.every((r) => r) ? { rims: Object.fromEntries(PAGE_IDS.map((page, i) => [page, rims[i]])) as Record<PageId, Rim> } : {};
   const burnt = burntOf(of, fold, W, H), shape = of.front.background.shape, legs = !!of.front.leggedAs && fold === 'top', rests = (!!cut.rims && !!shape && (!!shape.foot || shape.kind === 'star')) || (legs && !shape);
   const poked = PAGE_IDS.flatMap((page) => { const d = pokedEdge(of[page]); return d ? [[page, d] as const] : []; });
-  const dents = pageDents(of, fold, W, H);
+  const dents = pageDents(of, fold, W, H), through = !!of.front.creasedAs && !runMm;
   const bend = of.front.curledAs ? leafBend(of.front, { fold, W, H, t }, pages.front) : undefined;
-  const book: Book = { ...cut, ...(bend ? { bend } : {}), ...(dents ? { dents } : {}), ...(rests ? { rests } : {}), ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : undefined) };
+  const book: Book = { ...cut, ...(bend ? { bend } : {}), ...(dents ? { dents } : {}), ...(rests ? { rests } : {}), ...(burnt ? { burnt } : {}), ...(poked.length ? { poked: Object.fromEntries(poked) } : {}), fold, W, H, t, pages, crease, crumple: sheet ? bentOf({ fold, W, H }, smoothed((x, y) => sheet.height(x, -y), 0, -H, W, 0, 2)) : crumpled(of, fold, W, H, read, runMm ? { runMm, crease } : through ? { runMm: CLOSE_MM, crease } : undefined) };
+  if (through && book.crumple && !book.crumple.gentle) book.crumple = { ...book.crumple, through };
+  const foot = legs && of.front.leggedAs! >= 2 ? narrowFoot(book) : undefined;
+  if (foot) book.foot = foot;
   if (legs) book.legs = legsOf(book);
   return book;
 }

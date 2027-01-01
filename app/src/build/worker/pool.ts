@@ -151,6 +151,7 @@ export class PieceWorkerPool {
 
   submit(make: (id: number) => ToWorker, opts: SubmitOptions = {}): JobTicket {
     const id = this.nextId++;
+    this.last = performance.now();
     let resolve!: (r: JobReply) => void;
     let reject!: (e: Error) => void;
     const promise = new Promise<JobReply>((res, rej) => {
@@ -209,6 +210,19 @@ export class PieceWorkerPool {
     }
   }
 
+  /** When it was last asked for something, or had something back. */
+  private last = 0;
+  /**
+   * Sends the workers home when nothing was asked of them for `quietMs`: an idle one keeps what it made its last pieces from, more than 100 MB each on a
+   * full card, and nobody has it tidy up. (A photo asks for that before it makes its sheets, which take memory of their own.) The next job fetches them
+   * again. Not in the middle of a piece: that is made in two goes, by the same worker.
+   */
+  goHome(quietMs = 1000): boolean {
+    if (!this.slots.length || this.queue.length || this.slots.some((s) => s.busy || !s.ready) || performance.now() - this.last < quietMs) return false;
+    for (const s of this.slots.splice(0)) this.kill(s, 'sent home');
+    return true;
+  }
+
   dispose(): void {
     for (const s of this.slots) this.kill(s, 'pool disposed');
     this.slots = [];
@@ -255,6 +269,7 @@ export class PieceWorkerPool {
       return;
     }
     slot.busy = null;
+    this.last = performance.now();
     if (m.type === 'error') job.reject(new Error(m.message));
     else {
       this.stats.jobs++;

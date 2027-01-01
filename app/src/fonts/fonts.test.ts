@@ -3,8 +3,9 @@ import { describe, expect, it, beforeAll } from 'vitest';
 import { setFontBytesLoader, loadFace } from './fontFiles';
 import { flattenGlyph } from './ttf';
 import { rasterizeRings, traceMask, signedArea, offsetMask, padMask, rectRing, circleRing } from './geom';
-import { letteringLayout, letteringSources, resolveLayerLetterColors } from './lettering';
-import { resolveLetterColors } from './layout';
+import { getFontImpl, letteringLayout, letteringSources, makeLetterEnv, resolveLayerLetterColors } from './lettering';
+import { layoutText, resolveLetterColors } from './layout';
+import { sourceSign } from '../build/sourceSign';
 import { colorDistance } from './common';
 import { FONTS } from './registry';
 import { SKELETON_CHARS, getSkeleton } from './skeleton';
@@ -458,5 +459,23 @@ describe('lettering pieces', () => {
         expect(cov, `${f.id} ${p.key}`).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe('letters made one by one (FontImpl.apart)', () => {
+  it.each(FONTS.map((f) => f.id))('%s: says so only if it gives the same pieces in the same order', async (id) => {
+    const i = getFontImpl(id);
+    let same = true;
+    for (const [text, extra, skill] of [['Merry Christmas, 2026!', {}, 0.6], ['OOH\nab', { colorMode: 'palette-random' }, 0.1], ['A very merry Christmas and a happy new year to all of you', { clipV: 2 }, 0.3], ['NOEL', { sizeMm: 6, backing: 'outline' }, 0.95], ['Aa Bb', { backing: 'chip', clipV: 2, colorMode: 'single' }, 0.4]] as [string, Partial<TextLayer>, number][]) {
+      const layer = textLayer(text, id, extra), ctx = fakeCtx();
+      ctx.look.cut.skill = skill as typeof ctx.look.cut.skill;
+      const env = makeLetterEnv(layer, ctx);
+      await i.prepare?.(env);
+      const { glyphs } = layoutText(layer, i, env), signs = (l: ReturnType<typeof i.build>) => l.map((s) => sourceSign(s, '') ?? 'one of a kind');
+      const all = signs(i.build(glyphs, env)), each = signs(glyphs.flatMap((g) => i.build([g], env)));
+      expect(all.length).toBeGreaterThan(0);
+      if (JSON.stringify(all) !== JSON.stringify(each) || all.includes('one of a kind')) same = false;
+    }
+    expect(i.apart ?? false).toBe(same);
   });
 });

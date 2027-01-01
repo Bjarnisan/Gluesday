@@ -1,7 +1,7 @@
 /** Scene3D -> three.js objects: one mesh per sheet (front, back, wall materials) and its shadow caster, kept while nothing changes. */
 import * as THREE from 'three';
 import type { Scene3D, Sheet3D } from '../scene3d';
-import { disposePaperTextures, type PaperPbr } from '../material';
+import { usePaperTextures, type PaperPbr } from '../material';
 import { paperMaterialsForSheet } from '../material/fromSheet';
 import type { Decal3D } from './decals';
 import { litBy } from './litMaterial';
@@ -159,6 +159,7 @@ export class SheetSet {
   /** By piece version: writing across several sheets is one picture. */
   private inkTex = new Map<string, InkTextures>();
   private readonly nothing = new THREE.MeshBasicMaterial({ visible: false });
+  private readonly letGoOfTextures = usePaperTextures();
 
   constructor(private u: LightUniforms) {
     this.blocks = glowFor(new THREE.Color(0, 0, 0), u.gdLeaves);
@@ -201,6 +202,33 @@ export class SheetSet {
     return new Map([...this.entries].map(([id, e]) => [id, e.key]));
   }
 
+  /** Papers of a card that is on its way, made before it is shown (ahead): shape and look, by sheet. */
+  private spare = new Map<string, { key: string; meshVersion: string; mesh: Entry['mesh']; look: Look; own: { geometry: boolean; look: boolean } }>();
+  /** What sync() will ask for: the name of a paper's look. */
+  private keyOf(s: Sheet3D, card: Project | null, { ridges }: Scene3D): string {
+    return `${s.materialVersion} ${card ? `${card.id} ${flawless(card)}` : ''} ${card?.finish.paperTexture ?? 1}${s.ridged ? ' folds' : ridges ? ' no folds' : ''}`;
+  }
+  /** Makes what the papers of `scene` will need and the picture does not have yet, one sheet a step. Nothing in the picture changes. Films come later. */
+  *ahead(scene: Scene3D, card: Project | null): Generator<void, THREE.Mesh[]> {
+    this.dropSpare();
+    for (const s of scene.sheets) {
+      if (s.material.decal) continue;
+      const e = this.entries.get(s.id), key = this.keyOf(s, card, scene), shape = !!e && e.meshVersion === s.meshVersion, seen = !!e && e.key === key;
+      if (shape && seen) continue;
+      const look = seen ? e.look : paperLook(s, this.pass, card, scene.ridges ? this.ridge : null), mesh: Entry['mesh'] = new THREE.Mesh(shape ? (e.home ?? e.mesh.geometry) : geometryOf(s), look.materials.map((m) => litBy(m, this.u)));
+      this.spare.set(s.id, { key, meshVersion: s.meshVersion, mesh, look, own: { geometry: !shape, look: !seen } });
+      yield;
+    }
+    return [...this.spare.values()].map((q) => q.mesh);
+  }
+  /** It is not shown after all, or it is and this was not wanted. */
+  dropSpare(): void {
+    for (const q of this.spare.values()) {
+      if (q.own.geometry) q.mesh.geometry.dispose();
+      if (q.own.look) this.freeLook(q.look);
+    }
+    this.spare.clear();
+  }
   private ridgeKey = '';
   private readonly ridge: Ridge = { gdRidge: { value: null }, gdRidgeAt: { value: new THREE.Vector2(1, 1) } };
   /** (three/foldShadows.ts) The folds' heights for the materials that ask for them. True: they are other ones. */
@@ -221,7 +249,6 @@ export class SheetSet {
 
   /** Returns true when something changed. */
   sync(scene: Scene3D, films: Map<string, Decal3D>, card: Project | null = null, held: Held | null = null): boolean {
-    const kind = card ? `${card.id} ${flawless(card)}` : '';
     let changed = this.flat !== (scene.flatGlow !== false) || this.heldAs !== (held?.key ?? '');
     this.heldAs = held?.key ?? '';
     for (const e of this.entries.values()) if (e.home) {
@@ -236,12 +263,14 @@ export class SheetSet {
       const film = films.get(sheet.id);
       if (sheet.material.decal && !film) return;
       seen.add(sheet.id);
-      const key = film ? film.key : `${sheet.materialVersion} ${kind} ${card?.finish.paperTexture ?? 1}${sheet.ridged ? ' folds' : scene.ridges ? ' no folds' : ''}`;
+      const key = film ? film.key : this.keyOf(sheet, card, scene);
       let e = this.entries.get(sheet.id);
       if (!e || e.key !== key || e.meshVersion !== sheet.meshVersion) {
         changed = true;
-        const geometry = e && e.meshVersion === sheet.meshVersion ? e.mesh.geometry : geometryOf(sheet);
-        const look = e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass, card, scene.ridges ? this.ridge : null);
+        const made = this.spare.get(sheet.id), ready = made && !film && made.key === key && made.meshVersion === sheet.meshVersion && (made.own.look || e?.look === made.look) && (made.own.geometry || (e?.home ?? e?.mesh.geometry) === made.mesh.geometry) ? made : null;
+        if (ready) this.spare.delete(sheet.id);
+        const geometry = ready ? ready.mesh.geometry : e && e.meshVersion === sheet.meshVersion ? e.mesh.geometry : geometryOf(sheet);
+        const look = ready ? ready.look : e && e.key === key ? e.look : film ? filmLook(sheet, film, this.pass) : paperLook(sheet, this.pass, card, scene.ridges ? this.ridge : null);
         if (e) {
           this.group.remove(e.mesh);
           if (e.shadow) this.casters.remove(e.shadow);
@@ -250,7 +279,7 @@ export class SheetSet {
           e.away?.dispose();
           if (e.look !== look) this.freeLook(e.look);
         }
-        const mesh: Entry['mesh'] = new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
+        const mesh: Entry['mesh'] = ready ? ready.mesh : new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
         const shadow = look.caster ? new THREE.Mesh(geometry, look.caster) : null;
         const glow = film ? undefined : new THREE.Mesh(geometry, look.through ? glowFor(look.through, this.u.gdLeaves) : this.blocks);
         for (const o of [mesh, shadow, glow]) {
@@ -290,7 +319,7 @@ export class SheetSet {
       }
       mesh.renderOrder = order;
       // (fibres take no part in the height picture, as the films)
-      if (s.skin?.part === 'fuzz') mesh.userData.film = true;
+      if (s.skin?.part === 'fuzz' || (s.strand && s.strand.part !== 'body')) mesh.userData.film = true;
       this.group.add(mesh);
       this.casters.add(shadow);
       this.entries.set(s.id, { mesh, shadow, look, key: '', meshVersion: s.meshVersion, bytes: 0 });
@@ -469,6 +498,7 @@ export class SheetSet {
   }
 
   dispose(): void {
+    this.dropSpare();
     for (const [id, e] of [...this.inks]) this.dropInk(id, e);
     for (const t of this.inkTex.values()) [t.ink, t.map].forEach((q) => q.dispose());
     this.inkTex.clear();
@@ -476,6 +506,6 @@ export class SheetSet {
     for (const [id, e] of [...this.entries]) this.drop(id, e);
     this.blocks.dispose();
     this.ridgesNow(undefined);
-    disposePaperTextures();
+    this.letGoOfTextures();
   }
 }

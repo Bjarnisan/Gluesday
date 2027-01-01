@@ -50,7 +50,7 @@ describe('a copy to give to somebody: the card', () => {
     for (const k of ['id', 'name', 'styleId', 'canvas', 'background', 'lighting', 'finish'] as const) expect(doc[k]).toEqual(p[k]);
   });
 
-  it('leaves behind unused pictures, the mood board, the desk, fallen pieces, moves and the quick card’s notes', () => {
+  it('leaves behind unused pictures, those kept to look at, the desk, fallen pieces, moves and the quick card’s notes', () => {
     const { doc } = giveDoc(busyCard());
     const text = JSON.stringify(doc);
     for (const gone of ['a_removed', 'a_made', 'a_ref', 'a_fell', 'took off again', 'what was asked for', 'example.com', 'somebody', 'thrown-away', 'fell off', 'quick card was made from', 'dryFitMoves', 'laterAddition', 'something new']) expect(text.includes(gone), gone).toBe(false);
@@ -152,10 +152,10 @@ describe('a copy to give to somebody: the file', () => {
 
   it('says in one line what is in it and what is not', () => {
     const s = giveSummary(busyCard(), 12);
-    expect(s).toMatchObject({ pictures: 1, unused: 3, references: 1, steps: 12, scraps: 2, unseen: { hidden: 0, outside: 0, torn: 0, sounds: 0, soundsUsed: 0 } });
+    expect(s).toMatchObject({ pictures: 1, unused: 4, steps: 12, scraps: 2, unseen: { hidden: 0, outside: 0, torn: 0, sounds: 0, soundsUsed: 0 } });
     const line = giveLine(s);
     expect(line.inside).toBe('In the file: the card as it is now and the 1 picture on it.');
-    expect(line.left).toBe('Left out: your 12 undo steps, 3 pictures that are not on the card, the mood board (1 picture), the scraps on your desk and the names of your photo files.');
+    expect(line.left).toBe('Left out: your 12 undo steps, 4 pictures that are not on the card, the scraps on your desk and the names of your photo files.');
     expect(giveLine(giveSummary(createProject({ name: 'x' }), 0))).toEqual({ inside: 'In the file: the card as it is now.', left: 'Left out: the names of your photo files.' });
   });
 });

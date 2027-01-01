@@ -13,6 +13,7 @@
 import type { BuiltPiece } from '../../build/types';
 import type { CutToolId, PaperType, RGB3 } from '../../model/types';
 import type { RigGpu } from '../../render/contracts';
+import type { StrandPart } from './strand';
 
 export type SheetPart = 'front' | 'back' | 'wall';
 
@@ -104,6 +105,8 @@ export interface SheetMaterial {
   tornBandMm: number;
   /** Foil with a cut edge of its own (sheet/foilEdge.ts): no core shows beside it. 'back' = a bit of it folded over, bare metal. */
   foil?: 'cut' | 'back';
+  /** Photo, foil since Project.foiledAs 2: how the piece lies (build.ts lainAs), so that its creases go with it. */
+  lain?: [number, number, number];
   /** 0..1: how far a dull knife or punch pushed the top face down along the cut (cut/scale.ts bladeLip). Absent = not at all. */
   lip?: number;
   /** The template line a child drew and did not quite cut along (render/imperfections.ts): a wandering line beside the cut. */
@@ -233,9 +236,11 @@ export interface Solid3D {
   /** 'craft' only; `color` is then its mean colour. */
   skin?: Skin3D;
   /** A pom-pom (pom.ts): which part of it, and per vertex how light its fibre is and how far out (1: the rim of the heart). Fur and film are thin strips with ONE side. */
-  pom?: { part: 'inside' | 'fur' | 'film'; shade: Float32Array; tinsel: boolean; /** Not a pom-pom but a wad of cotton wool (cotton.ts). */ wool?: true };
-  /** A pipe cleaner that stands up as a handle (handle.ts); in a view that is drawn all the time it is shaded as a pom-pom is (`pom`). */
-  stem?: { part: 'body' | 'hairs' | 'wire'; tinsel: boolean };
+  pom?: { part: 'inside' | 'fur' | 'film'; shade: Float32Array; tinsel: boolean; /** Not a pom-pom but a wad of cotton wool (cotton.ts). */ wool?: true; /** Fire was at it: its shade runs on down to black (craftbox/pompom.ts toneOf). */ burnt?: true };
+  /** Cord or wool as a round body of its own (strand.ts); mesh.uv then lays the picture of its fibres on it. */
+  strand?: StrandPart;
+  /** A pipe cleaner that stands up as a handle (handle.ts), or lies on the card (stem.ts, `flat`: other things lie on it); in a view that is drawn all the time it is shaded as a pom-pom is (`pom`). */
+  stem?: { part: 'body' | 'hairs' | 'wire'; tinsel: boolean; flat?: true };
   /** Linear RGB, roughness 0..1, opacity 0..1 (1 = opaque), index of refraction. */
   color: RGB3;
   roughness: number;

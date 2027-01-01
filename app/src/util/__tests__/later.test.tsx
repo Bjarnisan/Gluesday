@@ -86,7 +86,7 @@ describe('what the first picture needs', () => {
   it('does not bring in the windows, the closed panes, what leaves and arrives, or the 3D scene', () => {
     const by = neededBy('/src/program.tsx'), road = roadIn(by);
     expect(by.size).toBeGreaterThan(500);
-    const late = ['/src/ui/dialogs/NewProjectDialog.tsx', '/src/ui/dialogs/ExportDialog.tsx', '/src/ui/dialogs/AboutDialog.tsx', '/src/ui/ai/CuttingMat.tsx', '/src/ui/ai/GenerateDialog.tsx', '/src/ui/project/OpenProjectDialog.tsx', '/src/ui/panels/StylePanel.tsx', '/src/ui/panels/scene/ScenePanel.tsx', '/src/ui/panels/HistoryPanel.tsx', '/src/ui/ai/AssetsPanel.tsx', '/src/ui/references/ReferencesPanel.tsx', '/src/fx/overlay/DeleteFx.tsx', '/src/three/scene3d/build.ts', '/src/ui/pages/card3d/cardView.ts', '/src/raytrace/RayRenderer.ts',
+    const late = ['/src/ui/dialogs/NewProjectDialog.tsx', '/src/ui/dialogs/ExportDialog.tsx', '/src/ui/dialogs/AboutDialog.tsx', '/src/ui/ai/CuttingMat.tsx', '/src/ui/ai/GenerateDialog.tsx', '/src/ui/project/OpenProjectDialog.tsx', '/src/ui/panels/StylePanel.tsx', '/src/ui/panels/scene/ScenePanel.tsx', '/src/ui/panels/HistoryPanel.tsx', '/src/ui/ai/AssetsPanel.tsx', '/src/fx/overlay/DeleteFx.tsx', '/src/three/scene3d/build.ts', '/src/ui/pages/card3d/cardView.ts', '/src/raytrace/RayRenderer.ts',
       '/src/ui/panels/PropertiesPanel.tsx', '/src/ui/viewport/ContextMenu.tsx', '/src/ui/references/ReferenceLibrary.tsx', '/src/state/arrangeNow.ts', '/src/craftbox/sprites.ts', '/src/burn/work.ts', '/src/glitter/sim/runs.ts', '/src/glitter/sim2/liveRun.ts', '/src/build/inkRun.ts'];
     for (const f of late) {
       expect(f in files, f).toBe(true);

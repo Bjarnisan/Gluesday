@@ -25,13 +25,16 @@ export interface CardOutline extends CardTear {
   torn: boolean;
 }
 
-type Card = Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'canvas' | 'background' | 'opening' | 'burnedAs'>;
+type Card = Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'canvas' | 'background' | 'opening' | 'burnedAs' | 'snippedAs'>;
 
 /** A plain rectangle whose edge was burnt, on a card made since fire eats unevenly: it has an outline of its own. */
 const burnt = (p: Card): boolean => !p.background.shape && p.background.edge === 'burned' && !!p.burnedAs;
 
 /** The tool that made the card's edge. (Punched holes have the clean walls of a blade.) */
 export const cardEdgeTool = (p: Pick<Project, 'background'>): CutToolId | 'clean' => (p.background.shape?.kind === 'stamp' ? 'knife' : p.background.edge);
+
+/** Pinking shears and deckle scissors. */
+export const snipped = (tool: CutToolId | 'clean'): boolean => tool === 'pinking' || tool === 'deckle';
 
 /** Inside pages and backs are seen from the other side of the paper: the outline is turned over with it. */
 function turned(p: Card): 'x' | 'y' | null {
@@ -50,7 +53,7 @@ export function cardOutlineKey(p: Card): string | null {
     return key && turn ? `${key}|${turn}` : key;
   }
   const torn = cardTearSpec(p);
-  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : (s.hole ?? (s.foot ? 'foot' : '')), W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), p.burnedAs ?? '', torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
+  return ['shape', s.kind, s.kind === 'own' ? ownKey(s) : (s.hole ?? (s.foot ? 'foot' : '')), W, H, dpi, p.id, makerSkill(p), cardEdgeTool(p), p.burnedAs ?? '', ...(p.snippedAs && snipped(cardEdgeTool(p)) ? ['snips'] : []), torn ? `${torn.paper.type}|${torn.paper.printMode}` : p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
 }
 const ownKeys = new WeakMap<CardShape, number>();
 let owns = 0;
@@ -60,6 +63,8 @@ const ownKey = (s: CardShape): string => {
   return `${k}`;
 };
 
+/** Front and back of a card that opens, as it was and as it is now. */
+const KEPT = 4;
 const last: CardOutline[] = [];
 /** The outline of this card (the last few are kept: views that take turns ask for the same). Null = the plain rectangle. */
 export function cardOutline(p: Card): CardOutline | null {
@@ -75,8 +80,17 @@ export function cardOutline(p: Card): CardOutline | null {
     made = { ...t, ...turnedOver(t, turned(p), t.widthPx, t.heightPx), key, shaped: false, torn: true };
   }
   last.unshift(made);
-  last.length = Math.min(last.length, 3);
+  last.length = Math.min(last.length, KEPT);
   return made;
+}
+
+/** The outline of this name, if it is among the last few. */
+export const outlineMade = (key: string): CardOutline | null => last.find((o) => o.key === key) ?? null;
+/** One that was made elsewhere (build/cardEdgeSoon.ts). */
+export function giveOutline(o: CardOutline): void {
+  if (outlineMade(o.key)) return;
+  last.unshift(o);
+  last.length = Math.min(last.length, KEPT);
 }
 
 type Lines = Pick<CardTear, 'rings' | 'front' | 'thin' | 'behind'>;
@@ -128,7 +142,7 @@ function shaped(p: Card, s: CardShape, key: string): CardOutline {
 function cutOut(p: Card, line: Ring[], tool: CutToolId, mm: number, skill: number, seed: number, fold?: Fold): { rings: Ring[]; front: Ring[]; thin: number[] } {
   const { widthPx: W, heightPx: H } = p.canvas, paper = cardTearSpec(p)?.paper ?? p.background.paper;
   const look = {
-    cut: { tool, skill, marginMm: 0, marginFill: 'source', fillHoles: true, roughness: 0.2, seed, ...(tool === 'burned' && p.burnedAs ? { eaten: true, ...(p.burnedAs >= 3 ? { held: true } : {}) } : {}) },
+    cut: { tool, skill, marginMm: 0, marginFill: 'source', fillHoles: true, roughness: 0.2, seed, ...(snipped(tool) && p.snippedAs ? { snipJoins: 2 } : {}), ...(tool === 'burned' && p.burnedAs ? { eaten: true, ...(p.burnedAs >= 3 ? { held: true } : {}) } : {}) },
     paper, glue: { type: 'none', amount: 0, mess: 0, lift: 0 },
   } as unknown as PieceLook;
   const src: PieceSource = {

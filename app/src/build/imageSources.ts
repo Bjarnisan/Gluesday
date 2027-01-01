@@ -2,8 +2,9 @@
 import type { PieceSource, Raster, SourceContext } from './types';
 import type { ImageLayer, PhotoAdjust } from '../model/types';
 import { adjustKey, applyAdjust } from '../color/adjust';
+import { adjustedAside } from '../color/adjustAside';
 import { conditionFor, type ConditionId } from '../color/media';
-import { getAssetBitmap, getMaskData } from '../assets/assetStore';
+import { getAssetBitmap, getAssetBlob, getMaskData } from '../assets/assetStore';
 import { DeferredMask, resampleMask } from './maskResample';
 import { getInkBleed } from '../model/papers';
 import { hashSeed } from '../util/random';
@@ -23,10 +24,12 @@ export function imageBuildScaleCap(layer: ImageLayer): number {
  * The picture as sent to the printer (CLR-10, CLR-14): the source with the layer's photo colour adjustments applied on the CPU,
  * once per (asset, values, print condition: only what that paper can show of the change is kept, color/media.ts). Neutral /
  * absent = the original bitmap itself (bit-identical). Where pixels cannot be read (headless tests) the original is used. The
- * source asset is never changed.
+ * source asset is never changed. A worker does it where there is one (color/adjustAside.ts): a tenth of a second for every step of a slider.
  */
 const adjustedCache = new Map<string, ImageBitmap>();
 const ADJUSTED_CACHE_MAX = 4;
+/** Those on their way: a piece and its quick look ask for the same one. */
+const adjusting = new Map<string, Promise<ImageBitmap>>();
 
 export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, adjust: PhotoAdjust | undefined, condition: ConditionId | null = null): Promise<ImageBitmap> {
   const key = adjustKey(adjust);
@@ -38,6 +41,22 @@ export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, ad
     adjustedCache.set(ck, hit); // most recent last
     return hit;
   }
+  let soon = adjusting.get(ck);
+  if (!soon) {
+    soon = adjustedNow(assetId, bmp, adjust, condition).finally(() => adjusting.delete(ck));
+    adjusting.set(ck, soon);
+  }
+  const out = await soon;
+  if (out === bmp) return bmp;
+  adjustedCache.set(ck, out);
+  // evicted bitmaps are left to the GC: a build in flight may still be drawing from one
+  while (adjustedCache.size > ADJUSTED_CACHE_MAX) adjustedCache.delete(adjustedCache.keys().next().value as string);
+  return out;
+}
+
+async function adjustedNow(assetId: string, bmp: ImageBitmap, adjust: PhotoAdjust | undefined, condition: ConditionId | null): Promise<ImageBitmap> {
+  const file = getAssetBlob(assetId), aside = file && (await adjustedAside(assetId, file, adjust, condition));
+  if (aside && aside.width === bmp.width && aside.height === bmp.height) return aside;
   const cv = new OffscreenCanvas(bmp.width, bmp.height);
   const ctx = cv.getContext('2d', { willReadFrequently: true });
   if (!ctx) return bmp;
@@ -45,11 +64,7 @@ export async function adjustedSourceBitmap(assetId: string, bmp: ImageBitmap, ad
   const img = ctx.getImageData(0, 0, bmp.width, bmp.height);
   applyAdjust(img.data, adjust, condition);
   ctx.putImageData(img, 0, 0);
-  const out = await createImageBitmap(cv);
-  adjustedCache.set(ck, out);
-  // evicted bitmaps are left to the GC: a build in flight may still be drawing from one
-  while (adjustedCache.size > ADJUSTED_CACHE_MAX) adjustedCache.delete(adjustedCache.keys().next().value as string);
-  return out;
+  return createImageBitmap(cv);
 }
 
 /** Lets the printed copies of these pictures go. */

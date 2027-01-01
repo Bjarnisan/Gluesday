@@ -10,7 +10,7 @@ import { useStore } from '../../state/store';
 import { LevelScope } from '../level/LevelScope';
 import { MoreSettings } from '../level/MoreSettings';
 import { Setting } from '../level/Setting';
-import { Button, ChoiceChips, Dialog, IconButton, Panel, Select, Slider, Spinner, TextInput, Toggle, type IconName } from '../kit';
+import { Button, ChoiceChips, Dialog, IconButton, Panel, PrintButton, Select, Slider, Spinner, StickyNote, SwatchButton, TextInput, Toggle, type IconName } from '../kit';
 import { CUT_ICON, CUT_SHORT } from '../panels/cutToolLooks';
 import type { CutToolId, ImageLayer, PaperTypeId, PieceLook } from '../../model/types';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
@@ -64,7 +64,7 @@ import { idAhead, pieceAhead } from './mat/ahead';
 import { commitCutout, commitItems, effectiveLook, matLookFrom, mergeOverrides, styleImageLook, type MatLook } from './mat/place';
 import { useAiStatus } from './useAiStatus';
 import { filesFromDataTransfer, importImages, pickImageFiles, pictureAssets, picturesFromClipboard, useThumb } from './sources';
-import { openGenerate } from './actions';
+import { ERROR_PAPER, openGenerate } from './actions';
 import './ai.css';
 import { debugHandles } from './debug';
 
@@ -124,6 +124,14 @@ const HINTS: Record<MatTool, string> = {
   lasso: 'Draw around an area • Shift = add • Alt = subtract',
   wand: 'Click a colour to select it • Shift = add • Alt = subtract',
   pan: 'Drag to move the photo • mouse wheel zooms',
+};
+
+/** ... and while the arrow keys move a mark over the photo (mat/keyMark.ts). */
+const KEY_HINTS: Partial<Record<MatTool, string>> = {
+  ai: 'Arrow keys move the mark, Shift in leaps • Enter selects • Enter on a selected part removes only that part',
+  brush: 'Arrow keys move the brush, Shift in leaps • Enter adds • [ ] = brush size',
+  eraser: 'Arrow keys move the eraser, Shift in leaps • Enter removes • [ ] = brush size',
+  wand: 'Arrow keys move the mark, Shift in leaps • Enter selects the colour there',
 };
 
 function useDocTick(doc: MatDoc | null): number {
@@ -214,6 +222,15 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   /** When (performance.now()) and where the last plain click that adds was made. */
   const lastAddClick = useRef({ t: -Infinity, x: 0, y: 0 });
   const canvasRef = useRef<MatCanvasHandle>(null);
+  const [byKeys, setByKeys] = useState(false);
+  // (who goes about with Tab is told how to get to the photo)
+  const [tabs, setTabs] = useState(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Tab') setTabs(true); }, pointer = () => setTabs(false);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('pointerdown', pointer, true);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', pointer, true); };
+  }, []);
   const rootRef = useRef<HTMLDivElement>(null);
   /** Height of the bottom cut bar (it wraps on narrow screens / big UI fonts). */
   const [barH, setBarH] = useState(112);
@@ -259,6 +276,11 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
     toolChosen.current = true;
     setTool(t);
   };
+  // the brush, the eraser and the wand have a setting of their own in "Touch up": in a low window it lies below the edge
+  const sideRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (toolChosen.current && (tool === 'brush' || tool === 'eraser' || tool === 'wand')) sideRef.current?.querySelector('.cm-touch .pk-slider')?.scrollIntoView({ block: 'nearest' });
+  }, [tool]);
 
   // --- load the picture ------------------------------------------------------------
   useEffect(() => {
@@ -844,7 +866,14 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const requestClose = () => {
     if (mayClose()) closeDialog();
   };
+  // the question gone, the keyboard goes back to where it was asked from
+  const cancelRef = useRef<HTMLDivElement>(null);
   const keepCutting = () => setConfirmClose(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current && !confirmClose) cancelRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    asked.current = !!confirmClose;
+  }, [confirmClose]);
 
   /** Another picture on the mat. The kept pieces belong to this one: they are not thrown away without asking. */
   const changePhoto = (id: string | null) => {
@@ -981,12 +1010,15 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
   const veryCompact = stripRoom < 470;
   const aiOff = !segOk && (ai.state === 'online' || ai.state === 'offline');
 
+  /** Where the mat is free: right of the tools and the kept pieces, left of the paper notes. */
+  const freeLeft = !doc?.items.length ? 76 : doc.items.length > 3 ? 262 : 172;
+
   return (
     <Dialog title={title} onClose={closeDialog} mayClose={mayClose} width="95vw" className="cm-dialog">
       <div
         ref={rootRef}
         className={`cm-root ${dragOver ? 'is-drop' : ''}`}
-        style={{ ['--cm-bar-h' as string]: `${barH}px` } as React.CSSProperties}
+        style={{ ['--cm-bar-h' as string]: `${barH}px`, ['--cm-left' as string]: `${freeLeft}px` } as React.CSSProperties}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('Files')) {
             e.preventDefault();
@@ -1009,7 +1041,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             paperColor={look.paper.tint ?? getPaperType(look.paper.type).baseColor}
             marginColor={marginColorFor(look)}
             aiBusy={!!aiBusy}
-            insets={{ left: doc.items.length > 3 ? 244 : doc.items.length ? 156 : 76, right: 356, top: 30, bottom: barH + 6 }}
+            insets={{ left: freeLeft, right: 356, top: 30, bottom: barH + 6 }}
             onAiPoint={onAiPoint}
             onAiBox={onAiBox}
             onWand={onWand}
@@ -1017,6 +1049,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             onStroke={() => undefined}
             onZoom={setZoomPct}
             onHover={onHover}
+            onKeys={setByKeys}
             hoverMask={tool === 'ai' && !aiBusy ? hoverMask : null}
           />
         ) : (
@@ -1077,26 +1110,24 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
               {aiBusy && (
                 <span className="cm-chip cm-chip-busy">
                   <Spinner label={aiBusy} />
-                  <button type="button" className="cm-chip-x" onClick={cancelAi} title="Cancel">
-                    ×
-                  </button>
+                  <IconButton icon="close" size="sm" variant="plain" label="Cancel" onClick={cancelAi} />
                 </span>
               )}
             </div>
             {(aiError || note) && (
               <div className={`cm-note ${aiError ? 'is-error' : ''}`} role={aiError ? 'alert' : 'status'} data-level-chrome="note">
+                <StickyNote seed="mat-note" color={aiError ? ERROR_PAPER : undefined}>
                 <span>{aiError ?? note}</span>
                 {!aiError && note && UNDO_NOTES.has(note) && (
                   <Button size="sm" onClick={undo} title="Undo (Ctrl+Z)">
                     Undo
                   </Button>
                 )}
-                <button type="button" className="cm-chip-x" onClick={() => (aiError ? setAiError(null) : setNote(null))} aria-label="Dismiss">
-                  ×
-                </button>
+                <IconButton icon="close" size="sm" variant="plain" label="Dismiss" onClick={() => (aiError ? setAiError(null) : setNote(null))} />
+                </StickyNote>
               </div>
             )}
-            <div className="cm-hint">{HINTS[tool]}</div>
+            <div className="cm-hint" role="status">{(byKeys && KEY_HINTS[tool]) || (tabs && KEY_HINTS[tool] && 'Arrow keys point at something in the photo • Enter does what a click there would') || HINTS[tool]}</div>
             {doc.items.length > 0 && (
               <Setting level="simple">
                 <KeptPieces
@@ -1116,7 +1147,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
             {/* right side: paper notes. One scope for them and the cut bar: Simple keeps what every cut-out needs, the rest is
                 behind one chip in "Touch up" */}
             <LevelScope id="dialog:mat" title="Cutting mat" level="simple" chip="manual" contains="add or subtract, grow, invert, smooth, view, cut line">
-            <div className="cm-side">
+            <div className="cm-side" ref={sideRef}>
               <Panel
                 title="Picture"
                 className="cm-sec"
@@ -1150,7 +1181,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
 
               <Panel title="AI selection" className="cm-sec" tone="alt">
                 {!segOk && (
-                  <div className="cm-offline">
+                  <StickyNote className="cm-offline" seed="mat-offline">
                     {ai.state === 'online' ? aiUnavailableMsg() : AI_OFFLINE_MESSAGE}
                     <div className="cm-muted">You can still cut by hand: draw around the thing with the Lasso, or paint over it with the Brush.</div>
                     {/* `all`: the mat looks for the helper by itself every few seconds */}
@@ -1159,7 +1190,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                         Check again
                       </Button>
                     </Setting>
-                  </div>
+                  </StickyNote>
                 )}
                 <div className="cm-row">
                   <Setting level="simple">
@@ -1177,7 +1208,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 {textOk && (
                   <Setting level="more">
                   <div className="cm-row cm-find">
-                    <TextInput value={findText} onChange={setFindText} placeholder="Describe it: “the red ball”" onEnter={onFind} />
+                    <TextInput value={findText} onChange={setFindText} placeholder="Describe it: “the red ball”" ariaLabel="Describe what to find" onEnter={onFind} />
                     <Button size="sm" onClick={onFind} disabled={!findText.trim() || !!aiBusy}>
                       Find
                     </Button>
@@ -1188,6 +1219,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 <Setting level="more" keepWhen={mode !== 'add'}>
                 <div className="cm-label">New selections</div>
                 <ChoiceChips<CombineMode>
+                  ariaLabel="New selections"
                   value={mode}
                   onChange={(m) => {
                     setMode(m);
@@ -1237,7 +1269,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                   <Setting level="simple">
                   <div className="cm-cands">
                     <div className="cm-label">The AI has a few ideas — pick one:</div>
-                    <div className="cm-cand-row">
+                    <div className="cm-cand-row" role="group" aria-label="Ideas of the AI">
                       {session.candidates.map((c, i) => (
                         <CandidateThumb key={i} doc={doc} mask={c} active={session.chosen === i} score={session.scores[i]} onClick={() => doc.choose(i)} />
                       ))}
@@ -1257,7 +1289,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 )}
               </Panel>
 
-              <Panel title="Touch up" className="cm-sec">
+              <Panel title="Touch up" className="cm-sec cm-touch">
                 {(tool === 'brush' || tool === 'eraser') && <Setting level="simple"><Slider label="Brush size" fx="brush" value={brushPx} min={2} max={BRUSH_MAX_PX} step={1} onChange={setBrushPx} format={(v) => `${Math.round(v)} px`} /></Setting>}
                 {tool === 'wand' && (
                   <>
@@ -1330,11 +1362,11 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 </div>
                 </Setting>
                 <Setting level="more">
-                <div className="cm-row cm-view">
+                <div className="cm-row cm-view" role="group" aria-label="View">
                   <span className="cm-label">View</span>
                   {(['blue', 'magenta', 'yellow', 'dim'] as TintId[]).map((t) => {
                     const what = t === 'dim' ? 'Darken what is not selected' : `Tint the selection ${t}`;
-                    return <button key={t} type="button" className={`cm-tint cm-tint-${t} ${tint === t ? 'is-active' : ''}`} onClick={() => setTint(t)} title={what} aria-label={what} aria-pressed={tint === t} />;
+                    return <SwatchButton key={t} className={`cm-tint-${t}`} paint={TINT_PAINT[t]} label={what} active={tint === t} onClick={() => setTint(t)} />;
                   })}
                 </div>
                 </Setting>
@@ -1352,6 +1384,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                 <Setting level="simple">
                 <span className="cm-cutbar-title">Cut with</span>
                 <ChoiceChips<CutToolId>
+                  ariaLabel="Cut with"
                   value={mat.tool}
                   columns={8}
                   onChange={(t) => {
@@ -1405,6 +1438,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
               <div className="cm-cutbar-go">
                 {confirmClose ? (
                   <div className="cm-confirm" role="alert" data-level-chrome="note">
+                    <StickyNote seed="mat-confirm">
                     <span>{doc?.items.length ? `Throw away ${pieceCount > 1 ? `these ${pieceCount} pieces` : 'this piece'}?` : 'Throw away this selection?'}</span>
                     <Button size="sm" autoFocus onClick={keepCutting}>
                       Keep cutting
@@ -1412,6 +1446,7 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                     <Button size="sm" variant="danger" onClick={discard}>
                       Discard
                     </Button>
+                    </StickyNote>
                   </div>
                 ) : (
                   <>
@@ -1431,9 +1466,11 @@ export function CuttingMat(props: { initialDoc?: MatDoc } = {}) {
                     <div className="cm-cutbar-sub">
                       {previewError ? `Cut preview unavailable: ${previewError}` : isStyleDefault(mat, styleLook) ? 'Following the project style' : 'Custom for this piece'}
                       <Setting level="simple">
-                        <button type="button" className="cm-link" onClick={requestClose}>
-                          {args.returnTo === 'generate' ? 'Back to the AI pictures' : 'Cancel'}
-                        </button>
+                        <div ref={cancelRef}>
+                          <Button size="sm" variant="plain" onClick={requestClose}>
+                            {args.returnTo === 'generate' ? 'Back to the AI pictures' : 'Cancel'}
+                          </Button>
+                        </div>
                       </Setting>
                     </div>
                   </>
@@ -1497,6 +1534,9 @@ function isStyleDefault(m: MatLook, s: ReturnType<typeof styleImageLook>): boole
 const HOVER_REST_MS = 80;
 /** A hover preview slower than this (median of 3) switches itself off: an outline that lags the mouse misleads. */
 const HOVER_MAX_MS = 150;
+
+/** The colours of "View" as paint samples (MatCanvas draws with its own, see-through, values). */
+const TINT_PAINT: Record<TintId, string> = { blue: '#248cff', magenta: '#ff24a8', yellow: '#ffd600', dim: 'linear-gradient(90deg, #0b1d14 50%, #e8e2d0 50%)' };
 
 function AiChip(props: { state: string; message: string; prep: string; segOk: boolean; warming?: boolean; looking?: boolean }) {
   const { state, prep, segOk } = props;
@@ -1594,16 +1634,10 @@ function CandidateThumb(props: {
   }, [props.mask, props.zoom]);
   const conf = props.score != null ? `AI confidence ${(props.score * 100).toFixed(0)}%` : '';
   return (
-    <button
-      type="button"
-      className={`cm-cand ${props.active ? 'is-active' : ''} ${props.dimmed ? 'is-dimmed' : ''}`}
-      onClick={props.onClick}
-      title={[props.title, conf].filter(Boolean).join(' · ') || undefined}
-      aria-pressed={props.active}
-    >
+    <PrintButton className={`cm-cand ${props.dimmed ? 'is-dimmed' : ''}`} seed={props.label ?? props.score} active={props.active} onClick={props.onClick} title={[props.title, conf].filter(Boolean).join(' · ') || undefined}>
       <canvas ref={ref} />
       {props.label ? <span className="cm-cand-label">{props.label}</span> : props.score != null && <span>{Math.round(props.score * 100)}%</span>}
-    </button>
+    </PrintButton>
   );
 }
 
@@ -1615,7 +1649,7 @@ function SourcePicker(props: { loading: boolean; error: string | null; onPick: (
     <div className="cm-picker">
       <Panel title="What are we cutting out?" className="cm-picker-panel">
         {props.loading && <Spinner label="Laying the picture on the mat…" />}
-        {props.error && <div className="cm-note is-error cm-note-inline">{props.error}</div>}
+        {props.error && <div className="cm-note is-error cm-note-inline" role="alert"><StickyNote color={ERROR_PAPER}>{props.error}</StickyNote></div>}
         <div className="cm-row">
           <Setting level="simple">
             <Button variant="primary" icon="open" onClick={props.onImport}>
@@ -1649,12 +1683,12 @@ function PickerItem(props: { id: string; name: string; kind: string; onPick: (id
   const url = useThumb(props.id, 200);
   const missing = !getAssetMeta(props.id);
   return (
-    <button type="button" className="cm-print" onClick={() => props.onPick(props.id)} disabled={missing} title={missing ? 'File not loaded' : `Cut out ${props.name}`}>
+    <PrintButton className="cm-print" onClick={() => props.onPick(props.id)} disabled={missing} title={missing ? 'File not loaded' : `Cut out ${props.name}`}>
       <span className="cm-print-img">{url ? <img src={url} alt="" /> : <Spinner />}</span>
       <span className="cm-print-name">
         {props.kind === 'generated' ? '✦ ' : ''}
         {props.name}
       </span>
-    </button>
+    </PrintButton>
   );
 }

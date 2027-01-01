@@ -81,6 +81,8 @@ export interface DecalSource {
   env: PassContext['env'];
   /** The caller mirrors lamps and room in the films itself: flat ones are painted without, and say how (Decal3D.skin). */
   skin?: boolean;
+  /** PassContext.noTapeEdge: the films are for a photo. */
+  noTapeEdge?: boolean;
   /** The renderer's uploads of a piece. */
   gpu(rl: RenderLayer, piece: BuiltPiece): PieceGpu;
   /** The part of the card (mm: x0, y0, x1, y1) that the picture on screen shows; absent: all of it. */
@@ -263,7 +265,7 @@ export class DecalPainter {
     const paintInto = (target: RenderTarget, v: number) => {
       const ctx: PassContext = {
         gl, kit, target, view, scale: ppm / k, pxPerMm: k, light, heightTex: this.flat!, targetSize: [w, h], style: src.input.style, project,
-        noiseTex: src.noise, camera: src.camera, edgeK: 0, noTapeShadow: true, fibreK: src.fibreK, env: src.env, mirror: skin ? (v < 2 ? 'none' : 'map') : undefined,
+        noiseTex: src.noise, camera: src.camera, edgeK: 0, noTapeShadow: true, noTapeEdge: src.noTapeEdge, fibreK: src.fibreK, env: src.env, mirror: skin ? (v < 2 ? 'none' : 'map') : undefined,
       };
       target.bindDrawBuffers([true, false]);
       gl.disable(gl.SCISSOR_TEST);

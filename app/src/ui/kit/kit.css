@@ -227,6 +227,7 @@
 .pk-chip,
 .pk-tab,
 .pk-color-btn,
+.pk-print,
 .pk-dialog-close {
   --chip-paper: var(--ui-chip);
   position: relative;
@@ -768,6 +769,31 @@ html[data-theme='newsprint'] .pk-chip {
   width: 36px;
   height: 30px;
   padding: 0;
+}
+/* a photo print that is a button: the picture, its name under it */
+.pk-print {
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 7px 4px;
+  color: #2b2119;
+  font-size: 14px;
+}
+.pk-print.is-active {
+  color: var(--ui-accent-ink);
+}
+.pk-print:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pk-print-bare {
+  padding: 0;
+}
+.pk-progress {
+  position: relative;
+  height: 24px;
+}
+.pk-progress > .pk-range-fill {
+  width: var(--pct);
 }
 .pk-color-pop {
   position: fixed;

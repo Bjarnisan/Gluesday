@@ -154,6 +154,32 @@ export function TreeRow(props: TreeRowProps) {
   );
 }
 
+/**
+ * A row far from sight (listWindow.ts): its name on a slip, and all that a screen reader is told of a row. It has no handlers of its own: a
+ * click that reaches it before the whole row stands there is taken by the list.
+ */
+export function FarRow(props: { row: VisibleRow; name: string; label: string; pick: PickState }) {
+  const { row } = props;
+  return (
+    <div
+      className="lp-far"
+      data-level-chrome="row"
+      role="treeitem"
+      aria-level={row.depth + 1}
+      aria-posinset={row.posInSet}
+      aria-setsize={row.setSize}
+      aria-expanded={row.kind === 'group' ? !!row.expanded : undefined}
+      aria-selected={props.pick === 'picked' || props.pick === 'inside'}
+      aria-label={props.label}
+      data-node-id={row.id}
+      data-layer-id={row.kind === 'group' ? undefined : row.id}
+      style={row.depth ? ({ ['--lp-depth' as string]: row.depth } as React.CSSProperties) : undefined}
+    >
+      {props.name}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Buttons in the fixed 44 px columns
 // ---------------------------------------------------------------------------

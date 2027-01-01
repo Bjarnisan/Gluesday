@@ -1,8 +1,7 @@
 /**
  * Full-screen reference library: research reference photos by category (NOTES.md + captioned
- * photo grid with licence/author/source), lightbox with prev/next, "Pin to mood board".
- * Rendered by App.tsx for ui.dialog === 'references' (dialogArgs.category selects a category),
- * or directly by the References panel.
+ * photo grid with licence/author/source), lightbox with prev/next, "Keep with this card" (the picture then lies in the Assets tab).
+ * Rendered by App.tsx for ui.dialog === 'references' (dialogArgs.category selects a category). From Help and About.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -65,8 +64,8 @@ function PinButton({ cat, img, size = 'sm' }: { cat: RefCategory; img: RefImage;
   const [busy, setBusy] = useState(false);
   if (pinned)
     return (
-      <Button size={size} variant="plain" icon="trash" title="Remove from this card's mood board" onClick={() => removeFromMoodBoard(pinned)}>
-        Unpin
+      <Button size={size} variant="plain" icon="trash" title="Take it out of this card's pictures" onClick={() => removeFromMoodBoard(pinned)}>
+        Remove from this card
       </Button>
     );
   return (
@@ -75,11 +74,11 @@ function PinButton({ cat, img, size = 'sm' }: { cat: RefCategory; img: RefImage;
       variant="tape"
       icon="plus"
       disabled={busy}
-      title="Keep this picture with the card (saved in the project)"
+      title="Put it with this card's pictures, in the Assets tab (saved with the card)"
       onClick={async () => {
         setBusy(true);
         try {
-          // a 1600 px copy is plenty for a mood board and keeps the saved card small (originals: up to ~4 MB);
+          // a 1600 px copy is plenty to look at and keeps the saved card small (originals: up to ~4 MB);
           // the remembered source is the original file, not the resized copy that was downloaded
           await addLibraryImageToMoodBoard(sizedUrls(img.urls, LARGE_W), img.title, { category: cat.slug, file: img.file, url: img.urls[0], pageUrl: img.sourcePage, author: img.author, license: img.license, description: img.description });
         } finally {
@@ -87,7 +86,7 @@ function PinButton({ cat, img, size = 'sm' }: { cat: RefCategory; img: RefImage;
         }
       }}
     >
-      {busy ? 'Pinning…' : 'Pin to mood board'}
+      {busy ? 'Keeping it…' : 'Keep with this card'}
     </Button>
   );
 }
@@ -288,7 +287,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
               {cat.images.length > 0 && ordered.length === 0 && (
                 <p className="pp-lib-empty">{filter.trim() ? `No ${realOnly ? 'real ' : ''}picture matches “${filter}”.` : 'No real photos or scans in this category: switch off “Real photos only” to see the others.'}</p>
               )}
-              {/* the pictures: one control, however many there are (enlarge, pin) */}
+              {/* the pictures: one control, however many there are (enlarge, keep) */}
               <Setting level="simple">
               {groups.map((g) => (
                 <div key={g.title || '_'} className="pp-ref-group">
@@ -355,7 +354,7 @@ export function ReferenceLibraryView(props: { onClose: () => void; initialCatego
 
 function PinnedBadge({ cat, img }: { cat: RefCategory; img: RefImage }) {
   const pinned = useStore((s) => (s.project.referenceAssetIds.length ? !!findOnMoodBoard(cat.slug, img.file) : false));
-  return pinned ? <span className="pp-pinned">on mood board</span> : null;
+  return pinned ? <span className="pp-pinned">kept with this card</span> : null;
 }
 
 export function OfflineNote(props: { message: string; onRetry?: () => void }) {

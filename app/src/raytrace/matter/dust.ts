@@ -10,7 +10,8 @@ import type { Scene3D, Sheet3D } from '../../three/scene3d/types';
 import type { Project } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { finish } from '../../util/steps';
-import { hair, Soup } from '../shape/edges';
+import { hair } from '../shape/edges';
+import { Soup } from '../shape/soup';
 import type { RtMaterial, RtMesh } from '../scene';
 
 /** The handling a new card starts with (the default style's 0.25) gives the trace (1); well-loved cards twice that at most; none, none. */
@@ -141,7 +142,7 @@ function bit(s: Soup, at: Spot, r: number, rnd: () => number): void {
     const a = ((i + 0.7 * (rnd() - 0.5)) / n) * 2 * Math.PI, k = r * (0.35 + 1.1 * rnd()), u = Math.cos(a) * k * long, v = (Math.sin(a) * k) / long;
     s.vert(at.x + u * c - v * q, at.y + u * q + v * c, at.z + 0.012 + 0.016 * rnd(), 0.5 * (rnd() - 0.5), 0.5 * (rnd() - 0.5), 1);
   }
-  for (let i = 0; i < n; i++) s.i.push(mid, mid + 1 + i, mid + 1 + ((i + 1) % n));
+  for (let i = 0; i < n; i++) s.tri(mid, mid + 1 + i, mid + 1 + ((i + 1) % n));
 }
 
 const lum = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];

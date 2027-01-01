@@ -33,6 +33,10 @@ export const leftAt = (d: number): number => RIM_SHARE + (1 - RIM_SHARE) * smoot
 const PARTS = ['position', 'normal', 'uv', 'paperMm', 'edgeMm', 'nearFire', 'inkXY', 'onLeaf'] as const, SIZE = { position: 3, normal: 3, uv: 2, paperMm: 2, edgeMm: 1, nearFire: 1, inkXY: 2, onLeaf: 4 } as const;
 const thin = new WeakMap<Mesh3D, { name: string; mesh: Mesh3D }>();
 const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** What a sheet thinned by thinSteps is known by; that sheet, if it was made before; and one that a worker made (raytrace/shape/sheetWork.ts). */
+const thinName = (thick: number, coarse: number, was: number, curl?: string): string => `${thick} ${coarse} ${was} ${curl ?? ''}`;
+export const thinKept = (m: Mesh3D, thick: number, curl?: string): Mesh3D | null => { const had = thin.get(m); return had?.name === thinName(thick, COARSE_MM, 0, curl) ? had.mesh : null; };
+export const keepThin = (m: Mesh3D, thick: number, curl: string | undefined, mesh: Mesh3D): void => void thin.set(m, { name: thinName(thick, COARSE_MM, 0, curl), mesh });
 /**
  * A sheet of `thick` mm, thinner towards what the fire took of it: both faces come in by the same, its cut side is lower, and a film on its front goes
  * down with it. Its own cut edge stays as thick as it is wherever no fire was. Nothing gapes: an edge that two faces share is cut up alike in both.
@@ -47,21 +51,56 @@ export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null 
   }
 }
 /** Every so many triangles or points thinSteps lets the caller go on. */
-const STEP = 8192;
+const STEP = 2048;
+/**
+ * How a sheet was cut up near the fire, for the same sheet at other heights: that hangs on its outline and the fire alone. Where something under it was moved it
+ * is laid down anew and only its heights differ: its new points are made by the same list then, and the fire is not asked again.
+ * `made` holds of each new point the two it lies between (the same twice: it is a copy); `near`, `from` and `slope` what the fire said at the points.
+ */
+export interface CutPlan {
+  name: string;
+  of: Pick<Mesh3D, 'index' | 'position' | 'nearFire'>;
+  made: Int32Array;
+  near: Float64Array | null;
+  index: Uint32Array;
+  groups: Mesh3D['groups'];
+  moves: Map<number, number>;
+  from: Float64Array;
+  slope: Float64Array;
+}
+/** Where a sheet's plan is kept between builds; who keeps it says by its name that the fire is the same. */
+export interface PlanKept { plan?: CutPlan }
+const sameList = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+};
+/** The same points seen from above, in the same triangles, as near to the fire? */
+function samePlace(a: CutPlan['of'], b: CutPlan['of']): boolean {
+  const p = a.position, q = b.position;
+  if (p.length !== q.length || !a.nearFire !== !b.nearFire) return false;
+  for (let i = 0; i < p.length; i += 3) if (!Object.is(p[i], q[i]) || !Object.is(p[i + 1], q[i + 1])) return false;
+  return sameList(a.index, b.index) && (!a.nearFire || sameList(a.nearFire, b.nearFire!));
+}
 /** thinned, in steps (buildSteps): the same mesh, and the page is not held while a large sheet is cut up. */
-export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null = null, coarse = COARSE_MM, was = 0): Generator<void, Mesh3D> {
-  const kept = thin.get(m), name = `${thick} ${coarse} ${was} ${curl?.key ?? ''}`;
+export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null = null, coarse = COARSE_MM, was = 0, keep?: PlanKept): Generator<void, Mesh3D> {
+  const kept = thin.get(m), name = thinName(thick, coarse, was, curl?.key);
   if (kept?.name === name) return kept.mesh;
   const src = PARTS.filter((k) => m[k]), a = Object.fromEntries(src.map((k) => [k, Array.from(m[k]!)])) as Record<(typeof PARTS)[number], number[]>, P = a.position;
   let n = P.length / 3;
   const fine = thick > 0 ? FINEST_MM : coarse;
   /** Of each point: the share of the sheet gone there, and how much of what its two neighbours gave it is too much. */
   const gone = was && a.nearFire ? a.nearFire.map((v) => 1 - leftAt(1 - v)) : null, spare = gone?.map(() => 0);
+  // (`was`: what its new points are told hangs on more than that)
+  const planned = was ? undefined : keep, called = `${thick} ${coarse} ${!!curl}`, old = planned?.plan, plan = old?.name === called && samePlace(old.of, m) ? old : null;
+  const made: number[] = [], near: number[] = [], first = n;
   /** A point a part of the way from i to j. */
   const between = (i: number, j: number, t: number): number => {
     for (const k of src) for (let c = 0, w = SIZE[k]; c < w; c++) a[k].push(a[k][w * i + c] * (1 - t) + a[k][w * j + c] * t);
     // (asked anew: half way along a side of 5 mm it is not half as near)
-    if (a.nearFire && t > 0) a.nearFire[n] = Math.min(a.nearFire[n], Math.max(0, 1 - fire(P[3 * n], P[3 * n + 1])));
+    if (a.nearFire && t > 0) a.nearFire[n] = plan ? plan.near![n - first] : Math.min(a.nearFire[n], Math.max(0, 1 - fire(P[3 * n], P[3 * n + 1])));
+    if (planned && !plan) made.push(i, t > 0 ? j : i), a.nearFire && near.push(a.nearFire[n]);
     if (gone && spare) {
       const given = gone[i] * (1 - t) + gone[j] * t, real = t > 0 ? Math.min(given, 1 - leftAt((1 - a.nearFire[n] - OUTLINE_MM) / (THINS_MM - OUTLINE_MM))) : given;
       gone.push(real);
@@ -94,7 +133,7 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
       // (`ends`: the points where a side to be halved ends. A triangle with fewer than two of them has none)
       const cut = new Map<number, number>(), ends = new Uint8Array(n);
       for (let k = 0; k < t.length; k += 3) {
-        if (k % (3 * STEP) === 3 * STEP - 3) yield;
+        if (k % (3 * STEP) === 3 * STEP - 3 || (!round && k % 768 === 765)) yield;
         if (calm[k / 3] & 1) continue;
         let any = false;
         for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1), (ends[i] = ends[j] = 1), (any = true); }
@@ -143,8 +182,12 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
     }
     return t;
   };
-  const index: number[] = [], groups: Mesh3D['groups'] = [], moves = new Map<number, number>();
-  for (const g of m.groups) {
+  const index: number[] = [], groups: Mesh3D['groups'] = plan?.groups ?? [], moves = plan?.moves ?? new Map<number, number>();
+  if (plan) for (let k = 0; k < plan.made.length; k += 2) {
+    if (k % (2 * STEP) === 2 * STEP - 2) yield;
+    const i = plan.made[k], j = plan.made[k + 1];
+    between(i, j, i === j ? 0 : 0.5);
+  } else for (const g of m.groups) {
     const start = index.length;
     if (g.part === 'wall') for (let k = g.start; k < g.start + g.count; k += 6) {
       // (four corners: top a, bottom a, bottom b, top b)
@@ -171,10 +214,12 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
   }
   if (spare) for (const [v, way] of moves) P[3 * v + 2] -= (way * was * spare[v]) / 2;
   yield;
+  /** How far each point is from the fire, asked once; NaN: not yet. */
+  const from = plan?.from ?? new Float64Array(n).fill(NaN), dist = (v: number): number => { let d = from[v]; if (d !== d) from[v] = d = fire(P[3 * v], P[3 * v + 1]); return d; };
   if (curl) for (let v = 0; v < n; v++) {
     if (v % STEP === STEP - 1) yield;
     const x = P[3 * v], y = P[3 * v + 1], up = a.normal[3 * v + 2];
-    if (fire(x, y) > CURL_MM + 1) continue;
+    if (dist(v) > CURL_MM + 1) continue;
     P[3 * v + 2] += curl.at(x, y);
     if (Math.abs(up) < 0.5) continue;
     const D = 0.15, nx = a.normal[3 * v] - (up * (curl.at(x + D, y) - curl.at(x - D, y))) / (2 * D), ny = a.normal[3 * v + 1] - (up * (curl.at(x, y + D) - curl.at(x, y - D))) / (2 * D), l = Math.hypot(nx, ny, up);
@@ -189,21 +234,25 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
   }
   yield;
   let done = 0;
+  const slopes = plan?.slope ?? (planned ? new Float64Array(2 * n).fill(NaN) : null);
   const E = 0.05, N = a.normal, slope = (x: number, y: number, dx: number, dy: number): number => (thick * (leftAt(fire(x + dx, y + dy)) - leftAt(fire(x - dx, y - dy)))) / (4 * E);
   for (const [v, way] of moves) {
     if (++done % STEP === 0) yield;
-    const x = P[3 * v], y = P[3 * v + 1], d = fire(x, y), up = N[3 * v + 2];
-    if (!thick || d >= THINS_MM) continue;
+    const x = P[3 * v], y = P[3 * v + 1], d = thick ? dist(v) : Infinity, up = N[3 * v + 2];
+    if (d >= THINS_MM) continue;
     P[3 * v + 2] += (way * thick * (1 - leftAt(d))) / 2;
     if (Math.abs(up) < 0.5) continue; // (a cut side)
-    const nx = N[3 * v] - slope(x, y, E, 0), ny = N[3 * v + 1] - slope(x, y, 0, E), l = Math.hypot(nx, ny, up);
+    let sx = slopes ? slopes[2 * v] : NaN, sy = slopes ? slopes[2 * v + 1] : NaN;
+    if (sx !== sx) (sx = slope(x, y, E, 0)), (sy = slope(x, y, 0, E)), slopes && ((slopes[2 * v] = sx), (slopes[2 * v + 1] = sy));
+    const nx = N[3 * v] - sx, ny = N[3 * v + 1] - sy, l = Math.hypot(nx, ny, up);
     N[3 * v] = nx / l;
     N[3 * v + 1] = ny / l;
     N[3 * v + 2] = up / l;
   }
-  const made: Mesh3D = { ...m, ...Object.fromEntries(src.map((k) => [k, Float32Array.from(a[k])])), index: Uint32Array.from(index), groups };
-  thin.set(m, { name, mesh: made });
-  return made;
+  const list = plan?.index ?? Uint32Array.from(index), mesh: Mesh3D = { ...m, ...Object.fromEntries(src.map((k) => [k, Float32Array.from(a[k])])), index: list, groups };
+  thin.set(m, { name, mesh });
+  if (planned && !plan) planned.plan = { name: called, of: { index: m.index, position: m.position, ...(m.nearFire ? { nearFire: m.nearFire } : {}) }, made: Int32Array.from(made), near: a.nearFire ? Float64Array.from(near) : null, index: list, groups, moves, from, slope: slopes! };
+  return mesh;
 }
 
 /** The bend is worked out on a lattice of this, mm. */

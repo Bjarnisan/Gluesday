@@ -1,6 +1,6 @@
 /**
  * Right side: tabs for Layers (+ properties), Style, Render (render environment: lights, room,
- * mood, camera), Assets (AI), Refs (reference photos). `?tab=<id>` opens a tab (read once on mount).
+ * mood, camera), Assets (pictures, AI), History. `?tab=<id>` opens a tab (read once on mount).
  * OWNER: panels/viewport agent.
  */
 import { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -23,13 +23,13 @@ import './panels.css';
 const StylePanel = later(() => import('./StylePanel').then((m) => m.StylePanel));
 const ScenePanel = later(() => import('./scene/ScenePanel').then((m) => m.ScenePanel));
 const AssetsPanel = later(() => import('../ai/AssetsPanel').then((m) => m.AssetsPanel));
-const ReferencesPanel = later(() => import('../references/ReferencesPanel').then((m) => m.ReferencesPanel));
 const HistoryPanel = later(() => import('./HistoryPanel').then((m) => m.HistoryPanel));
 
-type TabId = 'layers' | 'style' | 'scene' | 'assets' | 'references' | 'history';
-const TAB_IDS: TabId[] = ['layers', 'style', 'scene', 'assets', 'references', 'history'];
+type TabId = 'layers' | 'style' | 'scene' | 'assets' | 'history';
+const TAB_IDS: TabId[] = ['layers', 'style', 'scene', 'assets', 'history'];
+const isTab = (id: string | null): id is TabId => (TAB_IDS as (string | null)[]).includes(id);
 
-const LATER: Partial<Record<TabId, Later>> = { style: StylePanel, scene: ScenePanel, assets: AssetsPanel, references: ReferencesPanel, history: HistoryPanel };
+const LATER: Partial<Record<TabId, Later>> = { style: StylePanel, scene: ScenePanel, assets: AssetsPanel, history: HistoryPanel };
 
 const LIST_H_KEY = 'rp-list-h';
 
@@ -117,7 +117,8 @@ const WARM_AFTER_PIECES_MS = 3000;
 
 export function RightPanel() {
   const theme = useUiTheme();
-  const tab = (useStore((s) => s.ui.rightTab) || 'layers') as TabId;
+  const asked = useStore((s) => s.ui.rightTab);
+  const tab: TabId = isTab(asked) ? asked : 'layers'; // (a tab that is no longer there)
   const setUi = useStore((s) => s.setUi);
   const [listH, setListH] = useState<number | null>(loadListH);
   const body = useRef<HTMLDivElement>(null);
@@ -172,7 +173,7 @@ export function RightPanel() {
       flushSync(() => setWarming(null));
       schedule();
     };
-    // not before the whole card is seen: five panes with a layout each took 0.3 s of the first second (a pane opened before that is made at the click)
+    // not before the whole card is seen: the panes with a layout each took 0.3 s of the first second (a pane opened before that is made at the click)
     let begun = false;
     const begin = () => {
       if (begun) return;
@@ -219,12 +220,12 @@ export function RightPanel() {
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = scrolls.current[tab] ?? 0;
   }, [tab]);
-  // dev / link parameter ?tab=scene (also accepts 'render' and 'refs'), read once
+  // dev / link parameter ?tab=scene (also accepts 'render'), read once
   useEffect(() => {
     try {
       const t = new URLSearchParams(window.location.search).get('tab');
-      const id = t === 'render' ? 'scene' : t === 'refs' ? 'references' : t;
-      if (id && (TAB_IDS as string[]).includes(id)) setUi({ rightTab: id });
+      const id = t === 'render' ? 'scene' : t;
+      if (isTab(id)) setUi({ rightTab: id });
     } catch {
       /* ignore */
     }
@@ -242,7 +243,6 @@ export function RightPanel() {
             { id: 'style', label: 'Style', icon: 'palette', title: 'Project style and the card' },
             { id: 'scene', label: 'Light', icon: 'light', title: 'Light, camera and table: lamps, room, mood, the camera and what the card lies on' },
             { id: 'assets', label: 'Assets', icon: 'image', title: 'Pictures: import and AI' },
-            { id: 'references', label: 'Refs', icon: 'book', title: 'Reference photos of real paper' },
             { id: 'history', label: 'History', icon: 'undo', title: 'Every step you made: click one to go there' },
           ]}
           active={tab}
@@ -274,7 +274,6 @@ export function RightPanel() {
         {pane('style', <StylePanel />)}
         {pane('scene', <ScenePanel />)}
         {pane('assets', <AssetsPanel />)}
-        {pane('references', <ReferencesPanel />)}
         {pane('history', <HistoryPanel />)}
       </div>
       <div className="rp-note" ref={noteSlotRef} />

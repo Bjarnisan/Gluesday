@@ -24,7 +24,8 @@ export function withMarks<C>(own: Dented<C> | null | undefined, marks: PinchShap
   if (!marks) return own;
   return {
     key: `${own?.key ?? ''}|pinched`,
-    z: own ? (u, v) => own.z(u, v) + marks.z(u, -v) : (u, v) => marks.z(u, -v),
+    // (it rests on its deepest valley, if it has any: nothing of it goes down into the table)
+    z: own ? (u, v) => own.z(u, v) + marks.z(u, -v) + marks.deep : (u, v) => marks.z(u, -v) + marks.deep,
     near: own ? (u, v) => own.near(u, v) || marks.near(u, -v) : (u, v) => marks.near(u, -v),
     mm: Math.min(own?.mm ?? FINE_MM, FINE_MM),
     creases: own?.creases ?? null,

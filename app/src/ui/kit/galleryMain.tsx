@@ -65,7 +65,6 @@ function FakeShell() {
               { id: 'layers', label: 'Layers' },
               { id: 'style', label: 'Style' },
               { id: 'assets', label: 'Assets' },
-              { id: 'references', label: 'References' },
             ]}
             active={tab}
             onChange={setTab}

@@ -2,7 +2,7 @@
  * A push of the pin, awl, pencil or punch, or a row of them: where the holes really land (by the skill of the hand), and which sheets each goes
  * through. Pure; the interface part is ui/viewport/holeTool.ts. What it makes is saved as it is (model/pokes.ts).
  */
-import { HOLE_FORM } from '../model/newMarks';
+import { HOLE_FORM, HOLE_ON_TAPE } from '../model/newMarks';
 import { produce } from 'immer';
 import { pointInRings, resample, smoothRing } from '../geometry/polygon';
 import { mirrorPokes, pokeIn, withPoke, type Poke, type PokeTool, type Pokes } from '../model/pokes';
@@ -100,7 +100,7 @@ export function pokeThrough(p: Project, holes: readonly Poke[], sheets: readonly
   const project = produce(p, (d) => {
     for (const l of d.layers) {
       const more = own.get(l.id);
-      if (more) l.pokes = withPoke(l.pokes, more);
+      if (more) l.pokes = withPoke(l.pokes, l.kind === 'tape' ? more.map((q) => (q.f === 2 ? { ...q, onTape: HOLE_ON_TAPE } : q)) : more);
     }
     if (inCard.length) onCard(d, (had) => withPoke(had, inCard), (had) => withPoke(had, mirrored(p, inCard)));
   });

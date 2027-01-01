@@ -54,7 +54,7 @@ describe('tab motion', () => {
     expect(registerSwap(c, 1000 + SNAP_MS - 1 + SNAP_MS)).toBe(true);
   });
   it('panes stay mounted hidden in <Activity>, only the active one visible (UI-27, UI-30)', () => {
-    expect((rp.match(/\{pane\(/g) ?? []).length).toBe(6);
+    expect((rp.match(/\{pane\(/g) ?? []).length).toBe(5);
     // (visible too while a pane is being warmed: shown for one synchronous commit so its paper sheets measure, then hidden, no paint between)
     expect(rp).toMatch(/mode=\{id === tab \|\| id === warming \? 'visible' : 'hidden'\}/);
     expect(rp).toMatch(/flushSync\(\(\) => setWarming\(null\)\)/);

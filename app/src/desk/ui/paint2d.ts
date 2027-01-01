@@ -262,6 +262,8 @@ export class DeskPaint2D implements DeskPainter {
   private readonly home: CanvasRenderingContext2D;
   private readonly sprites = new Map<ScrapShape['rings'], Sprite>();
   private spritePx = 0;
+  /** What this picture spent on sprites so far, ms. */
+  private spent = 0;
   private bench: OffscreenCanvas | null = null;
   constructor(private readonly canvas: HTMLCanvasElement, private readonly picture: PictureSource) {
     const g = canvas.getContext('2d');
@@ -289,6 +291,9 @@ export class DeskPaint2D implements DeskPainter {
       sp = undefined;
     }
     if (!sp) {
+      // (fifty offcuts of a word land at once: all of them drawn for the first picture of their fading in held the page up for a good picture)
+      if (v.comingMs !== undefined && (s.alpha ?? 1) < 1 && this.spent > v.comingMs) return true;
+      const from = performance.now();
       const half = Math.ceil(p.r * k + Math.max(6, liftMm(s, p.r) * k * 2.7) + 2);
       const size = half * 2;
       if (size * size > SPRITE_PX) return false;
@@ -312,6 +317,7 @@ export class DeskPaint2D implements DeskPainter {
       sp = { img: b.transferToImageBitmap(), k, rot: s.rot, faceDown: s.faceDown, light, pic };
       this.sprites.set(s.rings, sp);
       this.spritePx += size * size;
+      this.spent += performance.now() - from;
     }
     const { g } = this;
     const q = k / sp.k, turn = s.rot - sp.rot, half = sp.img.width / 2;
@@ -336,6 +342,7 @@ export class DeskPaint2D implements DeskPainter {
   *steps(scene: DeskScene, v: DeskView, canvas: HTMLCanvasElement | OffscreenCanvas): Generator<number, void, void> {
     const g = canvas === this.canvas ? this.home : (canvas.getContext('2d') as unknown as CanvasRenderingContext2D | null);
     if (!g) return;
+    this.spent = 0;
     const W = Math.max(1, Math.round(v.width * v.dpr)), H = Math.max(1, Math.round(v.height * v.dpr));
     if (canvas.width !== W || canvas.height !== H) (canvas.width = W), (canvas.height = H);
     g.setTransform(1, 0, 0, 1, 0, 0);

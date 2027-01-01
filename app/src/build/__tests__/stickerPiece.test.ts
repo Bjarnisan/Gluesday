@@ -28,9 +28,9 @@ describe('the die-cut rim of a newer sticker', () => {
     expect(b.minX).toBeGreaterThan(-13);
     expect(b.minX).toBeLessThan(-12);
   });
-  it('keeps the mark of the newer look, and only that one', () => {
-    expect(normalizeSticker({ outlineMm: 2, backing: 'white', gloss: 0.5, v: 2 })?.v).toBe(2);
-    expect('v' in normalizeSticker({ outlineMm: 2, backing: 'white', gloss: 0.5, v: 3 })!).toBe(false);
+  it('keeps the marks of the newer looks, and only those', () => {
+    for (const v of [2, 3]) expect(normalizeSticker({ outlineMm: 2, backing: 'white', gloss: 0.5, v })?.v).toBe(v);
+    expect('v' in normalizeSticker({ outlineMm: 2, backing: 'white', gloss: 0.5, v: 4 })!).toBe(false);
   });
 });
 
