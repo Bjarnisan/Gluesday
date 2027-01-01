@@ -26,6 +26,7 @@ import type { Folds } from '../../three/scene3d/photo';
 import { alongFold, asDrawn, behind, bookSize, CLOSE_MM, DENT_MM, dentSlope, ease, GIVES, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, putDown, slopeAt, type Book, type Move, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, pageSize, reachOf } from '../../ui/pages/card3d/folded';
 import { pageDents } from '../../ui/pages/card3d/dents';
+import { ACROSS, beforeCrease, overFold, reaches } from '../../ui/pages/card3d/overFold';
 import { foldShape } from '../../ui/pages/foldLine';
 import { hashSeed } from '../../util/random';
 import type { RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
@@ -336,6 +337,8 @@ export interface Stood {
   yaw?: number;
   /** A spot of a page as it lies flat (canvas axes) to where it is now. */
   place: Pages<Map3>;
+  /** ... of a piece that lies over the fold and leaves its page so many mm before it (Book.bridges). */
+  over?: (page: PageId, bridge: number) => Map3;
 }
 
 /**
@@ -467,8 +470,8 @@ function stoodAt(project: Project, card: FoldedCard, shot: CardShot, lampAz: num
     const v = u < at ? (0.5 * u) / at : 0.5 + (0.5 * (u - at)) / (1 - at);
     return high * Math.sin(Math.PI * v) ** 2 * (1 - ease(Math.max(0, z) / SLIT_FADES));
   };
-  const place = pagesOf((page): Map3 => {
-    const f = raw[page], a: V3 = [0, 0, 0], m: V3 = [0, 0, 0], r: V3 = [0, 0, 0];
+  const put = (f: Map3): Map3 => {
+    const a: V3 = [0, 0, 0], m: V3 = [0, 0, 0], r: V3 = [0, 0, 0];
     return (x, y, z, nx, ny, nz, p, o) => {
       f(x, -y, z, nx, -ny, nz, a, m);
       run(rest, a, r, true);
@@ -476,14 +479,14 @@ function stoodAt(project: Project, card: FoldedCard, shot: CardShot, lampAz: num
       run(rest, m, r, false);
       o[0] = c * r[0] - s * r[1]; o[1] = -(s * r[0] + c * r[1]); o[2] = r[2];
     };
-  });
+  }, place = pagesOf((page): Map3 => put(raw[page]));
   const face: V3 = [0, 0, 0], shown: PageId = shot.pose === 'open' ? 'inside-right' : 'front', [fx, fy] = middleOf(b, shown);
   place[shown](fx, -fy, b.t + ground(shown, fx, fy), 0, 0, 1, face, [0, 0, 0]);
   if (shot.popup) { const a: V3 = [0, 0, 0]; place['inside-left'](W / 2, 0.6 * H, b.t, 0, 0, 1, a, [0, 0, 0]); for (let i = 0; i < 3; i++) face[i] = (face[i] + a[i]) / 2; }
   const seen = (['front', 'back', 'inside-left', 'inside-right'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1], [mx, my] = middleOf(b, page); place[page](mx, -my, b.t, 0, 0, 1, p, m); return [p, m]; });
   // (corners and the middle of the sides are enough to frame it; of a card with a shape its whole outline)
   const points = moved.filter((_, k) => { if (rim.size) return rim.has(k); const j = Math.floor(k / 25) % 41, i = k % 25; return j % 20 === 0 && (i === 0 || i === 24); }).map((p): V3 => [p[0] - x0, p[1] - y0, p[2] + TABLE_Z]);
-  return { shot, w: x1 - x0, h: y1 - y0, top: top + TABLE_Z, points, face, seen, yaw, place };
+  return { shot, w: x1 - x0, h: y1 - y0, top: top + TABLE_Z, points, face, seen, yaw, place, ...(b.bridges ? { over: (page, bridge) => put(overFold(b, page, bridge, raw[page], raw[ACROSS[page]], b.t)) } : {}) };
 }
 
 /**
@@ -536,17 +539,42 @@ export function leafAt(place: Map3, x: number, y: number, z: number): number[] {
 
 /** The bodies of a page (fromScene3d, lying flat; the ground, its first, is left out) where the page is now. */
 export function* bend(rt: RtScene, card: FoldedCard, at: Stood, page: PageId): Generator<void, void> {
-  const place = at.place[page], { W, H, t } = card.book;
-  yield* bendBy(rt, place, leafAt(place, W / 2, H / 2, t + (card.book.crumple?.ground[page](W / 2, -H / 2) ?? 0)), (x, y) => leafAt(place, x, y, t));
+  const place = at.place[page], { book: b } = card, { W, H, t } = b;
+  const over = at.over && ((m: RtMesh): Over | null => {
+    const mm = b.bridges?.[page](m.layerId) ?? 0;
+    if (!mm || !reaches(b, page, m.positions, mm, true)) return null;
+    const f = at.over!(page, mm), past = (x: number, y: number): boolean => beforeCrease(b, page, x, -y) < 0;
+    return { place: f, past, leaf: (x, y) => leafAt(f, x, y, t) };
+  });
+  yield* bendBy(rt, place, leafAt(place, W / 2, H / 2, t + (b.crumple?.ground[page](W / 2, -H / 2) ?? 0)), (x, y) => leafAt(place, x, y, t), over);
 }
+/** A body that lies over the fold: where its points are, which of them are on the other leaf, and that leaf there. */
+interface Over { place: Map3; past(x: number, y: number): boolean; leaf(x: number, y: number): number[] }
 
 /** Every body of a flat scene to where `place` has it. `own`: the leaf of its materials; `at`: of what stands stiff at a spot. */
-export function* bendBy(rt: RtScene, place: Map3, own: number[], at: (x: number, y: number) => number[]): Generator<void, void> {
+export function* bendBy(rt: RtScene, place: Map3, own: number[], at: (x: number, y: number) => number[], over?: (m: RtMesh) => Over | null): Generator<void, void> {
   const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0], done = new Map<Float32Array, [Float32Array, Float32Array]>();
   rt.materials = rt.materials.map((m) => ({ ...m, leaf: own }));
   let since = 0;
+  /** What lies past the fold, as a body of its own with the same points: its paper, its grain and its light go by the leaf it is on. */
+  const beyond: [RtMesh, RtMesh][] = [];
   for (const m of rt.meshes) {
-    const { positions: P, normals: N } = m;
+    const { positions: P, normals: N } = m, across = P.length && rt.materials[m.material].matter !== 'wool' ? over?.(m) : null, to = across?.place ?? place;
+    if (across) {
+      const mine: number[] = [], far: number[] = [], I = m.indices;
+      let [x, y] = [0, 0];
+      for (let i = 0; i < I.length; i += 3) {
+        const cx = (P[3 * I[i]] + P[3 * I[i + 1]] + P[3 * I[i + 2]]) / 3, cy = (P[3 * I[i] + 1] + P[3 * I[i + 1] + 1] + P[3 * I[i + 2] + 1]) / 3, past = across.past(cx, cy);
+        (past ? far : mine).push(I[i], I[i + 1], I[i + 2]);
+        if (past) x += cx, y += cy;
+      }
+      if (far.length) {
+        const n = far.length / 3, two: RtMesh = { ...m, indices: Uint32Array.from(far), material: rt.materials.push({ ...rt.materials[m.material], leaf: across.leaf(x / n, y / n) }) - 1 };
+        m.indices = Uint32Array.from(mine);
+        beyond.push([m, two]);
+      }
+      yield;
+    }
     if (rt.materials[m.material].matter === 'wool' && P.length) {
       // (a cloud looks its height up in a map of its own: it stands stiff where it was glued)
       const box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -558,7 +586,7 @@ export function* bendBy(rt: RtScene, place: Map3, own: number[], at: (x: number,
     if (known && known[1].length === N.length) { [m.positions, m.normals] = known; continue; }
     const positions = new Float32Array(P.length), normals = new Float32Array(N.length);
     for (let i = 0; i < P.length; i += 3) {
-      place(P[i], P[i + 1], P[i + 2], N[i], N[i + 1], N[i + 2], p, n);
+      to(P[i], P[i + 1], P[i + 2], N[i], N[i + 1], N[i + 2], p, n);
       positions[i] = p[0]; positions[i + 1] = p[1]; positions[i + 2] = p[2];
       normals[i] = n[0]; normals[i + 1] = n[1]; normals[i + 2] = n[2];
       if (++since > STOP) { since = 0; yield; }
@@ -567,6 +595,7 @@ export function* bendBy(rt: RtScene, place: Map3, own: number[], at: (x: number,
     m.positions = positions;
     m.normals = normals;
   }
+  for (const [m, two] of beyond) (two.positions = m.positions), (two.normals = m.normals), rt.meshes.push(two);
 }
 
 /** Several scenes as one: the first gives the ground, the light and the room. */

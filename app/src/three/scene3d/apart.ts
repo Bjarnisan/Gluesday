@@ -39,7 +39,7 @@ export interface LayAsk {
   box: Box;
   land: Cut;
   /** Of the builder: build.ts. */
-  hand: { photoKey: string; strips: { id: string; key: string; F: LayAsk['frame']; hu: number; hv: number }[]; rimmed: boolean; foiled: number | null; foilGoes: boolean; handling: number; cardMm: number; /** It is glued on over a cord or wool (craftbox/underPaper.ts). */ overStrand: boolean };
+  hand: { photoKey: string; strips: { id: string; key: string; F: LayAsk['frame']; hu: number; hv: number }[]; area: readonly [number, number, number, number]; rimmed: boolean; foiled: number | null; foilGoes: boolean; handling: number; cardMm: number; /** It is glued on over a cord or wool (craftbox/underPaper.ts). */ overStrand: boolean };
   /** The edge of a card with a shape, and how the outlines of this piece were trimmed there, one after the other (build.ts trim). */
   rim: PackedRim | null;
   /** On a crumpled card: its creases under this sheet, and whether the piece was on it then. */
