@@ -7,8 +7,8 @@ import type { Plugin } from 'vite';
  */
 export const START_FILES = {
   groups: [
-    // (what every import() goes through, and the bundler's own few lines. In the first part, src/start.ts would bring that whole part in with it)
-    { name: 'ask', test: /vite[\\/]preload-helper|rolldown[\\/]runtime/, priority: 3 },
+    // (what every import() goes through, the bundler's own few lines, and what start.ts asks. In the first part, src/start.ts would bring that whole part in with it)
+    { name: 'ask', test: /vite[\\/]preload-helper|rolldown[\\/]runtime|[\\/]quick[\\/]firstView\.ts$/, priority: 3 },
     { name: 'first', test: /\/src\/main\.tsx$/, priority: 2 },
     { name: 'program', test: /\/src\/program\.tsx$/, priority: 1 },
   ],

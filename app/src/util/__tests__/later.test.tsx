@@ -69,11 +69,18 @@ describe('what the first picture needs', () => {
 
   // (the size of the built files: tests/budget/first.mjs)
   it('the first page of a new browser is read without the card, the store, the kit or the drawing', () => {
-    expect([...neededBy('/src/start.ts').keys()]).toEqual(['/src/start.ts']); // (it only waits, and begins main.tsx)
+    expect([...neededBy('/src/start.ts').keys()]).toEqual(['/src/start.ts', '/src/quick/firstView.ts']); // (it only asks which of the two to begin)
     const by = neededBy('/src/main.tsx'), road = roadIn(by);
     expect(by.has('/src/quick/AskPage.tsx')).toBe(true);
-    const small = /^\/src\/(main\.tsx|diag\/(boot|install|log|session|startMark|buildInfo|rounding|still|stillDb|awake)\.ts|util\/random\.ts|fonts\/loadFonts\.ts|quick\/(AskPage\.tsx|view\.ts|text\.ts)|project\/lastCard\.ts|model\/skill\.ts|ui\/theme\/(dress|textures|themes)\.ts|ui\/kit\/(CutoutLetters\.tsx|paperGeometry\.ts))$/;
+    const small = /^\/src\/(main\.tsx|diag\/(boot|install|log|session|startMark|buildInfo|rounding|still|stillDb|awake|plainError)\.ts|util\/random\.ts|fonts\/loadFonts\.ts|quick\/(AskPage\.tsx|view\.ts|firstView\.ts|text\.ts)|project\/lastCard\.ts|model\/skill\.ts|ui\/theme\/(dress|textures|themes)\.ts|ui\/kit\/(CutoutLetters\.tsx|paperGeometry\.ts))$/;
     expect([...by.keys()].filter((f) => !small.test(f)).map(road)).toEqual([]);
+  });
+
+  it('neither of the two a start can begin with does anything by being read: they share a built file, and the page was there twice', () => {
+    for (const f of ['/src/main.tsx', '/src/program.tsx']) {
+      expect(files[f], f).toMatch(/^export function run\(\): void \{$/m);
+      expect(files[f].split('\n').filter((l) => /^\S.*(createRoot\(|\.render\()/.test(l)), f).toEqual([]);
+    }
   });
 
   it('does not bring in the windows, the closed panes, what leaves and arrives, or the 3D scene', () => {

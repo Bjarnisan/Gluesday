@@ -3,15 +3,14 @@ import './diag/boot';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './fonts/loadFonts';
-import { getLogger, stackOf } from './diag/log';
+import { plainError } from './diag/plainError';
 import { AskPage } from './quick/AskPage';
 import { useQuickEntry } from './quick/view';
 import { dress, dressPapers, rememberedTheme } from './ui/theme/dress';
 
 /**
- * What is read before anything can be seen, so it stays small (util/__tests__/later.test.tsx says what may be in it): the log, React, and
- * "How do you want to start?". All else is program.tsx. A new browser sees the question first and the program is run behind it; everybody
- * else waits for the program, whose files are on their way from the beginning.
+ * What is read before anything can be seen in a new browser, so it stays small (util/__tests__/later.test.tsx says what may be in it): the log, React,
+ * and "How do you want to start?". The program is run behind it. Only where that question is asked: every other start goes to program.tsx (start.ts).
  */
 type Program = typeof import('./program');
 let program: Program | null = null;
@@ -44,29 +43,15 @@ function FirstPage() {
   );
 }
 
-/** An error before the program is there to say it well. */
-function plainError(error: unknown): void {
-  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-  getLogger().write('error', 'render', `The program did not start: ${text}`, undefined, { stack: stackOf(error) });
-  const p = document.createElement('p');
-  p.setAttribute('role', 'alert');
-  p.style.cssText = 'padding: 24px; font: 20px/1.4 sans-serif';
-  p.textContent = `Gluesday could not start. Close this page, start Gluesday again, and it goes on where it was. (${text})`;
-  document.getElementById('root')!.replaceChildren(p);
-}
-
-const root = createRoot(document.getElementById('root')!, {
-  onUncaughtError: (error, info) => (program ? program.errors.onUncaughtError(error, info) : setTimeout(plainError, 0, error)),
-  onCaughtError: (error, info) => program?.errors.onCaughtError(error, info),
-  onRecoverableError: (error, info) => program?.errors.onRecoverableError(error, info),
-});
-if (useQuickEntry.getState().view === 'ask' && !new URLSearchParams(location.search).has('raytest')) {
+/** (Called, and nothing happens by itself: this file is built into one with what the program shares with it, and that is read at every start.) */
+export function run(): void {
+  const root = createRoot(document.getElementById('root')!, {
+    onUncaughtError: (error, info) => (program ? program.errors.onUncaughtError(error, info) : setTimeout(plainError, 0, error)),
+    onCaughtError: (error, info) => program?.errors.onCaughtError(error, info),
+    onRecoverableError: (error, info) => program?.errors.onRecoverableError(error, info),
+  });
   const theme = rememberedTheme();
   dress(theme);
   void dressPapers(theme).catch(() => {}); // (the program asks again)
   root.render(<StrictMode><FirstPage /></StrictMode>);
-} else
-  void read().then(async (p) => {
-    await p.prepare();
-    root.render(<StrictMode><p.Program /></StrictMode>);
-  }).catch(plainError);
+}

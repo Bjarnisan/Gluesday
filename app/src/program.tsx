@@ -1,9 +1,12 @@
 /**
- * The program itself: everything but the first page of a new browser (main.tsx, which begins it and shows it). The page asks for its files
- * without waiting for main.tsx (firstPlugin.ts), so nothing waits for the detour.
+ * The program itself: everything but the first page of a new browser. That one (main.tsx) runs it behind itself; where nothing is asked first
+ * it starts by itself (run).
  */
-import { lazy, Suspense } from 'react';
-import type { RootOptions } from 'react-dom/client';
+// FIRST: session marker (crash detection) + the log, before any other app module is evaluated
+import './diag/boot';
+import { lazy, StrictMode, Suspense } from 'react';
+import { createRoot, type RootOptions } from 'react-dom/client';
+import './fonts/loadFonts';
 import { App, QuickApp } from './ui/App';
 import { handleFatalError } from './diag/fatal';
 import { getLogger, stackOf } from './diag/log';
@@ -29,14 +32,6 @@ const first = engine.onFrame(() => {
   first();
   void loadLater();
 });
-
-/** Before the page is put together. */
-export async function prepare(): Promise<void> {
-  const { view } = useQuickEntry.getState();
-  // (the quick card is the first thing on the screen then: its program first, or an empty page would be. If it does not come, the page says so)
-  if (view === 'quick' && !RayTest) return QuickApp.load().catch(() => {});
-  // (the card view begins the drawing programs itself. Begun here, before React, the page of a new browser stood still behind them: NFR-199)
-}
 
 export const Program = () => <AppErrorBoundary>{RayTest ? <Suspense><RayTest /></Suspense> : <App />}</AppErrorBoundary>;
 
@@ -65,3 +60,12 @@ export const errors: Required<Pick<RootOptions, 'onUncaughtError' | 'onCaughtErr
     });
   },
 };
+
+/** The start where nothing is asked first: the page is put together in one go. */
+export function run(): void {
+  const root = createRoot(document.getElementById('root')!, errors), show = (): void => root.render(<StrictMode><Program /></StrictMode>);
+  // (the quick card is the first thing on the screen then: its program first, or an empty page would be. If it does not come, the page says so.
+  // The card view begins the drawing programs itself. Begun here, before React, the page of a new browser stood still behind them: NFR-199)
+  if (useQuickEntry.getState().view === 'quick' && !RayTest) void QuickApp.load().then(show, show);
+  else show();
+}
