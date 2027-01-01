@@ -26,7 +26,9 @@
    Nothing in them may be clipped, placed or faint by itself (`overflow`, `position`, `opacity`; the tilt of a strip of tape is the one exception): each is a step of
    its own in the browser's painting, the slips then came to lie in several layers, and a strip that came into sight was missing until all of them
    were painted. So a block is one layer, painted ahead while nothing else is to be done, and a name too long runs on where the buttons are. */
-.lp-tree .lp-block { flex: none; overflow: clip; contain: strict; will-change: transform; }
+.lp-tree .lp-block { flex: none; overflow: clip; contain: strict; }
+/* (only while the pointer is over the list, as it is for the wheel and the bar: a layer more to look after made every undo 3 ms longer) */
+.lp-tree:hover .lp-block { will-change: transform; }
 .lp-tree .lp-far {
   height: 50px; margin-bottom: 3px; box-sizing: border-box; white-space: nowrap; cursor: pointer;
   padding: 0 0 0 calc(13px + var(--lp-depth, 0) * 10px); font-size: 15px; line-height: 37px;
