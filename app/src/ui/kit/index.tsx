@@ -541,7 +541,7 @@ export function Slider(props: {
         <input
           key={anew}
           type="range"
-              min={props.min}
+          min={props.min}
           max={props.max}
           step={props.step ?? span / 100}
           value={value}

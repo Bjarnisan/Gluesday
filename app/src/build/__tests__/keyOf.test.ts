@@ -1,6 +1,8 @@
 /** A remembered key is the one that would be worked out now, whatever was done to the card, and is asked for no more often than needed (builder.ts keyOf). */
 import { describe, expect, it } from 'vitest';
 import { finishDraft, createDraft } from 'immer';
+import { createCraftLayer } from '../../craftbox/model';
+import { createGlueLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
 import { layWorkedCard, workedCard } from '../../project/__tests__/workedCard';
 import { useStore } from '../../state/store';
 import type { Layer, Project } from '../../model/types';
@@ -43,6 +45,23 @@ describe('the key of a piece, remembered', () => {
       all(p);
     }
   }, 60_000);
+
+  it.each([
+    // [what, the thing itself, what else lies there, what is done to that other one]
+    ['handwriting: the paper under it', (p: Project) => ({ ...createTextLayer(p, 'Dear Ann'), written: { v: 1, tool: 'pencil' } }) as Layer, (p: Project) => createShapeLayer(p, 'rect', '#c03030'), (l: Layer) => void ((l as { look: Layer['look'] }).look = { ...l.look, paper: { ...l.look.paper, type: 'kraft' } }), 'below'],
+    ['handwriting: the piece it lay on is taken from under it', (p: Project) => ({ ...createTextLayer(p, 'Dear Ann'), written: { v: 1, tool: 'pencil' } }) as Layer, (p: Project) => ({ ...createShapeLayer(p, 'rect', '#c03030'), look: { paper: { type: 'kraft' } } }) as Layer, (l: Layer) => void (l.visible = false), 'below'],
+    ['a cord: the tape that holds it', (p: Project) => ({ ...createCraftLayer('yarn', p.canvas.widthPx / 2, p.canvas.heightPx / 2), yarn: 'cord', cordV: 2, cordSim: 1, path: [[-150, 0], [0, 10], [150, 0]] }) as Layer, (p: Project) => createTapeLayer(p, p.canvas.widthPx / 2, p.canvas.heightPx / 2, 0.2), (l: Layer) => void (l.transform.x += 40), 'above'],
+    ['traces of the mail: the hot glue that takes none', (p: Project) => createCraftLayer('post', p.canvas.widthPx / 2, p.canvas.heightPx / 2), (p: Project) => ({ ...createGlueLayer(p), glue: 'hot-glue', strokes: [{ widthMm: 4, points: [[100, 100], [300, 120]] }] }) as Layer, (l: Layer) => void (l.visible = false), 'above'],
+  ] as [string, (p: Project) => Layer, (p: Project) => Layer, (l: Layer) => void, 'above' | 'below'][])('%s: another layer of the card, and the piece itself is the very same', (_, make, other, change, where) => {
+    const p = createProject({ dpi: 150 }), it = { ...make(p), id: 'it' } as Layer, near = { ...other(p), id: 'near' } as Layer, at = { x: p.canvas.widthPx / 2, y: p.canvas.heightPx / 2 };
+    for (const l of [it, near]) if (l.kind !== 'glue') l.transform = { ...l.transform, ...at };
+    const was = edit(p, (d) => void (d.layers = where === 'above' ? [it, near] : [near, it])), now = edit(was, (d) => change(d.layers.find((l) => l.id === 'near')! as Layer)), of = (q: Project): Layer => q.layers.find((l) => l.id === 'it')!;
+    expect(of(now)).toBe(of(was));
+    // (it does count: else this would ask nothing)
+    expect(buildKey(now, of(now))).not.toBe(buildKey(was, of(was)));
+    expect(keyOf(was, of(was))).toBe(buildKey(was, of(was)));
+    expect(keyOf(now, of(now))).toBe(buildKey(now, of(now)));
+  });
 
   it('one piece changed: only that one is worked out', () => {
     const p = workedCard(PHOTO), q = edit(p, (d) => void (d.layers[50].name = 'x')), plain = (x: Project): Layer[] => x.layers.filter((l) => l.kind === 'shape' || l.kind === 'image');
