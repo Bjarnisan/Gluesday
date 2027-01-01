@@ -19,6 +19,8 @@ export const PIPE_MARK = { pipeV: 2, furV: 1 } as const;
 export const COTTON_MARK = { cottonV: 2 } as const;
 /** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
 export const TAPE_FLAKES = 2 as const;
+/** Clear tape: where it leaves the card it shows, by its cut edges and the light on its bow (TapeLayer.edgeV, TAP-006). */
+export const TAPE_EDGE = 1 as const;
 /** The brighter metal of poured glitter (glitter/render/look.ts). */
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */

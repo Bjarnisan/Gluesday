@@ -39,6 +39,8 @@ export interface TapeSpec {
   color2: RGB;
   pattern: number;
   seed: number;
+  /** The strip shows where it leaves the card (TapeLayer.edgeV, TAP-006). */
+  edge?: boolean;
   ends: [EndStyle, EndStyle];
   endAngles: [number, number];
   /** Lift (mm) and lifted length (mm) for each end. */

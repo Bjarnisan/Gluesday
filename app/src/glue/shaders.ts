@@ -776,6 +776,70 @@ void main() {
 }`;
 
 /**
+ * Clear tape where it leaves the card (TAP-006, strips with TapeLayer.edgeV): a second, small program over the strip, so the strip's own
+ * program is the very one it was. It looks like tape there because the film's cut sides and saw-toothed end catch the light as thin lines,
+ * the film bowing from the card down to the table throws back one soft band of the lamp, and the ground under the part that touches is a
+ * little duller. Premultiplied over what is drawn; nothing on the card itself.
+ */
+export const TAPE_OFF_FS = /* glsl */ `${G_HEADER}
+in vec2 v_mm;
+in vec2 v_canvas;
+uniform sampler2D u_prof;    // the strip's end profiles (tapeLook.tapeProfile): r, g = how far in the left and right ends are
+uniform float u_len, u_wid, u_seed, u_profH, u_tpmm, u_pxPerMm, u_opacity;
+uniform vec2 u_card;         // canvas px
+uniform mat2 u_rot;          // tape frame -> canvas frame
+uniform vec3 u_L;
+uniform vec4 u_fold;
+uniform vec3 u_part;
+out vec4 o;
+${G_COMMON}
+vec2 ends(float y) {
+  vec4 pr = textureLod(u_prof, vec2((y + u_profH) / (2.0 * u_profH), 0.5), 0.0);
+  return vec2(-u_len * 0.5 + pr.r, u_len * 0.5 - pr.g);
+}
+void over(inout vec4 acc, vec3 c, float a) { a = clamp(a, 0.0, 1.0); acc = vec4(c * a, a) + acc * (1.0 - a); }
+void main() {
+  vec2 d = abs(v_canvas - u_card * 0.5) - u_card * 0.5;
+  float dOff = max(d.x, d.y) / u_pxPerMm;             // mm past the card's edge
+  if (dOff <= 0.0) discard;
+  vec2 p = v_mm;
+  float aa = 0.7 / u_tpmm, hw = u_wid * 0.5;
+  vec2 e = ends(p.y);
+  float cov = smoothstep(hw + aa, hw - aa, abs(p.y)) * smoothstep(e.x - aa, e.x + aa, p.x) * smoothstep(e.y + aa, e.y - aa, p.x);
+  cov *= 1.0 - u_fold.w * smoothstep(-aa, aa, dot(u_fold.xy, p) - u_fold.z);
+  if (u_part.y != 0.0) cov *= smoothstep(-aa, aa, (p.x - u_part.x) * u_part.y + (u_part.y < 0.0 ? 0.15 : 0.0));
+  if (cov <= 0.0) discard;
+  vec2 lt = transpose(u_rot) * u_L.xy;
+  vec3 white = vec3(0.98, 0.99, 1.0), dark = vec3(0.04, 0.04, 0.05);
+  vec4 acc = vec4(0.0);
+  // the ground where the film has come down on it: a little duller
+  over(acc, vec3(0.8, 0.8, 0.8), 0.05 * smoothstep(3.0, 6.0, dOff));
+  // the surface of the film itself, faintly, and uneven
+  over(acc, white, 0.03 + 0.04 * vn(vec2(p.x * 0.09 + u_seed, p.y * 0.22)));
+  // the bow: one soft band across the strip a little way out from the edge, not ruled
+  float at = dOff - 2.6 - 1.4 * (vn(vec2(p.y * 0.16 + u_seed, 3.0)) - 0.5) - 0.06 * p.y;
+  over(acc, white, 0.26 * exp(-at * at / 1.4) * (0.35 + 0.65 * vn(vec2(p.y * 0.3 + u_seed * 3.0, 11.0))));
+  over(acc, dark, 0.035 * exp(-pow(at - 2.0, 2.0) / 2.0));
+  // the cut sides: the one towards the lamp bright, the other one dim with a little light in it
+  float w = max(0.11, aa);
+  float inS = hw - abs(p.y);
+  float lit = smoothstep(-0.25, 0.25, (p.y < 0.0 ? -1.0 : 1.0) * lt.y);
+  float along = 0.55 + 0.45 * vn(vec2(p.x * 0.35 + u_seed, p.y < 0.0 ? 1.0 : 7.0));
+  over(acc, dark, mix(0.3, 0.16, lit) * exp(-pow((inS - 0.34) / w, 2.0)));
+  over(acc, white, mix(0.42, 0.85, lit) * along * exp(-pow((inS - 0.08) / w, 2.0)));
+  // the ends: the teeth of the dispenser (or the snip of scissors), following the very outline
+  float left = p.x - e.x, right = e.y - p.x;
+  vec2 e2 = ends(p.y + 0.08);
+  float slope = (left < right ? e2.x - e.x : e2.y - e.y) / 0.08;
+  float inE = min(left, right) / sqrt(1.0 + min(slope * slope, 9.0));
+  over(acc, dark, 0.22 * exp(-pow((inE - 0.38) / w, 2.0)));
+  over(acc, white, 0.88 * exp(-pow((inE - 0.09) / w, 2.0)));
+  // (a millimetre of film beside a tooth catches more)
+  over(acc, white, 0.1 * exp(-inE / 0.8));
+  o = acc * (cov * smoothstep(0.0, 0.35, dOff) * clamp(u_opacity, 0.0, 1.0));
+}`;
+
+/**
  * Paper tape that burnt (burn/tape.ts), a program of its own so that every other strip has the very one it had: the brown and the char of its marks
  * (build/burnPiece.ts bakeStripSteps, sRGB) on its lit colour. Char is matt; right at the rim the glue under the tape came to the top and
  * dried there, a little darker and shinier.

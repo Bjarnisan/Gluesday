@@ -503,6 +503,8 @@ export interface TapeLayer extends LayerBase {
   laid?: { v: 1 | 2 | 3 | 4; skill: number };
   /** How the flakes of glitter tape are drawn in a photo (model/newMarks.ts TAPE_FLAKES). Absent = as before 31 Dec 2026. */
   flakeV?: 2;
+  /** Clear tape shows where it leaves the card (model/newMarks.ts TAPE_EDGE, TAP-006). Absent = as before 1 Jan 2027. */
+  edgeV?: 1;
   /** What it holds where it lies (model/tapeHold.ts), written when laid or moved. Absent = holds nothing. */
   holds?: TapeHolds;
   /** Paper tape burns like thin paper (burn/tape.ts); of other tape it says nothing. Absent = a strip made before that: fire makes it shorter and darker, as plastic. */

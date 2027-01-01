@@ -12997,6 +12997,14 @@ Said on the review page about our 16 cards of the two blind tests.
 - Source: the owner photographed a strip on a real card and asked for it (30 Dec).
 - Weak: one real strip in one photo to go by, so the numbers are estimates. In a photo the grain is still a little coarser and the sparks fewer than on the real one. Standard and 3D paper paint their own flakes: the same family, not the same flakes as the photo.
 - Test: `glue/__tests__/tapeGlitter.test.ts`; side by side with the photo.
+
+**TAP-006 · Clear tape shows where it leaves the card** - *Partly, waits for the owner's yes* · user
+
+- Past the edge of the card a clear strip has its cut sides as thin lines (brighter towards the lamp), its toothed end, a soft band of light on the bow down to the table and faintly dulled ground further out. On the card it is unchanged. Strips laid from now on (`TapeLayer.edgeV`); saved cards keep their look until updated.
+- It looks like tape because the cut faces of the film and its teeth catch the light as lines, and the bowed film throws back one band of the lamp.
+- A small program of its own over the strip (`glue/shaders.ts` `TAPE_OFF_FS`): the tape's own programs are the very ones they were. In photos the lines are made all but solid (`raytrace/shape/tapeReal.ts` `offCard`, `CLEAR_OFF_LINE`).
+- Weak: clear in Standard and 3D paper; in a photo little changes but the toothed end (on a dark table the strip already showed as a grey pane). The card's edge is taken as its rectangle. Drawn from knowledge of tape: no reference photo of a strip past an edge.
+- Test: `project/__tests__/tapeEdge.test.ts`.
 **TAP-005 · Paper tape browns, chars and burns through** - *Built, waits for the owner's yes* · stated
 
 - Masking and washi tape are thin paper: on a strip laid from now on they brown, char and burn through with the paper they are stuck on. Over a hole or beside the card they hang free and burn a third faster. What is cut loose and lies on no paper falls off. Right at the rim the glue came through: a little darker and shinier. Clear, glitter, duct and electrical tape shrink and darken as before.

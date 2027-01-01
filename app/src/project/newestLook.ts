@@ -77,6 +77,7 @@ export const MARKS: Record<string, true | string> = {
   'CraftLayer.holeV': true,
   'CraftLayer.fitV': true,
   'TapeLayer.flakeV': true,
+  'TapeLayer.edgeV': true,
   'TapeLayer.charV': true,
   'TapeLayer.laid': true,
   'TapeLayer.laid.v': true,
@@ -312,6 +313,11 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   if (l.kind === 'tape' && l.flakeV !== N.TAPE_FLAKES) {
     l.flakeV = N.TAPE_FLAKES;
     if (l.tape === 'glitter') note('tape');
+  }
+  // (every strip carries this one too; only clear tape looks different for it)
+  if (l.kind === 'tape' && l.edgeV !== N.TAPE_EDGE) {
+    l.edgeV = N.TAPE_EDGE;
+    if (l.tape === 'clear') note('tape');
   }
   // (nothing to be seen of it, and nothing said: it counts when the strip burns from now on. One that shrank before stays as short as it is)
   if (l.kind === 'tape' && l.charV !== NEW_PIECE_MARKS.charV) l.charV = NEW_PIECE_MARKS.charV;
