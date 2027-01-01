@@ -12421,6 +12421,7 @@ Said on the review page about our 16 cards of the two blind tests.
 - Cards made from now on (`softFold`): the two pages meet in a slightly rounded bend with shading on both sides and only a faint worn trace. Cards saved before keep their fold as it was.
 - Weak: a faint dotted pale edge still shows close up; the real one is smoother.
 - Test: `raytrace/shape/__tests__/foldMark.test.ts`.
+- 1 Jan 2027: the low swellings beside the fold of an opened card come up and go down over a mm or so. They began and ended within a quarter of a mm and were level in between, so an empty inside page showed a row of small square blocks along its fold (`foldMark.ts` knots: 0.25 mm of rise per mm, now 0.06). Seen in photos of open folded cards only; they stand where they stood and are as high, so without a mark of its own. Looked at as a relief worked out from the shape (no graphics card here), not in a photo.
 
 **RND-224 · The two sides of a standing card bend a little** - *Met* (owner: 30 Dec, "Normally the cards have a slight bend to them", then "The clear bend") · stated
 

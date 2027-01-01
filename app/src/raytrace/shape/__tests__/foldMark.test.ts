@@ -45,6 +45,21 @@ describe('the mark of a fold', () => {
     expect(m.inside(0, -40, 5)).toBe(0);
   });
 
+  it('the swellings beside it come up and go down softly: none begins with a step, which looked like small square blocks along the fold', () => {
+    for (const fold of ['side', 'top'] as const) for (const seed of [3, 1009, 77777]) {
+      const m = foldMark({ ...folded(fold, 0.5).shape, seed }, fold, HC, T);
+      let steep = 0, high = 0;
+      // (further out than any tuft or crack)
+      for (const side of [0, 1] as const) for (let y = 0; y > -HC; y -= 0.05) {
+        const z = m.inside(side, y, 0.95);
+        high = Math.max(high, z);
+        steep = Math.max(steep, Math.abs(m.inside(side, y - 0.05, 0.95) - z) / 0.05);
+      }
+      expect(high, `${fold} ${seed}`).toBeGreaterThan(0.02);
+      expect(steep, `${fold} ${seed}`).toBeLessThan(0.08);
+    }
+  });
+
   it('cracks are short and never one width: torn fibres, no cut of a knife', () => {
     for (const seed of [3, 1009, 77777]) {
       const m = foldMark({ ...folded('side', 0.5).shape, seed, soft: () => 1 }, 'side', HC, T), wide: number[] = [];
