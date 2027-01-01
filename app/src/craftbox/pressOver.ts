@@ -43,6 +43,8 @@ export interface Hand {
   skill: number;
   /** PaperType.stiffness. */
   stiff: number;
+  /** ... and how thick it is, mm: it cannot turn in less. */
+  thick: number;
   /** Half the width of the strand as it lies there, mm. */
   half: number;
 }
@@ -52,10 +54,10 @@ interface Knot { s: number; reach: [number, number]; loose: [number, number]; mu
 interface Thumb { from: number; to: number; side: number }
 
 /** What happens along `long` mm under the sheet. `cut`: does the strand end there (else it comes out from under the edge), at its start and at its end. */
-function knots(long: number, { seed, skill, stiff, half }: Hand, cut: readonly [boolean, boolean]): { all: Knot[]; thumbs: Thumb[] } {
+function knots(long: number, { seed, skill, stiff, thick, half }: Hand, cut: readonly [boolean, boolean]): { all: Knot[]; thumbs: Thumb[] } {
   const poor = Math.min(1, Math.max(0, 1 - skill)), rough = mix(0.12, 1, Math.min(1, 1.7 * poor) * (0.85 + 0.15 * poor)), rnd = mulberry32(seed), two = (f: () => number): [number, number] => [f(), f()];
   // (how near it comes down where a finger was, and how far off between two)
-  const near = mix(0.3, 1.1, stiff), far = mix(4, 11, stiff), wide = mix(7, 16, stiff), out: Knot[] = [];
+  const near = mix(0.3, 1.1, stiff) + 0.6 * thick, far = mix(4, 11, stiff), wide = mix(7, 16, stiff), out: Knot[] = [];
   /** At an end: where it comes out it is loose as a rule; over a cut end the sheet runs on a little as a fold. */
   const end = (s: number, at: 0 | 1): Knot => {
     const r = mulberry32(seed ^ (at ? 0x3a1f : 0x71c5)), up = two(() => (r() < (cut[at] ? 0.5 : 0.2 + 0.6 * poor ** 0.6) ? 0.45 + 0.55 * r() : 0.15 * r()));
@@ -69,7 +71,7 @@ function knots(long: number, { seed, skill, stiff, half }: Hand, cut: readonly [
     out.push({ s: Math.max(RAMP_MM, s - held), reach: [half + lean[0], half + lean[1]], loose: [0, 0], much: hard }, { s: Math.min(Math.max(s, long - RAMP_MM), s + held), reach: [half + lean[1 - 1] * (1 + 0.2 * rough * rnd()), half + lean[1]], loose: [0, 0], much: hard });
     const on = mix(APART[0], APART[1], poor) * (1 + 0.5 * (rnd() - 0.5) * Math.max(0.4, rough)), mid = s + on * (0.38 + 0.24 * rnd());
     // (between two: a tent, and where the glue did not take a wide one)
-    const open = two(() => 0.1 + 0.9 * rnd()), failed = two(() => (rnd() < 0.45 * poor ** 0.6 ? 0.5 + 0.5 * rnd() : 0));
+    const more = rnd() < 0.5 ? 0 : 1, open = [0, 1].map((e) => (e === more ? 0.6 + 0.4 * rnd() : 0.8 * rnd() ** 1.5)), failed = two(() => (rnd() < 0.45 * poor ** 0.6 ? 0.5 + 0.5 * rnd() : 0));
     if (mid < long - RAMP_MM) out.push({ s: mid, reach: [0, 1].map((e) => half + near + (far * open[e] + 0.8 * wide * failed[e]) * rough) as [number, number], loose: failed, much: 1 - rough * (0.45 + 0.5 * rnd()) });
     s += on;
   }
@@ -112,7 +114,7 @@ export function pressOf(line: readonly (readonly [number, number])[], under: (X:
       for (const { from: s0, to: s1, side } of thumbs) {
         // (it comes on within 3 mm, and the foot of it is straighter than the strand)
         const c = soft(Math.min(1, Math.max(0, Math.min(s - s0, s1 - s) / 3)));
-        if (c > p.crease[side][i]) p.crease[side][i] = c, p.reach[side][i] = mix(p.reach[side][i], hand.half + mix(0.5, 1.2, stiff), c), p.loose[side][i] *= 1 - c;
+        if (c > p.crease[side][i]) p.crease[side][i] = c, p.reach[side][i] = mix(p.reach[side][i], hand.half + mix(0.5, 1.2, stiff) + 0.6 * hand.thick, c), p.loose[side][i] *= 1 - c;
       }
       p.much[i] = mix(a.much, b.much, soft(t));
     }
@@ -124,17 +126,28 @@ export function pressOf(line: readonly (readonly [number, number])[], under: (X:
 
 /** How much of the press the strand gets at a spot: that of the point of its line nearest to it. */
 export function muchAt(presses: readonly Press[]): (X: number, Y: number) => number {
-  const cells = new Map<number, [number, number]>(), name = (i: number, j: number): number => i * 8192 + j;
-  for (const p of presses) for (let k = 0; k < p.much.length; k++) {
-    const x = p.line[2 * k], y = p.line[2 * k + 1];
-    for (let j = Math.floor(y) - 6; j <= y + 7; j++) for (let i = Math.floor(x) - 6; i <= x + 7; i++) {
-      const d = Math.hypot(i - x, j - y), was = cells.get(name(i, j));
-      if (!was || d < was[0]) cells.set(name(i, j), [d, p.much[k]]);
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of presses) for (let k = 0; k < p.line.length; k += 2) { x0 = Math.min(x0, p.line[k]); x1 = Math.max(x1, p.line[k]); y0 = Math.min(y0, p.line[k + 1]); y1 = Math.max(y1, p.line[k + 1]); }
+  if (!(x1 >= x0)) return () => 1;
+  x0 = Math.floor(x0) - NEAR_MM; y0 = Math.floor(y0) - NEAR_MM;
+  const w = Math.ceil(x1) + NEAR_MM - x0 + 1, h = Math.ceil(y1) + NEAR_MM - y0 + 1, much = new Float32Array(w * h).fill(1), far = new Float32Array(w * h).fill(Infinity);
+  // (every second point: it changes slowly)
+  for (const p of presses) for (let k = 0; k < p.much.length; k += 2) {
+    const x = p.line[2 * k] - x0, y = p.line[2 * k + 1] - y0;
+    for (let j = Math.max(0, Math.floor(y) - NEAR_MM + 1); j < Math.min(h, y + NEAR_MM); j++) for (let i = Math.max(0, Math.floor(x) - NEAR_MM + 1); i < Math.min(w, x + NEAR_MM); i++) {
+      const d = (i - x) ** 2 + (j - y) ** 2, q = j * w + i;
+      if (d < far[q]) far[q] = d, much[q] = p.much[k];
     }
   }
-  const at = (i: number, j: number): number => cells.get(name(i, j))?.[1] ?? 1;
-  return (X, Y) => { const i = Math.floor(X), j = Math.floor(Y), u = X - i, v = Y - j; return mix(mix(at(i, j), at(i + 1, j), u), mix(at(i, j + 1), at(i + 1, j + 1), u), v); };
+  return (X, Y) => {
+    const fx = X - x0, fy = Y - y0;
+    if (!(fx >= 0) || !(fy >= 0) || fx >= w - 1 || fy >= h - 1) return 1;
+    const i = Math.floor(fx), j = Math.floor(fy), q = j * w + i;
+    return mix(mix(much[q], much[q + 1], fx - i), mix(much[q + w], much[q + w + 1], fx - i), fy - j);
+  };
 }
+/** A strand reaches no further than this from its line, mm (a loose end, a bow's leg beside another). */
+const NEAR_MM = 6;
 
 /**
  * In a photo the ridge may sink in by so much, mm: the strand under it gives, and there its plies lie lower still (underPaper.ts SNUG). Held up to the last hair by the
@@ -142,64 +155,89 @@ export function muchAt(presses: readonly Press[]): (X: number, Y: number) => num
  */
 export const GIVES_MM = 0.12;
 const GIVES_AT_MM = 0.5;
-/** The tents are worked out on a lattice so far apart, mm. */
-const COARSE_MM = 0.6, FINE_MM = 0.4;
+/** The tents are worked out on a lattice so far apart, mm, along every so manyth point of the line, in 3D paper (it is done at every step of a drag) and in a photo; creases, which are few and short, on a finer one. */
+const TENT = { live: { mm: 1, by: 3 }, photo: { mm: 0.8, by: 2 } } as const, FINE_MM = 0.4;
 /** A crease in the stiffest sheet: how high its shoulders are, and how far out they run, mm. */
 const CREASE_MM = 0.2, SHOULDER_MM = 2.6;
 /**
  * What the sheet lies on, with the air under it: `support` (the heights under it; only where there are any) is raised beside the strand. `lies`: the same heights on all of that lattice, also beside the sheet; `bare`: the card alone.
- * Returns where that is, 0..1 (1 on the strand itself and wherever the air is as high as GIVES_AT_MM), and what a crease adds to the sheet when it lies there, mm.
+ * Returns where that is, for a photo, 0..1 (1 on the strand itself and wherever the air is as high as GIVES_AT_MM), and what a crease adds to the sheet when it lies there, mm.
  */
-export function tentsOn(support: Grid, lies: Float32Array, bare: Float32Array, presses: readonly Press[]): { where: Float32Array; creased: Float32Array | null } {
-  const { x0, y0, w, h, cell } = support, where = new Float32Array(w * h), creased = presses.some((p) => p.crease.some((c) => c.some((v) => v > 0))) ? new Float32Array(w * h) : null;
-  const step = creased ? FINE_MM : COARSE_MM;
+export function* tentsOn(support: Grid, lies: Float32Array, bare: Float32Array, presses: readonly Press[], photo: boolean): Generator<void, { where: Float32Array | null; creased: Float32Array | null }> {
+  const { x0, y0, w, h, cell } = support, where = photo ? new Float32Array(w * h) : null, tent = photo ? TENT.photo : TENT.live;
+  let creased: Float32Array | null = null;
   for (const p of presses) {
-    const n = p.much.length, high = new Float32Array(n), most = Math.max(...p.reach[0], ...p.reach[1]) + (creased ? 3 : 0), about = Math.max(1, Math.round((1.4 * p.top) / cell));
+    const n = p.much.length, high = new Float32Array(n), about = Math.max(1, Math.round((1.4 * p.top) / cell));
     for (let k = 0; k < n; k++) {
       const i = Math.round((p.line[2 * k] - x0) / cell), j = Math.round((p.line[2 * k + 1] - y0) / cell);
       // (its highest spot about there: its plies stand highest now on one side of its middle, now on the other)
       let top = 0;
-      for (let b = -about; b <= about; b++) for (let a = -about; a <= about; a++) { const x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < w && y < h) { const q = y * w + x, v = lies[q] - bare[q]; if (v > top && v < 50) top = v; } }
+      for (let y = Math.max(0, j - about); y <= Math.min(h - 1, j + about); y++) for (let x = Math.max(0, i - about); x <= Math.min(w - 1, i + about); x++) { const q = y * w + x, v = lies[q] - bare[q]; if (v > top && v < 50) top = v; }
       high[k] = top;
     }
     // (over the grooves between its plies the sheet goes straight on, from one high spot to the next, and a single thick spot does not stick up through it)
     const crest = high.map((_, k) => Math.max(...high.subarray(Math.max(0, k - 2), k + 3)));
     const even = crest.map((_, k) => { const near = crest.subarray(Math.max(0, k - 3), k + 4); return near.reduce((a, v) => a + v, 0) / near.length; });
-    let [X0, Y0, X1, Y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (let k = 0; k < n; k++) { X0 = Math.min(X0, p.line[2 * k]); X1 = Math.max(X1, p.line[2 * k]); Y0 = Math.min(Y0, p.line[2 * k + 1]); Y1 = Math.max(Y1, p.line[2 * k + 1]); }
-    X0 = Math.max(x0, X0 - most); Y0 = Math.max(y0, Y0 - most); X1 = Math.min(x0 + (w - 1) * cell, X1 + most); Y1 = Math.min(y0 + (h - 1) * cell, Y1 + most);
-    if (!(X1 > X0) || !(Y1 > Y0)) continue;
-    const W = Math.ceil((X1 - X0) / step) + 2, H = Math.ceil((Y1 - Y0) / step) + 2, air = new Float32Array(W * H), fold = new Float32Array(creased ? W * H : 0), nearest = new Float32Array(creased ? W * H : 0).fill(Infinity);
-    for (let k = 0; k + 1 < n; k++) {
-      const ax = p.line[2 * k], ay = p.line[2 * k + 1], bx = p.line[2 * k + 2] - ax, by = p.line[2 * k + 3] - ay, l2 = bx * bx + by * by || 1e-9, far = Math.max(p.reach[0][k], p.reach[1][k], p.reach[0][k + 1], p.reach[1][k + 1]), room = far + (creased ? 3 : 0), l = Math.sqrt(l2);
-      const i0 = Math.max(0, Math.floor((Math.min(ax, ax + bx) - room - X0) / step)), i1 = Math.min(W - 1, (Math.max(ax, ax + bx) + room - X0) / step), j0 = Math.max(0, Math.floor((Math.min(ay, ay + by) - room - Y0) / step)), j1 = Math.min(H - 1, (Math.max(ay, ay + by) + room - Y0) / step);
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const dx = X0 + i * step - ax, dy = Y0 + j * step - ay, t = Math.min(1, Math.max(0, (dx * bx + dy * by) / l2)), r = Math.hypot(dx - t * bx, dy - t * by);
-        if (r >= room) continue;
-        // (left of the way it runs, right of it, and round its end from the one to the other)
-        const side = r > 1e-6 ? 0.5 + (0.5 * (dx * by - dy * bx)) / (l * r) : 0.5, reach = mix(mix(p.reach[0][k], p.reach[0][k + 1], t), mix(p.reach[1][k], p.reach[1][k + 1], t), side), x = (r - p.top) / Math.max(0.3, reach - p.top);
-        const crease = creased ? mix(mix(p.crease[0][k], p.crease[0][k + 1], t), mix(p.crease[1][k], p.crease[1][k + 1], t), side) : 0;
-        // (its foot: a groove between two low shoulders, as the fibres gave way there)
-        if (creased && r < nearest[j * W + i]) {
-          const d = Math.abs(r - reach);
-          nearest[j * W + i] = r;
-          fold[j * W + i] = crease * p.stiff * CREASE_MM * Math.min(1, d / 0.7) * Math.max(0, 1 - d / SHOULDER_MM) * Math.min(1, Math.abs(4 * side - 2));
-        }
-        if (x >= 1) continue;
-        const loose = mix(mix(p.loose[0][k], p.loose[0][k + 1], t), mix(p.loose[1][k], p.loose[1][k + 1], t), side), q = 1 - Math.max(0, x);
-        // (stiff paper goes down in a straight face, thin paper and felt close in and then run out; what is loose stands in a bow)
-        const v = mix(even[k], even[k + 1], t) * mix(mix(mix(q * q, q ** 1.15, p.stiff), q, crease), q * (2 - q) * (1 - 0.25 * (1 - q)), 0.55 * loose), at = j * W + i;
-        if (v > air[at]) air[at] = v;
-      }
-    }
-    for (let j = Math.max(0, Math.ceil((Y0 - y0) / cell)); j < h && y0 + j * cell <= Y1; j++) for (let i = Math.max(0, Math.ceil((X0 - x0) / cell)); i < w && x0 + i * cell <= X1; i++) {
-      const k = j * w + i;
-      if (!(support.z[k] > -5e8)) continue;
-      const fx = (x0 + i * cell - X0) / step, fy = (y0 + j * cell - Y0) / step, a = Math.min(W - 2, Math.floor(fx)), b = Math.min(H - 2, Math.floor(fy)), u = fx - a, v = fy - b, q = b * W + a;
-      const up = mix(mix(air[q], air[q + 1], u), mix(air[q + W], air[q + W + 1], u), v);
-      if (up > 0) support.z[k] = Math.max(support.z[k], bare[k] + up), where[k] = Math.max(where[k], Math.min(1, up / GIVES_AT_MM));
-      if (creased) creased[k] = Math.max(creased[k], mix(mix(fold[q], fold[q + 1], u), mix(fold[q + W], fold[q + W + 1], u), v));
+    yield;
+    yield* along(p, support, 0, tent.mm, tent.by, (k, k1, t, side, r, was) => {
+      const reach = mix(mix(p.reach[0][k], p.reach[0][k1], t), mix(p.reach[1][k], p.reach[1][k1], t), side), x = (r - p.top) / Math.max(0.3, reach - p.top);
+      if (x >= 1) return was;
+      const loose = mix(mix(p.loose[0][k], p.loose[0][k1], t), mix(p.loose[1][k], p.loose[1][k1], t), side), crease = mix(mix(p.crease[0][k], p.crease[0][k1], t), mix(p.crease[1][k], p.crease[1][k1], t), side), q = 1 - Math.max(0, x);
+      // (stiff paper goes down in a straight face, thin paper and felt close in and then run out; what is loose stands in a bow)
+      return Math.max(was, mix(even[k], even[k1], t) * mix(mix(mix(q * q, q * (0.86 + 0.14 * q), p.stiff), q, crease), q * (2 - q) * (0.75 + 0.25 * q), 0.55 * loose));
+    }, null, (k, up) => {
+      support.z[k] = Math.max(support.z[k], bare[k] + up);
+      if (where) where[k] = Math.max(where[k], Math.min(1, up / GIVES_AT_MM));
+    });
+    for (const e of [0, 1] as const) {
+      const c = p.crease[e];
+      if (!c.some((v) => v > 0)) continue;
+      const on = (creased ??= new Float32Array(w * h));
+      // (its foot: a groove between two low shoulders, as the fibres gave way there)
+      yield* along(p, support, SHOULDER_MM, FINE_MM, 1, (k, k1, t, side, r) => {
+        const d = Math.abs(r - mix(p.reach[e][k], p.reach[e][k1], t)), own = e ? 2 * side - 1 : 1 - 2 * side;
+        return own <= 0 || d >= SHOULDER_MM ? 0 : mix(c[k], c[k1], t) * p.stiff * CREASE_MM * Math.min(1, d / 0.7) * (1 - d / SHOULDER_MM) * Math.min(1, 2 * own);
+      }, c, (k, up) => { on[k] = Math.max(on[k], up); });
     }
   }
   return { where, creased };
+}
+
+/**
+ * Something beside the line of a strand, worked out on a lattice of its own, `step` mm apart, and given to the cells of the sheet's (`put`). `f`: what it is at a spot, that
+ * is `r` mm from the line between its points k and k1 (`t` of the way), on this `side` (0 left, 1 right); `was`: what another part of the line gave it. `only`: just the
+ * parts of the line where this is more than nothing, and then of each spot only the part nearest to it.
+ */
+function* along(p: Press, { x0, y0, w, h, cell, z }: Grid, more: number, step: number, by: number, f: (k: number, k1: number, t: number, side: number, r: number, was: number) => number, only: Float32Array | null, put: (k: number, v: number) => void): Generator<void, void> {
+  const n = p.much.length, parts: [number, number, number][] = [];
+  let [X0, Y0, X1, Y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let k = 0; k + 1 < n; k += by) {
+    const k1 = Math.min(n - 1, k + by);
+    if (only && !(only[k] > 0) && !(only[k1] > 0)) continue;
+    const room = Math.max(p.reach[0][k], p.reach[1][k], p.reach[0][k1], p.reach[1][k1]) + more;
+    parts.push([k, k1, room]);
+    for (const q of [k, k1]) { X0 = Math.min(X0, p.line[2 * q] - room); X1 = Math.max(X1, p.line[2 * q] + room); Y0 = Math.min(Y0, p.line[2 * q + 1] - room); Y1 = Math.max(Y1, p.line[2 * q + 1] + room); }
+  }
+  X0 = Math.max(x0, X0); Y0 = Math.max(y0, Y0); X1 = Math.min(x0 + (w - 1) * cell, X1); Y1 = Math.min(y0 + (h - 1) * cell, Y1);
+  if (!(X1 > X0) || !(Y1 > Y0)) return;
+  const W = Math.ceil((X1 - X0) / step) + 2, H = Math.ceil((Y1 - Y0) / step) + 2, got = new Float32Array(W * H), nearest = only && new Float32Array(W * H).fill(Infinity);
+  for (const [m, [k, k1, room]] of parts.entries()) {
+    if (m % 12 === 11) yield;
+    const ax = p.line[2 * k], ay = p.line[2 * k + 1], bx = p.line[2 * k1] - ax, by_ = p.line[2 * k1 + 1] - ay, l2 = bx * bx + by_ * by_ || 1e-9, l = Math.sqrt(l2), room2 = room * room;
+    const i0 = Math.max(0, Math.floor((Math.min(ax, ax + bx) - room - X0) / step)), i1 = Math.min(W - 1, (Math.max(ax, ax + bx) + room - X0) / step), j0 = Math.max(0, Math.floor((Math.min(ay, ay + by_) - room - Y0) / step)), j1 = Math.min(H - 1, (Math.max(ay, ay + by_) + room - Y0) / step);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dx = X0 + i * step - ax, dy = Y0 + j * step - ay, t = Math.min(1, Math.max(0, (dx * bx + dy * by_) / l2)), ex = dx - t * bx, ey = dy - t * by_, r2 = ex * ex + ey * ey;
+      if (r2 >= room2) continue;
+      const at = j * W + i, r = Math.sqrt(r2);
+      if (nearest) { if (r >= nearest[at]) continue; nearest[at] = r; }
+      got[at] = f(k, k1, t, r > 1e-6 ? 0.5 + (0.5 * (dx * by_ - dy * bx)) / (l * r) : 0.5, r, got[at]);
+    }
+  }
+  yield;
+  for (let j = Math.max(0, Math.ceil((Y0 - y0) / cell)); j < h && y0 + j * cell <= Y1; j++) for (let i = Math.max(0, Math.ceil((X0 - x0) / cell)); i < w && x0 + i * cell <= X1; i++) {
+    const k = j * w + i;
+    if (!(z[k] > -5e8)) continue;
+    const fx = (x0 + i * cell - X0) / step, fy = (y0 + j * cell - Y0) / step, a = Math.min(W - 2, Math.floor(fx)), b = Math.min(H - 2, Math.floor(fy)), u = fx - a, v = fy - b, q = b * W + a, up = mix(mix(got[q], got[q + 1], u), mix(got[q + W], got[q + W + 1], u), v);
+    if (up > 0) put(k, up);
+  }
 }

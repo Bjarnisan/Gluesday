@@ -171,8 +171,8 @@ export function bendRadiusMm(stiffness: number): number {
  */
 export const drape = (support: Grid, radiusMm: number, reachMm: number): Grid => finish(drapeSteps(support, radiusMm, reachMm));
 
-/** drape() in small parts. */
-export function* drapeSteps(support: Grid, radiusMm: number, reachMm: number): Generator<void, Grid> {
+/** drape() in small parts. `rough`: so far, mm, the rounded high edges may be off before they are gone over again (what stands out is lifted in any case). */
+export function* drapeSteps(support: Grid, radiusMm: number, reachMm: number, rough = 0.002): Generator<void, Grid> {
   const { w, h, cell } = support;
   const s = support.z.slice();
   maxFilter(s, w, h, Math.max(1, Math.ceil(reachMm / cell)));
@@ -203,7 +203,7 @@ export function* drapeSteps(support: Grid, radiusMm: number, reachMm: number): G
       d[i] = s[i] > NONE / 2 ? Math.max(0, s[i] - b[i]) : 0;
       any = Math.max(any, d[i]);
     }
-    if (any < 0.002) break;
+    if (any < rough) break;
     maxFilter(d, w, h, r);
     yield;
     blur(d, w, h, r);

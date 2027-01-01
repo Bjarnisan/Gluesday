@@ -1381,7 +1381,7 @@ export class SceneBuilder {
     const raised = raise >= RAISED_MM;
     // (over a cord: on the air a hand left beside it as well)
     const onStrand = spec.piece ? this.overStrand.get(spec.piece) : undefined, pressed = !!onStrand?.length && !raised;
-    const tents = pressed ? tentsOn(support, lies, bare, onStrand!) : null, gives = tents?.where;
+    const tents = pressed ? yield* this.inParts(tentsOn(support, lies, bare, onStrand!, !!this.photo)) : null, gives = tents?.where;
     yield* this.pause();
     // held up on pads it stays as flat as the highest thing under it asks for; glued down it follows
     // (glued paper follows the long bend of the card. Laid over the bent card itself, drape() would round every edge down to the lowest
@@ -1394,7 +1394,7 @@ export class SceneBuilder {
     const flat: Grid = bent ? { ...support, z: less(support.z, bent) } : support;
     // (photo: paper gives way as paper does. A crumpled card has done all its bending, and tape is no paper)
     const paper = this.photo && spec.piece && !raised && !creased && !this.crease ? { thicknessMm: spec.thickness(100), seed: spec.waveSeed, beside: this.beside, ...(onStrand ? { rubbed: pressed ? PRESSED_ON : RUBBED } : {}), held: (X: number, Y: number) => { const [u, v] = toSheet(F, X, Y); return Math.max(spec.life?.held?.(u, v) ?? 1, spec.free ? 1 - spec.free(u, v) : 0); } } : null;
-    const b = paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : onStrand ? Math.min(pressed ? bendOver(0.35 * spec.stiffness) : bendOver(spec.stiffness), bendRadiusMm(spec.stiffness)) : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5));
+    const b = paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : onStrand ? Math.min(pressed ? bendOver(0.35 * spec.stiffness) : bendOver(spec.stiffness), bendRadiusMm(spec.stiffness)) : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5, pressed ? 0.04 : undefined));
     if (bent && !same) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts

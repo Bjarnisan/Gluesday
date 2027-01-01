@@ -56,6 +56,9 @@ function edgeAt(p: BuiltPiece, x: number, y: number): number {
   return (d[k] * (1 - u) + d[k + 4] * u) * (1 - v) + (d[k + r] * (1 - u) + d[k + r + 4] * u) * v;
 }
 
+/** How a strand was pressed, kept for the next who asks: its body, its plies and the sheet over it all do. */
+const hand = new WeakMap<object, { key: string; hands: Map<string, Press[]>; spots: Map<string, (X: number, Y: number) => number> }>();
+
 /** The paper glued on over a strand, that layer of the list; null: none near it, or one that is as it was before. `pxMm`: canvas px to a mm. */
 export function paperOver(layers: readonly RenderLayer[], strand: RenderLayer, pxMm: number): PaperOver | null {
   const l = strand.layer, n = layers.indexOf(strand);
@@ -79,18 +82,20 @@ export function paperOver(layers: readonly RenderLayer[], strand: RenderLayer, p
     for (const o of over) if (!pieces.has(o.piece) && o.in(X, Y) > WELL_IN_MM) pieces.add(o.piece);
   }
   // (where a hand pressed, and how hard: only for a strand with the newer mark, and only when asked for)
-  const hands = new Map<BuiltPiece, Press[]>(), by = strand.built?.buildScale ?? 1, lines = l.underV === 2 ? (s?.lines ?? []).map((q) => q.pts.map(([x, y]): [number, number] => [(a * x + c * y) * by + e / pxMm, -(b * x + d * y) * by - f / pxMm])) : [];
+  const name = `under ${hashSeed(...(l.underV === 2 ? [l.underV, l.seed] : []), ...over.map((o) => (l.underV === 2 ? `${o.key}|${o.piece.look.cut.skill}` : o.key)))}`, kept = strand.built && hand.get(strand.built), own = `${name}|${strand.layerMatrix.join()}|${l.sizeMm}|${l.transform.scale}`, { hands, spots } = kept?.key === own ? kept : { hands: new Map<string, Press[]>(), spots: new Map<string, (X: number, Y: number) => number>() };
+  if (strand.built && kept?.key !== own && l.underV === 2) hand.set(strand.built, { key: own, hands, spots });
+  const by = strand.built?.buildScale ?? 1, lines = l.underV === 2 ? (s?.lines ?? []).map((q) => q.pts.map(([x, y]): [number, number] => [(a * x + c * y) * by + e / pxMm, -(b * x + d * y) * by - f / pxMm])) : [];
   const half = 0.5 * l.sizeMm * Math.abs(l.transform.scale) * PRESSED[nameOf(l)].wide;
   const pressed = (o: (typeof over)[number]): Press[] => {
-    let got = hands.get(o.piece);
-    if (!got) hands.set(o.piece, (got = lines.flatMap((q, k) => pressOf(q, (X, Y) => o.in(X * pxMm, -Y * pxMm), { seed: hashSeed(o.piece.seed, l.seed, k), skill: o.piece.look.cut.skill, stiff: o.piece.paper.stiffness, half }))));
+    let got = hands.get(o.key);
+    if (!got) hands.set(o.key, (got = lines.flatMap((q, k) => pressOf(q, (X, Y) => o.in(X * pxMm, -Y * pxMm), { seed: hashSeed(o.piece.seed, l.seed, k), skill: o.piece.look.cut.skill, stiff: o.piece.paper.stiffness, thick: o.piece.paper.thicknessMm, half }))));
     return got;
   };
-  if (lines.length) for (const o of over) o.much = (X, Y) => (o.much = muchAt(pressed(o)))(X, Y);
+  if (lines.length) for (const o of over) o.much = (X, Y) => { let f = spots.get(o.key); if (!f) spots.set(o.key, (f = muchAt(pressed(o)))); return (o.much = f)(X, Y); };
   return {
     pieces: [...pieces],
     presses: (p) => { const o = over.find((q) => q.piece === p); return o ? pressed(o) : []; },
-    key: `under ${hashSeed(...(lines.length ? [l.underV!, l.seed] : []), ...over.map((o) => (lines.length ? `${o.key}|${o.piece.look.cut.skill}` : o.key)))}`,
+    key: name,
     covers: (X, Y) => over.some((o) => o.in(X * pxMm, -Y * pxMm) > -COVERS_MM),
     at: (X, Y) => { let most = 0; for (const o of over) { const t = Math.min(1, Math.max(0, (o.in(X * pxMm, -Y * pxMm) - FROM_MM) / (TO_MM - FROM_MM))); most = Math.max(most, t * t * (3 - 2 * t) * (t > 0 && o.much ? o.much(X, Y) : 1)); } return most; },
   };

@@ -164,7 +164,7 @@ it('only new cord and wool have the mark, and only with the one it belongs to', 
 });
 
 describe('pressed by a hand, here more and there less (underV 2)', () => {
-  const line = Array.from({ length: 121 }, (_, k): [number, number] => [0.5 * k, 0]), hand = { seed: 7, stiff: 0.45, half: 1.75 };
+  const line = Array.from({ length: 121 }, (_, k): [number, number] => [0.5 * k, 0]), hand = { seed: 7, stiff: 0.45, thick: 0.25, half: 1.75 };
   const spread = (v: ArrayLike<number>): number => Math.max(...Array.from(v)) - Math.min(...Array.from(v));
 
   it('comes down near it here and far off there, not alike on both sides, and more evenly by a surer hand', () => {
