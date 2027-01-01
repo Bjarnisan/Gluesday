@@ -12542,7 +12542,8 @@ Said on the review page about our 16 cards of the two blind tests.
 - Each strip lights up or goes dark by itself: about one in four flashes nearly white with a breath of the dye (less white in Standard, so that red stays red). In Standard, 3D paper, Ray traced, photos and the exported picture. In a photo the strips and wires are shapes of their own.
 - Measured on a green stem in a photo against a close real photo: 13.8 % of its pixels nearly white (real 12.5 %), 48 % deep dark (real 34 %).
 - Fuzzy pipe cleaners, yarn and cards saved before are drawn as before.
-- Weak: not yet judged by the owner; a burnt stem is drawn in a photo from its flat picture, as the fuzzy one is, and looks stiffer; a punched hole cuts it in the flat views but not in a photo; no photo of one tinsel stem lying alone on paper was found to compare with.
+- Burnt (1 Jan 2027, `CraftLayer.bodyV`, new stems, and old ones after "Update the card"): the film shrinks, curls and is gone but for a few black shreds; the two steel wires stay, black with soot, sink down on the card and bend a little this way and that, a free end most. In all three views, in a photo as bodies (`craftbox/tinsel.ts` burntStem, singedStrip; `raytrace/shape/tinsel.ts`). Before, the burnt part was missing, what was left ended in a straight cut, and in Standard the shade of the missing part stayed on the card. How much it bends is set by eye: no photo of a burnt one was at hand. A stem that stands as a handle, and the fuzzy pipe cleaner, burn as before. Test: `craftbox/__tests__/bodies.test.ts`.
+- Weak: not yet judged by the owner; a punched hole cuts it in the flat views but not in a photo; no photo of one tinsel stem lying alone on paper was found to compare with.
 - Test: `craftbox/__tests__/tinsel.test.ts`.
 
 **GLU-173 · Glitter glue is a clear gel with flakes in it, wet or dry** - *Partly met* (not yet judged) · deduced

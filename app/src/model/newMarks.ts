@@ -17,7 +17,7 @@ export const REST_MARK = { cordSim: 1 } as const;
 export const PIPE_MARK = { pipeV: 2, furV: 1 } as const;
 /** Cotton wool that nothing shows through: a wad with a skin of fine fibres (CraftLayer.cottonV). */
 export const COTTON_MARK = { cottonV: 2 } as const;
-/** Googly eyes that each lie on what is under them, and a pom-pom that fire leaves as a ball (CraftLayer.bodyV). */
+/** Googly eyes that each lie on what is under them, a pom-pom that fire leaves as a ball, and a tinsel stem of which it leaves the bent wires (CraftLayer.bodyV). */
 export const BODY_MARK = { bodyV: 1 } as const;
 /** Glitter tape: flakes that differ from one another, so that a silver one is grey with grain and not white (TapeLayer.flakeV). */
 export const TAPE_FLAKES = 2 as const;

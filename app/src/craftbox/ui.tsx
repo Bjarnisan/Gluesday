@@ -1,5 +1,5 @@
 /** Craft box: the tool's flyout (four pictures, size, colour) and the same settings for a picked thing. */
-import { CORD_MARK, PIPE_MARK } from '../model/newMarks';
+import { BODY_MARK, CORD_MARK, PIPE_MARK } from '../model/newMarks';
 import { Button, ChoiceChips, ColorSwatch, Icon, Panel, Slider, TextInput, CHRISTMAS_SWATCHES } from '../ui/kit';
 import { LevelScope } from '../ui/level/LevelScope';
 import { Setting } from '../ui/level/Setting';
@@ -322,6 +322,8 @@ export function CraftProps(props: { layer: CraftLayer }) {
         else if (l.name === 'Pipe cleaner' && !isPipe(v)) l.name = 'Yarn';
         l.yarn = v;
         if (v === 'cord') Object.assign(l, CORD_MARK); // (a cord chosen now is one of today)
+        if (v === 'tinsel') Object.assign(l, BODY_MARK);
+        else delete l.bodyV;
         if (isPipe(v)) Object.assign(l, PIPE_MARK);
         else delete l.handle; // (wool and cord do not stand)
       }, 'Yarn')} />}
