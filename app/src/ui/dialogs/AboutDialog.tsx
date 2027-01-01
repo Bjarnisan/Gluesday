@@ -90,6 +90,11 @@ export function AboutDialog() {
         everything. Nothing is lost when a setting is hidden: it keeps its value and still shapes the card.
       </p>
       <SoundCredits />
+      {/* what the licence asks a program with a window to say (LICENSE, 5 d; NOTICE.md) */}
+      <p className="pk-about-levels">
+        <b>Licence:</b> Copyright © 2026–2027 Bjarnisan. {APP_NAME} is free software under the GNU Affero General Public License, version 3, and comes without any warranty. You may use, change and share it under that
+        licence; its name and logo are not part of it. Source code and licence: github.com/Bjarnisan/Gluesday. The cards you make are yours.
+      </p>
       <div className="pk-about-bottom">
         <div className="pk-about-keys">
           <div className="pk-field-label">Keyboard</div>

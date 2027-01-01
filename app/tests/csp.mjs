@@ -220,7 +220,7 @@ for (const [top, item] of [['File', 'New card…'], ['File', 'Fold a snowflake']
   await step(`${top}: ${item}`, async (is) => { const p = is(await app()); await menu(p, top, item); await sleep(6000); });
 await step('every tab of the right panel', async (is) => {
   let p;
-  for (const t of ['layers', 'style', 'scene', 'assets', 'references']) { p = is(await open(`/?demo=1&view=full&tab=${t}`)); await sleep(3500); }
+  for (const t of ['layers', 'style', 'scene', 'assets', 'history']) { p = is(await open(`/?demo=1&view=full&tab=${t}`)); await sleep(3500); }
 });
 
 for (const scene of ['', 'basic', 'everyKind'])

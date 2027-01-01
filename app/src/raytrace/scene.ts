@@ -227,6 +227,8 @@ export interface RtPaper {
   /** Undyed specks of a deep coloured sheet (three/material/params.ts). */
   specks?: number;
   fleckTint: V3;
+  /** Foil whose creases go with the piece (three/scene3d/build.ts lainAs); it has no flecks, and this lies in their place. */
+  lain?: V3;
   /** A paper with a structure of its own (three/material/paperTiles.ts: washi's strands, crepe's ridges, flecks): its id. Its relief is then `tooth`. */
   own?: PaperTypeId;
   /** And what keeps such a sheet at its own colour, whatever the strands and flecks add (paperTiles.ts tileTone). */

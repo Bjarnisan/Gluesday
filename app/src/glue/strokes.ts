@@ -355,7 +355,9 @@ export function brushedStroke(pts: readonly (readonly number[])[], widthMm: numb
   return widthMm > 6 && len > widthMm;
 }
 
-export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number, mess = 0.5, skill = 0.5, wet = false, film = false): StrokeMap | null {
+export const buildStrokeMap = (...a: Parameters<typeof strokeMapSteps>): StrokeMap | null => finish(strokeMapSteps(...a));
+/** buildStrokeMap() in small parts. */
+export function* strokeMapSteps(type: GlueTypeId, stroke: GlueStroke, pxPerMm: number, seed: number, mess = 0.5, skill = 0.5, wet = false, film = false): Generator<void, StrokeMap | null> {
   if (type === 'none' || type === 'tape-corners' || !stroke.points.length) return null;
   const M = Math.max(0, Math.min(1, Number.isFinite(mess) ? mess : 0.5));
   const rng = new Rng(hashSeed(seed, 'glue-stroke', type));
@@ -442,6 +444,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
   const reach = halfW * (type === 'hot-glue' ? 1.9 : walk ? 2.2 : 1) + 2.5;
   let cum = 0;
   for (let i = 1; i < pts.length; i++) {
+    if (i % 40 === 0) yield;
     const [ax, ay] = pts[i - 1];
     const [bx, by] = pts[i];
     const vx = bx - ax, vy = by - ay;
@@ -463,6 +466,7 @@ export function buildStrokeMap(type: GlueTypeId, stroke: GlueStroke, pxPerMm: nu
     });
     cum += L;
   }
+  yield;
   const total = Math.max(cum, 0.01);
   if (type === 'spray') farField(f, best, S, T, reach);
   const sd = rng.int(0, 1 << 30);

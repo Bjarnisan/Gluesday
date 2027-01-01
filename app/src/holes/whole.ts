@@ -9,12 +9,12 @@ import { pxPerMm } from '../model/units';
 import type { RenderInput, RenderLayer } from '../render/contracts';
 import { cardGrain, withHoles } from './drawn';
 import { liftMm, type HoleForm } from './form';
-import { tapeShape } from './tapeForm';
+import { tapeShape, type TapeForm } from './tapeForm';
 import { grainOf } from './sheetOf';
 import type { SheetGrain } from './shape';
 
 /** One hole in one sheet: its middle on the card (mm, y down), and a step of the hole's own frame there. */
-export interface PlacedHole { poke: Poke; x: number; y: number; m: [number, number, number, number]; grain: SheetGrain; fibreMm: number; fuzz: number; film: boolean; /** Tape: its kind and its own shape there (tapeForm.ts). */ tape?: { kind: TapeKind; form: HoleForm; creaseAt(x: number, y: number): number } }
+export interface PlacedHole { poke: Poke; x: number; y: number; m: [number, number, number, number]; grain: SheetGrain; fibreMm: number; fuzz: number; film: boolean; /** Tape: its kind and its own shape there (tapeForm.ts). */ tape?: { kind: TapeKind; form: TapeForm; creaseAt(x: number, y: number): number } }
 /** By layer; the card's own under 'card'. */
 export type PlacedHoles = ReadonlyMap<string, readonly PlacedHole[]>;
 

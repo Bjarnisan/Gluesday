@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { useStore } from '../../state/store';
-import { Button, IconButton, Panel, Spinner } from '../kit';
+import { Button, IconButton, Panel, PrintButton, Spinner, StickyNote } from '../kit';
 import { hasAsset } from '../../assets/assetStore';
 import type { AssetMeta } from '../../model/types';
 import { openCuttingMat, openGenerate } from './actions';
@@ -110,6 +110,8 @@ function AssetItem(props: { meta: AssetMeta; usedBy: number; isBackground: boole
   const url = useThumb(meta.id, 260);
   const [confirm, setConfirm] = useState(false);
   const loaded = hasAsset(meta.id);
+  // (a picture from the reference library says whose it is)
+  const credit = meta.source ? [meta.source.author, meta.source.license].filter(Boolean).join(' · ') : '';
   // an AI picture kept for later opens with the cut-out mask the generator made for it
   const openMat = () => {
     if (!loaded) return;
@@ -117,12 +119,12 @@ function AssetItem(props: { meta: AssetMeta; usedBy: number; isBackground: boole
     openCuttingMat({ assetId: meta.id, maskAssetId: mask ?? undefined });
   };
   return (
-    <div className="as-item" title={meta.prompt ? `AI prompt: ${meta.prompt}` : meta.name}>
-      <button type="button" className="as-img" onClick={openMat} disabled={!loaded} aria-label={`Cut out ${meta.name}`}>
+    <div className="as-item" title={meta.prompt ? `AI prompt: ${meta.prompt}` : [meta.name, credit].filter(Boolean).join('\n')}>
+      <PrintButton bare className="as-img" onClick={openMat} disabled={!loaded} aria-label={`Cut out ${meta.name}`}>
         {url ? <img src={url} alt="" draggable={false} /> : loaded ? <Spinner /> : <span className="as-empty">missing</span>}
-      </button>
-      <span className="as-kind">{meta.kind === 'generated' ? '✦ AI' : 'photo'}</span>
-      <div className="as-name" title={meta.name}>
+      </PrintButton>
+      <span className="as-kind">{meta.kind === 'generated' ? '✦ AI' : meta.source ? 'reference' : 'photo'}</span>
+      <div className="as-name" title={credit ? `${meta.name}\n${credit}` : meta.name}>
         {meta.name.replace(/\.(png|jpe?g|webp)$/i, '')}
       </div>
       <div className="as-meta" title={`${meta.width} × ${meta.height} px`}>

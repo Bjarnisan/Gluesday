@@ -46,7 +46,7 @@ import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getAssetBlob } from '../assets/assetStore';
-import { asBackSide } from '../model/pages';
+import { asBackSide, creasesDrawn } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
@@ -1002,11 +1002,11 @@ export class Engine {
     this.requestRender();
   }
 
-  /** Makes ready what a pose needs of the card as it is now (EngineRenderer.poseSoon). Undefined: given up, or this view makes it at its first picture. */
-  async poseSoon<T>(make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>): Promise<T | undefined> {
+  /** Makes ready what a pose needs of the card as it is now (EngineRenderer.poseSoon). `parts`: scenes whose programs and pictures are wanted with it. Undefined: given up, or this view makes it at its first picture. */
+  async poseSoon<T>(make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>): Promise<T | undefined> {
     const p = this.project;
     if (!p || !this.renderer?.poseSoon) return undefined;
-    return this.renderer.poseSoon(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true), make);
+    return this.renderer.poseSoon(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true), make, parts);
   }
 
   /** Render inputs for cards that are not on screen (the other pages of a folded card), their pieces built. */
@@ -1130,19 +1130,20 @@ export class Engine {
     if (had.shown === built) return this.endSwap(had), built;
     if (had.next !== built) {
       this.endSwap(had);
-      const texels = built.pieces.reduce((n, p) => n + p.width * p.height, 0);
+      // (a letter that only moved is there already)
+      const there = new Set(had.shown?.pieces.map((p) => p.version)), texels = built.pieces.reduce((n, p) => n + (there.has(p.version) ? 0 : p.width * p.height), 0);
       if (texels > this.swapRoom) {
         const job = (had.job = runInSteps(this.renderer.piecesAhead(built, project.canvas.dpi / 25.4)));
         had.next = built;
         this.swaps++;
         for (const p of built.pieces) this.readied.add(p.version);
-        const there = (): void => {
+        const ready = (): void => {
           if (had.job !== job) return;
           had.there = true;
           this.requestRender();
         };
         // (a lost graphics card: it uploads when it is drawn)
-        void job.done.then(there, there);
+        void job.done.then(ready, ready);
         return had.shown ?? undefined;
       }
       this.swapRoom -= texels;
@@ -1244,6 +1245,30 @@ export class Engine {
       // (given up, or a lost graphics card: it uploads when it is drawn)
     })().then(over, over);
     return true;
+  }
+
+  /**
+   * The same for a picture drawn off screen (the small pages of a folded card, a step of the history), which draws all its pieces for the first time: their
+   * shadow maps are made by the workers and their textures one at a time. Ends at once where there is nothing to do ahead.
+   */
+  async piecesReady(): Promise<void> {
+    await this.modeSettled();
+    await this.whenIdle();
+    const p = this.project, r = this.renderer, mm = p && p.canvas.dpi / 25.4, stop = new AbortController();
+    if (!p || !mm || !r?.piecesAhead) return;
+    const { shadowsSoon } = await import('../burn/ask');
+    for (const l of p.layers) {
+      const built = this.builder.latest(l.id);
+      if (!built?.pieces.length) continue;
+      for (const q of built.pieces) this.readied.add(q.version);
+      try {
+        await shadowsSoon(built.pieces, mm, built.buildScale, { signal: stop.signal });
+        if (this.renderer !== r || this.project !== p) return;
+        await runInSteps(r.piecesAhead!(built, mm)).done;
+      } finally {
+        for (const q of built.pieces) this.readied.delete(q.version);
+      }
+    }
   }
 
   /**
@@ -1511,6 +1536,8 @@ export class Engine {
    * rectangle (the interface says so, ui/cardShape/words.ts). From a card that opens nothing sticks out: it could not be shut.
    */
   asDrawn(p: Project): Project {
+    // (creases that came through from the other pages)
+    p = creasesDrawn(p);
     // (holes poked through the card: every way of drawing it looks through them, holes/drawn.ts)
     // (last, the inside of a gold card: its holes go by the sheet's own paper, model/pages.ts)
     return asBackSide(withHoles(!this.shapes ? asRectangle(p) : p.opening ? asCut(p) : p));

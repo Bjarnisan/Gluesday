@@ -89,7 +89,7 @@ await page.waitForSelector('.lp-row[data-node-id="s149"]', { state: 'attached' }
 
 const pause = (ms = 350) => page.waitForTimeout(ms);
 // every pane on the right once, and the half minute after which the page makes them ready by itself (ui/panels/RightPanel.tsx)
-for (const t of ['style', 'scene', 'assets', 'references', 'history', 'layers']) { await page.evaluate((t) => window.__store.getState().setUi({ rightTab: t }), t); await pause(800); }
+for (const t of ['style', 'scene', 'assets', 'history', 'layers']) { await page.evaluate((t) => window.__store.getState().setUi({ rightTab: t }), t); await pause(800); }
 await pause(32000);
 /** Until no piece is being cut any more. */
 const still = () => page.waitForFunction(() => { const s = window.__engine.getStatus(); return !s.building; }, null, { polling: 100, timeout: 60000 }).catch(() => console.log('still cutting'));

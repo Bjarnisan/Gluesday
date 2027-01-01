@@ -1,6 +1,6 @@
 /**
  * Things of the craft box that are bodies of their own (CraftLayer.bodyV): each of two googly eyes lies on what is under it, and a pom-pom that
- * fire was at is a smaller, charred ball in all three views. One without the mark is what it was.
+ * fire was at is a smaller, charred ball in all three views; of a tinsel stem the bare wires are left. One without the mark is what it was.
  */
 import { describe, expect, it } from 'vitest';
 import { emptyGrid, encodeBurn, type BurnMap } from '../../model/burn';
@@ -8,10 +8,13 @@ import { createProject } from '../../model/factory';
 import { craftSolids, raiseOnCraft, type CraftSite } from '../../three/scene3d/craft';
 import type { Solid3D } from '../../three/scene3d';
 import { pomMeshes } from '../../raytrace/shape/pom';
-import type { RtMaterial } from '../../raytrace/scene';
+import type { RtMaterial, RtMesh } from '../../raytrace/scene';
 import { craftSpec, createCraftLayer, eyePair } from '../model';
 import { toneOf } from '../pompom';
-import { buildSprite } from '../sprites';
+import { buildSprite, yarnLines } from '../sprites';
+import { tinselMeshes } from '../../raytrace/shape/tinsel';
+import { olderLook, toNewestLook } from '../../project/newestLook';
+import { packProject, unpackProject } from '../../project/zip';
 import type { CraftLayer } from '../../model/types';
 
 const K = 300 / 25.4, PPM = 6;
@@ -109,5 +112,58 @@ describe.each(['tinsel', 'fluffy'] as const)('a burnt pom-pom, %s', (pom) => {
     expect(wide).toBeGreaterThan(6);
     const old = craftSolids(site(ball({ burn: fromRight(), bodyV: undefined })));
     expect(old.some((q) => q.pom)).toBe(false);
+  });
+});
+
+describe('a burnt tinsel stem', () => {
+  const stem = (over: Partial<CraftLayer> = {}): CraftLayer => ({ ...createCraftLayer('yarn', 0, 0, { yarn: 'tinsel', seed: 9, color: '#c0202c', path: [[-15 * K, 0], [15 * K, 0]] }), ...over });
+  const project = { ...createProject(), pieceDefaults: { skill: 1 } } as ReturnType<typeof createProject>, mm = project.canvas.dpi / 25.4;
+  const lineOf = (l: CraftLayer) => yarnLines({ ...craftSpec(project, l, 1), skill: 1 }, mm)[0];
+  const photo = (l: CraftLayer) => tinselMeshes([lineOf(l)], { sizeMm: 6, seed: 9 }, 0, () => 0.3, 0);
+  const points = (m: RtMesh) => Array.from({ length: m.positions.length / 3 }, (_, i) => [...m.positions.subarray(3 * i, 3 * i + 3)]);
+  it('keeps its wires: bent a little and sunk where the fire was, straight and high where it was not', () => {
+    const was = lineOf(stem()), now = lineOf(stem({ burn: fromRight() })), { char, rest } = now.burnt!, n = was.pts.length;
+    expect(was.burnt).toBeUndefined();
+    expect(now.pts).toHaveLength(n);
+    const off = now.pts.map((p, i) => Math.hypot(p[0] - was.pts[i][0], p[1] - was.pts[i][1])), hot = was.pts.flatMap(([x], i) => (x > 4 ? [i] : [])), cold = was.pts.flatMap(([x], i) => (x < -9 ? [i] : []));
+    expect(Math.max(...hot.map((i) => off[i]))).toBeGreaterThan(1);
+    expect(Math.max(...off)).toBeLessThan(6);
+    expect(Math.max(...cold.map((i) => off[i]))).toBeLessThan(0.1);
+    expect(Math.max(...hot.map((i) => rest[i]))).toBeLessThan(0.75 * rest[0]);
+    expect(Math.min(...hot.map((i) => char[i]))).toBeGreaterThan(0.95);
+    expect(Math.max(...cold.map((i) => char[i]))).toBe(0);
+    // (a wire that bends, not one that breaks)
+    for (let i = 1; i < n; i++) expect(Math.hypot(now.pts[i][0] - now.pts[i - 1][0], now.pts[i][1] - now.pts[i - 1][1])).toBeLessThan(0.8);
+  });
+  it('in Standard and 3D paper they are black and all in one, where there was nothing', () => {
+    const l = stem({ burn: fromRight() }), s = buildSprite({ ...craftSpec(project, l, PPM / mm), skill: 1 }, PPM, 1), { pts } = lineOf(l);
+    for (const [x, y] of pts) if (x > 4) {
+      const k = 4 * ((Math.round(y * PPM) - s.y0) * s.w + Math.round(x * PPM) - s.x0);
+      expect(s.alb[k + 3], `${x}`).toBeGreaterThan(200);
+      expect(Math.max(s.alb[k], s.alb[k + 1], s.alb[k + 2]), `${x}`).toBeLessThan(70);
+    }
+  });
+  it('in a photo it is a body as well: bare black wires low over the card, no whole film on them', () => {
+    const now = photo(stem({ burn: fromRight() })), was = photo(stem()), right = (m: RtMesh) => points(m).filter((p) => p[0] > 5);
+    expect(was.burnt).toBeUndefined();
+    expect(right(was.body).length).toBeGreaterThan(200);
+    expect(right(now.body)).toHaveLength(0);
+    expect(right(now.hairs)).toHaveLength(0);
+    expect(Math.max(...points(now.burnt!).map((p) => p[0]))).toBeGreaterThan(12);
+    expect(Math.max(...right(now.burnt!).map((p) => p[2]))).toBeLessThan(3);
+    expect(Math.min(...points(now.burnt!).map((p) => p[2]))).toBeGreaterThan(0.3);
+    expect(points(now.body).filter((p) => p[0] < -11)).toEqual(points(was.body).filter((p) => p[0] < -11));
+  });
+  it('one of before, one that stands, and one that no fire was at are what they were; the mark is saved', () => {
+    expect(craftSpec(project, stem({ burn: fromRight(), bodyV: undefined }), 1).fire).toBeUndefined();
+    expect(craftSpec(project, stem({ burn: fromRight(), handle: { heightMm: 30, lean: 0, ends: 'twisted' } }), 1).fire).toBeUndefined();
+    const [a, b] = [stem(), stem({ bodyV: undefined })].map((l) => site(l).sprite);
+    expect(a).toEqual(b);
+    const p = { ...project, layers: [stem({ burn: fromRight() })] }, back = unpackProject(packProject(p, [])).project.layers[0] as CraftLayer;
+    expect(back.bodyV).toBe(1);
+    expect(createCraftLayer('yarn', 0, 0, { yarn: 'pipe' }).bodyV).toBeUndefined();
+    const old = { ...p, layers: [stem({ burn: fromRight(), bodyV: undefined })] };
+    expect(olderLook(old).items.map((i) => i.id)).toContain('burntStem');
+    expect((toNewestLook(old).layers[0] as CraftLayer).bodyV).toBe(1);
   });
 });

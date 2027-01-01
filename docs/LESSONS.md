@@ -556,6 +556,9 @@ the relatives in the same round.
 - **A test asks only what it names** (1 Jan). The tests of paper over cord asked of the strands, and single hairs came through in a photo. Look at a photo of every cure, and close up.
 - **Time the second start too** (1 Jan). A quicker first start made every later one slower, twice. The one that happens every day counts more.
 - **Keep every line of a check** (1 Jan). Only the last twelve were kept, and the one that had failed was above them: an hour lost.
+- **The right numbers can make the wrong picture** (1 Jan, felt). The grain of our felt was measured and right, and it looked like artificial grass in a photo and like plastic in 3D paper. Owner: "The felt looks off in 3d and ray tracing. You should find more examples online as reference". A new material is looked at beside photos of the real thing, in more than one colour and in every view, before it is shown. After two rounds of small mends without success: begin again from new photos.
+- **Look in which folder a check ran** (1 Jan). A full test run was of another version than the one to be released; only a test that version does not have gave it away. A check says itself which commit and which folder it ran in, and is told the folder each time.
+- **Follow a red test to its end** (1 Jan). A burnt pipe cleaner was drawn unburnt after two pieces of work were joined; the test had said so an hour before, and it was left for later and forgotten.
 - **Right numbers, wrong picture** (1 Jan, our own eye). Crumpled paper matched the real sheet in crossings, face size and tone, and looked like a low-poly model. The photo judges, the numbers only say where to look. And "different" is not "better": then the old one stays.
 
 ### 5.3 From a note to a fix

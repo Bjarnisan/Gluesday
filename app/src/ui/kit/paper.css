@@ -23,14 +23,14 @@
 }
 
 /* ------------------------------------------------------------------ the paper layer */
-:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn, .pk-ticket, .pk-cutout-strip) {
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-print, .pk-psel-btn, .pk-ticket, .pk-cutout-strip) {
   --pk-edge: color-mix(in srgb, var(--chip-paper) var(--pk-edge-mix), var(--pk-edge-tone));
   /* the state of the paper: its height over the sheet below, and how much of its thickness shows */
   --pk-z: 1.5px;
   --pk-ply: 1;
   --pk-t: var(--pk-hover-out);
 }
-:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn, .pk-cutout-strip)::before {
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-print, .pk-psel-btn, .pk-cutout-strip)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -59,23 +59,24 @@
 }
 
 /* hover lifts the paper (the shadow grows), pressing puts it flat on the sheet */
-:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn):hover:not(:disabled, [aria-disabled='true']) {
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-print, .pk-psel-btn):hover:not(:disabled, [aria-disabled='true']) {
   --pk-z: 4.5px;
   --pk-t: var(--pk-hover-in);
 }
 /* selected: another paper, glued on flat, with a tick */
-:is(.pk-btn, .pk-iconbtn, .pk-chip).is-active {
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-print).is-active {
   --pk-z: 0.5px;
 }
-:is(.pk-btn, .pk-iconbtn, .pk-chip).is-active:hover:not(:disabled) {
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-print).is-active:hover:not(:disabled) {
   --pk-z: 1.5px;
 }
-:is(.pk-btn, .pk-iconbtn, .pk-psel-btn):disabled {
+:is(.pk-btn, .pk-iconbtn, .pk-print, .pk-psel-btn):disabled {
   --pk-z: 0px;
   --pk-ply: 0.5;
 }
 
 /* the tick of a selected paper, drawn in its ink */
+.pk-print.is-active::after,
 :is(.pk-btn, .pk-iconbtn, .pk-chip).is-active::after {
   content: '';
   position: absolute;
@@ -101,7 +102,7 @@
 }
 
 /* pressed flat. Last and heaviest of the states, so it wins over hover and selected */
-:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn):active:active:active:not(:disabled, [aria-disabled='true']) {
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-print, .pk-psel-btn):active:active:active:not(:disabled, [aria-disabled='true']) {
   --pk-z: 0px;
   --pk-ply: 0.3;
   --pk-t: var(--pk-press-in);
@@ -109,7 +110,7 @@
 
 /* ------------------------------------------------------------------ focus: stitches in the focus colour on a ring of plain paper,
    so the ring reads on any sheet, board or desk */
-:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn, .pk-switch):focus-visible {
+:is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-print, .pk-psel-btn, .pk-switch):focus-visible {
   outline: 2px dashed var(--ui-focus);
   outline-offset: 2px;
   box-shadow: 0 0 0 5px var(--pk-halo);
@@ -207,6 +208,34 @@
   box-shadow: inset 0 0 0 2px #fffdf7, inset 0 0 0 3.5px rgba(0, 0, 0, 0.55);
 }
 
+/* a paint sample that is on or off (SwatchButton) shows which by a ring in the print */
+.pk-color-btn[aria-pressed='true'] {
+  --pk-z: 0.5px;
+}
+.pk-color-btn[aria-pressed='true']::after {
+  box-shadow: inset 0 0 0 2px #1f1710, inset 0 0 0 4px #fffdf7;
+}
+/* a photo print you can press: white photo paper, its picture and its words on it */
+.pk-print {
+  --chip-paper: #fbfaf6;
+}
+.pk-print.is-active {
+  --chip-paper: var(--ui-accent);
+}
+/* (the tick stands on the paper under the picture, not on the picture) */
+.pk-print.is-active::after {
+  top: auto;
+  bottom: 4px;
+  right: 3px;
+}
+/* a picture that lies on a paper of its own already */
+.pk-print-bare::before {
+  content: none;
+}
+.pk-print-bare:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px var(--ui-accent);
+}
+
 /* ------------------------------------------------------------------ fields: a slip of notepad paper you write on. An <input> has no
    ::before, so the paper is the field itself: it never moves, only its edge and shadow are drawn */
 .pk-input {
@@ -264,6 +293,11 @@
   box-shadow: 0.7px 1.2px 0 var(--pk-edge), 0.7px 2px 1px rgb(var(--pk-cast) / 0.36);
 }
 
+/* how far something has come (ProgressStrip): the same two strips, without a knob */
+.pk-progress > .pk-range-fill {
+  transition: width 0.4s linear;
+}
+
 /* ------------------------------------------------------------------ small parts: a tiny filter follows their odd shapes (8 to 20 px, never a
    control's box): the tick box, the switch tab */
 .pk-toggle-paper {
@@ -282,7 +316,7 @@
 
 /* ------------------------------------------------------------------ Less motion: papers change state at once */
 @media (prefers-reduced-motion: reduce) {
-  :is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-psel-btn, .pk-ticket)::before,
+  :is(.pk-btn, .pk-iconbtn, .pk-chip, .pk-tab, .pk-dialog-close, .pk-color-btn, .pk-color-cell, .pk-print, .pk-psel-btn, .pk-ticket)::before,
   .pk-btn-tape::after,
   .pk-color-btn::after,
   .pk-input {

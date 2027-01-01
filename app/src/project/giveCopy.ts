@@ -3,7 +3,7 @@
  *
  * There are two card files, and they are different on purpose:
  *
- *   the owner's own saved card (project/io.ts)   everything: every picture in Assets, the mood board, the undo history,
+ *   the owner's own saved card (project/io.ts)   everything: every picture in Assets, the undo history,
  *                                                the scraps on the desk, pieces that fell off, what the quick card was made from
  *   a copy to give to somebody (this file)       the card as it looks now and what it needs to be worked on, nothing else
  *
@@ -19,7 +19,7 @@
  *
  * Left behind:
  *   - the undo history (history.json) and the pictures only it uses
- *   - pictures in Assets that nothing on the card uses, and the mood board
+ *   - pictures in Assets that nothing on the card uses, also those kept from the reference library
  *   - the desk around the card: scraps, thrown-away pieces, tape ends
  *   - pieces that fell off a crumpled card (crease.fell)
  *   - where loose pieces sat before they were moved (dryFitMoves)
@@ -72,7 +72,7 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
   crease: 'carry', // without the pieces that fell off (CREASE_CARRIED)
   editMode: 'carry',
   assets: 'carry', // only the ones the card uses, and only what ASSET_CARRIED lists of each
-  referenceAssetIds: 'carry', // as an empty list: the mood board stays behind
+  referenceAssetIds: 'carry', // as an empty list: what was kept to look at stays behind
   sewnBack: 'leave',
   dryFitMoves: 'leave',
   desk: 'leave',
@@ -94,6 +94,7 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
   foiledAs: 'carry',
   leggedAs: 'carry',
   creasedAs: 'carry',
+  snippedAs: 'carry',
   woodAs: 'carry',
   backedAs: 'carry',
   sheenAs: 'carry',
@@ -501,8 +502,6 @@ export interface GiveSummary {
   pictures: number;
   /** Pictures in Assets that the card does not use. */
   unused: number;
-  /** Pictures on the mood board. */
-  references: number;
   /** Undo and redo steps. */
   steps: number;
   /** Things on the desk and pieces that fell off. */
@@ -513,17 +512,15 @@ export interface GiveSummary {
   taken: GiveOptions;
 }
 
-const isPicture = (m: AssetMeta | undefined): boolean => !!m && (m.kind === 'source' || m.kind === 'generated');
+const isPicture = (m: AssetMeta | undefined): boolean => !!m && (m.kind === 'source' || m.kind === 'generated' || m.kind === 'reference');
 
 /** What the copy holds and what stays behind, counted. */
 export function giveSummary(project: Project, steps: number, opts: GiveOptions = {}): GiveSummary {
   const { assetIds, unseen } = giveDoc(project, opts);
   const going = new Set(assetIds);
-  const refs = new Set(project.referenceAssetIds);
   return {
     pictures: assetIds.filter((id) => isPicture(project.assets[id])).length,
-    unused: Object.values(project.assets).filter((m) => isPicture(m) && !going.has(m.id) && !refs.has(m.id)).length,
-    references: project.referenceAssetIds.filter((id) => !going.has(id)).length,
+    unused: Object.values(project.assets).filter((m) => isPicture(m) && !going.has(m.id)).length,
     steps,
     scraps: (project.desk?.events?.length ?? 0) + (project.crease?.fell?.length ?? 0),
     unseen,
@@ -560,7 +557,6 @@ export function giveLine(s: GiveSummary): { inside: string; left: string } {
   if (u.sounds && !t.sounds) out.push(`${many(u.sounds, 'sound', 'sounds')} of your pet that the card does not use`);
   if (s.steps) out.push(`your ${many(s.steps, 'undo step', 'undo steps')}`);
   if (s.unused) out.push(many(s.unused, 'picture that is not on the card', 'pictures that are not on the card'));
-  if (s.references) out.push(`the mood board (${many(s.references, 'picture', 'pictures')})`);
   if (s.scraps) out.push('the scraps on your desk');
   out.push('the names of your photo files');
   return { inside: `In the file: ${andList(inside)}.`, left: `Left out: ${andList(out)}.` };

@@ -52,6 +52,8 @@ beforeEach(() => {
 describe('About (R22-R24)', () => {
   it('two Alt rows that read differently; no "kid", no "Generate asset"', () => {
     const html = renderToStaticMarkup(<AboutDialog />);
+    // (the licence asks for it: whose it is, which licence, no warranty, where the source is)
+    for (const said of ['Copyright', 'GNU Affero General Public License, version 3', 'without any warranty', 'github.com/Bjarnisan/Gluesday']) expect(html).toContain(said);
     expect(html).toContain('Hold Alt, then drag');
     expect(html).toContain('Press Alt during a drag');
     expect(html).toContain('No snapping to the card edges, centre or other pieces');

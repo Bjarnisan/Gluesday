@@ -7,7 +7,10 @@ import type { RtMaterial, RtMesh } from '../../raytrace/scene';
 import { tapeDown } from '../../raytrace/shape/pokedTape';
 import { COARSE, holeForm, liftMm, type HoleForm } from '../form';
 import { outlineOf } from '../lightForm';
+import { pokeThrough } from '../make';
 import { gleamOf, tapeForm, tapeShape } from '../tapeForm';
+import { olderLook, toNewestLook } from '../../project/newestLook';
+import { packProject, unpackProject } from '../../project/zip';
 
 const KINDS: TapeKind[] = ['masking', 'washi', 'clear', 'electrical', 'duct'], TOOLS: [PokeTool, number][] = [['pin', 0.9], ['awl', 2.2], ['pencil', 4.5], ['punch', 6]];
 const poke = (t: PokeTool, d: number, n: number, s = 0.5): Poke => ({ x: 0, y: 0, d, t, s, n, f: 2 });
@@ -64,6 +67,55 @@ describe('the form of tape round a hole', () => {
     expect(r()).toBe(off);
   });
 
+  it('lies on the strip under it, tears by itself and is not bent down twice; a hole made before keeps its shape', () => {
+    const p = createProject(), low = createTapeLayer(p, 0, 0), high = createTapeLayer(p, 0, 0), q = poke('awl', 2.2, 31);
+    p.layers = [low, high];
+    p.pokes = { v: 1, list: [q] };
+    for (const [a, b] of [['masking', 'masking'], ['duct', 'washi'], ['washi', 'electrical'], ['clear', 'duct']] as [TapeKind, TapeKind][]) {
+      low.tape = a; high.tape = b;
+      const under: Poke = { ...q, onTape: 1 }, top: Poke = { ...q, onTape: 1 };
+      low.pokes = { v: 1, list: [under] }; high.pokes = { v: 1, list: [top] };
+      const f = tapeShape(p, high, top).form, g = tapeShape(p, low, under).form, name = `${b} on ${a}`;
+      expect([f.on, g.on], name).toEqual([1, 0]);
+      let own = 0;
+      for (let t = 0; t < 6.2; t += 0.2) for (let r = g.rimAt(t)[1] + 0.02; r < f.reach - 0.01; r += 0.1) {
+        const x = r * Math.cos(t), y = r * Math.sin(t), d = f.dent(x, y) - g.dent(x, y);
+        // (never lower than the strip it lies on, and higher by its own small creases only)
+        expect(d, name).toBeGreaterThanOrEqual(-1e-6);
+        expect(d, name).toBeLessThan(0.2);
+        own = Math.max(own, d);
+      }
+      expect(own, name).toBeGreaterThan(0.005);
+      // as it was: the shape over the sheet below both, whatever lies between
+      const old: Poke = { ...q }, alone: Poke = { ...q };
+      high.pokes = { v: 1, list: [old] };
+      const was = tapeShape(p, high, old).form.front.pos;
+      p.layers = [high];
+      expect(tapeShape(p, high, alone).form.front.pos).toEqual(was);
+      p.layers = [low, high];
+      // the strip under it is hidden: then it lies on the paper
+      low.visible = false;
+      expect(tapeShape(p, high, { ...q, onTape: 1 }).form.front.pos).toEqual(was);
+      low.visible = true;
+    }
+  });
+
+  it('a new hole through two strips is marked in both, and the mark is saved', () => {
+    const p = createProject(), strips = [createTapeLayer(p, 0, 0), createTapeLayer(p, 0, 0)], r = 50, ring: [number, number][] = [[-r, -r], [r, -r], [r, r], [-r, r]];
+    p.layers = strips;
+    const { project } = pokeThrough(p, [poke('awl', 2.2, 31)], strips.map((l) => ({ id: l.id, rings: [ring], at: (x: number, y: number) => [x, y] as const })), [ring]);
+    expect(project.layers.map((l) => l.pokes?.list[0].onTape)).toEqual([1, 1]);
+    expect(project.pokes?.list[0]).not.toHaveProperty('onTape');
+    const back = unpackProject(packProject(project, [])).project;
+    expect(back.layers.map((l) => l.pokes?.list[0].onTape)).toEqual([1, 1]);
+    // (older ones after "Update the card", which says so only where a strip lies on a strip)
+    const old = structuredClone(project);
+    for (const l of old.layers) delete l.pokes!.list[0].onTape;
+    expect(olderLook(old).items.map((i) => i.id)).toContain('tapeHoles');
+    expect(toNewestLook(old).layers.map((l) => l.pokes?.list[0].onTape)).toEqual([1, 1]);
+    expect(olderLook({ ...old, layers: old.layers.slice(1) }).items.map((i) => i.id)).not.toContain('tapeHoles');
+  });
+
   it('only plastic catches a line of light on its lip', () => {
     const s = { w: 4, h: 4, sdf: new Float32Array(16).fill(0.4), open: new Float32Array(16) };
     expect(gleamOf(s, 'masking', 10, 2, 2, [-1, 0])).toBeNull();
@@ -112,5 +164,22 @@ describe('tape in a photo', () => {
     // its torn side is there, and the sheet itself is left alone
     expect(meshes.length).toBe(4);
     expect(meshes[0].positions).toEqual(net('card', 0, dent, 1).positions);
+  });
+
+  it('a strip of paper tape on one of plastic goes down on that one, and the lower never comes through it', () => {
+    const q = poke('awl', 2, 5), g = tapeForm(q, 'clear', sheet(q)), f = tapeForm(q, 'masking', g, 1), apart = (form: typeof f): number => {
+      // (what is not seen in a dent of the paper alone: the lower strip spans it, as film that is pulled tight does)
+      const deep = (x: number, y: number): number => 0.6 - 0.45 * Math.exp(-(((Math.hypot(x, y) - 1.6) / 0.25) ** 2));
+      const before = [net('card', 0, flat), net('a', 1, () => 0.65), net('b', 1, () => 0.7)], meshes = [net('card', 0, deep, 1), net('a', 1, () => 0.65, 0.9), net('b', 1, () => 0.7, 0.9)];
+      const hole = { poke: q, x: 0, y: 0, m: [1, 0, 0, 1] as [number, number, number, number], grain: { angle: 0, strength: 0 }, fibreMm: 0.4, fuzz: 1, film: false };
+      // (given in the wrong order: which one lies on which is known from the scene)
+      for (const _ of tapeDown([{ id: 'b', holes: [{ ...hole, tape: { kind: 'masking', form, creaseAt: form.creaseAt } }] }, { id: 'a', holes: [{ ...hole, tape: { kind: 'clear', form: g, creaseAt: g.creaseAt } }] }], before, meshes, materials, () => false));
+      const at = (m: RtMesh, x: number, y: number): number => { let best = 1e9, z = 0; for (let k = 0; k < m.positions.length; k += 3) { const d = Math.hypot(m.positions[k] - x, m.positions[k + 1] - y); if (d < best) { best = d; z = m.positions[k + 2]; } } return z; };
+      let least = 1;
+      for (let a = 0; a < 6.2; a += 0.3) for (let r = 1.15; r < 3; r += 0.1) least = Math.min(least, at(meshes[2], r * Math.cos(a), r * Math.sin(a)) - at(meshes[1], r * Math.cos(a), r * Math.sin(a)));
+      return least;
+    };
+    expect(apart(f)).toBeGreaterThan(0.02);
+    expect(apart(tapeForm(q, 'masking', sheet(q)))).toBeLessThan(0.01); // (each by the paper alone, as before: they touch)
   });
 });

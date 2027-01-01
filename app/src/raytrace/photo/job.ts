@@ -279,9 +279,9 @@ async function sketchAll(p: Project): Promise<void> {
   }
 }
 
-/** `goesOn`: it is opened again for the same card. How its sheets settled is known then (shape/beside.ts), else that is let go with it. */
+/** `goesOn`: it is opened again for the same card. How its sheets settled is known then (shape/settled.ts), else that is let go with it. */
 function closeStudio(goesOn = false): void {
-  if (!goesOn && card) void import('../shape/beside').then((b) => b.forgetSettled(), () => undefined);
+  if (!goesOn && card) void import('../shape/settled').then((b) => b.forgetSettled(), () => undefined);
   redraw = null;
   work?.stop.abort();
   work = null;
