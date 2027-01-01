@@ -189,6 +189,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
   notes that come with each photo said so; without them the lamps would only have looked "a bit pale".
 - **What a phone does to a picture** (30 and 31 Dec, one phone, 34 pictures of one series and 51 sets of coloured paper; sure). Middle tones are lifted by 1.1 to 1.5 stops, colours stay as strong as they were (0.94 to 1.06), of the finest detail 0.6 to 0.7 is left. Without anything white in view it guesses the light wrong: colours are then not to be measured from the finished picture, only from the raw one.
 - **The same card in the same light, ours beside the real one, shows a wrong material at a glance** (31 Dec). Pictures of other cards in other light had hidden the same faults for days.
+- **The shade of a hand is a shade on the light there is, not another light** (1 Jan). Lamps that were turned or added to make room for it changed the whole photo. Taken off the finished light it covers 17 to 29 % of the card, keeps about three quarters of the light, and the rest of the photo stays within 1 %.
 
 ### 3.2 Colour
 
@@ -275,6 +276,7 @@ Millimetres in photos without a ruler are estimates. "Ours before" is what the c
 - **Paper that waves under wet paint** (27 Dec; our own eye, no real photo here): waves as real height, added to the sheet's own lift, read as paper, best seen aslant. The same waves as shading only, in the flat view, read as grey smudges: leave them out there.
 - **Nine sheets of coloured craft paper, measured** (31 Dec; one phone, one lamp; sure of the order, less of the last digit). The grain is fine, even and weak: 0.4 to 1.6 % at 1 mm, ours was 3 to 7 %. Pale flecks are short, straight and faint. Black is the exception: 3.8 %, and it shines, 0.05 seen from the side and 0.13 towards the lamp.
 - **How paper crumples goes by how thick it is** (the same sheets): thin gives a dense net of long sharp creases with flat places of 8 to 20 mm between them; thick gives few folds and flat places of 30 to 60 mm.
+- Thin crumpled paper is not a smooth sheet with creases on it (1 Jan, three tries): lines laid over the relief read as ruled. What one sees on a real one is the faces, each with its own tone, and the creases are only where two of them meet. Counting creases does not tell the two apart; look.
 
 ### 3.4 Edges
 
@@ -540,6 +542,7 @@ the relatives in the same round.
 - **A page that will not load may only be cold.** The first visit after starting a test server takes minutes on a busy computer and looks like a broken program. Warm it up, then test (31 Dec).
 - **A check that asks for time runs alone** (31 Dec): the start of the program and a drag went red beside other work and green by themselves. The other way round: a check started inside another job tested nothing and said nothing.
 - **The same cut in the same browser, whatever the chip** (31 Dec, measured): Edge on ARM cuts bit for bit as on an ordinary computer. The differences are between browsers and Node, not between computers.
+- **When two versions differ, compare the old one with itself first, and start everything anew each time** (1 Jan). A card "differed" in the new version in two runs of three. It differed from itself as well: a page seen through a hole is drawn in its own time, and the comparison did not wait for it.
 
 ### 5.3 From a note to a fix
 
