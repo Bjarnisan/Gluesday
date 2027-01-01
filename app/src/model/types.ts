@@ -1318,6 +1318,8 @@ export interface Project {
    * unevenly cut foot that would touch on too narrow a line is pressed down (ui/pages/card3d/legs.ts, raytrace/shape/standing.ts). Absent = as it stood.
    */
   leggedAs?: 1;
+  /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). Absent = as before. */
+  woodAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

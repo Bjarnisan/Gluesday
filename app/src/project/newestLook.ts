@@ -50,6 +50,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Project.leggedAs': true,
+  'Project.woodAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'CardShape.hole': true,
@@ -197,6 +198,7 @@ const SAY = {
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
+  wood: () => 'The wooden table in photos of the card has a more natural grain.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
   date: () => 'The date on the tape picture is sized to the picture.',
@@ -437,6 +439,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (w && (w.e !== N.WRITTEN_EDGE || w.flow !== N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE)) {
       Object.assign(w, { e: N.WRITTEN_EDGE, flow: N.WRITTEN_FLOW, bite: N.WRITTEN_BITE });
       note('pens', 'advent');
+    }
+    if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
+      d.woodAs = NEW_CARD_MARKS.woodAs;
+      if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note('wood', 'card');
     }
     if (d.crease && d.crease.lit !== N.CREASE_LIT) {
       d.crease.lit = N.CREASE_LIT;
