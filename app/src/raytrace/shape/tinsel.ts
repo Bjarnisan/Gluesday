@@ -2,6 +2,7 @@
  * A tinsel pipe cleaner in a final picture: the strips of craftbox/tinsel.ts as flat shapes, each a little mirror in its own
  * colour, and the two twisted wires. `body`: the deep strips. `hairs`: those that flash, nearly white. `burnt`: what fire left of either, black.
  */
+import { aside } from '../../craftbox/aside';
 import { wireStub } from '../../craftbox/pipe';
 import { REST, singedStrip, TWIST_MM, WIRE_OFF, WIRE_R, tinselStrips, type Local } from '../../craftbox/tinsel';
 import { rng } from '../../craftbox/canvas';
@@ -67,7 +68,7 @@ export function filmOn({ total, place, settle }: { total: number; place: FurWire
 }
 
 /** `lines` in mm on the card, `slop`: 1 - skill. The same every time for a seed. */
-export function tinselMeshes(lines: readonly YarnLine[], look: { sizeMm: number; seed: number }, slop: number, ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh; wire: RtMesh; burnt?: RtMesh } {
+export function tinselMeshes(lines: readonly YarnLine[], look: { sizeMm: number; seed: number; round?: true }, slop: number, ground: (x: number, y: number) => number, material: number): { body: RtMesh; hairs: RtMesh; wire: RtMesh; burnt?: RtMesh } {
   const R = look.sizeMm / 2, film = [buf(), buf()], wire = buf(), black = buf();
   for (const l of lines) {
     if (l.pts.length < 2) continue;
@@ -85,7 +86,7 @@ export function tinselMeshes(lines: readonly YarnLine[], look: { sizeMm: number;
       const t = Math.min(1, Math.max(0, (d - s[lo - 1]) / (s[lo] - s[lo - 1] || 1))), along = unit(add(ways[lo - 1], add(ways[lo], ways[lo - 1], -1), t)), side = unit(cross([0, 0, 1], along));
       return { from: add(at[lo - 1], add(at[lo], at[lo - 1], -1), t), along, side, up: cross(along, side) };
     };
-    filmOn({ total, place, settle: (p, _from, _d, least = 0.05) => { p[2] = Math.max(p[2], ground(p[0], p[1]) + least); return p; } }, look, slop, film, wire, char && { char: (d) => { let i = 1; while (i < at.length - 1 && s[i] < d) i++; return char[s[i] - d < d - s[i - 1] ? i : i - 1]; }, to: black });
+    filmOn({ total, place, settle: look.round ? (p, from, d, least = 0.05) => aside(p, from, d, ground, least) : (p, _from, _d, least = 0.05) => { p[2] = Math.max(p[2], ground(p[0], p[1]) + least); return p; } }, look, slop, film, wire, char && { char: (d) => { let i = 1; while (i < at.length - 1 && s[i] < d) i++; return char[s[i] - d < d - s[i - 1] ? i : i - 1]; }, to: black });
     for (const [end, before, k] of [[0, Math.min(at.length - 1, 8), 0], [at.length - 1, Math.max(0, at.length - 9), 1]] as const) {
       const stub = wireStub([at[end][0], at[end][1]], [at[before][0], at[before][1]], look.seed + k, slop);
       for (const phase of [0, Math.PI]) {

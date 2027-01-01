@@ -14,6 +14,8 @@
  *   first     from the key, the press or the move to the first picture of the card that shows it (of the list, for a name); the middle of those done by themselves
  *   stands    from there to the end: when the piece is cut as it will stay
  *   in a row  the longest time without a new picture of the piece while the hand goes on
+ *   behind    how late the page is behind the hand then: from a key or a move to the end of the picture that it is in (the field, the knob, the
+ *             outline on the card); the middle one, and the longest
  * --parts, --hot: what the stops were made of (one more round). The drawing itself, a graphics card's work, is left out: a picture counts from
  * when the card would be drawn. --build: the program as it is used (a minute for its making); --base: a dev server, where React is slower.
  */
@@ -67,6 +69,16 @@ await page.evaluate(async () => {
     return [window.__engine.builder.latest(T.id)?.version, l.visible, t.x, t.y, t.rotation, t.scale, t.aspect].join();
   };
   for (const type of ['keydown', 'pointerdown', 'pointermove', 'click']) window.addEventListener(type, (e) => { if (e.isTrusted && T.id && !T.input && (type !== 'pointermove' || e.buttons)) T.input = e.timeStamp; }, true);
+  // (after the picture an event is in; in a task that Chrome does not hold back while keys come)
+  const late = [];
+  let asked = false;
+  for (const type of ['keydown', 'pointermove']) window.addEventListener(type, (e) => {
+    if (!e.isTrusted || !T.row || (type === 'pointermove' && !e.buttons)) return;
+    late.push(e.timeStamp);
+    if (asked) return;
+    asked = true;
+    requestAnimationFrame(() => void scheduler.postTask(() => { asked = false; const now = performance.now(); T.behind.push(now - late[0]); late.length = 0; }, { priority: 'user-blocking' }));
+  }, true);
   const look = (at) => {
     if (T.id) {
       const now = shows();
@@ -80,7 +92,7 @@ await page.evaluate(async () => {
     requestAnimationFrame(() => look(performance.now()));
   };
   look(performance.now());
-  window.__watch = (id, name, row) => { T.id = id; T.name = !!name; T.input = T.first = T.longest = T.changed = 0; T.row = !!row; T.last = performance.now(); T.said = shows(); };
+  window.__watch = (id, name, row) => { T.id = id; T.name = !!name; T.input = T.first = T.longest = T.changed = 0; T.row = !!row; T.behind = []; T.last = performance.now(); T.said = shows(); };
   window.__stands = () => T.first > 0 && !window.__engine.getStatus().building && performance.now() - T.changed > 120;
 });
 if (opt('slow', '')) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: +opt('slow') });
@@ -140,7 +152,7 @@ for (const n of CARDS) {
       await pause(250);
       await still();
       const first = [], stands = [];
-      let gap = 0;
+      let gap = 0, behind = 0, most_ = 0;
       if (look) await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'toplevel', 'disabled-by-default-v8.cpu_profiler', 'v8', 'blink.user_timing'] });
       const stops = [];
       const count = async (act) => { await page.evaluate(() => window.__S.start()); await act(); stops.push(...(await page.evaluate(() => window.__S.stop().stops)).map(([, ms]) => ms)); };
@@ -156,14 +168,14 @@ for (const n of CARDS) {
         await page.evaluate(([id, name]) => window.__watch(id, name, true), [id, job.name]);
         await count(async () => {
           for (let k = 0; k < job.rows; k++) { const t = Date.now(); await job.row(k); await pause(Math.max(0, job.every - (Date.now() - t))); }
-          gap = await page.evaluate(() => Math.max(window.__T.longest, performance.now() - window.__T.last));
+          [gap, behind, most_] = await page.evaluate(() => { const b = window.__T.behind.sort((a, b) => a - b); return [Math.max(window.__T.longest, performance.now() - window.__T.last), b[b.length >> 1] ?? 0, b.at(-1) ?? 0]; });
           await job.done?.();
           await pause(300);
           await still();
         });
       } else await job.done?.();
       if (look) made[name] = madeOf(await browser.stopTracing());
-      else seen[name].push({ longest: Math.max(0, ...stops), count: stops.filter((ms) => ms > 50).length, long: stops.reduce((a, ms) => a + (ms > 50 ? ms : 0), 0), sum: stops.reduce((a, ms) => a + (ms >= COUNTS_FROM ? ms : 0), 0), first: mid(first), stands: mid(stands), gap });
+      else seen[name].push({ longest: Math.max(0, ...stops), count: stops.filter((ms) => ms > 50).length, long: stops.reduce((a, ms) => a + (ms > 50 ? ms : 0), 0), sum: stops.reduce((a, ms) => a + (ms >= COUNTS_FROM ? ms : 0), 0), first: mid(first), stands: mid(stands), gap, behind, most: most_ });
       await page.evaluate(() => void (window.__T.id = null));
       await page.keyboard.press('Escape');
       await page.evaluate((steps) => { const s = window.__store; while (s.getState().past.length > steps) s.getState().undo(); }, steps);
@@ -171,11 +183,11 @@ for (const n of CARDS) {
       await still();
     }
   console.log(`\n${n} pieces${REPS > 1 ? `, the middle of ${REPS} rounds` : ''}, ms`);
-  console.log(`${'what'.padEnd(26)}${['longest', 'over 50', 'sum', 'first', 'stands', 'in a row'].map((h) => h.padStart(11)).join('')}`);
+  console.log(`${'what'.padEnd(26)}${['longest', 'over 50', 'sum', 'first', 'stands', 'in a row', 'behind'].map((h) => h.padStart(11)).join('')}`);
   for (const [name] of JOBS) {
-    const t = Object.fromEntries(['longest', 'count', 'long', 'sum', 'first', 'stands', 'gap'].map((k) => [k, Math.round(mid(seen[name].map((c) => c[k])))]));
+    const t = Object.fromEntries(['longest', 'count', 'long', 'sum', 'first', 'stands', 'gap', 'behind', 'most'].map((k) => [k, Math.round(mid(seen[name].map((c) => c[k])))]));
     out.push({ pieces: n, name, ...t });
-    console.log(name.padEnd(26) + [t.longest, t.count ? `${t.count}: ${t.long}` : '-', t.sum, t.first, t.stands, t.gap || '-'].map((v) => String(v).padStart(11)).join(''));
+    console.log(name.padEnd(26) + [t.longest, t.count ? `${t.count}: ${t.long}` : '-', t.sum, t.first, t.stands, t.gap || '-', t.behind ? `${t.behind} ${t.most}` : '-'].map((v) => String(v).padStart(11)).join(''));
     if (!made[name]) continue;
     for (const [k, ms] of most(made[name].parts, 9)) console.log(`${''.padEnd(26)}${String(Math.round(made[name].one.parts.get(k) ?? 0)).padStart(11)}${''.padStart(11)}${String(Math.round(ms)).padStart(11)}   ${k}`);
     if (has('hot')) for (const [k, ms] of most(made[name].hot, 60)) console.log(`${''.padEnd(26)}${String(Math.round(made[name].one.hot.get(k) ?? 0)).padStart(11)}${''.padStart(11)}${String(Math.round(ms)).padStart(11)}      ${k}`);

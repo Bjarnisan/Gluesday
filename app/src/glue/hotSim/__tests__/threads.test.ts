@@ -15,6 +15,8 @@ const STROKES: GlueStroke[] = [
   { points: [[100, 100]], widthMm: 4 },
 ];
 
+const COARSE: GlueStroke[] = STROKES.map((s) => ({ ...s, points: s.points.map(([x, y]): [number, number] => [x / 5, y / 5]) }));
+
 /** Distance (mm, + inside) from the map's outline of the glue, at a point in source px; between the cells. */
 function outline(m: HotMap, x: number, y: number): number {
   const u = (x - m.x0) / m.cell - 0.5, v = (y - m.y0) / m.cell - 0.5;
@@ -48,8 +50,8 @@ describe('hot glue from the glue gun study: threads and tips', () => {
           expect(thick, `skill ${skill} seed ${seed}: a thread starts where no glue is seen (${thick.toFixed(2)} mm)`).toBeGreaterThan(0.18);
           n++;
         }
-        // and they are today's threads: as many, as long
-        const today = buildHotLayerMap(STROKES, PPM, seed, skill)!;
+        // and they are today's threads: as many, as long. (They are drawn in mm, whatever the resolution: today's picture, which is not looked at, is a coarse one)
+        const today = buildHotLayerMap(COARSE, PPM / 5, seed, skill)!;
         expect(m.hairs.length).toBe(today.hairs.length);
         m.hairs.forEach((h, k) => expect(h.pts.length).toBe(today.hairs[k].pts.length));
       }

@@ -38,7 +38,7 @@ describe('the front of a card that opens', () => {
       for (const kind of CARD_SHAPE_KINDS) for (const fold of FOLDS) for (const edge of ['clean', 'scissors', 'torn'] as const) {
         const p = card(kind, fold, 0.5, edge, size ? [...size] : undefined), o = cardOutline(p)!, mm = o.pxPerMm, { widthPx: W, heightPx: H } = p.canvas, b = bounds([o.rings[0]]), name = `${kind} ${fold} ${edge} ${W}x${H}`;
         expect(held(o.rings[0], fold, mm), name).toBeGreaterThan(12);
-        for (const r of o.rings) for (const [x, y] of r) expect(x >= -1e-6 && y >= -1e-6 && x <= W + 1e-6 && y <= H + 1e-6, `${name}: ${x}, ${y}`).toBe(true);
+        for (const r of o.rings) for (const [x, y] of r) if (!(x >= -1e-6 && y >= -1e-6 && x <= W + 1e-6 && y <= H + 1e-6)) expect.fail(`${name}: ${x}, ${y}`);
         // what goes over the fold is not missed much: across, it is nearly as large as on a card that does not open
         const a = bounds([outlineAlone(p)]);
         expect((fold === 'side' ? b.maxX / (a.maxX - a.minX) : b.maxY / (a.maxY - a.minY)), name).toBeGreaterThan(0.68);

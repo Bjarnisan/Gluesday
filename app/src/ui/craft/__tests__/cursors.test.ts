@@ -3,6 +3,7 @@
  * the budget; and that nobody else in the app sets a pointer of their own.
  */
 import { describe, expect, it } from 'vitest';
+import { counted } from '../../../util/__tests__/workOf';
 import { SKILL_LADDER } from '../../../model/skill';
 import { UI_THEMES } from '../../theme/themes';
 import { walkSrc } from '../../level/__tests__/nodeFs';
@@ -46,14 +47,13 @@ describe('every pointer kind at every level, theme and size (SKL-62, SKL-66)', (
     expect(CURSOR_PX).toEqual({ normal: 32, large: 48, xlarge: 64 });
     for (const px of Object.values(CURSOR_PX)) expect(px * 2).toBeLessThanOrEqual(128);
   });
-  it('a whole set is built within 8 ms', () => {
-    cursorSet(0.9, theme, 'large'); // warm up
-    const times = [0.05, 0.1, 0.15, 0.2, 0.3].map((s) => {
-      const t0 = performance.now();
-      cursorSet(s, theme, 'large');
-      return performance.now() - t0;
+  it('a whole set is built within 8 ms', async () => {
+    // (rounds of its loops and calls, whatever else the computer does: util/__tests__/workOf.ts; 7,400 when written, in under 2 ms)
+    const work = await counted(() => import('../cursors'), (m, workOf) => {
+      m.cursorSet(0.9, theme, 'large');
+      return [0.05, 0.1, 0.15, 0.2, 0.3].map((s) => workOf(() => m.cursorSet(s, theme, 'large')));
     });
-    expect(Math.min(...times)).toBeLessThanOrEqual(8);
+    expect(Math.max(...work)).toBeLessThan(15000);
   });
 });
 

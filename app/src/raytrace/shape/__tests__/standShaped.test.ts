@@ -2,7 +2,7 @@
  * Does a standing card stand? Paper does not balance: the weight of the two pages must lie well inside what they touch the table with,
  * in a photo (stand) and in 3D paper (the book's own pose, lifted to the table).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { foldCard, PAGE_IDS, pageProject, type FoldKind, type PageId } from '../../../model/pages';
 import { createProject } from '../../../model/factory';
 import type { CardShape } from '../../../model/cardShapes';
@@ -10,6 +10,17 @@ import type { Scene3D } from '../../../three/scene3d';
 import { leafPanel, placedPages, putDown, type Map3, type V3 } from '../../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, reachOf } from '../../../ui/pages/card3d/folded';
 import { stand, type FoldedCard, type Pages } from '../standing';
+
+// The same outlines come again and again here, folded another way: each is cut once, and how far every spot lies from it is worked out once.
+vi.mock('../../../cut/index', async (orig) => {
+  const real = await orig<typeof import('../../../cut/index')>(), { keptAnswers } = await import('../../../util/__tests__/keptAnswers');
+  return { ...real, cutPiece: keptAnswers(real.cutPiece) };
+});
+vi.mock('../../../geometry/edt', async (orig) => {
+  const real = await orig<typeof import('../../../geometry/edt')>(), { keptAnswers } = await import('../../../util/__tests__/keptAnswers'), { finish } = await import('../../../util/steps');
+  const known = keptAnswers((...a: Parameters<typeof real.sdfFromCoverageSteps>) => finish(real.sdfFromCoverageSteps(...a)), 30);
+  return { ...real, *sdfFromCoverageSteps(...a: Parameters<typeof real.sdfFromCoverageSteps>) { return known(...a); } };
+});
 
 function folded(fold: FoldKind, shape: CardShape | null, id = 'stands', old = false) {
   const made = createProject({ styleId: 'cutglue' });

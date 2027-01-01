@@ -217,7 +217,7 @@ describe('burnt paper tape as every view shows it', () => {
         expect(endsOnItsLine(rl), name).toBe(true);
         const { mesh } = scene.sheets.find((q) => q.layerId === rl.layer.id)!, P = mesh.position;
         let there = 0;
-        for (const k of mesh.index) { const d = ownEdgeAt(rl.ownEdge!, P[3 * k] * mm, -P[3 * k + 1] * mm); expect(d, name).toBeGreaterThan(-0.5); if (d > 1) there++; }
+        for (const k of mesh.index) { const d = ownEdgeAt(rl.ownEdge!, P[3 * k] * mm, -P[3 * k + 1] * mm); if (!(d > -0.5)) expect(d, name).toBeGreaterThan(-0.5); if (d > 1) there++; }
         expect(there, name).toBeGreaterThan(10);
         // (and of what hung out over the edge nothing is on the right side of it)
         const inv = mat3Invert(rl.layerMatrix);

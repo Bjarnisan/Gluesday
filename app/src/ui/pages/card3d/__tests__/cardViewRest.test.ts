@@ -41,7 +41,7 @@ const { buildScene3D } = await import('../../../../three/scene3d');
 const { useStore } = await import('../../../../state/store');
 const { useRenderMode } = await import('../../../../state/renderMode');
 const { engine } = await import('../../../../engine/Engine');
-const { goToPage, holdEdge, leaveCardView, onCardMove, showCard, thetaNow, useCardView } = await import('../cardView');
+const { goToPage, holdEdge, leaveCardView, onCardMove, showCard, swung, thetaNow, useCardView } = await import('../cardView');
 const { nominalTarget, STANDS } = await import('../folded');
 
 /** The false clock and its frames. */
@@ -55,8 +55,13 @@ let drawn: { key: string; scene: Scene3D } | null = null;
 /** Until then nothing is drawn: the first picture can be long in coming. */
 let late = 0;
 let input: RenderInput, open: Scene3D, light: LightInfo;
+/** Pictures it was too busy for, one after the other. */
+let missed = 0;
 function draw(): void {
   if (!fake.asked || !fake.pose || now < late) return;
+  // (on its way nobody looks at the picture, and a busy engine misses some: it draws every fourth there, and every one from a little before the panel
+  // is where it goes)
+  if (looping() && drawn && swung() && ++missed % 4) return;
   fake.asked = false;
   const key = fake.pose.key;
   // (as ThreeRenderer.sceneFor: the same key, the picture it was)
