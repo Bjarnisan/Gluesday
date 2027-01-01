@@ -13,7 +13,6 @@ import { showBareCrashPage } from './ui/diag/CrashScreen';
 import { keepFrameLater } from './ui/startFrame';
 import { tellWhenDrawn } from './ai/drawn';
 import { engine } from './engine/Engine';
-import { startEarly } from './engine/early';
 import { useQuickEntry } from './quick/entry';
 import { loadLater } from './util/later';
 
@@ -32,11 +31,8 @@ const first = engine.onFrame(() => {
   void loadLater();
 });
 
-// (the drawing programs are made by other threads while React puts the page together: begun 0.15 s sooner than from the card view itself)
 const full = !!RayTest || useQuickEntry.getState().view === 'full';
-// (not where the frame of the last start is on the page: that is to be seen first, and the browser has kept the programs then)
-const kept = !!document.querySelector('[data-shell]');
-if (full && !RayTest && !kept) startEarly(true);
+// (the card view begins the drawing programs itself. Begun here, before React, the page of a new browser stood still behind them: NFR-199)
 
 const root = createRoot(document.getElementById('root')!, {
   // Backstop for an error no error boundary caught (the crash screen itself failed): marks the

@@ -7,7 +7,6 @@ vi.mock('../Engine', () => ({ engine: { attach: h.attach } }));
 import { useRenderMode } from '../../state/renderMode';
 import { startEarly, takeCanvas } from '../early';
 import { DEFAULT_RENDER_MODE } from '../renderModes';
-import { pageBuilt } from '../../render/pageBuilt';
 
 const made: { className: string }[] = [];
 beforeEach(() => {
@@ -37,20 +36,6 @@ describe('beginning behind the question', () => {
     expect(c).toBe(h.attach.mock.calls[0][0]);
     expect(c.className).toBe('viewport-canvas');
     expect(takeCanvas('viewport-canvas')).not.toBe(c);
-  });
-
-  it('before React puts the page together the programs are only handed over: nothing is asked about them until the card view has its canvas', () => {
-    startEarly(); // (behind the question: the page is there)
-    expect(pageBuilt()).toBe(true);
-    takeCanvas('');
-    startEarly(true);
-    expect(pageBuilt()).toBe(false);
-    takeCanvas('viewport-canvas');
-    expect(pageBuilt()).toBe(true);
-    // (no WebGL2, or another mode: nobody waits for anything)
-    h.attach.mockImplementation(() => { throw new Error('no WebGL2'); });
-    startEarly(true);
-    expect(pageBuilt()).toBe(true);
   });
 
   it('does not begin when the card will be drawn in another mode', () => {

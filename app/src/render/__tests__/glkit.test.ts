@@ -4,7 +4,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GLKit } from '../glkit';
-import { pageBuilding } from '../pageBuilt';
 import { RENDER_PROGRAMS, cameraFor } from '../Renderer';
 import type { Project } from '../../model/types';
 
@@ -226,19 +225,6 @@ describe('GLKit', () => {
     f.finishAll();
     await vi.advanceTimersByTimeAsync(20);
     expect((await neu).fs).toBe('fsA2');
-  });
-
-  it('asks about no program before the page has its card view: the card would be drawn first, and the page wait for it', async () => {
-    const f = fakeGl(), kit = new GLKit(f.gl);
-    pageBuilding(true);
-    const a = kit.programAsync('a', 'vsA', 'fsA');
-    f.finishAll();
-    await vi.advanceTimersByTimeAsync(300);
-    expect([f.calls.includes('link'), kit.pendingCount]).toEqual([true, 1]); // (handed over, but not asked about)
-    pageBuilding(false);
-    await vi.advanceTimersByTimeAsync(40);
-    expect(kit.pendingCount).toBe(0);
-    await a;
   });
 
   it('asks about no program while the graphics process is still busy: the page would wait behind that work', async () => {
