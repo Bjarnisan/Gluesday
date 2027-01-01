@@ -62,11 +62,11 @@ describe('a pipe cleaner that lies on the card', () => {
   }, 60_000);
 
   it('another one and paper that come later lie on it', async () => {
-    const near = (x: number, y: number): boolean => Math.hypot(x - 45, y + 31) < 2, sheet = createShapeLayer(card(), 'rect', '#2f5d8a'), over = { ...sheet, id: 'p', width: 30 * MM, height: 30 * MM, transform: { ...sheet.transform, x: 45 * MM, y: 31 * MM } };
+    const near = (x: number, y: number): boolean => Math.hypot(x - 45, y + 31) < 2, sheet = createShapeLayer(card(), 'rect', '#2f5d8a'), over = { ...sheet, id: 'p', seed: 1000, width: 30 * MM, height: 30 * MM, transform: { ...sheet.transform, x: 45 * MM, y: 31 * MM } };
     const s = await shown([stem('a', 'pipe', across(31)), stem('b', 'pipe', down(45))]), fur = (id: string): Solid3D => s.solids.find((q) => q.id === `${id}#body-fur`)!;
     expect(heights(fur('b'), near)[1]).toBeGreaterThan(heights(fur('a'), near)[1] + 0.4 * SIZE);
     for (const yarn of ['pipe', 'tinsel'] as const) {
-      const q = await shown([stem('a', yarn, across(31)), over]), p = q.sheets.find((v) => v.id.startsWith('p'))!.mesh.position, hair = parts(q, 'a').find((v) => v.pom?.part === 'fur' || v.pom?.part === 'film')!;
+      const q = await shown([stem('a', yarn, across(31)), over]), p = q.sheets.find((v) => v.kind === 'paper' && v.id.startsWith('p'))!.mesh.position, hair = parts(q, 'a').find((v) => v.pom?.part === 'fur' || v.pom?.part === 'film')!;
       let top = -Infinity;
       for (let k = 0; k < p.length; k += 3) if (near(p[k], p[k + 1])) top = Math.max(top, p[k + 2]);
       expect(top, yarn).toBeGreaterThan(0.6 * SIZE);
