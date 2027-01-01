@@ -537,19 +537,28 @@ export function leafAt(place: Map3, x: number, y: number, z: number): number[] {
   return [right, down, up].flatMap((r, k) => [...r, [x, y, z][k] - (r[0] * p[0] + r[1] * p[1] + r[2] * p[2])]);
 }
 
+/**
+ * The axes of a page as a whole, once for a card as it stands: all that lies on it is worked out in them, and the tracer tells pages apart by which of these it is
+ * (tracer.ts), so that a strip of tape and the board under it must name the very same.
+ */
+const axesOf = new WeakMap<Stood, Partial<Pages<number[]>>>();
+function pageAxes(card: FoldedCard, at: Stood, page: PageId): number[] {
+  const { W, H, t, crumple } = card.book, had = axesOf.get(at) ?? {};
+  axesOf.set(at, had);
+  return (had[page] ??= leafAt(at.place[page], W / 2, H / 2, t + (crumple?.ground[page](W / 2, -H / 2) ?? 0)));
+}
 /** The bodies of a page (fromScene3d, lying flat; the ground, its first, is left out) where the page is now. */
 export function* bend(rt: RtScene, card: FoldedCard, at: Stood, page: PageId): Generator<void, void> {
-  const place = at.place[page], { book: b } = card, { W, H, t } = b;
+  const place = at.place[page], { book: b } = card;
   const over = at.over && ((m: RtMesh): Over | null => {
-    const mm = bendsAt(b, page, m.layerId ?? m.body);
-    if (!mm) return null;
-    const f = at.over!(page, mm), past = (x: number, y: number): boolean => beforeCrease(b, page, x, -y) < 0;
-    return { place: f, past, leaf: (x, y) => leafAt(f, x, y, t) };
+    // (the board itself is called that, and the dust on it)
+    const mm = m.layerId === 'card' ? 0 : bendsAt(b, page, m.layerId ?? m.body);
+    return mm ? { place: at.over!(page, mm), past: (x, y) => beforeCrease(b, page, x, -y) < 0, leaf: pageAxes(card, at, ACROSS[page]) } : null;
   });
-  yield* bendBy(rt, place, leafAt(place, W / 2, H / 2, t + (b.crumple?.ground[page](W / 2, -H / 2) ?? 0)), (x, y) => leafAt(place, x, y, t), over);
+  yield* bendBy(rt, place, pageAxes(card, at, page), (x, y) => leafAt(place, x, y, b.t), over);
 }
-/** A body that lies over the fold: where its points are, which of them are on the other leaf, and that leaf there. */
-interface Over { place: Map3; past(x: number, y: number): boolean; leaf(x: number, y: number): number[] }
+/** A body that lies over the fold: where its points are, which of them are on the other leaf, and the axes of that. */
+interface Over { place: Map3; past(x: number, y: number): boolean; leaf: number[] }
 
 /** Every body of a flat scene to where `place` has it. `own`: the leaf of its materials; `at`: of what stands stiff at a spot. */
 export function* bendBy(rt: RtScene, place: Map3, own: number[], at: (x: number, y: number) => number[], over?: (m: RtMesh) => Over | null): Generator<void, void> {
@@ -562,14 +571,11 @@ export function* bendBy(rt: RtScene, place: Map3, own: number[], at: (x: number,
     const { positions: P, normals: N } = m, across = P.length && rt.materials[m.material].matter !== 'wool' ? over?.(m) : null, to = across?.place ?? place;
     if (across) {
       const mine: number[] = [], far: number[] = [], I = m.indices;
-      let [x, y] = [0, 0];
       for (let i = 0; i < I.length; i += 3) {
-        const cx = (P[3 * I[i]] + P[3 * I[i + 1]] + P[3 * I[i + 2]]) / 3, cy = (P[3 * I[i] + 1] + P[3 * I[i + 1] + 1] + P[3 * I[i + 2] + 1]) / 3, past = across.past(cx, cy);
-        (past ? far : mine).push(I[i], I[i + 1], I[i + 2]);
-        if (past) x += cx, y += cy;
+        (across.past((P[3 * I[i]] + P[3 * I[i + 1]] + P[3 * I[i + 2]]) / 3, (P[3 * I[i] + 1] + P[3 * I[i + 1] + 1] + P[3 * I[i + 2] + 1]) / 3) ? far : mine).push(I[i], I[i + 1], I[i + 2]);
       }
       if (far.length) {
-        const n = far.length / 3, two: RtMesh = { ...m, indices: Uint32Array.from(far), material: rt.materials.push({ ...rt.materials[m.material], leaf: across.leaf(x / n, y / n) }) - 1 };
+        const two: RtMesh = { ...m, indices: Uint32Array.from(far), material: rt.materials.push({ ...rt.materials[m.material], leaf: across.leaf }) - 1 };
         m.indices = Uint32Array.from(mine);
         beyond.push([m, two]);
       }
