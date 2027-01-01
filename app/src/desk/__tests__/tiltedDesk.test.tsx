@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DeskScene } from '../types';
 
-const seen = vi.hoisted(() => ({ made: [] as string[], views: [] as (string | undefined)[], steps: 3 }));
-vi.mock('../../engine/Engine', () => { const view: { desk?: unknown } = {}; return { engine: { getView: () => view, setView: (v: { desk?: { version: string } }) => { Object.assign(view, v); seen.views.push(v.desk?.version); } } }; });
+const seen = vi.hoisted(() => ({ made: [] as string[], views: [] as (string | undefined)[], steps: 3, busy: false, told: [] as (() => void)[] }));
+vi.mock('../../engine/Engine', () => { const view: { desk?: unknown } = {}; return { engine: { builder: { isBusy: () => seen.busy, onStatus: (f: () => void) => (seen.told.push(f), () => void seen.told.splice(seen.told.indexOf(f), 1)) }, getView: () => view, setView: (v: { desk?: { version: string } }) => { Object.assign(view, v); seen.views.push(v.desk?.version); } } }; });
 vi.mock('../ui/deskTop', () => ({ deskTopSteps: function* (_v: string, scene: DeskScene) { const name = `${scene.scraps.length} scraps`; seen.made.push(name); for (let n = 0; n < seen.steps; n++) yield; return { version: name }; } }));
 vi.mock('../ui/DeskLayer', () => ({ deskViewOf: () => ({ light: { dir: [0, 0, 1] } }) }));
 vi.mock('../../papermill/ui/DeskPaper', () => ({ paint: () => undefined }));
@@ -22,7 +22,7 @@ const turns = async (n = 40): Promise<void> => { for (let i = 0; i < n; i++) awa
 let dom: ReturnType<typeof useFakeDom>, put: ((p: { tilted: boolean; scene: DeskScene }) => void) | null = null;
 function Held({ first }: { first: { tilted: boolean; scene: DeskScene } }) { const [p, set] = useState(first); put = set; return <Desk {...p} />; }
 const show = async (tilted: boolean, scene: DeskScene): Promise<void> => { if (put) await act(async () => put!({ tilted, scene })); else await dom.mount(<Held first={{ tilted, scene }} />); };
-beforeEach(() => { Object.assign(seen, { made: [], views: [], steps: 3 }); put = null; engine.setView({ desk: undefined }); seen.views.length = 0; dom = useFakeDom(); (document as unknown as { querySelector: unknown }).querySelector = () => null; });
+beforeEach(() => { Object.assign(seen, { made: [], views: [], steps: 3, busy: false, told: [] }); put = null; engine.setView({ desk: undefined }); seen.views.length = 0; dom = useFakeDom(); (document as unknown as { querySelector: unknown }).querySelector = () => null; });
 afterEach(async () => { await dom.done(); vi.restoreAllMocks(); });
 /** A clock by which nothing is done at once. */
 const slowly = (): void => { let t = 0; vi.spyOn(performance, 'now').mockImplementation(() => (t += 100)); };
@@ -60,4 +60,24 @@ it('made ready beside the straight view, it is there when the look begins; of an
   await show(true, table(5));
   await turns();
   expect(seen.views.at(-1)).toBe('5 scraps');
+});
+
+it('while pieces are still being made the table that is there stays; it is painted once, when the last has come', async () => {
+  slowly();
+  await show(true, table(1));
+  await turns();
+  seen.busy = true;
+  for (let n = 2; n <= 6; n++) { await show(true, table(n)); await turns(); seen.told.forEach((f) => f()); }
+  expect([seen.made, seen.views.at(-1)]).toEqual([['1 scraps'], '1 scraps']);
+  seen.busy = false;
+  await act(async () => [...seen.told].forEach((f) => f()));
+  await turns();
+  expect([seen.made, seen.views.at(-1), seen.told]).toEqual([['1 scraps', '6 scraps'], '6 scraps', []]);
+});
+
+it('a look that begins while pieces are being made does not wait for them', async () => {
+  seen.busy = true;
+  await show(true, table(3));
+  await turns();
+  expect(seen.views.at(-1)).toBe('3 scraps');
 });
