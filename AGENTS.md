@@ -55,7 +55,8 @@ The type check names every table that lacks a row. These are the places it does 
   exact list is in `ui/menus/__tests__/menuBarItems.test.tsx`.
 - **A setting of a piece:** `ui/panels/KindProps.tsx` or `ui/panels/LookSections.tsx`, with a level (`ui/level/Setting.tsx`).
 - **A control in the properties of a piece:** the panel stays when another piece is picked. What it edits is asked when it is used
-  (`ui/panels/who.ts`); a control with a state of its own begins anew by `ui/kit/anew.ts`. `ui/panels/__tests__/panelStays.test.tsx` asks.
+  (`ui/panels/who.ts`); what it SHOWS may be a picture old while a hand is at work in the panel (`ui/panels/panelPick.ts`), so read the
+  store where a value of before counts; a control with a state of its own begins anew by `ui/kit/anew.ts`. `ui/panels/__tests__/panelStays.test.tsx` asks.
 - **Something a row of the Layers list shows:** `ui/panels/listView.ts` (the rows ask the store nothing themselves; what it leaves out of
   `sameForRow` and the facts is not drawn when it changes). `ui/panels/__tests__/pageWork.test.tsx` holds how much is drawn. Rows far
   from sight are only their names and small pictures (`ui/panels/listWindow.ts`, `farThumbs.ts`, which counts on 53 px a row), and many new pieces come into the list one picture later than on the card

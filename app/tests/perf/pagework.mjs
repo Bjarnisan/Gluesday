@@ -129,6 +129,7 @@ const JOBS = [
     await (await slider('Skill', 'layers')).focus();
     await pause();
   }, async () => { for (let i = 0; i < 10; i++) { await key('ArrowRight'); await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok()))); } }],
+  ['ten keys in a word', async () => { await page.evaluate(() => window.__store.getState().select(['s138'])); await pause(600); await page.click('.rp-props textarea'); await key('Control+End'); await key('e'); await pause(1200); }, async () => { for (let i = 0; i < 10; i++) { await key('abcdehn'[i % 7]); await pause(100); } }],
   // (its row is whole only in and near sight: ui/panels/listWindow.ts)
   ['group folded', async () => { await page.evaluate(() => document.querySelector('.lp-tree [data-node-id="g1"]').scrollIntoView({ block: 'center' })); await page.waitForSelector('.lp-row[data-node-id="g1"] .lp-cell-caret button'); }, () => page.evaluate(() => document.querySelector('.lp-row[data-node-id="g1"] .lp-cell-caret button').click())],
   ['group unfolded', null, () => page.evaluate(() => document.querySelector('.lp-row[data-node-id="g1"] .lp-cell-caret button').click())],
