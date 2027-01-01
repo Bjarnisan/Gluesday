@@ -149,6 +149,8 @@ export interface EngineRenderer {
   gc(keep: Set<string>): void;
   /** Uploads the pieces of a layer that is not on the card yet, in steps (Engine.readyAhead). Absent: they upload when they are drawn. */
   piecesAhead?(built: BuiltLayer, pxPerMm: number): Generator<void, void>;
+  /** A layer was built (whole, not a quick look): what this view will have to work out for it can be begun beside the page. */
+  layerBuilt?(rl: Pick<RenderLayer, 'layer' | 'built' | 'layerMatrix'>, pxPerMm: number): void;
   prefetchCapturePrograms(ahead?: boolean): void;
   primeGlitter(): Promise<void>;
   lookAnimates?(input: RenderInput): boolean;

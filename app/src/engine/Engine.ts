@@ -46,7 +46,7 @@ import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getAssetBlob } from '../assets/assetStore';
-import { asBackSide } from '../model/pages';
+import { allLayers, asBackSide } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
@@ -348,6 +348,8 @@ export class Engine {
         );
       });
     this.builder.onBuilt((id, built) => {
+      const p = this.project, layer = !built.preview && p && this.renderer?.layerBuilt && allLayers(p).find((l) => l.id === id);
+      if (layer) this.renderer!.layerBuilt!({ layer, built, layerMatrix: layerMatrix(layer, built) }, p.canvas.dpi / 25.4);
       if (!this.burntAhead(id, built)) this.requestRender();
     });
     // (nothing more is being built: what 3D paper was kept from is shown)

@@ -10,6 +10,7 @@ import type { BurnMap } from '../model/burn';
 import type { CardOutline } from '../cut/cardOutline';
 import { beyondSteps, type Beyond } from '../render/burntShape';
 import { packMap, type PackedMap } from '../render/shadowMap';
+import { singePieceSteps, type ToSinge } from '../three/scene3d/singed';
 import { marksSteps, type MarksAsk, type MarksMade } from './result';
 
 export type FireAsk =
@@ -22,6 +23,8 @@ export type FireAsk =
   | { what: 'marks'; marks: MarksAsk }
   /** What fire that took the card's edge means beyond it (render/burntShape.ts). */
   | { what: 'beyond'; map: BurnMap; outline: CardOutline }
+  /** The brown along the rim of a piece that was cut out with a flame, in its picture for 3D paper (three/scene3d/singed.ts). */
+  | { what: 'singe'; piece: ToSinge }
   /** The map of the shadow of a piece that burnt (render/shadowMap.ts packMap): the workers make it with a piece that is only cut. */
   | { what: 'shadow'; fields: Float32Array; w: number; h: number; pad: number; bend: number };
 
@@ -33,6 +36,7 @@ export interface FireMade {
   marks: MarksMade;
   beyond: Beyond;
   shadow: PackedMap;
+  singe: Uint8ClampedArray;
 }
 
 /** The work itself. `own`: the arrays in `ask` are for this job alone (they were handed over), and may be written in. */
@@ -54,6 +58,8 @@ export function* fireSteps(ask: FireAsk, own = false): Generator<void, FireMade[
       return yield* marksSteps(ask.marks, own);
     case 'beyond':
       return yield* beyondSteps(ask.map, ask.outline);
+    case 'singe':
+      return yield* singePieceSteps(ask.piece);
     case 'shadow':
       return packMap(ask.fields, ask.w, ask.h, ask.pad, ask.bend);
   }

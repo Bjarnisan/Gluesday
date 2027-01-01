@@ -75,7 +75,7 @@ import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulat
 import type { Ask, Beside, Creases, Folds, Hole, Kept, Lies, PhotoShape, Tear } from './photo';
 import { Abreast, placeOf } from './abreast';
 import { cardEdgeTool } from '../../cut/cardOutline';
-import { singeSteps } from './singed';
+import { singePieceSteps, singeSteps, type ToSinge } from './singed';
 import { packRim, rimOf, unpackRim, type Rim } from './rim';
 import { cornerChance, knocked } from './corners';
 import { foldIn } from '../../raytrace/shape/creases';
@@ -2114,28 +2114,44 @@ function pixelsOf(image: ImageBitmap): ImageData {
 const singedPieces = new WeakMap<object, Picture>();
 /** The same by what it is and where it lies, as long as somebody has it: the page strip's small pictures are made from copies of the pieces on screen. */
 const singedAlike = new Map<string, WeakRef<Picture>>();
-function* singedAlbedo(piece: BuiltPiece, F: Frame, edge: (x: number, y: number) => number): Generator<void, Picture> {
+/** Made beside the page for a piece that is not in a scene yet (singeAsk), by the same name; each is taken once. */
+const singedAhead = new Map<string, Picture>();
+const SINGED_AHEAD = 48;
+const singeName = (piece: BuiltPiece, F: Frame): string => [piece.version, piece.width, piece.height, F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy].join('|');
+/** The outline of a piece on the sheet, mm, y up. */
+const ringsOn = (piece: BuiltPiece, F: Frame): Ring[] => piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
+  const u = (x - piece.x) * F.sx, v = -(y - piece.y) * F.sy;
+  return [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f] as [number, number];
+}));
+const toSinge = (piece: BuiltPiece, F: Frame): ToSinge => ({
+  data: piece.albedo.data, w: piece.width, h: piece.height, inside: Uint8Array.from({ length: piece.width * piece.height }, (_, k) => (piece.fields[4 * k] <= 0 ? 0 : 1)),
+  rings: ringsOn(piece, F), on: [F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy],
+});
+/** What 3D paper will have to paint for a piece that was just built, for a worker to do meanwhile; `came` takes it. Null: nothing. */
+export function singeAsk(piece: BuiltPiece, matrix: Mat3, pxPerMm: number): { ask: ToSinge; came(data: Uint8ClampedArray): void } | null {
+  if (piece.look.cut.tool !== 'burned' || !piece.look.cut.eaten) return null;
+  const F = frameOf(matrix, pxPerMm), name = singeName(piece, F), { albedo } = piece;
+  if (singedPieces.has(albedo) || singedAhead.has(name) || singedAlike.get(name)?.deref()) return null;
+  return {
+    ask: toSinge(piece, F),
+    came(data) {
+      singedAhead.set(name, { ...albedo, data } as Picture);
+      if (singedAhead.size > SINGED_AHEAD) singedAhead.delete(singedAhead.keys().next().value!);
+    },
+  };
+}
+function* singedAlbedo(piece: BuiltPiece, F: Frame): Generator<void, Picture> {
   let made = singedPieces.get(piece.albedo);
   if (!made) {
-    const name = [piece.version, piece.width, piece.height, F.a, F.b, F.c, F.d, F.e, F.f, F.sx, F.sy].join('|');
-    made = singedAlike.get(name)?.deref();
+    const name = singeName(piece, F);
+    made = singedAlike.get(name)?.deref() ?? singedAhead.get(name);
+    singedAhead.delete(name);
     if (!made) {
-      const { width: w, height: h } = piece, data = new Uint8ClampedArray(piece.albedo.data);
-      // (where a texel lies on the sheet, mm, y down)
-      const at = (i: number, j: number): [number, number] => {
-        const u = (i + 0.5) * F.sx, v = -(j + 0.5) * F.sy;
-        return [F.a * u + F.c * v + F.e, -(F.b * u + F.d * v + F.f)];
-      };
-      // (outside the piece nothing is seen; inside, the distance comes from the outline: the fields hold it only a few texels deep)
-      yield* singeSteps(data, w, h, (i, j) => {
-        if (piece.fields[4 * (j * w + i)] <= 0) return 0;
-        const [x, y] = at(i, j);
-        return edge(x, -y);
-      }, at);
-      made = { ...piece.albedo, data } as Picture;
-      for (const [k, ref] of singedAlike) if (!ref.deref()) singedAlike.delete(k);
-      singedAlike.set(name, new WeakRef(made));
+      const ask = toSinge(piece, F);
+      made = { ...piece.albedo, data: yield* singePieceSteps({ ...ask, data: new Uint8ClampedArray(ask.data) }) } as Picture;
     }
+    for (const [k, ref] of singedAlike) if (!ref.deref()) singedAlike.delete(k);
+    singedAlike.set(name, new WeakRef(made));
     singedPieces.set(piece.albedo, made);
   }
   return made;
@@ -2165,10 +2181,7 @@ function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: 
   // (cut foil: metal right through, and a bit folded over is bare metal. The back of the whole piece keeps to model/paperSides.ts, as on doors)
   const foil = spec.foil && { foil: spec.foil.bare ? 'back' as const : 'cut' as const, coreColor: spec.foil.bare ? BARE_FOIL : own || print === 'none' ? meanColor(piece) : face, ...(spec.foil.bare ? { faceColor: BARE_FOIL, backColor: BARE_FOIL, albedo: null, backUp: false } : {}) };
   // (cut out with a flame: its whole outline is the rim of a burn)
-  const burnt = look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(piece.rings.filter((r) => r.length > 2).map((r) => r.map(([x, y]) => {
-    const u = (x - piece.x) * F.sx, v = -(y - piece.y) * F.sy;
-    return [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f] as [number, number];
-  })))) : null;
+  const burnt = look.cut.tool === 'burned' && spec.kind === 'paper' ? byEdge(edgeFire(ringsOn(piece, F))) : null;
   const T = getPaperSurface(paper.id).sss.T;
   const made: SheetMaterial = {
     paper, thicknessMm: thick, faceColor: face,
@@ -2205,7 +2218,7 @@ function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: 
     made.charred = edge ? (x, y) => Math.min(hole(x, y), edge(x, y)) : hole;
   }
   // (3D paper draws no scorch of its own: it goes into the picture. A final picture lays it over: raytrace/shape/charred.ts)
-  if (paint && burnt && look.cut.eaten) made.albedo = yield* singedAlbedo(piece, F, burnt.burntEdge!);
+  if (paint && burnt && look.cut.eaten) made.albedo = yield* singedAlbedo(piece, F);
   return made;
 }
 

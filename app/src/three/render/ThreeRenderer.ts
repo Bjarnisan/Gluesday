@@ -30,7 +30,9 @@ import { resolveCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
 import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
-import { SceneBuilder, hexLinear, type Scene3D, type Sheet3D } from '../scene3d';
+import { askFire } from '../../burn/ask';
+import { getPiecePool } from '../../build/worker/pool';
+import { SceneBuilder, hexLinear, singeAsk, type Scene3D, type Sheet3D } from '../scene3d';
 import { followSteps } from '../scene3d/follow';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
@@ -571,6 +573,19 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   current(): boolean {
     return !this.anew;
   }
+  /**
+   * Pieces come one by one from the workers, and the scene is not built before the last is there. What is painted into each for this view is made meanwhile, by
+   * the workers too; the scene takes what is there and makes the rest itself.
+   */
+  layerBuilt({ built, layerMatrix }: Pick<RenderLayer, 'built' | 'layerMatrix'>, pxPerMm: number): void {
+    const pool = getPiecePool(), { signal } = this.leaving;
+    if (!pool) return;
+    for (const piece of built?.pieces ?? []) {
+      const q = singeAsk(piece, mat3Mul(layerMatrix, mat3Translate(piece.x, piece.y)), pxPerMm);
+      if (q) void askFire<'singe'>({ what: 'singe', piece: q.ask }, { signal, priority: 1, pool }).then(q.came, () => {});
+    }
+  }
+  private readonly leaving = new AbortController();
   /** The open page of a card that is going to stand open, built ahead (poseSoon): for the picture that asks for it. */
   private ahead: { key: unknown[]; /** the count of the slow shapes of hot glue in that key */ shapes: number; built: Scene3D } | null = null;
   private posing: StepJob<unknown> | null = null;
@@ -1711,6 +1726,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
 
   override dispose(): void {
     this.gone = true;
+    this.leaving.abort();
     this.building?.cancel();
     this.again?.job.cancel();
     this.posing?.cancel();
