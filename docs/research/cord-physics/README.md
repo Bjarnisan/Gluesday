@@ -26,5 +26,8 @@ What is less good
 - Under tape the change is small: a fifth broader.
 - A corner drawn sharp is no longer sharp, so a letter or a star drawn in thick wool gets rounder. Real wool does that too.
 - Moving a strip of tape over such a cord builds the cord anew.
-- In a photo one strand looks a little stretched where the cord climbs over itself (`photo-loop.png`, below).
-- In Standard the shade beside a crossing of a pale cord has a hard edge.
+- In a photo the strands still look longer where the cord climbs over itself: the twist is even along the climb now, but there the cord
+  turns its top to the camera.
+
+Second round, after the first was looked at: the grey box on the lower part of a crossing in Standard is a soft shade now, the twist in a
+photo goes by the way along the risen line, and two legs in a narrow valley lie side by side (the wool had swelled to a knob there).
