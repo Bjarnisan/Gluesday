@@ -40,7 +40,10 @@ describe('paper motion (tabs, dialogs, notes)', () => {
       expect(d.length).toBe(1);
       expect(d[0]).toBeLessThanOrEqual(250);
     }
-    expect(ai).toMatch(/@keyframes cm-note-in \{[\s\S]*?translateX\(-60%\)/);
+    // (the note's place is left and right, between the kept pieces and the paper notes: no transform the landing could lose)
+    const place = /\n\.cm-note \{([^}]*)\}/.exec(ai)![1];
+    expect(place).toMatch(/left: calc\(var\(--cm-left/);
+    expect(place).not.toMatch(/transform/);
   });
   it('dialogs, backdrops, tooltips and popovers already arrive like paper within 250 ms', () => {
     for (const n of ['pk-drop', 'pk-fade', 'pk-pop', 'pk-tip']) {

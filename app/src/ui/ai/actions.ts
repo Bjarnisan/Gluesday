@@ -18,3 +18,6 @@ export function openCuttingMat(opts: { assetId?: string; layerId?: string; maskA
 export function openGenerate(opts: { prompt?: string } = {}): void {
   useStore.getState().openDialog('generate', opts);
 }
+
+/** The paper a message about something that went wrong is written on. */
+export const ERROR_PAPER = '#fde2dc';

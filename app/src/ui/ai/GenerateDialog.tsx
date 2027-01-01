@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
-import { Button, ChoiceChips, Dialog, Panel, Slider, Spinner, TextArea, TextInput, Toggle } from '../kit';
+import { Button, ChoiceChips, Dialog, IconButton, Panel, PrintButton, ProgressStrip, Slider, Spinner, StickyNote, TextArea, TextInput, Toggle } from '../kit';
 import { AI_OFFLINE_MESSAGE, errorMessage, generate, isAbort, modelAvailable, type AiError, type GeneratedImage } from '../../ai/client';
 import { refreshAiStatus } from '../../ai/status';
 import { randomSeed } from '../../util/random';
@@ -15,7 +15,7 @@ import { QUICK_PICKS, STYLE_MODS, buildPrompt, nameFor, sizeFor, type Aspect, ty
 import { ideasFor } from './ideas';
 import { addGeneratedAsset, setCardBackground } from './assetActions';
 import { cropGeneratedToSubject } from './genCrop';
-import { openCuttingMat } from './actions';
+import { ERROR_PAPER, openCuttingMat } from './actions';
 import { MatBackdrop } from './mat/MatBackdrop';
 import { LevelScope } from '../level/LevelScope';
 import { MoreSettings } from '../level/MoreSettings';
@@ -304,14 +304,14 @@ export function GenerateDialog() {
             </Setting>
             <Setting level="simple">
             <div className="cm-label">Ideas</div>
-            <div className="gen-picks">
+            <div className="gen-picks" role="group" aria-label="Ideas">
               {ideas.map((p) => (
-                <button key={p.id} type="button" className={`gen-pick ${pickId === p.id ? 'is-active' : ''}`} onClick={() => choosePick(p)} title={p.subject}>
+                <Button key={p.id} size="sm" className="gen-pick" active={pickId === p.id} onClick={() => choosePick(p)} title={p.subject}>
                   <span className="gen-pick-emoji" aria-hidden>
                     {p.emoji}
                   </span>
                   {p.label}
-                </button>
+                </Button>
               ))}
             </div>
             </Setting>
@@ -319,7 +319,7 @@ export function GenerateDialog() {
           <Panel title="Style" tone="alt">
             <Setting level="simple">
             <div className="gen-styles">
-              <ChoiceChips value={styleId} onChange={setStyleId} columns={3} options={STYLE_MODS.map((s) => ({ value: s.id, label: s.label, hint: s.phrase || 'Just the subject' }))} />
+              <ChoiceChips ariaLabel="Style" value={styleId} onChange={setStyleId} columns={3} options={STYLE_MODS.map((s) => ({ value: s.id, label: s.label, hint: s.phrase || 'Just the subject' }))} />
             </div>
             </Setting>
           </Panel>
@@ -330,6 +330,7 @@ export function GenerateDialog() {
             <Setting level="more">
             <div className="cm-label">Shape</div>
             <ChoiceChips<Aspect>
+              ariaLabel="Shape"
               value={aspect}
               onChange={setAspect}
               columns={3}
@@ -381,6 +382,7 @@ export function GenerateDialog() {
               <div className="gen-quality">
                 <div className="cm-label">Quality</div>
                 <ChoiceChips<Quality>
+                  ariaLabel="Quality"
                   value={quality}
                   onChange={setQuality}
                   columns={2}
@@ -413,35 +415,33 @@ export function GenerateDialog() {
           {/* the small model on this computer's NPU (switched on for one computer only): what it is, said once */}
           {genOk && typeof genModel?.small === 'string' && <div className="cm-muted gen-small">{genModel.small}</div>}
           {!genOk && ai.state !== 'checking' && ai.state !== 'unknown' && (
-            <div className="gen-progress">
+            <StickyNote className="gen-progress" seed="gen-off">
               {ai.state === 'online' ? `Picture generation isn't available: ${genModel?.note ?? 'no generator model is installed in the AI helper.'}` : AI_OFFLINE_MESSAGE}
               <div className="cm-row" data-level-chrome="note">
                 <Button size="sm" icon="refresh" onClick={() => void refreshAiStatus()}>
                   Check again
                 </Button>
               </div>
-            </div>
+            </StickyNote>
           )}
           {busy && (
-            <div className="gen-progress" role="status">
+            <StickyNote className="gen-progress" seed="gen-busy">
               <Spinner label={`Making ${count > 1 ? `${count} pictures` : 'your picture'}… ${(elapsed / 1000).toFixed(1)} s`} />
               {firstLoad && <div className="cm-muted">First time: the AI helper is loading the picture model (can take a minute).</div>}
-              <div className="gen-bar">
-                <span style={{ width: `${pct}%` }} />
-              </div>
+              <ProgressStrip value={pct / 100} label="Making the picture" />
               <div className="cm-row" data-level-chrome="note">
                 <Button size="sm" variant="plain" onClick={cancel}>
                   Cancel
                 </Button>
               </div>
-            </div>
+            </StickyNote>
           )}
           {error && (
             <div className="cm-note is-error cm-note-inline" role="alert" data-level-chrome="note">
+              <StickyNote seed="gen-error" color={ERROR_PAPER}>
               <span>{error}</span>
-              <button type="button" className="cm-chip-x" onClick={() => setError(null)} aria-label="Dismiss">
-                ×
-              </button>
+              <IconButton icon="close" size="sm" variant="plain" label="Dismiss" onClick={() => setError(null)} />
+              </StickyNote>
             </div>
           )}
           {status && !error && <div className="cm-chip">{status}</div>}
@@ -481,24 +481,30 @@ function ResultCard(props: { r: Result; onCut: () => void; onBackground: () => v
   const [showCut, setShowCut] = useState(!!r.cutoutUrl);
   return (
     <div className="gen-card" data-level-chrome="row">
-      <div className="gen-card-img" onClick={() => r.cutoutUrl && setShowCut((v) => !v)} title={r.cutoutUrl ? 'Click to toggle the cut-out preview' : undefined}>
-        <img src={showCut && r.cutoutUrl ? r.cutoutUrl : r.url} alt="" />
-        {r.cutoutUrl && <span className="gen-badge">{showCut ? '✂ cut-out mask' : 'original'}</span>}
-      </div>
+      {r.cutoutUrl ? (
+        <PrintButton bare className="gen-card-img" onClick={() => setShowCut((v) => !v)} title="Click to toggle the cut-out preview">
+          <img src={showCut ? r.cutoutUrl : r.url} alt="" />
+          <span className="gen-badge">{showCut ? '✂ cut-out mask' : 'original'}</span>
+        </PrintButton>
+      ) : (
+        <div className="gen-card-img">
+          <img src={r.url} alt="" />
+        </div>
+      )}
       <div className="gen-card-meta">
         <Setting level="all">
-          <button type="button" className="cm-chip-x" style={{ fontSize: 13 }} onClick={props.onSeed} title="Use this seed again">
+          <Button size="sm" variant="plain" onClick={props.onSeed} title="Use this seed again">
             seed {r.seed}
-          </button>
+          </Button>
         </Setting>
         {r.usedAs ? (
           <span>✓ {r.usedAs}</span>
         ) : r.assetId ? (
           <span>✓ kept</span>
         ) : (
-          <button type="button" className="cm-chip-x gen-keep" onClick={props.onKeep} title="Keep this picture in the project's pictures, to use later">
+          <Button size="sm" variant="plain" onClick={props.onKeep} title="Keep this picture in the project's pictures, to use later">
             + keep for later
-          </button>
+          </Button>
         )}
       </div>
       <div className="gen-card-actions">

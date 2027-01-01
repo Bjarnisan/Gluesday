@@ -21,7 +21,10 @@ import {
   Select,
   Slider,
   Spinner,
+  PrintButton,
+  ProgressStrip,
   StickyNote,
+  SwatchButton,
   Switch,
   Tabs,
   TextArea,
@@ -202,6 +205,13 @@ export function KitGallery() {
           </Field>
           <StickyNote>Tip: hold <Kbd>Shift</Kbd> while dragging to keep things straight.</StickyNote>
           <Spinner label="Cutting it out…" />
+          <ProgressStrip value={0.4} label="Cutting it out" />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <SwatchButton paint="#248cff" label="Blue" active={on} onClick={() => setOn(!on)} />
+            <SwatchButton paint="#ffd600" label="Yellow" active={!on} onClick={() => setOn(!on)} />
+            <PrintButton active={on} onClick={() => setOn(!on)}><Icon name="image" size={48} />One</PrintButton>
+            <PrintButton active={!on} onClick={() => setOn(!on)}><Icon name="image" size={48} />Two</PrintButton>
+          </div>
         </Panel>
         <Panel title="Ticket strips">
           <TicketStrip

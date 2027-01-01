@@ -917,6 +917,54 @@ export function ColorSwatch(props: {
   );
 }
 
+/**
+ * A paint sample that is switched on or off by pressing it (the colours of a view, say), for a few fixed choices that stand in a row.
+ * `paint` is any CSS background. To choose one colour of many take ColorSwatch.
+ */
+export function SwatchButton(props: { paint: string; label: string; active: boolean; onClick: () => void; className?: string }) {
+  const seed = useSeed(props.label);
+  return (
+    <button
+      type="button"
+      className={`pk-color-btn ${props.className ?? ''}`}
+      style={{ ['--swatch' as string]: props.paint, ['--chip-clip' as string]: chipPolygon(seed, 1.6), ...paperVars(seed, 1.6, 3, 36) } as React.CSSProperties}
+      title={props.label}
+      aria-label={props.label}
+      aria-pressed={props.active}
+      onClick={props.onClick}
+    />
+  );
+}
+
+/**
+ * A photo print you can press: the picture and its words (`children`) on white photo paper, which lifts under the pointer, lies flat when
+ * pressed and wears the accent paper and a tick when picked. `bare`: a picture that already lies on a paper of its own.
+ */
+export function PrintButton(
+  props: Children & { onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void; active?: boolean; disabled?: boolean; bare?: boolean; seed?: string | number; className?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'onClick' | 'style'>,
+) {
+  const { active, bare, seed: given, className, children, ...rest } = props;
+  const theme = useUiTheme();
+  const seed = useSeed(given ?? (rest['aria-label'] || rest.title || undefined));
+  return (
+    <button type="button" aria-pressed={active} {...rest} className={`pk-print ${bare ? 'pk-print-bare' : ''} ${active ? 'is-active' : ''} ${className ?? ''}`} style={bare ? undefined : paperVars(seed, theme.edges.chipAmp, 1.4, 90)}>
+      {children}
+    </button>
+  );
+}
+
+/** How far something has come (0 to 1), as a coloured strip of paper on a pale one. */
+export function ProgressStrip(props: { value: number; label: string }) {
+  const seed = useSeed(props.label);
+  const pct = Math.round(Math.max(0, Math.min(1, props.value)) * 100);
+  return (
+    <div className="pk-progress" role="progressbar" aria-label={props.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ ['--pct' as string]: `${pct}%`, ['--strip-r' as string]: chipRadius(seed, 1.6), ['--fill-r' as string]: chipRadius(seed + 1, 1.4) } as React.CSSProperties}>
+      <span className="pk-range-strip" />
+      <span className="pk-range-fill" />
+    </div>
+  );
+}
+
 /** Relative luminance of a #rgb / #rrggbb colour (null for anything else). */
 function hexLuminance(c: string): number | null {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
@@ -1032,7 +1080,7 @@ export function useDialogClose(): () => void {
   return useContext(DialogCloseContext)?.requestClose ?? (() => undefined);
 }
 
-export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName; /** The owner already removed this sheet (a store-driven host keeps it for the exit): play the exit now. */ closing?: boolean; /** Called when the sheet's own controls (Esc, backdrop, X) start closing it, before the exit: the answer is given first. */ onCloseStart?: () => void }) {
+export function Dialog(props: Children & { title: React.ReactNode; onClose: () => void; width?: number | string; footer?: React.ReactNode; className?: string; seed?: string | number; icon?: IconName; /** The owner already removed this sheet (a store-driven host keeps it for the exit): play the exit now. */ closing?: boolean; /** Called when the sheet's own controls (Esc, backdrop, X) start closing it, before the exit: the answer is given first. */ onCloseStart?: () => void; /** Asked before the sheet's own controls close it: false keeps it open (the owner has a question first, and shows it in the sheet). */ mayClose?: () => boolean }) {
   const theme = useUiTheme();
   const seedKey = props.seed ?? (textOf(props.title) || undefined);
   const seed = useSeed(seedKey);
@@ -1051,7 +1099,7 @@ export function Dialog(props: Children & { title: React.ReactNode; onClose: () =
   const removed = !!props.closing || hostClosing;
   const { mounted, closing } = useExit(open && !removed);
   const requestClose = () => {
-    if (removed) return;
+    if (removed || props.mayClose?.() === false) return;
     props.onCloseStart?.();
     setOpen(false);
   };

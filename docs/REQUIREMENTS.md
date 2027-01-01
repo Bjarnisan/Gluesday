@@ -448,7 +448,7 @@ Each line says what is still missing. The full entry is in its area section. Thi
 - **UI-02** · UI looks physically made (owner: build order: L1-L3, UI design): the same surfaces as UI-01 keep their own controls.
 - **UI-03** · Buttons look like paper pieces (owner: build order: L1-L3, UI design): the cutting mat, crash notes and lightbox draw their own buttons.
 - **UI-04** · Every control drawn as cut paper (owner: build order: L1-L3, UI design): the cutting mat, crash notes and lightbox draw their own controls.
-- **UI-06** · Control boxes never move (owner: build order: L1-L3, UI design): some card classes still move on hover (.cm-print, .pk-style-card, .pp-preset, .pp-card, .pp-mood-item, .pp-cat-row, .pp-lib-tab).
+- **UI-06** · Control boxes never move (owner: build order: L1-L3, UI design): some card classes still move on hover (.pk-style-card, .pp-preset, .pp-card, .pp-mood-item, .pp-cat-row, .pp-lib-tab).
 - **UI-07** · Labels barely move (owner: build order: L1-L3, UI design): the hover moves of UI-06 shift labels by more than 1 px.
 - **UI-08** · Paper tilt and offset caps (owner: build order: L1-L3, UI design): large panels ignore --pk-rough.
 - **UI-10** · Desk text sits on paper slips (owner: build order: L1-L3, UI design): status bar, footnote and library slips are paper; not every screen has been swept.
@@ -8985,7 +8985,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - The whole user interface, menus included, has the same cut-out paper styling as the cards.
 - Source: U001, 17 Dec.
 - Check: Menus, panels and controls look like cut paper, not like a stock app theme.
-- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/kit/{paper.css,paperCraft.ts,surfaces.css,ticket.css,TicketStrip.tsx}`; `paper.test.ts`, `craft.test.ts`, `ticketStrip.test.tsx`; browser gate `tests/ui/paper.mjs`.  Missing: the cutting mat, crash notes and lightbox draw their own buttons; History has one native checkbox.
+- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/kit/{paper.css,paperCraft.ts,surfaces.css,ticket.css,TicketStrip.tsx}`; `paper.test.ts`, `craft.test.ts`, `ticketStrip.test.tsx`; browser gate `tests/ui/paper.mjs`.  Missing: crash notes and lightbox draw their own buttons; History has one native checkbox. (The cutting mat: UI-134.)
 - Note: Extended by U019 (physically made UI).
 - Update 21 Dec round 5: panel titles are now torn strips of chip paper with a 1 px paper-edge shadow, and the active right-panel tab has a strip of tape across its top (`ui/kit/kit.css`, section "paper strips and tape tab"; pure CSS, no layout change, no motion). Per-theme: chip/chip-ink tokens, contrast >= 4.5:1 in all six themes pinned by `ui/kit/paperStrip.test.ts`. seen: yes (21 Dec round 5: Layers title strip and the red Layers tab with tape in Kraft and Midnight). Not seen: the other four themes, other panels' titles. Still missing: native select popup, per-element random strip shape (CSS cannot hash; only two fixed shapes by even/odd panel).
 - Update 21 Dec round 5 (strips part 2): section titles inside panels (Photo cut-out, Photo colour, Cut, Glue ...), the toolbar flyout and the group card all use `.pk-panel-title`, so they already carried the strip; section titles now get a lighter, tighter one (`.pp-section .pk-panel-title` in `ui/kit/kit.css`: insets -1/-4/-2/-6 px, edge shadow 0.22 vs 0.4, own tear shape; contrast pinned for all six themes in `paperStrip.test.ts`). Also fixed: newsprint "History" tab ran off the right edge (`ui/panels/panels.css`). seen: yes (21 Dec round 5, headless 1440x900 `looks9`: Layers title and Properties section titles with a piece selected, in Construction, Newsprint, Holiday and Corkboard; all titles readable, none clipped, strips do not cover controls). Not seen: flyout and group card in these themes, Kraft/Midnight/other section titles after this change.
@@ -9002,14 +9002,14 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - All UI buttons look like real physical pieces of paper.
 - Source: U019, 18 Dec. The user wrote 'pises': pieces.
 - Check: Every button is drawn as a paper piece with an edge, thickness and shadow.
-- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/kit/{paper.css,paperCraft.ts,surfaces.css,ticket.css,TicketStrip.tsx}`; `paper.test.ts`, `craft.test.ts`, `ticketStrip.test.tsx`; browser gate `tests/ui/paper.mjs`.  Missing: the cutting mat, crash notes and lightbox draw their own buttons.
+- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/kit/{paper.css,paperCraft.ts,surfaces.css,ticket.css,TicketStrip.tsx}`; `paper.test.ts`, `craft.test.ts`, `ticketStrip.test.tsx`; browser gate `tests/ui/paper.mjs`.  Missing: crash notes and lightbox draw their own buttons. (The cutting mat: UI-134.)
 
 **UI-04 · Every control drawn as cut paper** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
 - Every UI control (buttons, chips, tabs, fields, badges, toggles, sliders, tooltips, menus, dialogs, toasts, panels) is drawn as a cut piece of paper with a visible cut edge, a little thickness on its lower-right side, a paper texture and a shadow.
 - Source: Deduced from U001 (17 Dec); U019 (18 Dec); UI design (physical paper UI) §0, §2 (design notes, not in repo): Concrete form of 'all UI buttons should look like real physical pieces of paper'.
 - Check: Kit gallery snapshots (6 themes × craft levels) show paper edges, thickness and shadow on every control.
-- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/kit/{paper.css,paperCraft.ts,surfaces.css,ticket.css,TicketStrip.tsx}`; `paper.test.ts`, `craft.test.ts`, `ticketStrip.test.tsx`; browser gate `tests/ui/paper.mjs`.  Missing: the cutting mat, crash notes and lightbox draw their own controls.
+- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/kit/{paper.css,paperCraft.ts,surfaces.css,ticket.css,TicketStrip.tsx}`; `paper.test.ts`, `craft.test.ts`, `ticketStrip.test.tsx`; browser gate `tests/ui/paper.mjs`.  Missing: crash notes and lightbox draw their own controls. (The cutting mat: UI-134.)
 - Note: Owner: UI design (build order L1-L3).
 
 **UI-05 · Hover lifts, press flattens the paper** — *Met* (owner: build order: L1-L3, UI design) · deduced
@@ -9024,7 +9024,7 @@ The app's own look and feel: a physical paper UI, animations, themes, slider dir
 - A control's box (its hit target and label) never moves, transforms or is filtered in any state or at any craft level; only the paper layer behind it moves.
 - Source: Deduced from U019 (18 Dec); UI design §2.1 D1, §8 gate H1: Hover used to move the button box 1.5-5 px, making the pointer flicker at the edge.
 - Check: Gate H1: control boxes identical within ±0.5 px at every craft level and state; source scan T5: no transform/filter on control boxes.
-- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/kit/{paper.css,paperCraft.ts,surfaces.css,ticket.css,TicketStrip.tsx}`; `paper.test.ts`, `craft.test.ts`, `ticketStrip.test.tsx`; browser gate `tests/ui/paper.mjs`.  Missing: some card classes still move on hover (.cm-print, .pk-style-card, .pp-preset, .pp-card, .pp-mood-item, .pp-cat-row, .pp-lib-tab).
+- Evidence: Checked in code 22 Dec (no tests or browser run in this pass). `ui/kit/{paper.css,paperCraft.ts,surfaces.css,ticket.css,TicketStrip.tsx}`; `paper.test.ts`, `craft.test.ts`, `ticketStrip.test.tsx`; browser gate `tests/ui/paper.mjs`.  Missing: some card classes still move on hover (.pk-style-card, .pp-preset, .pp-card, .pp-mood-item, .pp-cat-row, .pp-lib-tab).
 
 **UI-07 · Labels barely move** — *Partly met* (owner: build order: L1-L3, UI design) · deduced
 
@@ -12298,6 +12298,15 @@ Said on the review page about our 16 cards of the two blind tests.
 - Source: deduced from the owner's 25 Dec wish for several pieces from one photo (UI-127): which piece lies on top could not be chosen.
 - Check: keep three things that overlap, drag the lowest to the top, cut out: the card has them as listed; one Ctrl+Z takes all of them off.
 - Evidence: 26 Dec, `tests/ui/matorder.mjs` (mouse, touch events, keys) at 1400 x 850, 1024 x 700 and 390 x 844, and `tests/ui/matitems.mjs` at 1024 x 700, 1280 x 720 and 1400 x 850, all passed in headless Edge; `MatDoc.test.ts`. Not tried: a real touch screen or screen reader. The rest of the cutting mat is not laid out for a window as narrow as 390.
+
+**UI-134 · The cutting mat has the paper controls of the rest of the program** — *Partly met* (not yet judged by the owner) · user
+
+- Every control of the cutting mat, the picture maker and the pictures tab is a part of the kit: close crosses, Cancel, the colours of View, the small pictures to choose from, the kept pieces, the ideas, the messages and the strip of progress. Same places, words and keys. No button is smaller than it was, and none is under 28 px. Under the pointer the paper lifts, with the keyboard it has the stitches.
+- Closing the mat with something selected asks first, where it can be seen: Escape, the cross and a click beside the sheet as well as Cancel. Escape once more is no. (Before, Escape and the cross sent the whole mat out of sight together with the question.)
+- In a window narrower than 1340 px the bar below has two rows, so the eight ways to cut can be read (at 1024 they were 4 px wide each); messages lie between the kept pieces and the paper notes and cover neither; choosing the brush, the eraser or the wand brings its own slider into view; taking a kept piece away leaves the keyboard on the one next to it.
+- Source: owner's list "Easier to use" in `docs/BACKLOG.md`; UI-01, UI-03, UI-04.
+- Check: somebody who has never seen it chooses a thing, takes a part away, keeps two, changes their order and puts them on the card: with the mouse, a finger and the keyboard only, at 1024 x 640 and at 150 %.
+- Evidence: 1 Jan, `tests/ui/matcontrols.mjs` at 1024 x 640, 1280 x 720, 1400 x 850 and at 150 %, `matorder.mjs`, `matclicks.mjs`, `matrefine.mjs`, all passed in headless Chromium; `ui/ai/__tests__/matControls.test.tsx`; looked at in four of the six themes. Kit: `SwatchButton`, `PrintButton`, `ProgressStrip`, and `mayClose` of Dialog. Not good yet: with the keyboard alone one thing of several, or a part of a thing, can not be pointed at in the photo (only "Find the subject", a word search, and whole-selection tools). Not tried: a real touch screen or screen reader.
 
 **NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
 
