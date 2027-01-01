@@ -17,6 +17,7 @@ One card made for this, with two creases put on its **front**: one from edge to 
 | `photo-close.png` | The same photos, close up at the fold |
 | `standard.png` | Standard, black, fold at the side: back and front (upper row), the two insides (lower row) |
 | `standard-top.png` | Standard, new only, fold at the top: outside (left) and inside (right), each as one open sheet |
+| `inside-page.png` | 3D paper, a crease put on an **inside** page (the inside left or top): straight over the fold of the open card, a valley outside; the corner crease stays on its leaf |
 
 The pictures of black cards are made brighter here (1.6 to 3.5 times), or the creases would hardly be seen; the light card is as the program draws it.
 The photos were made without a graphics card, 840 points wide and with 14 samples, so they are grainier than real ones.
