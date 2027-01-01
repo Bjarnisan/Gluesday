@@ -73,7 +73,7 @@ export function throughTheCard(all: Record<PageId, Pinches | undefined>, page: P
     return {
       ...p, x: a[0], y: a[1], x2: b[0], y2: b[1],
       // (the leaf that lies in the hollow of it, or the one that has to go over the ridge)
-      seen: { ...(dip ? { dip: 1, flip: 1 } : {}), ...(turned ? { soft: INSIDE[from] ? 'over' : 'under' } : {}), ...(on[0] || on[1] ? { on } : {}), ...(strip ? { cut: cut(own) } : {}), ...(own ? {} : { strip: 1 }) },
+      seen: { ...(dip ? { dip: true, flip: true } : {}), ...(turned ? { soft: INSIDE[from] ? 'over' : 'under' } : {}), ...(on[0] || on[1] ? { on } : {}), ...(strip ? { cut: cut(own) } : {}), ...(own ? {} : { strip: true }) },
     };
   };
   const through = (from: PageId): Pinch[] => (all[from]?.list ?? []).filter(goesThrough), froms = [SAME_WAY[page], OTHER[page], SAME_WAY[OTHER[page]]] as const;

@@ -27,7 +27,7 @@ export interface Pinch {
    * that the hand did not press, which lay in its hollow ('under') or over its ridge ('over'); on: it goes on so many mm past its first and its second end;
    * cut: only what lies to the right of this line (x, y to x2, y2; y down) is seen, the fold; strip: this is the other leaf's, on the strip of it beyond the fold.
    */
-  seen?: { dip?: 1; flip?: 1; soft?: 'under' | 'over'; on?: [number, number]; cut?: [number, number, number, number]; strip?: 1 };
+  seen?: { dip?: true; flip?: true; soft?: 'under' | 'over'; on?: [number, number]; cut?: [number, number, number, number]; strip?: true };
 }
 
 export interface Pinches {
