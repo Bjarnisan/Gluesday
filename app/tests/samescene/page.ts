@@ -3,8 +3,10 @@
  * drawing anything. For samescene.mjs (is every number what it was?) and scenetimes.mjs (how long does it take?).
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { breathe } from '../../src/raytrace/photo/heavy';
+import { seenThrough } from '../../src/burn/underPage';
+import { hasHoles } from '../../src/model/burn';
 import * as assets from '../../src/assets/assetStore';
-import { underReady } from '../../src/burn/underPage';
 import { createCraftLayer } from '../../src/craftbox/model';
 import { creaseMap, startBake } from '../../src/crumple/maps';
 import { engine } from '../../src/engine/Engine';
@@ -42,9 +44,12 @@ async function made(): Promise<void> {
     if (!creaseMap(id)) throw new Error(`the creases of ${id} are not there`);
   }
   await Promise.all(p.layers.map((l) => engine.builder.ensure(p, l)));
-  // The page that shows through a hole in a folded card is drawn beside all this. Asked for twice: the first time only loads what draws it.
-  // (Without it a scene had that page or not, by chance, and the same code differed from itself.)
-  if (p.opening && p.burn) for (let i = 0; i < 2; i++) { engine.renderInput(p); await new Promise((r) => setTimeout(r, 300)); await underReady(); }
+  // (the page that shows through a hole is drawn by an engine of its own, and comes when it comes: with it in one of two scenes they would differ. 13 s and more without a graphics card)
+  // (asked of the card as it is drawn: poked holes are not in the burn that is saved)
+  const drawn = engine.renderInput(p).project;
+  if (!hasHoles(drawn.burn) || !seenThrough(drawn)) return;
+  for (let i = 0; i < 2400 && !engine.renderInput(p).underImage; i++) await new Promise((r) => setTimeout(r, 50));
+  if (!engine.renderInput(p).underImage) throw new Error('the page behind the hole is not there');
 }
 
 /** Puts things of the craft box, hot glue and a pipe cleaner that stands up on the card there is. */
@@ -80,6 +85,19 @@ function run<T>(g: Generator<void, T>, told: Told): T {
   }
 }
 
+/** Work in steps with workers beside it, as a photo runs it (RayRenderer.ts gently): the page has its turn as often as there, and frames are waited for. */
+async function stepped<T>(g: Generator<void, T>, beside: { there(): Promise<void> }, told: Told): Promise<T> {
+  const t0 = performance.now();
+  told.longest = 0;
+  for (;;) {
+    const t = performance.now(), r = g.next(), now = performance.now();
+    told.longest = Math.max(told.longest, now - t);
+    if (r.done) { told.ms = now - t0; return r.value; }
+    await beside.there();
+    await breathe();
+  }
+}
+
 const K = {
   engine, made, craft, SB: SceneBuilder, wrapSteps: null as ((g: Generator<void, any>) => any) | null,
   /** What the dresses of cards.mjs draw by lot (ids, seeds) is the same each time; null: as ever. */
@@ -105,31 +123,41 @@ const K = {
     const files = import.meta.glob('../../src/raytrace/shape/beside.ts'), load = Object.values(files)[0] as (() => Promise<any>) | undefined, B = await load?.();
     if (!B) return K.photo(told);
     if (forget) B.forgetSettled();
-    const i = wholeInput(engine.renderInput(st().project)), beside = B.settleBeside(count), work = photo.buildSteps(i, { light: lightOf(i), photo: LIFE, beside } as any), t0 = performance.now();
-    told.longest = 0;
-    for (let since = t0; ; ) {
-      const t = performance.now(), r = work.next(), now = performance.now();
-      told.longest = Math.max(told.longest, now - t);
-      if (r.done) {
-        told.ms = now - t0;
-        beside.close();
-        // (as a photo: the structure of its papers comes from a worker)
-        const heavy = Object.values(import.meta.glob('../../src/raytrace/photo/heavy.ts'))[0], H: any = await heavy?.();
-        await H?.tilesSoon?.(r.value.sheets.map((q: any) => q.material.paper.id));
-        return { input: i, scene: r.value };
-      }
-      await beside.there();
-      // (as the photo does: the page has its turn every 40 ms, heavy.ts breathe)
-      if (performance.now() - since > 40) { await new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = ok; c.port2.postMessage(0); }); since = performance.now(); }
-    }
+    const glued = Object.values(import.meta.glob('../../src/three/scene3d/photoGlue.ts'))[0], G: any = await glued?.();
+    // (as a photo: its hot glue is worked out in workers first, and only then the sheets are made)
+    await G?.photoGlue?.([wholeInput(engine.renderInput(st().project))]);
+    const i = wholeInput(engine.renderInput(st().project)), beside = ((await (Object.values(import.meta.glob('../../src/raytrace/shape/sceneBeside.ts'))[0] as any)?.())?.sceneBeside ?? B.settleBeside)(count);
+    const scene = await stepped(photo.buildSteps(i, { light: lightOf(i), photo: LIFE, beside } as any), beside, told);
+    beside.close();
+    // (as a photo: the structure of its papers comes from a worker)
+    const heavy = Object.values(import.meta.glob('../../src/raytrace/photo/heavy.ts'))[0], H: any = await heavy?.();
+    await H?.tilesSoon?.(scene.sheets.map((q: any) => q.material.paper.id));
+    return { input: i, scene };
   },
   /** The sheets for the tracer, every painted film the same small picture. */
-  rays({ input, scene }: { input: any; scene: any }, told: Told = { ms: 0, longest: 0 }, quality = 'photo') {
+  raysOf({ input, scene }: { input: any; scene: any }, quality: string, beside?: any) {
     const like: any = { cardPic: null, cardPicture: (RayRenderer.prototype as any).cardPicture };
     const adapted = (RayRenderer.prototype as any).adapt.call(like, scene, input), films = new Map(scene.sheets.filter((s: any) => s.material.decal).map((s: any) => [s.id, film]));
-    const rt: ReturnType<typeof fromScene3DSteps> extends Generator<void, infer R> ? R : never = run((K.wrapSteps ?? ((g) => g))(fromScene3DSteps(scene, { quality, ...adapted, view: { x: 0, y: 0, width: scene.widthMm, height: scene.heightMm }, films, ground: { color: [0.5, 0.5, 0.5] } } as any)), told);
-    withLaced(rt, holesIn(input), adapted.yarn, input.project);
-    return rt;
+    const steps = fromScene3DSteps(scene, { quality, ...adapted, view: { x: 0, y: 0, width: scene.widthMm, height: scene.heightMm }, films, ground: { color: [0.5, 0.5, 0.5] }, ...(beside && { beside }) } as any);
+    return { steps: (K.wrapSteps ?? ((g) => g))(steps) as typeof steps, end: <T extends object>(rt: T): T => (withLaced(rt as any, holesIn(input), adapted.yarn, input.project), rt) };
+  },
+  rays(of: { input: any; scene: any }, told: Told = { ms: 0, longest: 0 }, quality = 'photo') {
+    const { steps, end } = K.raysOf(of, quality);
+    return end(run(steps, told));
+  },
+  /** The same for a photo, with workers beside the page as a photo has them; code without them does it on the spot. */
+  async raysBeside(of: { input: any; scene: any }, told: Told = { ms: 0, longest: 0 }, count?: number) {
+    const load = Object.values(import.meta.glob('../../src/raytrace/shape/sheetsBeside.ts'))[0], B: any = await load?.();
+    if (!B) { const { steps, end } = K.raysOf(of, 'photo'); return end(await stepped(steps, { there: () => Promise.resolve() }, told)); }
+    const beside = B.sheetsBeside(count), { steps, end } = K.raysOf(of, 'photo', beside);
+    // (they load while a photo paints its films)
+    beside.warm();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    try {
+      return end(await stepped(steps, beside, told));
+    } finally {
+      beside.close();
+    }
   },
   tree: (rt: any) => packSheets(rt.meshes, rt.materials.map((_: unknown, i: number) => i % 3)),
   hash,

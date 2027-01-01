@@ -33,6 +33,10 @@ export const leftAt = (d: number): number => RIM_SHARE + (1 - RIM_SHARE) * smoot
 const PARTS = ['position', 'normal', 'uv', 'paperMm', 'edgeMm', 'nearFire', 'inkXY', 'onLeaf'] as const, SIZE = { position: 3, normal: 3, uv: 2, paperMm: 2, edgeMm: 1, nearFire: 1, inkXY: 2, onLeaf: 4 } as const;
 const thin = new WeakMap<Mesh3D, { name: string; mesh: Mesh3D }>();
 const smooth = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** What a sheet thinned by thinSteps is known by; that sheet, if it was made before; and one that a worker made (raytrace/shape/sheetWork.ts). */
+const thinName = (thick: number, coarse: number, was: number, curl?: string): string => `${thick} ${coarse} ${was} ${curl ?? ''}`;
+export const thinKept = (m: Mesh3D, thick: number, curl?: string): Mesh3D | null => { const had = thin.get(m); return had?.name === thinName(thick, COARSE_MM, 0, curl) ? had.mesh : null; };
+export const keepThin = (m: Mesh3D, thick: number, curl: string | undefined, mesh: Mesh3D): void => void thin.set(m, { name: thinName(thick, COARSE_MM, 0, curl), mesh });
 /**
  * A sheet of `thick` mm, thinner towards what the fire took of it: both faces come in by the same, its cut side is lower, and a film on its front goes
  * down with it. Its own cut edge stays as thick as it is wherever no fire was. Nothing gapes: an edge that two faces share is cut up alike in both.
@@ -47,7 +51,7 @@ export function thinned(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null 
   }
 }
 /** Every so many triangles or points thinSteps lets the caller go on. */
-const STEP = 8192;
+const STEP = 2048;
 /**
  * How a sheet was cut up near the fire, for the same sheet at other heights: that hangs on its outline and the fire alone. Where something under it was moved it
  * is laid down anew and only its heights differ: its new points are made by the same list then, and the fire is not asked again.
@@ -81,7 +85,7 @@ function samePlace(a: CutPlan['of'], b: CutPlan['of']): boolean {
 }
 /** thinned, in steps (buildSteps): the same mesh, and the page is not held while a large sheet is cut up. */
 export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | null = null, coarse = COARSE_MM, was = 0, keep?: PlanKept): Generator<void, Mesh3D> {
-  const kept = thin.get(m), name = `${thick} ${coarse} ${was} ${curl?.key ?? ''}`;
+  const kept = thin.get(m), name = thinName(thick, coarse, was, curl?.key);
   if (kept?.name === name) return kept.mesh;
   const src = PARTS.filter((k) => m[k]), a = Object.fromEntries(src.map((k) => [k, Array.from(m[k]!)])) as Record<(typeof PARTS)[number], number[]>, P = a.position;
   let n = P.length / 3;
@@ -129,7 +133,7 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
       // (`ends`: the points where a side to be halved ends. A triangle with fewer than two of them has none)
       const cut = new Map<number, number>(), ends = new Uint8Array(n);
       for (let k = 0; k < t.length; k += 3) {
-        if (k % (3 * STEP) === 3 * STEP - 3) yield;
+        if (k % (3 * STEP) === 3 * STEP - 3 || (!round && k % 1536 === 1533)) yield;
         if (calm[k / 3] & 1) continue;
         let any = false;
         for (let c = 0; c < 3; c++) { const i = t[k + c], j = t[k + ((c + 1) % 3)]; if (long(i, j)) cut.set(side(i, j), -1), (ends[i] = ends[j] = 1), (any = true); }

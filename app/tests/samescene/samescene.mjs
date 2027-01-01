@@ -6,7 +6,7 @@
  *
  * The code of now and of that commit make the same cards in a browser, side by side (serve.mjs: every kind of piece, cards of older versions, the
  * craft box, hot glue, crumpled, burnt, torn, the packed card). Of each: the scene for 3D paper; that after one piece was moved, by the same
- * builder; the scene for a photo (its sheets settled in workers, as a photo does it), and after the move; the sheets for the ray tracer, of a photo and of the ray traced view; and the tree the rays
+ * builder; the scene for a photo (its sheets settled and made in workers, as a photo does it), and after the move; the sheets for the ray tracer, of a photo and of the ray traced view; and the tree the rays
  * are looked up in. Compared by a hash of every number, name and text (page.ts hash). Nothing is recorded. Ends with 1 if anything differs.
  */
 import { APP, arg, browserOf, CARDS, makeCard, serve, treeOf } from './serve.mjs';
@@ -35,7 +35,7 @@ const compare = async (name, pages) => {
         await note(`3D paper${when}`, await K.live());
         const p = await K.photoBeside();
         await note(`photo${when}`, p.scene);
-        const rt = K.rays(p);
+        const rt = await K.raysBeside(p);
         await note(`photo${when}: sheets for the tracer`, rt);
         await note(`photo${when}: tree`, K.tree(rt));
       };

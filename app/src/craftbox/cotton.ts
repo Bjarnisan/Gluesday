@@ -144,7 +144,7 @@ function* cottonFieldSteps(form: CottonForm, seed: number, fine: number): Genera
 function* skinOf(q: CottonField, at: number): Generator<void, { p: number[]; n: number[]; index: number[] }> {
   const { nx, ny, nz, f, cell } = q, p: number[] = [], n: number[] = [], index: number[] = [], corner = new Int32Array(nx * ny * nz).fill(-1), dy = nx, dz = nx * ny, steps = [0, 1, dy, dy + 1, dz, dz + 1, dz + dy, dz + dy + 1];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    if (!i && !j && k % 8 === 7) yield;
+    if (!i && !j && k % 2 === 1) yield;
     const o = k * dz + j * dy + i;
     let inside = 0;
     for (const s of steps) if (f[o + s] < at) inside++;
@@ -166,6 +166,7 @@ function* skinOf(q: CottonField, at: number): Generator<void, { p: number[]; n: 
   // (four cells meet along every edge the skin goes through)
   yield;
   for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    if (i === 1 && j === 1 && k % 4 === 0) yield;
     const o = k * dz + j * dy + i, here = f[o] < at;
     for (const [s, u, v] of [[1, dy, dz], [dy, dz, 1], [dz, 1, dy]]) {
       if (here === f[o + s] < at) continue;

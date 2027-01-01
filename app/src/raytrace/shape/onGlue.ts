@@ -3,6 +3,7 @@
  * drawn up into a dome (matter/bead.ts). So the dome came up through what was on it: glitter poured into wet glue was drowned in it.
  * Paper presses the glue flat: under it the dome stays as low as the paper. A film (loose glitter) rides up on the dome.
  */
+import { finish } from '../../util/steps';
 import type { RtMesh } from '../scene';
 
 const CELL_MM = 0.25;
@@ -26,8 +27,9 @@ const field = (b: readonly number[]): Field => {
 };
 
 /** Writes a value of the mesh's points into the cells its triangles cover; where two meet, `pick` decides. */
-function paint(f: Field, P: Float32Array, I: Uint32Array, count: number, of: (i: number) => number, pick: (a: number, b: number) => number): void {
+function* paint(f: Field, P: Float32Array, I: Uint32Array, count: number, of: (i: number) => number, pick: (a: number, b: number) => number): Generator<void, void> {
   for (let t = 0; t < count; t += 3) {
+    if (t % 30000 === 29997) yield;
     const [a, b, c] = [I[t], I[t + 1], I[t + 2]];
     const ax = (P[3 * a] - f.x0) / CELL_MM, ay = (P[3 * a + 1] - f.y0) / CELL_MM, bx = (P[3 * b] - f.x0) / CELL_MM, by = (P[3 * b + 1] - f.y0) / CELL_MM, cx = (P[3 * c] - f.x0) / CELL_MM, cy = (P[3 * c + 1] - f.y0) / CELL_MM;
     const det = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
@@ -61,13 +63,15 @@ function read(f: Field, x: number, y: number, none: number, all = false): number
  * the dome; `top`: indices of its upper side, first in the mesh. `true_`: the bead has its true heights (the glue gun study's): only what
  * is quite under the paper is kept down, so that the roll beside a pressed piece stands against the paper's side.
  */
-export function pressed(flat: RtMesh, bead: RtMesh, top: number, over: readonly RtMesh[], true_ = false): { bead: RtMesh; rise: Rise } {
+export const pressed = (...a: Parameters<typeof pressedSteps>): { bead: RtMesh; rise: Rise } => finish(pressedSteps(...a));
+/** pressed() in small parts. */
+export function* pressedSteps(flat: RtMesh, bead: RtMesh, top: number, over: readonly RtMesh[], true_ = false): Generator<void, { bead: RtMesh; rise: Rise }> {
   const box = boxOf(bead.positions), F = flat.positions, n = F.length / 3;
   let P = bead.positions, uvs = bead.uvs;
   const on = over.filter((m) => { const b = boxOf(m.positions); return b[0] < box[2] && box[0] < b[2] && b[1] < box[3] && box[1] < b[3]; });
   if (on.length) {
     const lid = field(box);
-    for (const m of on) paint(lid, m.positions, m.indices, m.indices.length, (i) => m.positions[3 * i + 2], Math.min);
+    for (const m of on) yield* paint(lid, m.positions, m.indices, m.indices.length, (i) => m.positions[3 * i + 2], Math.min);
     P = P.slice();
     uvs = uvs?.slice();
     for (let i = 0; i < n; i++) {
@@ -79,14 +83,17 @@ export function pressed(flat: RtMesh, bead: RtMesh, top: number, over: readonly 
     }
   }
   const f = field(box);
-  paint(f, P, bead.indices, top, (i) => P[3 * i + 2] - F[3 * i + 2], Math.max);
+  yield;
+  yield* paint(f, P, bead.indices, top, (i) => P[3 * i + 2] - F[3 * i + 2], Math.max);
   return { bead: on.length ? { ...bead, positions: P, uvs } : bead, rise: { field: f, box } };
 }
 
 /** How high the tops of `things` are over a part of the card (`P`: points in it, and `pad` mm round them); the table (0) where there are none. */
-export function topOf(things: readonly RtMesh[], P: Float32Array, pad: number): (x: number, y: number) => number {
+export const topOf = (...a: Parameters<typeof topOfSteps>): ((x: number, y: number) => number) => finish(topOfSteps(...a));
+/** topOf() in small parts. */
+export function* topOfSteps(things: readonly RtMesh[], P: Float32Array, pad: number): Generator<void, (x: number, y: number) => number> {
   const b = boxOf(P), box = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad], f = field(box);
-  for (const m of things) paint(f, m.positions, m.indices, m.indices.length, (i) => m.positions[3 * i + 2], Math.max);
+  for (const m of things) yield* paint(f, m.positions, m.indices, m.indices.length, (i) => m.positions[3 * i + 2], Math.max);
   return (x, y) => read(f, x, y, 0);
 }
 

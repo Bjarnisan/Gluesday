@@ -8,7 +8,7 @@ import { finish } from '../../util/steps';
 export const CELL_MM = 0.4;
 /** Air between two sheets (the glue film): keeps them from touching anywhere between mesh points. */
 export const GAP_MM = 0.02;
-const NONE = -1e9;
+export const NONE = -1e9;
 
 /** A rectangular grid; sample (i, j) sits at (x0 + i cell, y0 + j cell). */
 export interface Grid {
@@ -231,27 +231,20 @@ export function soften(a: Float32Array, support: Grid, mm: number): void {
   for (let i = 0; i < a.length; i++) a[i] = c[i] > 1e-4 ? Math.max(0, a[i] / c[i]) : 0;
 }
 
-/** The cells of `g` that lie under a box: the first, and how many. */
-function cellsUnder(g: Grid, x0: number, y0: number, x1: number, y1: number): { i0: number; j0: number; w: number; h: number } {
+/** The part of a lattice under a box: a lattice of its own, and where in the other it begins. */
+export function latticeUnder(g: Omit<Grid, 'z'>, x0: number, y0: number, x1: number, y1: number): Omit<Grid, 'z'> & { i0: number; j0: number } {
   const i0 = Math.max(0, Math.floor((x0 - g.x0) / g.cell) - 1);
   const j0 = Math.max(0, Math.floor((y0 - g.y0) / g.cell) - 1);
   const i1 = Math.min(g.w - 1, Math.ceil((x1 - g.x0) / g.cell) + 1);
   const j1 = Math.min(g.h - 1, Math.ceil((y1 - g.y0) / g.cell) + 1);
-  return { i0, j0, w: Math.max(2, i1 - i0 + 1), h: Math.max(2, j1 - j0 + 1) };
+  return { x0: g.x0 + i0 * g.cell, y0: g.y0 + j0 * g.cell, w: Math.max(2, i1 - i0 + 1), h: Math.max(2, j1 - j0 + 1), cell: g.cell, i0, j0 };
 }
-/** Which of them `covers` says there is paper over: 1, else 0. */
-export function coveredCells(g: Grid, x0: number, y0: number, x1: number, y1: number, covers: (x: number, y: number) => boolean): Uint8Array {
-  const { i0, j0, w, h } = cellsUnder(g, x0, y0, x1, y1), out = new Uint8Array(w * h), left = g.x0 + i0 * g.cell, low = g.y0 + j0 * g.cell;
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (covers(left + i * g.cell, low + j * g.cell)) out[j * w + i] = 1;
-  return out;
-}
-/** The part of `g` under a box, with NONE wherever `covers` says there is no paper (asked, or as coveredCells gave it). */
+/** The part of `g` under a box, with NONE wherever `covers` says there is no paper (asked for each cell, or a list of them: 1 is paper). */
 export function supportUnder(g: Grid, x0: number, y0: number, x1: number, y1: number, covers: ((x: number, y: number) => boolean) | Uint8Array): Grid {
-  const { i0, j0, w, h } = cellsUnder(g, x0, y0, x1, y1), there = typeof covers === 'function' ? coveredCells(g, x0, y0, x1, y1, covers) : covers;
-  const out: Grid = { x0: g.x0 + i0 * g.cell, y0: g.y0 + j0 * g.cell, w, h, cell: g.cell, z: new Float32Array(w * h).fill(NONE) };
+  const there = typeof covers === 'function' ? covers : null, list = there ? null : (covers as Uint8Array), { i0, j0, ...at } = latticeUnder(g, x0, y0, x1, y1), { w, h } = at, z = new Float32Array(w * h).fill(NONE);
   for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) if (there[j * w + i]) out.z[j * w + i] = g.z[Math.min(g.h - 1, j0 + j) * g.w + Math.min(g.w - 1, i0 + i)];
-  return out;
+    for (let i = 0; i < w; i++) if (list ? list[j * w + i] : there!(at.x0 + i * g.cell, at.y0 + j * g.cell)) z[j * w + i] = g.z[Math.min(g.h - 1, j0 + j) * g.w + Math.min(g.w - 1, i0 + i)];
+  return { ...at, z };
 }
 
 /** What stands up in `up` comes down beside it by `step` a cell instead of all at once. In place, two passes. */

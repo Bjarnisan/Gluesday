@@ -524,7 +524,13 @@ with the processor almost fully taken by other programs; they have not been repe
 - **Nothing stands still while it gets ready.** The frame shows the card at once, as the program draws it but seen from the camera
   (`sketch.ts`). The search tree, the fibre mats and the paper's textures are made by workers (`heavy.ts`, same bytes as on the page; the
   page does it itself where no worker starts). Sheets are built in steps (`buildSteps`, `fromScene3DSteps`), films and textures go one by
-  one, with a pause every 40 ms (`breathe`). Before a picture is read back from the graphics card, `painted` waits until it is finished, and
+  one, with a pause every 16 ms (`breathe`; what is in hand is finished first, so a step should stay under 30; a frame is waited
+  for only when none was drawn for a while). The sheets of the scene are laid by workers and the page together (`shape/sceneBeside.ts`): a worker gets
+  the piece, its layer and the heights under it as plain data and lays it with the same builder (`three/scene3d/apart.ts`, `layApart`); which
+  sheets may be laid at the same time says `three/scene3d/abreast.ts`. Not for a card with a shape or creases: those the page lays, and workers only
+  settle them. What the tracer needs of each
+  sheet (`shape/sheetWork.ts`: its face, its cut side, what fire did to it) is made by workers and the page together, whoever is free, longest first
+  (`shape/sheetsBeside.ts`, `shape/crew.ts`); the scene is the same to the last bit whoever made what. Before a picture is read back from the graphics card, `painted` waits until it is finished, and
   all films are read into one buffer: both used to stop the page for a second and more (waiting, and collecting garbage). To see what stops
   the page, sample it while a timer looks for gaps. The shader compiles meanwhile; the first time ever that is most of the wait, later the browser
   has it. A search for a hit is copied into every place of the shader that calls `traceRay`: do not add one lightly. The same goes for any

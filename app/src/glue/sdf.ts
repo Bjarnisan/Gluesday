@@ -2,6 +2,7 @@
  * Low-resolution coverage + signed distance (with nearest-point indices) for glue generation.
  * Pure JS (no canvas) so it runs in workers and unit tests.
  */
+import { finish } from '../util/steps';
 import type { Ring } from '../build/types';
 
 /**
@@ -135,7 +136,10 @@ export function edt(feature: Uint8Array, w: number, h: number): { dist2: Float32
  * Signed distance in cells (+ inside) and, for every cell, the index of the nearest INSIDE cell
  * (itself when inside; -1 when the shape is empty).
  */
-export function signedDistance(inside: Uint8Array, w: number, h: number): { sd: Float32Array; nearestInside: Int32Array } {
+export const signedDistance = (...a: Parameters<typeof signedDistanceSteps>): Signed => finish(signedDistanceSteps(...a));
+type Signed = { sd: Float32Array; nearestInside: Int32Array };
+/** signedDistance() in small parts. */
+export function* signedDistanceSteps(inside: Uint8Array, w: number, h: number): Generator<void, Signed> {
   const outside = new Uint8Array(w * h);
   let any = false;
   let anyOut = false;
@@ -151,7 +155,9 @@ export function signedDistance(inside: Uint8Array, w: number, h: number): { sd: 
     return { sd, nearestInside };
   }
   const toIn = edt(inside, w, h);
+  yield;
   const toOut = anyOut ? edt(outside, w, h) : null;
+  yield;
   for (let i = 0; i < w * h; i++) {
     if (inside[i]) {
       sd[i] = toOut ? Math.sqrt(toOut.dist2[i]) - 0.5 : 1e6;
