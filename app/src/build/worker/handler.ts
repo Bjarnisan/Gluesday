@@ -82,6 +82,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
       elevationMm: w.elevationMm,
       lettering: w.lettering,
       marginMm: w.marginMm,
+      cutOut: w.cutOut,
       seed: w.seed,
       paperSeed: w.paperSeed,
       layerId: w.layerId,
