@@ -224,6 +224,7 @@ const SAY = {
   creases: (n: number) => s(n, 'A crease goes on beyond the fold of the card.', '# creases go on beyond the fold of the card.'),
   backs: () => 'Inside, the card shows the plain back of its sheet, and its last page is like the front.',
   rims: () => 'Photos of the card show its cut edges and its fold as uneven as paper’s.',
+  boardSide: () => 'In photos grey board has no pale line along its cut edges.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
   foilTape: () => 'Foil in photos of the card mirrors the room under clear tape too.',
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
@@ -469,8 +470,9 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       if (d.opening) note('curl', 'card');
     }
     if (d.rimmedAs !== NEW_CARD_MARKS.rimmedAs) {
+      const before = d.rimmedAs;
       d.rimmedAs = NEW_CARD_MARKS.rimmedAs;
-      if (d.opening || lists(d as Project).some(({ layer }) => isPiece(layer))) note('rims', 'card');
+      if (before ? lists(was).some(({ layer }) => isPiece(layer) && resolveLook(was, layer).paper.type === 'greyboard') : d.opening || lists(d as Project).some(({ layer }) => isPiece(layer))) note(before ? 'boardSide' : 'rims', 'card');
     }
     if (d.mirroredAs !== NEW_CARD_MARKS.mirroredAs) {
       const before = d.mirroredAs, tape = lists(d as Project).some(({ layer }) => layer.kind === 'tape');
