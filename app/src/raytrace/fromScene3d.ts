@@ -8,7 +8,7 @@ import type { YarnLine } from '../craftbox/sprites';
 import { DRY_WHITE, SEEPED, SQUEEZED, seated, squeezedGlue } from './shape/squeezed';
 import type { NeedleShape } from '../craftbox/holes';
 import { cordFibres, isHalo, laidLines, yarnFibres, yarnMeshesSteps, type yarnMeshes, type YarnLook } from './shape/yarn';
-import { givenWay, pipeMeshesSteps, pressUnder } from './shape/pipe';
+import { givenWay, isPale, PALE_FUR, pipeMeshesSteps, pressUnder } from './shape/pipe';
 import { tinselMeshes } from './shape/tinsel';
 import { bothSides, pileOf, pomMeshesSteps } from './shape/pom';
 import { PEELS_ID } from '../three/scene3d/build';
@@ -245,7 +245,7 @@ function holeMeshes(holes: readonly NeedleShape[], to: (x: number, y: number) =>
 
 /** What a pipe cleaner is of: its hairs further in and further out, or the deep strips of film and those that flash. */
 function pipeMatter(c: V3, tinsel: boolean, crisp = true): [RtMaterial, RtMaterial] {
-  if (!tinsel) return [{ color: c, texture: undefined, transmit: 0.22, thicknessMm: FIBRE_MM, roughness: 0.7, f0: 0, tooth: 0 }, { color: c, transmit: 0.38, thicknessMm: FIBRE_MM, roughness: 0.6, f0: 0.004, tooth: 0 }];
+  if (!tinsel) return [{ color: c, texture: undefined, transmit: 0.22, thicknessMm: isPale(c) ? PALE_FUR : FIBRE_MM, roughness: 0.7, f0: 0, tooth: 0 }, { color: c, transmit: 0.38, thicknessMm: isPale(c) ? PALE_FUR : FIBRE_MM, roughness: 0.6, f0: 0.004, tooth: 0 }];
   // (the flashing strips: nearly white, with a breath of the dye)
   // (a deep dye keeps its colour in its flash too, as the everyday views paint it: half white, red film read pink. Its other
   // strips are the dye itself, not three quarters of it)
