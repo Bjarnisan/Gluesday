@@ -173,7 +173,7 @@ const failed = (problem: string): void => set({ step: 'idle', problem });
 
 export async function startUpdate(): Promise<void> {
   const s = useUpdates.getState();
-  const to = s.info?.newer;
+  let to = s.info?.newer;
   if (!to || !s.info?.can || s.step !== 'idle') return;
   set({ step: 'saving', problem: null });
   if (!(await saveFirst())) return failed('The card was not saved, so nothing was updated.');
@@ -181,9 +181,11 @@ export async function startUpdate(): Promise<void> {
   let run: string;
   try {
     const r = await fetch('/api/update/start', { method: 'POST' });
-    const a = (await r.json()) as { run?: string; detail?: string };
+    const a = (await r.json()) as { version?: string; run?: string; detail?: string };
     if (!r.ok || !a.run) return failed(a.detail ?? 'The update did not start.');
     run = a.run;
+    to = a.version ?? to;
+    // (the helper asks GitHub afresh: it may fetch a newer one than the notice named)
   } catch {
     return failed('The update did not start.');
   }

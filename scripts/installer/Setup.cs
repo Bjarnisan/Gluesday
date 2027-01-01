@@ -301,7 +301,7 @@ namespace Gluesday
             }
         }
 
-        static string NativeArch()
+        internal static string NativeArch()
         {
             using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"))
                 return key == null ? "" : ((key.GetValue("PROCESSOR_ARCHITECTURE") as string) ?? "").ToUpperInvariant();
@@ -622,6 +622,10 @@ namespace Gluesday
                     {
                         Application.EnableVisualStyles();
                         Application.SetCompatibleTextRenderingDefault(false);
+                        // (it works there, but everything runs translated; and updates would stay with this kind)
+                        if (Payload.Arch == "x64" && before == null && Installer.NativeArch() == "ARM64"
+                            && MessageBox.Show("This computer has an ARM processor. Gluesday-Setup-arm64.exe is made for it and is quicker.\n\nInstall this one anyway?",
+                                "Gluesday Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return 2;
                         float scale;
                         using (var g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
                         Application.Run(new SetupForm(o, scale, o.CardsFrom ?? (before == null ? Cards.Find() : null)));

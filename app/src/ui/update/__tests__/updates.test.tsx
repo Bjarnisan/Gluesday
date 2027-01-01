@@ -140,6 +140,14 @@ describe('Update', () => {
     expect(did.log.at(-1)).toBe('reload');
     expect(session.get('gluesday.reopen')).toBe('Gran');
   });
+  it('a still newer version came out after the notice: the page waits for that one', async () => {
+    const reload = vi.fn();
+    setReload(reload);
+    helper(answer({ version: '1.2.0', run: 'a' }), info({ current: '1.2.0', newer: null, run: 'b' }));
+    await run(startUpdate());
+    expect(useUpdates.getState().problem).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
   it('a card that is not saved: no update', async () => {
     dirty();
     did.save = false;
