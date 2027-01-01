@@ -11,7 +11,7 @@ import { fbm2D } from '../../../geometry/noise';
 import { otherFaceAxis, SHEET, type FoldKind, type PageId } from '../../../model/pages';
 import type { Leaf3D, Mesh3D, Scene3D, Sheet3D, Solid3D } from '../../../three/scene3d';
 import type { Rim } from '../../../three/scene3d/rim';
-import { marksId, nearFireOf, PEELS_ID } from '../../../three/scene3d/build';
+import { marksId, nearFireOf, PAGE_BEHIND_ID, PEELS_ID } from '../../../three/scene3d/build';
 import { distanceTo } from '../../../geometry/cutAway';
 import { charredSide } from '../../../three/material/charSide';
 import { burntLeft, exactlyOn, fireDistance } from '../../../three/scene3d/burntRim';
@@ -1065,6 +1065,7 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
     const lift = liftOf(b, page);
     // (each page's marks are a film of its own, painted from that page: three/render/flat.ts)
     for (const sheet of s.sheets.slice(1)) {
+      if (sheet.id === PAGE_BEHIND_ID) continue;
       // (burnt: the marks lie on the panel's own face, so they reach every bit of it, round the fold and up to the holes)
       const onFace = sheet.id === PEELS_ID ? marksOnPanel(b, page, sheet.mesh) : null;
       sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...(onFace ? keep(page, onFace, dentedLift(b, page, (_x, _y, z) => z)) : keep(page, sheet.id === PEELS_ID ? filmAlong(b, page, sheet.mesh) : sheet.mesh, lift)) });

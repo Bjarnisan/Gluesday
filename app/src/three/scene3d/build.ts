@@ -94,6 +94,8 @@ const FILM_MM = 0.02;
 /** The film with the marks of lifted pieces. */
 export const PEELS_ID = 'card#peels';
 /** A folded card: the marks film of each page is its own (ui/pages/card3d/book.ts poseBook), painted from that page. */
+/** What one sees through a hole in one page of a shut card (pageBehind): the next page. A folded card in its pose has its real pages, and not this. */
+export const PAGE_BEHIND_ID = 'page-behind';
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
 /** (the builder runs on every change of the card; these take some ms a piece) */
 const HURT = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof knocked> }>(), BEND = new WeakMap<BuiltPiece, { key: string; value: Lies['bend'] }>(), CRINKLED = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof foilOutline> }>(),
@@ -1058,7 +1060,7 @@ export class SceneBuilder {
     const { underImage: image, project } = input;
     // (there is one only when a hole goes through; in a photo the card is laid whole here and punched afterwards, holes/whole.ts)
     if (!image) return null;
-    const bg = project.background, paper = getPaperType(bg.paper.type), id = 'page-behind', thick = 0.01, { rim } = this;
+    const bg = project.background, paper = getPaperType(bg.paper.type), id = PAGE_BEHIND_ID, thick = 0.01, { rim } = this;
     const spec: SheetSpec = {
       id, layerId: null, kind: 'paper', piece: null, frame: { sx: 1, sy: 1, a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, mirrored: false },
       rings: rim?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]], outlineKey: `behind|${W}|${H}${rim ? `|${rim.key}` : ''}`, spacing: 3,
