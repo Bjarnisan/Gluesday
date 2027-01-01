@@ -117,14 +117,14 @@ function* settled(p: Plate, beside: Beside | undefined, rounds: readonly number[
  * A sheet laid over `low` and pressed on by a hand. It spans from one high spot to the next, comes down as far off as its stiffness says, and is then
  * held where the glue reached what is below: over a gap wider than the film of glue there is nothing to hold it.
  */
-export function* laid(o: { w: number; h: number; cell: number; low: Float32Array; thicknessMm: number; limit: Float32Array; /** 0..1: is there glue. */ glue: (k: number) => number; filmMm: number; beside?: Beside }): Generator<void, Float32Array> {
+export function* laid(o: { w: number; h: number; cell: number; low: Float32Array; thicknessMm: number; limit: Float32Array; /** 0..1: is there glue. */ glue: (k: number) => number; filmMm: number; rubbed?: number; beside?: Beside }): Generator<void, Float32Array> {
   const { w, h, cell, low, limit } = o, n = w * h;
   let top = -1e9, base = 1e9;
   for (const v of low) if (v > NONE) { top = Math.max(top, v); base = Math.min(base, v); }
   if (top < NONE) return new Float32Array(n);
   if (top - base < 1e-4) return new Float32Array(n).fill(top);
   const hold = new Float32Array(n), to = new Float32Array(n), floor = low.map((v) => (v > NONE ? v : -1e9));
-  const p: Plate = { w, h, cell, z: new Float32Array(n).fill(top), low: floor, to, hold, press: YIELD.press(o.thicknessMm), limit };
+  const p: Plate = { w, h, cell, z: new Float32Array(n).fill(top), low: floor, to, hold, press: YIELD.press(o.thicknessMm) * (o.rubbed ?? 1), limit };
   // (nothing pulls on what is not paper: it only goes on where the paper does)
   yield* settled(p, o.beside);
   for (let k = 0; k < n; k++) if (floor[k] > NONE && p.z[k] - floor[k] < o.filmMm) { hold[k] = YIELD.grip * o.glue(k); to[k] = floor[k]; }
@@ -158,12 +158,12 @@ const uneven = (c: Grid, l: number, seed: number): Float32Array => {
   return o;
 };
 
-export interface Laid { thicknessMm: number; seed: number; /** 0..1: does glue hold it at this place of the world. */ held(X: number, Y: number): number; /** Workers to do the settling. */ beside?: Beside }
+export interface Laid { thicknessMm: number; seed: number; /** 0..1: does glue hold it at this place of the world. */ held(X: number, Y: number): number; /** Pressed down so many times harder than a hand usually does (1). */ rubbed?: number; /** Workers to do the settling. */ beside?: Beside }
 
 /** The underside of a piece that was laid on `support` and pressed on (the place of drape() in a final picture). */
 export function* layOn(support: Grid, o: Laid): Generator<void, Grid> {
   const low = coarse(support, true), { w, h } = low;
-  const z = yield* laid({ w, h, cell: STEP_MM, low: low.z, thicknessMm: o.thicknessMm, limit: uneven(low, YIELD.limit(o), o.seed), glue: (k) => o.held(low.x0 + (k % w) * STEP_MM, low.y0 + Math.floor(k / w) * STEP_MM), filmMm: 0.05, beside: o.beside });
+  const z = yield* laid({ w, h, cell: STEP_MM, low: low.z, thicknessMm: o.thicknessMm, limit: uneven(low, YIELD.limit(o), o.seed), glue: (k) => o.held(low.x0 + (k % w) * STEP_MM, low.y0 + Math.floor(k / w) * STEP_MM), filmMm: 0.05, rubbed: o.rubbed, beside: o.beside });
   const at = fine({ ...low, z }, support), out = new Float32Array(support.z.length);
   for (let j = 0, k = 0; j < support.h; j++) for (let i = 0; i < support.w; i++, k++) out[k] = Math.max(at(support.x0 + i * support.cell, support.y0 + j * support.cell), support.z[k]) + GAP_MM;
   return { ...support, z: out };

@@ -63,6 +63,7 @@ import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
 
 import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
+import { bendOver, lowUnder, paperOver, RUBBED, RUBBED_BEND } from '../../craftbox/underPaper';
 import { pressPoms } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
@@ -580,8 +581,8 @@ export class SceneBuilder {
 
   /** What a build has in hand while it lays one sheet down. */
   private hand() {
-    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest } = this;
-    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest };
+    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest, overStrand } = this;
+    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, marks, dented, painted, swell, rimmed, foiled, handling, hotNear, hotRest, overStrand };
   }
   /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
   private *pause(): Generator<void, void> {
@@ -702,6 +703,7 @@ export class SceneBuilder {
     const placed: { x0: number; y0: number; x1: number; y1: number; version: string }[] = [];
     this.hotNear = [];
     this.hotRest = [];
+    this.overStrand = new Set();
     this.lain = [];
     let topMm = cardThick;
     const inks: Ink3D[] = [];
@@ -768,10 +770,12 @@ export class SceneBuilder {
           // (a button is not cut in two: beside a card with a shape it is not there, unless it may stick out)
           if (rim && !out && rim.inside(F.e, F.f) < 0) continue;
           const cx = F.e, cy = F.f, far = Math.hypot(Math.max(-s.x0, s.x0 + s.w) * F.sx, Math.max(-s.y0, s.y0 + s.h) * F.sy);
+          const over = paperOver(input.layers, rl, ppm), yarn = rl.layer;
+          for (const q of over?.pieces ?? []) this.overStrand.add(q);
           const site: CraftSite = {
             layer: rl.layer, sprite: s, spriteVersion: rl.built.version, at: [F.a * F.sx, F.b * F.sx, -F.c * F.sy, -F.d * F.sy, F.e, F.f],
-            ground: groundAt, photo: !!photo, onBall: solids.some((q) => q.pom && !q.stem), skill: craftSkill(project, rl.layer), cotton: cottonLook(project, rl.layer), ...(rl.layer.handle ? { handle: handleLook(project, rl.layer) } : {}),
-            version: String(hashSeed(cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version), ...(posted ? films.map((f) => f.version) : []))),
+            ground: groundAt, photo: !!photo, onBall: solids.some((q) => q.pom && !q.stem), skill: craftSkill(project, rl.layer), cotton: cottonLook(project, rl.layer), ...(rl.layer.handle ? { handle: handleLook(project, rl.layer) } : {}), ...(over ? { low: (X, Y) => lowUnder(yarn, over.at(X, Y)) } : {}),
+            version: String(hashSeed(...(over ? [over.key] : []), cardThick, project.id, W, H, this.lies, ...(crease ? [crease.key] : []), ...special, ...placed.filter((p) => p.x0 < cx + far && cx - far < p.x1 && p.y0 < cy + far && cy - far < p.y1).map((p) => p.version), ...(posted ? films.map((f) => f.version) : []))),
           };
           const made = yield* this.inParts(craftSolidsSteps(site));
           if (made.length) {
@@ -1134,6 +1138,7 @@ export class SceneBuilder {
   /** What bends the sheet by itself: a photo's dents, and its creases. The card's dents are not in `spec`. */
   private keptOf(spec: SheetSpec, own: boolean) {
     const base = !own ? null : spec.kind === 'card' ? this.kept : spec.life?.kept;
+    if (base && spec.piece && this.overStrand.has(spec.piece)) return withMarks({ ...base, key: `${base.key}|rubbed`, z: (u: number, v: number) => RUBBED_BEND * base.z(u, v) }, spec.marks);
     return withMarks(base, spec.marks);
   }
 
@@ -1154,6 +1159,8 @@ export class SceneBuilder {
   }
 
   /** Lays one sheet on what is there; `top` = its upper face on the ground lattice. `hairs`: how many long fibres stand out of its tear, 1 = as many as in real paper. */
+  /** Paper that was pressed down over a cord or a strand of wool (craftbox/underPaper.ts). */
+  private overStrand = new Set<BuiltPiece>();
   /** Per hot-glue layer laid so far: is there hot glue within `reach` mm of a place (world mm)? */
   private hotNear: ((X: number, Y: number, reach: number) => boolean)[] = [];
   /** ... and where a piece pressed onto such glue came to rest (glueMesh.ts rest), with the ground the pieces are laid on. */
@@ -1208,8 +1215,8 @@ export class SceneBuilder {
     }
     const flat: Grid = bent ? { ...support, z: less(support.z, bent) } : support;
     // (photo: paper gives way as paper does. A crumpled card has done all its bending, and tape is no paper)
-    const paper = this.photo && spec.piece && !raised && !creased && !this.crease ? { thicknessMm: spec.thickness(100), seed: spec.waveSeed, beside: this.beside, held: (X: number, Y: number) => { const [u, v] = toSheet(F, X, Y); return Math.max(spec.life?.held?.(u, v) ?? 1, spec.free ? 1 - spec.free(u, v) : 0); } } : null;
-    const b = paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5));
+    const paper = this.photo && spec.piece && !raised && !creased && !this.crease ? { thicknessMm: spec.thickness(100), seed: spec.waveSeed, beside: this.beside, ...(this.overStrand.has(spec.piece) ? { rubbed: RUBBED } : {}), held: (X: number, Y: number) => { const [u, v] = toSheet(F, X, Y); return Math.max(spec.life?.held?.(u, v) ?? 1, spec.free ? 1 - spec.free(u, v) : 0); } } : null;
+    const b = paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : spec.piece && this.overStrand.has(spec.piece) ? Math.min(bendOver(spec.stiffness), bendRadiusMm(spec.stiffness)) : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5));
     if (bent && !same) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
