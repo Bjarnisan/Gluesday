@@ -49,7 +49,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const SWITCH = '.pk-menubar [role="switch"][aria-keyshortcuts="M"]';
 const NOISE = /Failed to load resource|ERR_CONNECTION|favicon|\/api\//;
 /** Ceilings from level/budgets.ts (flat style first; the depth styles add Height to the piece kinds). */
-const BUDGET = { 'props:image': 12, 'props:text': 14, 'props:shape': 8, style: 7, render: 12, assets: 7, refs: 4, 'dialog:new-card': 8, 'dialog:mat': 18, 'dialog:export': 7 };
+const BUDGET = { 'props:image': 12, 'props:text': 14, 'props:shape': 8, style: 7, render: 12, assets: 7, 'dialog:new-card': 8, 'dialog:mat': 18, 'dialog:export': 7 };
 
 let failures = 0;
 let passes = 0;
@@ -354,7 +354,6 @@ async function firstCard(browser, size) {
     // 5. the other panels are within budget at Simple
     await surface(page, tag, 'Light tab', '.rp-body', BUDGET.render, 'Light');
     await surface(page, tag, 'Assets tab', '.rp-body', BUDGET.assets, 'Assets');
-    await surface(page, tag, 'Refs tab', '.rp-body', BUDGET.refs, 'Refs');
 
     // 6. a paper shape, then Group: the button, undo, and Ctrl+G
     await tabTo(page, 'Layers');

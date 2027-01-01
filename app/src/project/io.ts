@@ -362,7 +362,7 @@ export function askProjectName(title = 'Save card', initial?: string): Promise<s
     label: 'Name your card',
     initial: sanitizeProjectName(initial ?? st.savedName ?? st.project.name) || DEFAULT_PROJECT_NAME,
     confirmLabel: 'Save',
-    hint: 'Your saved card keeps everything: all photos (also the ones you took off the card), the mood board and the undo history. To give the card to somebody: Save or send ▸ The card itself.',
+    hint: 'Your saved card keeps everything: all photos (also the ones you took off the card) and the undo history. To give the card to somebody: Save or send ▸ The card itself.',
     existing: async () => (await listBackendProjects()).map((p) => p.name),
     validate: (v) => (sanitizeProjectName(v) ? null : 'Please type a name with some letters or numbers.'),
   }).then((v) => (v == null ? null : sanitizeProjectName(v) || null));
