@@ -33,10 +33,12 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 ## Running now
 
+**`team/round-65` is on GitHub since 1 Jan 2027, 05:29 (0261c0cf).** Rows below that say "In `team/round-65`" are done. Not in it: the wear on the tables (switched off until the owner answers), felt, the paper buttons of the cutting mat, the crease through both halves. The next version is `team/round-66`: `cloud/quick-list`, `cloud/quick-sheets`, `cloud/steps-3d`, `cloud/lean-start`, each fitted to the new main by its own session, then what the owner says yes to.
+
 | Branch | Part |
 |---|---|
 | `cloud/crease-through` (since 1 Jan, 03:05; U128) | Owner, 1 Jan 02:37, to the crease over the fold: "When running over the fold it should go all the way to the edge of the back side. It should either just continue as of the card was open when getting the crease, or mirror the crease in the front showing that the card for the crease while folded. The second version is more realistic", and "It needs work. See comment on the photo". The second version is being built: one crease through both leaves, mirrored about the fold, to the edge. |
-| `cloud/lean-start` (since 1 Jan, 02:35) | Less program to read before the card is there: the first part is about 1.2 MB against a ceiling of 350 KB (owner: a start "Well under a second"). |
+| `cloud/lean-start` (536cbc66, 1 Jan) | **Done in the cloud, for the version after this one.** The question at a first start after 0.08 s instead of 0.22 (no graphics card); the card comes no sooner. The program behind it is still 1.16 MB against a ceiling of 350 KB: near that only by a large rebuild for little time. To check here: `tests/frame.mjs`, `firststart.mjs --kinds ABD --click`, `firstparts.mjs`, `csp.mjs`. |
 | `cloud/mat-controls` (1a03884f, 1 Jan) | **Done in the cloud; asked on the desk as `q-mat-paper`.** Crosses, swatches, messages and Cancel on the cutting mat are paper; two rows at the bottom below 1340 pixels. Cures a fault that is in main too: closing the mat with something selected threw the kept pieces away without asking. For the version after this one. |
 | `team/next-real-papers` (since 1 Jan, 02:30) | A corner of a thick crumpled card that went further than 12 mm pokes out square behind its fold (found in our own photo of the next version): cured, in `team/round-65` (4676645d). |
 | `cloud/cord-physics` (80898877, U125) | **In `team/round-65`, 1 Jan.** Cord and wool that come to rest: over themselves at a crossing, round in a tight bend. Owner, 1 Jan 02:59: "Yes, lay them like this". |
