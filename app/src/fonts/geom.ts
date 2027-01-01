@@ -262,11 +262,15 @@ export function rasterizeRings(rings: Ring[], width: number, height: number, ox 
     }
   }
   const data = new Uint8Array(w * h);
-  let s = 0;
+  let s = 0, now = 0;
   for (let i = 0; i < w * h; i++) {
-    s += acc[i];
-    const v = Math.abs(s);
-    data[i] = v >= 1 ? 255 : Math.round(v * 255);
+    // (most of it is as the point before: no side goes through there)
+    if (acc[i] !== 0) {
+      s += acc[i];
+      const v = Math.abs(s);
+      now = v >= 1 ? 255 : Math.round(v * 255);
+    }
+    data[i] = now;
   }
   return { width: w, height: h, data };
 }
@@ -343,84 +347,72 @@ function drawLine(a: Float32Array, w: number, h: number, x0: number, y0: number,
 export function traceMask(m: Raster, level = 127.5, simplifyTol = 0.3): Ring[] {
   const { width: w, height: h, data } = m;
   const val = (i: number, j: number) => (i < 0 || j < 0 || i >= w || j >= h ? 0 : data[j * w + i]);
-  const W = w + 2; // cells from -1..w-1
+  // cells from -1..w-1; a row is as long as makes whole words of four, which are passed over at once below
+  const W = Math.ceil((w + 2) / 4) * 4;
   const H = h + 2;
-  // edge ids: horizontal edge between pixel (i,j) and (i+1,j): hId(i,j); vertical between (i,j),(i,j+1)
-  const hId = (i: number, j: number) => (j + 1) * W + (i + 1);
-  const vId = (i: number, j: number) => W * H + (j + 1) * W + (i + 1);
-  const next = new Int32Array(W * H * 2).fill(-1);
+  const inside = new Uint8Array(W * H), words = new Uint32Array(inside.buffer);
+  for (let j = 0; j < h; j++) for (let i = 0, from = j * w, to = (j + 1) * W + 1; i < w; i++) if (data[from + i] > level) inside[to + i] = 1;
+  // edge ids: horizontal edge between pixel (i,j) and (i+1,j), then the vertical ones between (i,j) and (i,j+1)
+  const V = W * H;
+  /** Where the line goes on from an edge: that edge + 1, 0 = nowhere. */
+  const next = new Int32Array(W * H * 2);
   const px = new Float32Array(W * H * 2);
   const py = new Float32Array(W * H * 2);
   const used = new Uint8Array(W * H * 2);
-  const setH = (i: number, j: number) => {
-    const id = hId(i, j);
-    const a = val(i, j);
-    const b = val(i + 1, j);
-    const t = (level - a) / (b - a);
-    px[id] = i + 0.5 + t;
+  const setH = (i: number, j: number): number => {
+    const id = (j + 1) * W + (i + 1), a = val(i, j), b = val(i + 1, j);
+    px[id] = i + 0.5 + (level - a) / (b - a);
     py[id] = j + 0.5;
     return id;
   };
-  const setV = (i: number, j: number) => {
-    const id = vId(i, j);
-    const a = val(i, j);
-    const b = val(i, j + 1);
-    const t = (level - a) / (b - a);
+  const setV = (i: number, j: number): number => {
+    const id = V + (j + 1) * W + (i + 1), a = val(i, j), b = val(i, j + 1);
     px[id] = i + 0.5;
-    py[id] = j + 0.5 + t;
+    py[id] = j + 0.5 + (level - a) / (b - a);
     return id;
   };
   const starts: number[] = [];
-  const link = (from: number, to: number) => {
-    next[from] = to;
+  const link = (from: number, to: number): void => {
+    next[from] = to + 1;
     starts.push(from);
   };
   for (let j = -1; j < h; j++) {
-    for (let i = -1; i < w; i++) {
-      const tl = val(i, j) > level ? 8 : 0;
-      const tr = val(i + 1, j) > level ? 4 : 0;
-      const br = val(i + 1, j + 1) > level ? 2 : 0;
-      const bl = val(i, j + 1) > level ? 1 : 0;
-      const c = tl | tr | br | bl;
-      if (c === 0 || c === 15) continue;
-      const T = () => setH(i, j);
-      const B = () => setH(i, j + 1);
-      const L = () => setV(i, j);
-      const R = () => setV(i + 1, j);
-      switch (c) {
-        case 1: link(L(), B()); break;
-        case 2: link(B(), R()); break;
-        case 3: link(L(), R()); break;
-        case 4: link(R(), T()); break;
-        case 6: link(B(), T()); break;
-        case 7: link(L(), T()); break;
-        case 8: link(T(), L()); break;
-        case 9: link(T(), B()); break;
-        case 11: link(T(), R()); break;
-        case 12: link(R(), L()); break;
-        case 13: link(R(), B()); break;
-        case 14: link(B(), L()); break;
-        case 5: {
-          const center = (val(i, j) + val(i + 1, j) + val(i + 1, j + 1) + val(i, j + 1)) / 4;
-          if (center > level) {
-            link(L(), T());
-            link(R(), B());
-          } else {
-            link(L(), B());
-            link(R(), T());
-          }
-          break;
+    const top = (j + 1) * W, low = top + W;
+    // (`c`: 8 top left, 4 top right, 2 bottom right, 1 bottom left; `n`: the column of its right corners in `inside`)
+    for (let n = 1, c = (inside[top] << 2) | (inside[low] << 1); n < w + 2; n++) {
+      c = ((c & 4) << 1) | ((c & 2) >> 1) | (inside[top + n] << 2) | (inside[low + n] << 1);
+      if (c === 0 || c === 15) {
+        const v = c & 1, four = v * 0x01010101;
+        let k = n + 1;
+        while (k & 3 && inside[top + k] === v && inside[low + k] === v) k++;
+        if (!(k & 3)) {
+          while (k < W && words[(top + k) >> 2] === four && words[(low + k) >> 2] === four) k += 4;
+          while (k < W && inside[top + k] === v && inside[low + k] === v) k++;
         }
-        case 10: {
-          const center = (val(i, j) + val(i + 1, j) + val(i + 1, j + 1) + val(i, j + 1)) / 4;
-          if (center > level) {
-            link(T(), R());
-            link(B(), L());
-          } else {
-            link(T(), L());
-            link(B(), R());
-          }
-          break;
+        n = k - 1;
+        continue;
+      }
+      const i = n - 2;
+      switch (c) {
+        case 1: link(setV(i, j), setH(i, j + 1)); break;
+        case 2: link(setH(i, j + 1), setV(i + 1, j)); break;
+        case 3: link(setV(i, j), setV(i + 1, j)); break;
+        case 4: link(setV(i + 1, j), setH(i, j)); break;
+        case 6: link(setH(i, j + 1), setH(i, j)); break;
+        case 7: link(setV(i, j), setH(i, j)); break;
+        case 8: link(setH(i, j), setV(i, j)); break;
+        case 9: link(setH(i, j), setH(i, j + 1)); break;
+        case 11: link(setH(i, j), setV(i + 1, j)); break;
+        case 12: link(setV(i + 1, j), setV(i, j)); break;
+        case 13: link(setV(i + 1, j), setH(i, j + 1)); break;
+        case 14: link(setH(i, j + 1), setV(i, j)); break;
+        default: {
+          // (two corners across from each other: what the middle is, they are joined by)
+          const middle = (val(i, j) + val(i + 1, j) + val(i + 1, j + 1) + val(i, j + 1)) / 4 > level;
+          const T = setH(i, j), B = setH(i, j + 1), L = setV(i, j), R = setV(i + 1, j);
+          if (c === 5) { if (middle) link(L, T), link(R, B); else link(L, B), link(R, T); }
+          else if (middle) link(T, R), link(B, L);
+          else link(T, L), link(B, R);
         }
       }
     }
@@ -434,7 +426,7 @@ export function traceMask(m: Raster, level = 127.5, simplifyTol = 0.3): Ring[] {
     while (e >= 0 && !used[e] && guard++ < 1e7) {
       used[e] = 1;
       ring.push([px[e], py[e]]);
-      e = next[e];
+      e = next[e] - 1;
     }
     if (ring.length >= 3) {
       const simp = simplifyTol > 0 ? simplifyRing(ring, simplifyTol) : ring;
