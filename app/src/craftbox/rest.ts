@@ -20,27 +20,28 @@ export interface Rest {
 /** A four-cornered place that is held down (a strip of tape over it). */
 export type Held = readonly (readonly [number, number])[];
 
-/** The tightest bend its middle takes, in half widths (a hard twist less than soft wool), and how near the middles of two parts come that press on each other, in widths. */
-const TIGHT = { cord: 1.7, wool: 1.35 }, NEAR = { cord: 0.84, wool: 0.72 };
+/** The tightest bend its middle takes, in half widths (a hard twist less than soft wool; at 1 its two legs lie against each other), and how near the
+ *  middles of two parts come, in widths: one over the other, where they press on each other, and side by side, where nothing presses them. */
+const TIGHT = { cord: 1.7, wool: 1.1 }, NEAR = { cord: 0.84, wool: 0.72 }, BESIDE = 1;
 /** How stiff it is against how well the glue holds it where it was laid: a share of each a round. Its height in that many widths at most: a scribble is pressed down, not piled up. */
 const STIFF = 0.5, HOLDS = 0.004, PILE = 2;
 /** No part of it ends up further from where the hand laid it, in half widths. */
 const STRAY = 1.6;
 /** So much broader it is in its tightest bend, under another part, and under tape. */
-const BENT = 0.15, CROSSED = 0.1, TAPED = 0.2;
+const BENT = { cord: 0.15, wool: 0.05 }, CROSSED = 0.1, TAPED = 0.2;
 /** How strongly its own weight and the hand's press draw it down beside a place where it goes over itself, in half widths a round: little, a cord is stiff and comes up well before. */
 const SINKS = 0.0006;
 const ROUNDS = 160, EASE_MM = 3;
 
 /** `line`: every `step` mm; `r`: half its thickness; `lift`: how high the hand left it there (where it never touched the glue). */
 export function comeToRest(line: readonly (readonly [number, number])[], step: number, r: number, soft: boolean, lift: readonly number[], held: readonly Held[] = []): Rest {
-  const n = line.length, kind = soft ? 'wool' : 'cord', R = TIGHT[kind] * r, near = 2 * r * NEAR[kind];
+  const n = line.length, kind = soft ? 'wool' : 'cord', R = TIGHT[kind] * r, near = 2 * r * NEAR[kind], sideBySide = 2 * r * BESIDE;
   // (rounded, so that a coarse look and the full build start from the same numbers)
   const at = line.map(([x, y]): P => [Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4]), x = Float64Array.from(at, (p) => p[0]), y = Float64Array.from(at, (p) => p[1]);
   // --- from above
   // (a chord over half a turn's worth of points is no shorter than on a round of the tightest bend)
   const spans = [...new Set([1, 2, 3].map((k) => Math.max(1, Math.round((k * 0.45 * R) / step))))].map((m) => ({ m, least: 2 * R * Math.sin(Math.min(Math.PI / 2, (m * step) / R)) }));
-  const apart = Math.ceil((2.2 * R) / step), grid = new Map<number, number[]>(), cell = 2 * r;
+  const apart = Math.ceil((Math.PI * Math.max(R, 1.05 * r)) / step), grid = new Map<number, number[]>(), cell = 2 * r;
   const key = (i: number, dx = 0, dy = 0): number => (Math.floor(x[i] / cell) + dx + 5000) * 10007 + Math.floor(y[i] / cell) + dy;
   const fill = (): void => { grid.clear(); for (let i = 0; i < n; i++) { const k = key(i), c = grid.get(k); if (c) c.push(i); else grid.set(k, [i]); } };
   /** Every two points nearer than a width that are no neighbours; i before j. */
@@ -78,8 +79,8 @@ export function comeToRest(line: readonly (readonly [number, number])[], step: n
     }
     for (let k = 0; k < beside.length; k += 2) {
       const i = beside[k], j = beside[k + 1], dx = x[j] - x[i], dy = y[j] - y[i], d = Math.hypot(dx, dy);
-      if (d >= near || d < 1e-6) continue;
-      const push = (0.3 * (near - d)) / d;
+      if (d >= sideBySide || d < 1e-6) continue;
+      const push = (0.3 * (sideBySide - d)) / d;
       x[i] -= dx * push; y[i] -= dy * push; x[j] += dx * push; y[j] += dy * push;
     }
     for (let q = 1; q < n - 1; q++) {
@@ -118,7 +119,7 @@ export function comeToRest(line: readonly (readonly [number, number])[], step: n
     return Math.min(1, turn * R) ** 2;
   });
   const ease = (v: ArrayLike<number>, mm: number): number[] => { const w = Math.max(1, Math.round(mm / step / 2)); let a = Array.from(v); for (let q = 0; q < 2; q++) { const b = a; a = b.map((_, i) => { let t = 0, c = 0; for (let k = Math.max(0, i - w); k <= Math.min(n - 1, i + w); k++) { t += b[k]; c++; } return t / c; }); } return a; };
-  const b = ease(bend, r), c = ease(pressed, 1.5 * r), t = ease(taped, EASE_MM), wide = b.map((v, i) => 1 + BENT * v + CROSSED * c[i] + TAPED * t[i]);
+  const b = ease(bend, r), c = ease(pressed, 1.5 * r), t = ease(taped, EASE_MM), wide = b.map((v, i) => 1 + BENT[kind] * v + CROSSED * c[i] + TAPED * t[i]);
   // (points at even distances along it, as whoever paints it counts on)
   const out: Rest = { pts: [[x[0], y[0]]], lift: [z[0]], wide: [wide[0]], low: [1 / wide[0]] };
   for (let i = 1, done = 0, next = step; i < n; i++) {

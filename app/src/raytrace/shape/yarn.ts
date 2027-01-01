@@ -200,7 +200,11 @@ function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: numbe
   if (!sewn) for (let i = at.length - 2; i >= 0; i--) at[i][2] = Math.max(at[i][2], at[i + 1][2] - STEEP * step);
   for (let q = 0; q < (sewn ? 2 : 6); q++) for (let i = 1, was = at[0][2]; i + 1 < at.length; i++) { const z = at[i][2]; at[i][2] = Math.max(sewn ? -1e9 : z, (was + z + at[i + 1][2]) / 3); was = z; }
   // (the bow it lies in over itself is worked out already: it comes on top, unsmoothed)
-  if (rest) at.forEach((p, i) => { p[2] += high[i]; });
+  if (rest) {
+    at.forEach((p, i) => { p[2] += high[i]; });
+    // (and its twist goes by the way along the risen line, not along the flat one: else a ply is drawn long where it climbs)
+    for (let i = 1; i < at.length; i++) s[i] = s[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1], at[i][2] - at[i - 1][2]);
+  }
   const long = at.map((_, i) => unit(add(at[Math.min(at.length - 1, i + 1)], at[Math.max(0, i - 1)], -1))), side = long.map((t) => unit(cross([0, 0, 1], t))), up = long.map((t, i) => cross(t, side[i]));
   return { at, long, side, up, s, r, ...(rest ? { wide, low } : {}) };
 }

@@ -390,22 +390,28 @@ export function yarnLines(it: CraftSpec, ppm: number): YarnLine[] {
   return out;
 }
 
-/** Where a line of yarn goes over itself (`where`: points of the part above), the part below is in its shade close by. `r`: half its width, px, and mm. */
+/**
+ * Where a line of yarn goes over itself (`where`: points of the part above), the part below is in its shade close by: darkest against it, gone a width
+ * of the yarn further on. `r`: half its width, px, and mm. The view's own march through the relief would lay a hard-edged box there (its rays meet the
+ * part above or they do not); light that goes round through the fibres (wrap) is what softens that, as in wool.
+ */
 function underItself(cv: Canvas, where: readonly [number, number][], r: number, rMm: number): void {
-  const { w, h, top, a } = cv, was = top.slice(), near = new Uint8Array(w * h), FAR = [0.08, 0.18, 0.3, 0.42, 0.55, 0.7, 0.85], ways = Array.from({ length: 12 }, (_, k) => [Math.cos((k * Math.PI) / 6), Math.sin((k * Math.PI) / 6)]);
-  for (const [px, py] of where) for (let y = Math.max(0, Math.floor(py - 2.2 * r)); y < Math.min(h, py + 2.2 * r); y++) near.fill(1, y * w + Math.max(0, Math.floor(px - 2.2 * r)), y * w + Math.max(0, Math.min(w, Math.ceil(px + 2.2 * r))));
+  const { w, h, top, a } = cv, was = top.slice(), near = new Uint8Array(w * h), FAR = Array.from({ length: 12 }, (_, k) => 0.08 + 0.165 * k), ways = Array.from({ length: 16 }, (_, k) => [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)]), room = 3.2 * r;
+  for (const [px, py] of where) for (let y = Math.max(0, Math.floor(py - room)); y < Math.min(h, py + room); y++) near.fill(1, y * w + Math.max(0, Math.floor(px - room)), y * w + Math.max(0, Math.min(w, Math.ceil(px + room))));
   for (let i = 0; i < near.length; i++) {
-    if (!near[i] || a[i] < 0.5) continue;
+    if (!near[i] || a[i] < 0.3) continue;
     const x = i % w, y = (i - x) / w;
     let most = 0;
     for (const far of FAR) for (const [cx, cy] of ways) {
       const X = Math.round(x + cx * far * r), Y = Math.round(y + cy * far * r), k = Y * w + X;
       if (X < 0 || Y < 0 || X >= w || Y >= h || a[k] < 0.9) continue;
-      most = Math.max(most, clamp((was[k] - was[i] - 0.5 * rMm) / rMm) * (1 - far) ** 1.4);
+      most = Math.max(most, clamp((was[k] - was[i] - 0.5 * rMm) / rMm) * (1 - far / 2));
     }
     if (!most) continue;
-    cv.occ[i] *= 1 - 0.25 * most;
-    for (let j = 0; j < 3; j++) cv.col[3 * i + j] *= 1 - 0.15 * most;
+    const shade = most * most;
+    cv.occ[i] *= 1 - 0.35 * shade;
+    for (let j = 0; j < 3; j++) cv.col[3 * i + j] *= 1 - 0.36 * shade;
+    cv.wrap[i] = lerp(cv.wrap[i], 1, Math.min(1, 5 * most));
   }
 }
 
