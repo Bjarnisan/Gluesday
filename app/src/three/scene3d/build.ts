@@ -62,7 +62,7 @@ import { isGlueMesh, type GlueMesh } from './glueMesh';
 import { liesOnHotGlue } from '../../glue/onHot';
 
 import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
-import { pressPoms } from './pom';
+import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
 import { RIM_LIFT, boxOf, curlOf, edgeLift, gluedOn, marksOver, thinSteps, type Curl } from './burntSheet';
@@ -781,7 +781,7 @@ export class SceneBuilder {
         }
         // (glue over a burnt hole looks at all the paper that was laid there)
         if (!piece && this.air) yield* allLaid();
-        const specs = piece ? this.specs(rl, piece, F, W, H, out).map((s) => this.holed(s)) : (shaped ? this.filmSpecs(rl, F, W, H, ppm, out) : this.flatSpec(rl, F, W, H)).map((s) => this.holed(s));
+        const specs = piece ? (yield* this.specs(rl, piece, F, W, H, out)).map((s) => this.holed(s)) : (shaped ? this.filmSpecs(rl, F, W, H, ppm, out) : this.flatSpec(rl, F, W, H)).map((s) => this.holed(s));
         // (a piece laid on hot glue is held by that: none of its own glue is there, no smears beside it and nothing under it)
         // (the photo knows it from the press; every view from the strokes that run under the piece, glue/onHot.ts)
         if (piece && this.hotRest.length) yield* allLaid();
@@ -860,7 +860,7 @@ export class SceneBuilder {
         if (own.length) inks.push(...inkOn(rl, piece, m, ppm, own, sheets.lastIndexOf(own[own.length - 1]) + 1));
       }
     }
-    if (solids.some((s) => s.pom && !s.stem)) pressPoms(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i])));
+    if (solids.some((s) => s.pom && !s.stem)) yield* this.inParts(pressPomsSteps(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i]))));
     for (const s of solids) topMm = Math.max(topMm, highest(s.mesh.position));
     for (const map of [this.tris, this.meshes] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
 
@@ -1005,7 +1005,7 @@ export class SceneBuilder {
       if (piece.ink || (rl.layer.opacity ?? 1) <= 0.001) continue;
       const F = frameOf(mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), ppm);
       if (!(F.sx > 0) || !(F.sy > 0)) continue;
-      for (const spec of this.specs(rl, piece, F, W, H)) {
+      for (const spec of yield* this.specs(rl, piece, F, W, H)) {
         const box = spec.kind === 'paper' ? worldBox(spec) : null;
         if (box && holes.some((b) => b.minX < box.x1 && box.x0 < b.maxX && b.minY < box.y1 && box.y0 < b.maxY)) found.push({ rl, piece, spec, box });
       }
@@ -1449,7 +1449,7 @@ export class SceneBuilder {
   private foiled: number | null = null;
 
   /** The sheets of a piece: itself, then its folded-over flaps. */
-  private specs(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number, over0 = false): SheetSpec[] {
+  private *specs(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number, over0 = false): Generator<void, SheetSpec[]> {
     const paper = piece.paper;
     const look = piece.look;
     const snow = rl.layer.kind === 'shape' && rl.layer.snow && look.paper.thicknessMm === undefined ? this.photo?.snow : undefined, full = look.paper.thicknessMm ?? paper.thicknessMm;
@@ -1556,7 +1556,8 @@ export class SceneBuilder {
     const corner = piece.worn && !this.crease && rl.elevationMm < RAISED_MM ? { ...piece, fields: piece.worn } : null;
     const loosely = (u: number, v: number) => (corner ? fieldAt(corner, 0, u / F.sx, -v / F.sy) : field(3, u, v));
     const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, loosely(u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
-    const loose = vinyl ? undefined : this.photo?.piece(piece, { mm, skill: look.cut.skill, grain, spacing });
+    const loose = vinyl || !this.photo ? undefined : yield* this.inParts(this.photo.pieceSteps(piece, { mm, skill: look.cut.skill, grain, spacing }));
+    if (this.photo) yield* this.pause();
     // (paper lace has no broad parts that could swell)
     const life: Lies | undefined = loose && snow ? Object.assign((u: number, v: number, e: number) => snow.lift * loose(u, v, e), { held: loose.held }) : loose;
     // (3D paper: the bends a photo gives, for pieces made from now on)

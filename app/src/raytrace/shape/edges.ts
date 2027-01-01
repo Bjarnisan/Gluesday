@@ -213,7 +213,8 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     };
     const where = (f: number, s: number, out: number[]): void => { column(f, here); at(here, s, out); };
     const cols = Math.max(1, Math.ceil(len / (br ? BROKE_STEP : STEP_MM))), dv = br ? 0.04 : 0.06;
-    if ((done += cols) > STOP || hairs.points + felt.points + ripped.points - grown > STOP * 20) {
+    // (a side that broke takes three times as long)
+    if ((done += br ? 3 * cols : cols) > STOP || hairs.points + felt.points + ripped.points - grown > STOP * 20) {
       done = 0;
       grown = hairs.points + felt.points + ripped.points;
       yield;
@@ -222,6 +223,8 @@ export function* edgeSteps(wall: RtMesh, o: EdgeLook, frays: (nx: number, ny: nu
     const turned = (P[d + 1] - P[a + 1]) * (P[b + 2] - P[a + 2]) * N[a] - (P[d] - P[a]) * (P[b + 2] - P[a + 2]) * N[a + 1] < 0;
     const m = [0, 0, 0, 0, 0], l0 = m.slice(), l1 = m.slice(), u0 = m.slice(), u1 = m.slice();
     for (let i = 0; i <= cols; i++) for (let r = 0; r < rows; r++) {
+      // (a straight cut is one long wall)
+      if (!r && i % 400 === 399) yield;
       const f = i / cols, s = through(f, levels[r]);
       if (!r) column(f, here), column(f - h, before), column(f + h, after);
       at(here, s, m);

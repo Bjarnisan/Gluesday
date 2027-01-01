@@ -4,8 +4,9 @@
  * at full resolution after upsampling. Coordinates of all painting primitives are in mm,
  * relative to the rect's top-left corner.
  */
+import { finish } from '../util/steps';
 import type { Ring } from '../build/types';
-import { rasterizeRings, signedDistance } from './sdf';
+import { rasterizeRings, signedDistanceSteps } from './sdf';
 import { clamp01, fbm2, noise2 } from './noise';
 import { HOT_STR_TEXELS } from './hotGlueCodec';
 
@@ -139,9 +140,14 @@ export class GlueField {
 
   /** Rasterise the cut rings (given in ring coords whose rect origin is (ox, oy) px). */
   setShape(rings: Ring[], ox: number, oy: number): void {
+    finish(this.setShapeSteps(rings, ox, oy));
+  }
+  /** setShape() in small parts. */
+  *setShapeSteps(rings: Ring[], ox: number, oy: number): Generator<void, void> {
     this.ringsMm = rings.filter((r) => r.length >= 3).map((r) => r.map(([x, y]) => [(x - ox) / this.pxPerMm, (y - oy) / this.pxPerMm] as [number, number]));
     this.inside = rasterizeRings(rings, ox, oy, this.cell, this.w, this.h);
-    const { sd, nearestInside } = signedDistance(this.inside, this.w, this.h);
+    yield;
+    const { sd, nearestInside } = yield* signedDistanceSteps(this.inside, this.w, this.h);
     for (let i = 0; i < sd.length; i++) sd[i] *= this.mm;
     this.sd = sd;
     this.nearestInside = nearestInside;

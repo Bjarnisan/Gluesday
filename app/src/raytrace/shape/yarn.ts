@@ -104,6 +104,11 @@ export function yarnFibres(bright: number, mottled = false): { tex: RtTexture; m
 
 const cordPictures = new Map<number, { tex: RtTexture; mean: number; dim: number }>();
 let cotton: Float32Array | null = null;
+/** What the pictures below are made from, in parts: once, and long enough to be felt. */
+export function* fibresReady({ cotton: cord }: Pick<YarnLook, 'cotton'>): Generator<void, void> {
+  if (!fibres) { fibres = strewnFibres(); yield; }
+  if (cord && !cotton) { cotton = cottonFibres(); yield; }
+}
 /** What a ply of cotton cord is made of: the fibres along it, short ones lying crosswise over them, patches a few mm long that are a little greyer, and
  *  specks. Cotton is never as white as paper: a pale cord gives back a little less (`dim`), and no fibre more than falls on it. */
 export function cordFibres(bright: number): { tex: RtTexture; mean: number; dim: number } {
@@ -121,7 +126,7 @@ export function cordFibres(bright: number): { tex: RtTexture; mean: number; dim:
 }
 
 function cottonFibres(): Float32Array {
-  const W = FIBRES_W, H = FIBRES_H, v = strewnFibres().map((q) => 0.6 + 1.5 * (q - 0.62)), rnd = mulberry32(29);
+  const W = FIBRES_W, H = FIBRES_H, v = (fibres ??= strewnFibres()).map((q) => 0.6 + 1.5 * (q - 0.62)), rnd = mulberry32(29);
   const lay = (x: number, y: number, w: number, to: number): void => { if (x >= 0 && x < W && y >= 0 && y < H) v[y * W + x] += w * (to - v[y * W + x]); };
   // (round a ply 128 px are about a millimetre, along it 53)
   for (let n = 0; n < 560; n++) {
@@ -295,6 +300,7 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
         if (Math.hypot(...add(d, ax.long[i], -dot(d, ax.long[i]))) > 0.72 * ax.r[i] && furred(ax.s[i])) hairs(hp, hn, hi, line, Y.hairR * (0.7 + 0.7 * rnd()));
       }
     }
+    yield;
     // where it was cut the plies are closed, and what lies between them
     const caps = pos.length / 3 - Y.plies * n * M;
     for (const [i, back] of [[0, -1], [n - 1, 1]] as const) {
@@ -328,7 +334,7 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
     };
     const mix = ([a, b]: readonly [number, number] | readonly number[], t: number): number => a + (b - a) * t;
     for (let owed = long * Y.hairs * l.thin; owed > 1; owed--) {
-      if (++some % 800 === 0) yield;
+      if (++some % 400 === 0) yield;
       const i = Math.min(n - 1, Math.floor(rnd() * n));
       if (!furred(ax.s[i])) continue;
       const a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a))), back = rnd() < 0.5 ? -1 : 1;
@@ -342,5 +348,8 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
     }
   }
   const mesh = (p: number[], q: number[], i: number[], m: number, t?: number[]): RtMesh => ({ positions: Float32Array.from(p), normals: Float32Array.from(q), uvs: t ? Float32Array.from(t) : new Float32Array((p.length / 3) * 2), indices: Uint32Array.from(i), material: m });
-  return { body: mesh(pos, nor, index, material, uv), hairs: mesh(hp, hn, hi, material + 1) };
+  yield;
+  const body = mesh(pos, nor, index, material, uv);
+  yield;
+  return { body, hairs: mesh(hp, hn, hi, material + 1) };
 }

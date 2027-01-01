@@ -234,8 +234,9 @@ export function* edgeMarksSteps(face: RtMesh, fire: Fire, under: ReturnType<type
   const data = new Uint8Array(4 * W * H), cells = new Uint8Array(FILM_CELLS ** 2), tint: V3 = [1, 1, 1], rag = [0, 0, 0, 0], mix = [0, 0, 0], crust: Crust = { ash: 0, crack: 0, flake: 0 };
   const seen: V3 = [0.5, 0.5, 0.5], looks = [0.5, 0.5, 0.5], was = [0.5, 0.5, 0.5];
   const half = (v: number): number => Math.min(1, Math.max(0, 0.5 + 0.65 * v)), slow = fbmAt(17, 6.5, 2), quick = fbmAt(19, 1.4, 2), patch = fbmAt(7, 1.6, 2);
+  yield;
   yield* ragTileSteps(); // (made for the first fire: ragAt)
-  const some = Math.max(4, Math.round(16000 / W));
+  const some = Math.max(2, Math.round(8000 / W));
   // (what the fire did to a texel, all of it at once: how far it was is asked once)
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     if (!i && j % some === some - 1) yield;

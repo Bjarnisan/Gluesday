@@ -2,6 +2,7 @@
  * What a photo makes of one sheet, all in one go and from plain data alone: thinner where fire ate into it, the picture of its face, the marks of the
  * fire along its edge, and its cut side with its fibres. Sheets do not depend on each other in this, so workers do it (sheets.worker.ts), or the page.
  */
+import type { BuiltPiece } from '../../build/types';
 import { edgeLift, boxOf, RIM_LIFT, thinSteps } from '../../three/scene3d/burntSheet';
 import { edgeFire } from '../../three/scene3d/edgeFire';
 import type { Ring } from '../../geometry/polygon';
@@ -17,7 +18,7 @@ import { edgeLookOf } from './look';
 /** A sheet by what its cut side goes by (look.ts edgeLookOf): no function, no picture that is not asked for. */
 export type BareSheet = Pick<Sheet3D, 'id' | 'kind' | 'layerId' | 'meshVersion'> & {
   material: Pick<SheetMaterial, 'paper' | 'thicknessMm' | 'cut' | 'seed' | 'tornBandMm' | 'mmPerTexel' | 'coreColor' | 'faceColor' | 'rims' | 'freshEdge'>;
-  piece: { width: number; height: number; fields: Float32Array; look: { cut: { skill: number } } } | null;
+  piece: { width: number; height: number; fields: Float32Array; look: Pick<BuiltPiece['look'], 'cut'> } | null;
 };
 
 export interface SheetAsk {

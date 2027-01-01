@@ -10,11 +10,11 @@ import { sameBits } from '../../../three/scene3d/build';
 import { setSeededRandom } from '../../../util/random';
 import { finish } from '../../../util/steps';
 import { fromScene3D, fromScene3DSteps, type AdapterOptions } from '../../fromScene3d';
-import { memoryOf } from '../../memory';
+import { letGo, memoryOf, ownCopy, resized } from '../../memory';
 import type { RtScene } from '../../scene';
 import { crew } from '../crew';
 import { LIFE } from '../life';
-import { sheetsBeside, type SheetsBeside } from '../sheetsBeside';
+import { makers, sheetsBeside, type SheetsBeside } from '../sheetsBeside';
 import { sheetWork, type SheetAsk } from '../sheetWork';
 
 const options = (sc: Scene3D): AdapterOptions => ({ quality: 'photo', ground: { color: [0.3, 0.3, 0.3] }, view: { x: 0, y: 0, width: sc.widthMm, height: sc.heightMm }, seed: 1 });
@@ -101,7 +101,7 @@ describe('a crew', () => {
   it('has few jobs on their way, by number and by size, and makes each only when it goes', async () => {
     const log: number[] = [], c = crew<number, number>(1, worker(log)), ready: number[] = [], add = (job: number, bytes: number) => c.add(() => (ready.push(job), { job }), bytes);
     const small = [1, 2, 3, 4, 5].map((k) => add(k, 10)), first = log.slice();
-    expect(first).toEqual([1, 2, 3]);
+    expect(first).toEqual([1, 2]);
     expect(ready).toEqual(first);
     // (the page takes one that nobody has begun; one that is on its way it cannot have)
     expect([c.take(small[4]), c.take(small[4]), c.take(small[0])]).toEqual([true, false, false]);
@@ -109,7 +109,7 @@ describe('a crew', () => {
     await c.there();
     expect(small.map((t) => t.got)).toEqual([2, 4, 6, 8, null]);
     const large = crew<number, number>(1, worker((log.length = 0, log)));
-    for (const k of [6, 7]) large.add(() => ({ job: k }), 12e6);
+    for (const k of [6, 7]) large.add(() => ({ job: k }), 8e6);
     expect(log).toEqual([6]);
     large.close();
     c.close();
@@ -120,5 +120,51 @@ describe('a crew', () => {
     const w = c.there();
     c.close();
     await w;
+  });
+  it('sends its workers home when nothing more comes, each after its last job, and fetches them again for the next', async () => {
+    const log: number[] = [], gone: number[] = [];
+    let made = 0;
+    const c = crew<number, number>(2, () => { const n = ++made, w = worker(log)(); w.terminate = () => void gone.push(n); return w; });
+    c.warm();
+    expect(made).toBe(2);
+    const t = c.add(() => ({ job: 1 }), 1);
+    c.noMore();
+    // (the one that has nothing to do goes at once)
+    expect(gone).toEqual([2]);
+    c.waits = t;
+    await c.there();
+    expect([t.got, gone]).toEqual([2, [2, 1]]);
+    const u = (c.waits = c.add(() => ({ job: 5 }), 1));
+    await c.there();
+    expect([u.got, made]).toEqual([10, 4]);
+    c.close();
+  });
+  it('has one worker on up to four cores and on the battery, else two', () => {
+    expect([1, 4, 6, 32].map((n) => makers(n, false))).toEqual([1, 1, 2, 2]);
+    expect(makers(32, true)).toBe(1);
+  });
+});
+
+describe('memory that is handed on', () => {
+  it('grows and shrinks a list with all that is in it, also where a browser cannot move memory', () => {
+    const of = (): Float32Array => Float32Array.from([1, 2, 3, 4]), plain = of();
+    Object.defineProperty(plain.buffer, 'transfer', { value: undefined });
+    for (const a of [of(), plain]) {
+      const big = resized(a, 6);
+      expect([...big]).toEqual([1, 2, 3, 4, 0, 0]);
+      expect([...resized(big, 3)]).toEqual([1, 2, 3]);
+    }
+    // (a part of a larger list: the rest of that is somebody else's)
+    const whole = of(), part = resized(whole.subarray(1, 3), 4);
+    expect([[...part], [...whole]]).toEqual([[2, 3, 0, 0], [1, 2, 3, 4]]);
+    expect([...resized(whole.subarray(0, 2), 3)]).toEqual([1, 2, 0]);
+  });
+  it('copies a job once, a list that stands in it twice as one, and leaves its own alone', () => {
+    const a = new Float32Array([1, 2, 3]), job = { x: a, deep: [{ y: a, n: 5, no: null }], part: a.subarray(1) }, own = ownCopy(job), give = memoryOf(own);
+    expect(own).toEqual(job);
+    expect([own.x === own.deep[0].y, own.x === a, give.length]).toEqual([true, false, 2]);
+    letGo(own);
+    letGo(own);
+    expect([own.x.length, a.length]).toEqual([0, 3]);
   });
 });

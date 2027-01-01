@@ -1158,6 +1158,7 @@ function* hotMapSteps(p: HotPaint): Generator<void, HotMap> {
     const reach = halfW * (flat || press?.below.length || walk ? 3.4 : 1.9) + 2.5;
     let cum = 0;
     for (let i = 1; i < pts.length; i++) {
+      if (i % 40 === 0) yield;
       const [ax, ay] = pts[i - 1];
       const [bx, by] = pts[i];
       const vx = bx - ax, vy = by - ay;

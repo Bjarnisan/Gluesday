@@ -17,6 +17,8 @@ export interface Crew<Job, Got> {
   warm(): void;
   /** For the page: true if nobody has begun this one. It is out of the row then. */
   take(t: Turn<Got>): boolean;
+  /** Nothing more comes for now: a worker with nothing left to do goes, and its memory with it (some 90 MB each). They are loaded again for the next job. */
+  noMore(): void;
   /** What the page's own work waits for now, or null; and until that has come. */
   waits: Turn<Got> | null;
   there(): Promise<void>;
@@ -24,7 +26,7 @@ export interface Crew<Job, Got> {
 }
 
 /** Of one worker: so many jobs under way (the page looks for answers only now and then, and it should not stand idle until then), and so many bytes. */
-const JOBS = 3, BYTES = 16e6;
+const JOBS = 2, BYTES = 12e6;
 
 interface Row<Job, Got> extends Turn<Got> { make: (() => { job: Job; give?: ArrayBuffer[] }) | null; bytes: number }
 
@@ -32,6 +34,13 @@ export function crew<Job, Got>(count: number, make: (i: number) => Worker): Crew
   type R = Row<Job, Got>;
   const pool: { w: Worker; busy: Map<number, R>; bytes: number }[] = [], row: R[] = [];
   let next = 0, over = false, begun = false, call: (() => void)[] = [];
+  let last = false;
+  /** Ends the workers that have nothing to do and will have nothing. */
+  const thin = (): void => {
+    if (!last || row.length) return;
+    for (const at of pool.filter((q) => !q.busy.size)) { at.w.terminate(); pool.splice(pool.indexOf(at), 1); }
+    begun = pool.length > 0;
+  };
   const answer = (t: R, got: Got | null): void => {
     t.got = got;
     t.done = true;
@@ -51,6 +60,7 @@ export function crew<Job, Got>(count: number, make: (i: number) => Worker): Crew
           at.bytes -= t.bytes;
           answer(t, got);
           feed();
+          thin();
         };
         // (it could not be loaded, or fell over: what it had is the page's)
         at.w.onerror = () => {
@@ -93,18 +103,21 @@ export function crew<Job, Got>(count: number, make: (i: number) => Worker): Crew
   };
   return {
     waits: null,
+    noMore() { last = true; thin(); },
     add(make, bytes) {
+      last = false;
       const t: R = { done: false, got: null, make, bytes };
       row.push(t);
       feed();
       return t;
     },
-    warm() { if (!begun && !over) start(); },
+    warm() { last = false; if (!begun && !over) start(); },
     take(t) {
       const i = row.indexOf(t as R);
       if (i < 0) return false;
       row.splice(i, 1);
       (t as R).make = null;
+      thin();
       return true;
     },
     async there() {

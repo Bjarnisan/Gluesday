@@ -7,6 +7,7 @@
  * shorter than 2.5 mm, a tenth longer than 7.8, the longest 61; more than half of all squares of 10 mm have none. HOW MANY a card made with care
  * has is an ESTIMATE: far fewer (there 62 to 100 cm2), and the smallest left out: those were pieces of longer lines.
  */
+import { finish } from '../../util/steps';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { YIELD } from './yields';
 
@@ -172,10 +173,13 @@ export const TEXEL_MM = 0.4, FAR_MM = 2, RED_MM = [0.7, 1.1] as const;
  * Where the fibres broke, over a sheet W x H mm that lies flat with its top left corner at 0, 0 (v up): red how broken, green 1 where the front is
  * the outside of the bend, alpha the distance to the line, -2..2 mm as 0..255, + on the steep side. Plain numbers, no colours. Null: no crease.
  */
-export function creasesOf(kinks: readonly Kink[], W: number, H: number): Creases | null {
+export const creasesOf = (...a: Parameters<typeof creasesOfSteps>): Creases | null => finish(creasesOfSteps(...a));
+/** creasesOf() in small parts. */
+export function* creasesOfSteps(kinks: readonly Kink[], W: number, H: number): Generator<void, Creases | null> {
   if (!kinks.length) return null;
   const width = Math.max(2, Math.ceil(W / TEXEL_MM)), height = Math.max(2, Math.ceil(H / TEXEL_MM)), data = new Uint8Array(4 * width * height), best = new Float32Array(width * height).fill(FAR_MM);
   for (const k of kinks) {
+    yield;
     const [x0, y0, x1, y1] = k.box, steep = k.left <= k.right ? 1 : -1;
     for (let j = Math.max(0, Math.floor((-y1 / H) * height)); j < Math.min(height, Math.ceil((-y0 / H) * height)); j++) for (let i = Math.max(0, Math.floor((x0 / W) * width)); i < Math.min(width, Math.ceil((x1 / W) * width)); i++) {
       const [d, s] = near(k, ((i + 0.5) * W) / width, (-(j + 0.5) * H) / height), o = j * width + i;
