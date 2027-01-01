@@ -282,6 +282,16 @@ interface Given {
   cut: BuiltLayer | null;
 }
 
+/**
+ * The cut of a build whose pieces are as they were cut, or nearly: it is the build's own pictures and costs nothing to keep with it. (Kept beside it and counted
+ * like the others, those of a full card did not fit: nearly every piece was cut again when it burnt.)
+ */
+const own = new WeakMap<BuiltLayer, { key: string; cut: BuiltLayer }>();
+const holds = (built: BuiltLayer, cut: BuiltLayer): boolean => {
+  const has = new Set<unknown>(built.pieces.flatMap((p) => [p.fields, p.albedo.data]));
+  return cut.pieces.every((p) => has.has(p.fields) && has.has(p.albedo.data));
+};
+
 export class LayerBuilder {
   private done = new Map<string, Done>();
   private past: PastBuilds;
@@ -356,6 +366,12 @@ export class LayerBuilder {
     queueMicrotask(() => {
       if (this.done.get(id)?.built === built) this.listeners.forEach((f) => f(id, built));
     });
+  }
+
+  /** The pieces of this layer as cut, where they are still there. */
+  private cutFor(id: string, cutKey: string): BuiltLayer | null {
+    const d = this.done.get(id), mine = d && own.get(d.built);
+    return mine?.key === cutKey ? mine.cut : this.cuts.get(id, cutKey);
   }
 
   /** The finished full build of exactly this state, once: it belongs to who takes it. */
@@ -768,7 +784,7 @@ export class LayerBuilder {
     const fresh = !d && w.layer.kind === 'craft';
     if (!this.quickLooks) return;
     // (no quick look where the cut is kept: it would cut anew, and do the steps on this thread twice)
-    if ((fresh || (d && (heavy || this.words.has(id)) && !d.preview && !(isPieceLayer(w.layer) && this.cuts.get(id, cutKeyOf(w.project, w.layer))))) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
+    if ((fresh || (d && (heavy || this.words.has(id)) && !d.preview && !(isPieceLayer(w.layer) && this.cutFor(id, cutKeyOf(w.project, w.layer))))) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
       const run = st.running;
       queueMicrotask(() => {
         if (this.states.get(id) !== st || st.running !== run || st.side || this.pendingCount() > (fresh ? 4 : 1)) return;
@@ -891,11 +907,11 @@ export class LayerBuilder {
     const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
     // with only what is put on the pieces changed (burn, spill, holes, creases), the kept cut is used
     const cutKey = cutKeyOf(project, layer);
-    const cut = preview ? null : this.cuts.get(id, cutKey);
+    const cut = preview ? null : this.cutFor(id, cutKey);
     const worn = layerWornChance(project, layer, look);
     /** What the workers made of the last step (below) already. */
     const corners = new Map<BuiltPiece, WornParts | null>();
-    let pieces: BuiltPiece[];
+    let pieces: BuiltPiece[], fresh = cut;
     let laid: LaidWord | null = null;
     const { pool } = byWorkers;
     if (preview && lettersGoAlone(layer, look)) {
@@ -973,7 +989,9 @@ export class LayerBuilder {
       if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
       else if (grains) for (const p of pieces) p.grainAngle = grains.get(p.key);
       // (copies: the steps below put others in their places, they never write into these)
-      if (!preview) this.cuts.put(id, cutKey, { layerId: id, buildScale, version: '', pieces: pieces.map((p) => ({ ...p })) });
+      if (!preview) fresh = { layerId: id, buildScale, version: '', pieces: pieces.map((p) => ({ ...p })) };
+      // (the steps below take long then, and may be given up)
+      if (fresh && (layer.burn || layer.spill || layer.fromDesk || layer.pokes || layer.pinches)) this.cuts.put(id, cutKey, fresh);
     }
     // a sticker pressed on: its rim, and air under it where the hand was clumsy (build/stickerPiece.ts)
     if (pieces.some((p) => p.look.paper.vinyl !== undefined)) {
@@ -1041,7 +1059,12 @@ export class LayerBuilder {
       else if (!cut) this.words.delete(id);
     }
     // (seen from behind there is no piece, only its thread)
-    return { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+    // (the map of a shadow is good only for the fields it was made from; kept past that, it held those too: 400 MB on a full card that burnt)
+    pieces = pieces.map((p) => { if (!p.shade || p.shade.of === p.fields) return p; const { shade: _, ...rest } = p; return rest; });
+    const made: BuiltLayer = { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+    if (fresh && holds(made, fresh)) own.set(made, { key: cutKey, cut: fresh }), this.cuts.take(id, cutKey);
+    else if (fresh && !signal.aborted) this.cuts.put(id, cutKey, fresh);
+    return made;
   }
 
   /** A first look at a word whose letters were all cut before, or nearly all: those where they stand now, and the few new ones cut. null: it needs more than that. */

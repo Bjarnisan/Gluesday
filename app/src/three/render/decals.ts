@@ -374,7 +374,15 @@ export class DecalPainter {
     return n;
   }
 
+  /** Nothing is shown any more for now. */
+  empty(): void {
+    this.dropSpare();
+    for (const e of this.made.values()) this.drop(e);
+    this.made.clear();
+  }
+
   dispose(): void {
+    this.dropSpare();
     for (const e of this.made.values()) this.drop(e);
     this.made.clear();
     if (this.flat) this.kit.gl.deleteTexture(this.flat);

@@ -3,7 +3,7 @@
  * edge of the card. A cut that stays clear of the sheet's own outline is exact; where two outlines cross, the new one is made from a
  * picture of both, and its corners are rounded by less than a tenth of a millimetre.
  */
-import { marchingSquares } from './contour';
+import { coverRuns, joinRuns, traceRuns } from './coverRuns';
 import { sdfFromCoverageSteps } from './edt';
 import { bounds, pointInRings, segmentIntersection, type Ring } from './polygon';
 import { rasterizeCoverage } from './raster';
@@ -59,32 +59,26 @@ export function liesWithin(inner: readonly Ring[], paper: readonly Ring[], onPap
   return true;
 }
 
-/** Both outlines as coverage on one grid over the paper, joined point by point (`keep`: what is in both is left, or what is only in the paper), and traced again. In steps: a whole card is some 90 ms. */
-function* joinedSteps(paper: readonly Ring[], other: readonly Ring[], keep: boolean): Generator<void, Ring[]> {
+/** Both outlines as coverage on one grid over the paper, joined point by point, and traced again. */
+function* joinedSteps(paper: readonly Ring[], other: readonly Ring[], left: (paper: number, other: number) => number): Generator<void, Ring[]> {
   const b = bounds(paper), k = Math.min(CUT_PX, Math.sqrt(MOST / Math.max(1, (b.maxX - b.minX + 1) * (b.maxY - b.minY + 1))));
   const x0 = b.minX - 2 / k, y0 = b.minY - 2 / k, w = Math.ceil((b.maxX - x0) * k) + 2, h = Math.ceil((b.maxY - y0) * k) + 2;
   const px = (rings: readonly Ring[]): Ring[] => rings.map((r) => r.map(([x, y]) => [(x - x0) * k, (y - y0) * k]));
-  const all = rasterizeCoverage(px(paper), w, h);
+  const all = coverRuns(px(paper), w, h);
   yield;
-  const by = rasterizeCoverage(px(other), w, h);
+  const both = joinRuns(all, coverRuns(px(other), w, h), left);
   yield;
-  if (keep) for (let i = 0; i < all.length; i++) all[i] = Math.min(all[i], by[i]);
-  else {
-    // (only where the other is)
-    const o = bounds(other), i0 = Math.max(0, Math.floor((o.minX - x0) * k) - 1), i1 = Math.min(w, Math.ceil((o.maxX - x0) * k) + 2), j1 = Math.min(h, Math.ceil((o.maxY - y0) * k) + 2);
-    for (let j = Math.max(0, Math.floor((o.minY - y0) * k) - 1); j < j1; j++) for (let i = j * w + i0, end = j * w + i1; i < end; i++) if (by[i] !== 0) all[i] = Math.min(all[i], 1 - by[i]);
-  }
-  yield;
-  return marchingSquares(all, w, h, 0.5, { minVertices: 4 }).map((r) => r.map(([x, y]) => [x / k + x0, y / k + y0]));
+  return traceRuns(both, 0.5, 4).map((r) => r.map(([x, y]) => [x / k + x0, y / k + y0]));
 }
 const joined = (...a: Parameters<typeof joinedSteps>): Ring[] => finish(joinedSteps(...a));
 
+const without = (p: number, h: number): number => Math.min(p, 1 - h);
 /** What is left of the paper without the hole. */
-export const cutAway = (hole: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, hole, false);
-export const cutAwaySteps = (hole: readonly Ring[], paper: readonly Ring[]): Generator<void, Ring[]> => joinedSteps(paper, hole, false);
+export const cutAway = (hole: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, hole, without);
+export const cutAwaySteps = (hole: readonly Ring[], paper: readonly Ring[]): Generator<void, Ring[]> => joinedSteps(paper, hole, without);
 /** What is left of the paper inside `keep`. */
-export const keptInside = (keep: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, keep, true);
-export const keptInsideSteps = (keep: readonly Ring[], paper: readonly Ring[]): Generator<void, Ring[]> => joinedSteps(paper, keep, true);
+export const keptInside = (keep: readonly Ring[], paper: readonly Ring[]): Ring[] => joined(paper, keep, Math.min);
+export const keptInsideSteps = (keep: readonly Ring[], paper: readonly Ring[]): Generator<void, Ring[]> => joinedSteps(paper, keep, Math.min);
 
 export interface Distance {
   (X: number, Y: number): number;

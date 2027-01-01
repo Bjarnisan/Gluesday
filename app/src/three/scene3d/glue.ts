@@ -512,12 +512,14 @@ function glitterRgb(seed: number): RGB3 {
   return [lin((n >> 16) & 255), lin((n >> 8) & 255), lin(n & 255)];
 }
 
+/** hotGlueNear() has one answer for each square of the table of this size, mm. */
+export const NEAR_CELL_MM = 2;
 /**
  * For hot glue among these solids: a question "is there glue within `reach` mm of this place" (world mm), answered from
  * cells of 2 mm that hold a point of the glue's mesh. null when none of them is hot glue.
  */
 export function hotGlueNear(solids: readonly Solid3D[]): ((X: number, Y: number, reach: number) => boolean) | null {
-  const cells = new Set<number>(), at: [number, number][] = [], C = 2, key = (i: number, j: number): number => (i + 4096) * 16384 + (j + 4096);
+  const cells = new Set<number>(), at: [number, number][] = [], C = NEAR_CELL_MM, key = (i: number, j: number): number => (i + 4096) * 16384 + (j + 4096);
   for (const s of solids) {
     const m = s.mesh;
     if (!isGlueMesh(m) || m.look !== 'hot') continue;

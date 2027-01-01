@@ -30,7 +30,9 @@ import { resolveCapture } from '../../model/capture';
 import type { RasterSpec } from '../../model/captureLayout';
 import { screenLookFor } from '../../render/capture/screenLook';
 import { Renderer, type Frame, type Region, type RenderResult, type SceneInfo, type ViewState } from '../../render/Renderer';
-import { SceneBuilder, hexLinear, type Scene3D, type Sheet3D } from '../scene3d';
+import { askFire } from '../../burn/ask';
+import { getPiecePool } from '../../build/worker/pool';
+import { SceneBuilder, hexLinear, singeAsk, type Scene3D, type Sheet3D } from '../scene3d';
 import { followSteps } from '../scene3d/follow';
 import { CalmSwell, paintSwell, type PaintSwell } from '../../spill/paintRelief';
 import type { Project } from '../../model/types';
@@ -571,6 +573,19 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   current(): boolean {
     return !this.anew;
   }
+  /**
+   * Pieces come one by one from the workers, and the scene is not built before the last is there. What is painted into each for this view is made meanwhile, by
+   * the workers too; the scene takes what is there and makes the rest itself.
+   */
+  layerBuilt({ built, layerMatrix }: Pick<RenderLayer, 'built' | 'layerMatrix'>, pxPerMm: number): void {
+    const pool = getPiecePool(), { signal } = this.leaving;
+    if (!pool) return;
+    for (const piece of built?.pieces ?? []) {
+      const q = singeAsk(piece, mat3Mul(layerMatrix, mat3Translate(piece.x, piece.y)), pxPerMm);
+      if (q) void askFire<'singe'>({ what: 'singe', piece: q.ask }, { signal, priority: 1, pool }).then(q.came, () => {});
+    }
+  }
+  private readonly leaving = new AbortController();
   /** The open page of a card that is going to stand open, built ahead (poseSoon): for the picture that asks for it. */
   private ahead: { key: unknown[]; /** the count of the slow shapes of hot glue in that key */ shapes: number; built: Scene3D } | null = null;
   private posing: StepJob<unknown> | null = null;
@@ -578,7 +593,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
    * Before a card is shown standing open, or has changed there: its open page, and what `make` makes of it, in steps beside the picture. Undefined: given up,
    * as something else is made since. The next picture with a pose finds the page ready.
    */
-  async poseSoon<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>): Promise<T | undefined> {
+  async poseSoon<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>, shown = false): Promise<T | undefined> {
     const { input: asked, key, swell } = this.sceneAsk(input, true, false), shapes = hotSimGeneration(), { background } = input.project, now = this.scene, { builder } = this;
     const { light } = this.sceneLight(input, background.paper.thicknessMm ?? getPaperType(background.paper.type).thicknessMm);
     const had = now && now.key.length === key.length && key.every((v, i) => v === now.key[i]) ? now.built : null;
@@ -594,7 +609,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     await this.filmsReady([input, ...Object.values(this.pose?.pages ?? {})]);
     // (the programs and pictures its pages need, page by page: the sheets themselves are made for the pose)
     for (const part of parts?.(done.made) ?? []) await this.dress(input, part, () => this.posing === job);
-    this.sheets.dropSpare();
+    // (`shown`: that is the very card of the next picture, which takes them)
+    if (!shown) this.sheets.dropSpare();
     // (something else is made since: whoever asked puts this away)
     if (this.posing !== job || this.gone) return done.made;
     // (a job that is over still holds all it was made from)
@@ -626,7 +642,8 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     if (pose) {
       // (a card that stands open is made whole beside the picture, all its pages: poseSoon)
       if (pose.late && old.pose !== undefined) return before(wait([], 0));
-      this.dropAnew();
+      // (what was made ready for it stays until it is taken: sceneFor)
+      this.dropAnew(!!this.ahead);
       return input;
     }
     const { key, swell } = this.sceneAsk(input), shapes = hotSimGeneration();
@@ -1153,6 +1170,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     this.three.resetState();
     // (only on a card that lies flat on the table)
     const shade = this.holeShade.sync(pose || input.project.crease ? null : input.project), changed = this.sheets.sync(scene, films, input.project, held?.pose) || shade;
+    if (pose && ready) this.sheets.dropSpare();
     if (held) {
       // (the card that is kept stays noted as it was; only the pictures of it start anew)
       if (changed && this.scene) this.scene = { ...this.scene, epoch: this.scene.epoch + 1 };
@@ -1709,8 +1727,26 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
     return n;
   }
 
+  /**
+   * The last picture was made and the next may be long in coming (the small pictures of the pages, ui/panels/historyEngine.ts): the card in it, its sheets on the
+   * graphics card and its sums go. What the builder knows of the meshes stays.
+   */
+  putAway(): void {
+    this.again?.job.cancel();
+    this.dropAnew();
+    this.letGoOfHeld();
+    this.again = this.scene = this.ahead = null;
+    this.three.resetState();
+    this.sheets.empty();
+    this.decals.empty();
+    this.flats.dispose();
+    this.freeTargets();
+    unpark();
+  }
+
   override dispose(): void {
     this.gone = true;
+    this.leaving.abort();
     this.building?.cancel();
     this.again?.job.cancel();
     this.posing?.cancel();
