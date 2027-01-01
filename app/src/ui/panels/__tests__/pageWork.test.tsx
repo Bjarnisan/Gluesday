@@ -168,7 +168,7 @@ describe('a crowded card: what is drawn anew in the list and the panel', () => {
     await act(async () => {
       st().undo();
       // (what was pushed comes back when the one that left has gone)
-      await new Promise((ok) => setTimeout(ok, 400));
+      await vi.advanceTimersByTimeAsync(400);
     });
     expect(page.rows).toEqual(pushed);
     expect(far()).toEqual(before);

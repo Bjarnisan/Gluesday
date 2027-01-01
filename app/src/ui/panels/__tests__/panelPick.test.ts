@@ -279,17 +279,18 @@ describe('the properties under a hand of their own', () => {
     // (this time it takes 90 ms with its picture)
     now.mockReturnValue(1000);
     frames.splice(0).forEach((f) => f());
-    await new Promise((r) => setTimeout(r, 20));
+    await vi.advanceTimersByTimeAsync(20);
+    await said();
     expect(told).toBe(1);
     now.mockReturnValue(1090);
     await painted();
     for (let i = 2; i < 8; i++) {
       now.mockReturnValue(1000 + 100 * i);
       change(field, `${i}`);
-      await new Promise((r) => setTimeout(r, 60)); // (the next key before the hand has rested)
+      await vi.advanceTimersByTimeAsync(60); // (the next key before the hand has rested)
     }
     expect(told).toBe(1);
-    await new Promise((r) => setTimeout(r, 260));
+    await vi.advanceTimersByTimeAsync(260);
     expect([told, name()]).toEqual([2, '7']);
     // (quick again: picture by picture)
     now.mockReturnValue(5000);
