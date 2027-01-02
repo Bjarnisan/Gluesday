@@ -1,9 +1,9 @@
 /**
- * Print and writing that were on the paper when it was creased (Project.crackedAs, CUT-242). Where a sheet was bent sharply its ink, toner or coating lets go in a thin, uneven
+ * Print and writing that were on the paper when it was creased (Project.crackedAs, CUT-245). Where a sheet was bent sharply its ink, toner or coating lets go in a thin, uneven
  * line, and what shows there is the paper; with every hand it went through a little dirt stays in that line.
  *
- * No pattern of its own: it asks the creases themselves. A crumpled card knows where it cracked (crumple/bake.ts `torn`), a wrinkled sheet is a piece of one large sheet that
- * was crumpled by the same calculation and has its cracks in its picture (sheet/folds.ts), a crease made by hand has its line of broken fibres (sheet/pinch.ts).
+ * No pattern of its own: it asks the creases themselves. A crumpled card knows where it cracked (crumple/bake.ts `torn`), a wrinkled sheet breaks
+ * along the sharpest folds of its relief (sheet/foldLines.ts), a crease made by hand has its line of broken fibres (sheet/pinch.ts).
  *
  * The damage is done to the picture of a piece, of the card, and to the writing (settle.ts) before any view draws them, so Standard, 3D paper and photos show the same lines
  * and none of them has to know of it. Runs in the page when something has come to rest; what it made is kept with what it was made from.
@@ -17,7 +17,6 @@ import { getPaperType } from '../model/papers';
 import { cardSides } from '../model/paperSides';
 import type { Pinch } from '../model/pinches';
 import type { Layer, PaperParams, PaperType, PrintModeId, Project, Transform } from '../model/types';
-import { smoothedPicture } from '../raytrace/smoothed';
 import type { RenderLayer } from '../render/contracts';
 import { foldsReady } from '../render/foldsDraw';
 import { mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
@@ -25,7 +24,8 @@ import { paperSpot } from '../render/paperGrainAngle';
 import { hash01 } from '../render/util';
 import { place } from '../render/creaseDraw';
 import { cardPinches } from '../sheet/card';
-import { foldAmount, foldsAt, hasFolds } from '../sheet/folds';
+import { foldWear } from '../sheet/foldLines';
+import { hasFolds } from '../sheet/folds';
 import { pinchShape } from '../sheet/pinch';
 import { pieceSides } from './pieceColour';
 import type { BuiltPiece } from './types';
@@ -33,36 +33,10 @@ import type { BuiltPiece } from './types';
 /** How badly what lies on a sheet broke at a spot, 0..1. */
 export type Broken = (x: number, y: number) => number;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
-const smooth = (a: number, b: number, v: number): number => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
-const PX = 1024;
 
-/** The cracks of a wrinkled sheet of w x h mm, at mm from its top left. Null: it is not wrinkled enough for its print to break. */
-export function wrinkleBreaks(paper: string, pp: PaperParams, spot: readonly [number, number], w: number, h: number): Broken | null {
-  if (!hasFolds(paper, pp) || !foldsReady()) return null;
-  const { torn, fine } = foldAmount(pp.wrinkle);
-  if (torn <= 0.01) return null;
-  const d = smoothedPicture(), [px, py, turn, k] = foldsAt(spot, w, h), again = Math.max(0, fine - 1);
-  const at = (u: number, v: number): number => {
-    const a = Math.min(PX - 1.001, Math.max(0, u * PX - 0.5)), b = Math.min(PX - 1.001, Math.max(0, v * PX - 0.5)), i = Math.floor(a), j = Math.floor(b), s = a - i, t = b - j, o = 4 * (j * PX + i) + 3;
-    return (d[o] * (1 - s) + d[o + 4] * s) * (1 - t) + (d[o + 4 * PX] * (1 - s) + d[o + 4 * PX + 4] * s) * t;
-  };
-  // (the more it was wrinkled, the finer the cracks that have opened: the worst ones first. Real blue print that was crushed has some 2 to 3 cm of white line of 0.2 mm on every cm2,
-  // crumple/cracks.ts: 4 to 5 % of it is bare. Here 5 % at Wrinkles 100 %, 3 at 80, 0.6 at 65, next to nothing at half)
-  const from = 255 * (0.43 - 0.32 * torn), full = 255 * (1 - 0.28 * torn);
-  return (x, y) => {
-    let a = x - w / 2, b = y - h / 2;
-    if (turn & 1) [a, b] = [b, a];
-    if (turn & 2) a = -a;
-    if (turn & 4) b = -b;
-    a = a * k + px; b = b * k + py;
-    const i = Math.floor(a), j = Math.floor(b);
-    a -= i; b -= j;
-    if (i & 1) a = 1 - a;
-    if (j & 1) b = 1 - b;
-    const v = again > 0 ? Math.max(at(a, b), again * at(1 - b, a)) : at(a, b);
-    return v <= from ? 0 : smooth(from, full, v);
-  };
-}
+/** What broke on a wrinkled sheet of w x h mm, at mm from its top left: lines along its sharpest folds (sheet/foldLines.ts). Null: it is not wrinkled enough for that. */
+export const wrinkleBreaks = (paper: string, pp: PaperParams, spot: readonly [number, number], w: number, h: number): Broken | null =>
+  hasFolds(paper, pp) && foldsReady() ? foldWear(pp.wrinkle, spot, w, h) : null;
 
 /** The same of creases made by hand. `to`: from the sheet's own coordinates to mm. */
 export function pinchBreaks(list: readonly Pinch[] | undefined, to: (x: number, y: number) => readonly [number, number]): Broken | null {

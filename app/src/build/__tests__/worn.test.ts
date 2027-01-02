@@ -1,4 +1,4 @@
-/** Print and writing break along the creases of the paper they are on (Project.crackedAs, CUT-242): where the creases themselves say, and only on cards with the mark. */
+/** Print and writing break along the creases of the paper they are on (Project.crackedAs, CUT-245): where the creases themselves say, and only on cards with the mark. */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CreaseMap } from '../../crumple/bake';
 import { decodeSmoothed } from '../../raytrace/smoothed';
@@ -49,13 +49,13 @@ beforeAll(() => {
 });
 
 describe('the lines are those of the creases', () => {
-  it('a wrinkled sheet breaks where the large crumpled sheet it is cut from did, more the more it is wrinkled, and not at all from handling', () => {
+  it('a wrinkled sheet breaks along its sharpest folds (sheet/__tests__/foldLines.test.ts), more the more it is wrinkled, and not at all from handling', () => {
     const share = (w: number): number => { const f = wrinkleBreaks('printer', { folds: 2, wrinkle: w } as never, [31, 77], 40, 40); let n = 0; for (let y = 0; y < 40; y += 0.25) for (let x = 0; x < 40; x += 0.25) n += f?.(x, y) ?? 0; return n / 25600; };
     expect(share(0.3)).toBe(0);
     expect(share(0.5)).toBeLessThan(0.01);
     expect(share(0.8)).toBeGreaterThan(2 * share(0.6));
-    expect(share(1)).toBeGreaterThan(0.02);
-    expect(share(1)).toBeLessThan(0.1);
+    expect(share(1)).toBeGreaterThan(0.005);
+    expect(share(1)).toBeLessThan(0.03);
     expect(wrinkleBreaks('printer', { wrinkle: 1 } as never, [31, 77], 40, 40)).toBeNull(); // (wrinkles of before there were folds)
   });
   it('a crease made by hand breaks it on its ridge, a crumpled card along its folds, over white paper as well', () => {

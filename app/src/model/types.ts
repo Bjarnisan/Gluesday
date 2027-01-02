@@ -1336,7 +1336,7 @@ export interface Project {
   tracedAs?: 1;
   /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). 2: in a photo they belong to the piece and go with it, and its edge has the same bends there as in 3D paper (1: to the place on the table). Absent = as before. */
   foiledAs?: 1 | 2;
-  /** A card made since: print and writing that were on a sheet when it was crumpled, wrinkled or creased by hand are broken along those very creases, and a little dirt stays there (build/worn.ts, CUT-242). Absent = only large coloured areas showed it, writing never. */
+  /** A card made since: print and writing that were on a sheet when it was crumpled, wrinkled or creased by hand are broken along those very creases, and a little dirt stays there (build/worn.ts, CUT-245). Absent = only large coloured areas showed it, writing never. */
   crackedAs?: 1;
   /**
    * A card made since it stands on both its legs: a tent whose fold is askew gives a little, so that all four corners are on the table, and an
