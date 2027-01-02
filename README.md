@@ -1,5 +1,7 @@
 # The bent rims of poked holes in 3D paper (`cloud/hole-rims-3d`, CUT-243 there)
 
+**Finished: `cloud/hole-rims-3d` at `e5ea060e` is ready to be looked at in 3D paper.** Its suite fails only where main does here (`sameBits`, `threadFit`).
+
 One sample card, **before** and **after**: the same card, ids and seeds; only the mark `pokedAs` differs. Open it with a build of the branch and choose
 3D paper. Two rows of four holes (pin, awl, pencil, punch), made by an unsure and by a sure hand, two rows of holes that share their paper, and eight holes through
 two glued sheets.
