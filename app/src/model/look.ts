@@ -26,7 +26,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs' | 'measuredAs'> & Partial<Pick<Project, 'id'>>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs' | 'measuredAs'> & Partial<Pick<Project, 'id' | 'finish'>>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -42,7 +42,7 @@ export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'shee
  * then the seed rule. Lettering takes a font suggestion between 3 and 4 in the builder and in the panel
  * (fonts/common.ts withDefaults, ui/panels/layerOps.ts effectiveLook), never over a field step 3 set.
  */
-export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt' | 'drawV'> & { sticker?: unknown; usedV?: 1; pageV?: 1; fill?: unknown }, style?: ProjectStyle): PieceLook {
+export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt' | 'drawV'> & { sticker?: unknown; usedV?: 1; pageV?: 1; coreV?: 1; fill?: unknown }, style?: ProjectStyle): PieceLook {
   const s = style ?? getStyle(project.styleId);
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
   const styleSkill = look.cut.skill;
@@ -70,6 +70,12 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (print && printsOf(look.paper.type, layer.kind).includes(print)) look = { ...look, paper: { ...look.paper, used: print, ...(print !== 'page' && layer.look.paper?.wrinkle === undefined ? { wrinkle: Math.max(USED_WRINKLE, look.paper.wrinkle) } : {}) } };
   if (look.paper.used === 'plain' || (look.paper.used && !printsOf(look.paper.type, layer.kind).includes(look.paper.used))) { const { used: _none, ...paper } = look.paper; look = { ...look, paper }; }
   if (look.paper.used) look = { ...look, paper: { ...look.paper, usedRoll: hashSeed(project.id ?? '', look.paper.used, JSON.stringify(layer.fill ?? null), 'roll') } };
+  if (layer.coreV) {
+    // (the cut side shows where the blades leaned, cut/lean.ts; and a worn piece has lost print at its corners and creases, build/rubbed.ts. Of the card's Handling only whether it was
+    //  handled at all: how much must not build every piece anew while its slider is dragged)
+    const rub: 1 | 2 = (project.finish?.handling ?? 0) > 0.01 ? 2 : 1;
+    look = { ...look, cut: { ...look.cut, leans: true }, ...(!layer.sticker && !look.paper.clearFilm ? { paper: { ...look.paper, rub } } : {}) };
+  }
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.tracedAs) look = { ...look, paper: { ...look.paper, remains: true } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };

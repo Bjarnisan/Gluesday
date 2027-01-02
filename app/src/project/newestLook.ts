@@ -34,7 +34,8 @@ import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
 import { blankColour, overTheFold, PAGE_IDS } from '../model/pages';
 import { isPage } from '../model/usedPrint';
-import { hasSkin } from '../model/paperSides';
+import { colouredThrough, hasSkin } from '../model/paperSides';
+import { bladesLean, rimWander } from '../model/rimWander';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { CraftLayer, ID, Layer, PieceLook, Project } from '../model/types';
 import type { Pokes } from '../model/pokes';
@@ -83,6 +84,7 @@ export const MARKS: Record<string, true | string> = {
   'LayerBase.handV': true,
   'LayerBase.bentV': true,
   'TextLayer.clipV': true,
+  'LayerBase.coreV': true,
   'ShapeLayer.usedV': true,
   'ShapeLayer.pageV': true,
   'StickerAttr.v': true,
@@ -155,6 +157,8 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.eaten': 'never saved: worked out from burnedAs',
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',
+  'PaperParams.rub': 'never saved: worked out from coreV',
+  'CutParams.leans': 'never saved: worked out from coreV',
   'PaperParams.used': 'a choice of the person; words on a piece that was plain would be something nobody chose, so old gift wrap is told that it is plain',
   'PaperParams.homeInk': 'never saved: worked out from printedAs',
   'PaperParams.template': 'never saved: worked out from drawV',
@@ -352,6 +356,12 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     const shows = was < 10 || (was === 10 && (['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue')) || (was < 12 && snipsClumsily(look.cut) && l.kind !== 'text') || (turnsSheet(look.cut) && l.kind !== 'text' && !(l.kind === 'shape' && STRAIGHT_SHAPES.includes(l.shape)));
     l.drawV = NEW_PIECE_MARKS.drawV;
     if (shows && !written(l)) note('cut');
+  }
+  if (isPiece(l) && NEW_PIECE_MARKS.coreV && l.coreV !== NEW_PIECE_MARKS.coreV) {
+    // (to be seen where blades cut what is printed: a hand that is not perfect leans them)
+    const { cut, paper } = resolveLook(d as Project, l as Layer), printed = !colouredThrough(getPaperType(paper.type), l.kind === 'image' || (l.kind === 'shape' && l.fill.kind === 'image'));
+    l.coreV = NEW_PIECE_MARKS.coreV;
+    if (printed && !written(l) && rimWander(cut) > 0 && bladesLean({ tool: cut.tool, leans: true })) note('cut');
   }
   if (l.kind === 'shape' && NEW_PIECE_MARKS.usedV && l.usedV !== NEW_PIECE_MARKS.usedV) {
     // (nothing to be seen: gift wrap that was plain stays so)

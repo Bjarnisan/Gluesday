@@ -14,7 +14,8 @@ import { PEELS_ID } from './ids';
 import { bareOf, cutOut, heightsAt, putBack, type Box, type Cut, type LayAsk, type LayGot, type Trimmed } from './apart';
 import { hexLinear, srgbToLinear } from './linear';
 import { handSkill } from '../../model/tasks';
-import { rimShare, rimWander } from '../../model/rimWander';
+import { bladesLean, rimShare, rimWander } from '../../model/rimWander';
+import { leanOut } from '../../cut/lean';
 import type { BuiltPiece } from '../../build/types';
 import { meanColor, pieceSides, sheetHex } from '../../build/pieceColour';
 import { fbm2D, fbmAt } from '../../geometry/noise';
@@ -296,6 +297,8 @@ interface SheetSpec {
   /** The width of the slant there, as a share of `bevel` (model/rimWander.ts); absent = even. Never more than 1 here: the face's rim stays
    *  as near the cut outline as it was (scene3d.test.ts holds that). */
   rim?: (u: number, v: number) => number;
+  /** Pieces with layer.coreV: where the blades leaned outwards the slant may be broader than the even one, up to BROAD_MM. */
+  broad?: true;
   decal: Decal | null;
   /** Outlines (sheet mm) of the foam pads holding it up. */
   pads?: Ring[];
@@ -315,6 +318,8 @@ const LIVE_STEEP = 2.4, LIVE_STEEP_PIECE = 1.8;
 /** (three numbers in a row: a list made for each was half of the time a mesh took) */
 const put3 = (to: Float32Array | Uint32Array, at: number, a: number, b: number, c: number): void => { to[at] = a; to[at + 1] = b; to[at + 2] = c; };
 
+/** As far in as the broadest slant of a cut side may go, mm: the rim of the face keeps within 0.14 mm of the cut line (scene3d.test.ts holds that). Thin paper comes to about twice its even slant. */
+const BROAD_MM = 0.135;
 function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: number, Y: number) => number, kinks?: (X: number, Y: number) => number): Generator<void, Mesh3D> {
   const n = tri.xy.length / 2;
   const nb = tri.boundary.length / 2;
@@ -344,7 +349,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     for (let i = 0; i < n; i++) {
       const l = Math.hypot(inX[i], inY[i]);
       if (l > 0) {
-        const by = s.square?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ? 0 : (s.bevel * Math.min(1, s.rim?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ?? 1)) / l;
+        const by = s.square?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ? 0 : Math.min(s.broad ? Math.max(s.bevel, BROAD_MM) : s.bevel, s.bevel * (s.rim?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ?? 1)) / l;
         inX[i] *= by;
         inY[i] *= by;
       }
@@ -1864,14 +1869,16 @@ export class SceneBuilder {
     const own = 0.4 + 0.9 * smooth(14, 40, Math.max(piece.width - 2 * piece.pad, piece.height - 2 * piece.pad) * mm);
     // (in a photo, a print on photo paper is one stiff sheet: it takes no dents from the hand and curls as a whole)
     const stiffPrint = !!this.photo && (paper.id === 'glossy-photo' || paper.id === 'matte-photo') && (look.paper.wrinkle ?? 0) < 0.15;
-    const wander = torn ? 0 : rimWander(look.cut), spot = paperSpot(rl.layer.id, piece.key);
+    const leaned = !torn && bladesLean(look.cut), wander = torn ? 0 : rimWander(look.cut), spot = paperSpot(rl.layer.id, piece.key);
     const bends = {
       // (a hand-glued piece is never flat: its tone drifts, ref 08 kids-cutout-collage-flowers)
       stiffness: snow ? Math.min(snow.stiffness, paper.stiffness) : paper.stiffness, wave: (0.1 + 0.16 * paper.cockle) * own * (stiffPrint ? 0.3 : 1), waveLength: (22 + 26 * paper.stiffness) * 0.7, waveSeed: hashSeed(piece.seed, piece.key, 'warp'), raster: true, decal: null,
       // a blade or a tear never leaves a square wall: scissors squeeze it, about a third of the thickness
       bevel: torn || foil ? 0 : Math.min(0.1, 0.45 * thick),
       // (and from drawV 7 that slant is wide here and gone there: model/rimWander.ts, on the same places as in Standard)
-      rim: wander ? (u: number, v: number) => rimShare(u + spot[0], spot[1] - v, wander) : undefined,
+      // (and with coreV as broad as the blades leaned there, snip by snip, read from the piece's fields as Standard does: cut/lean.ts)
+      rim: leaned ? (u: number, v: number) => leanOut(fieldAt(piece, 2, u / F.sx, -v / F.sy)) : wander ? (u: number, v: number) => rimShare(u + spot[0], spot[1] - v, wander) : undefined,
+      ...(leaned ? { broad: true as const } : {}),
       // (grey board is cut upright: it was taken for pale paper, whose side leans, since it has the colour that was measured)
       ...(rims ? { rims: this.rimmed === 2 && look.paper.type === 'greyboard' ? 'stiff' as const : true as const } : {}),
       ...(round ? { round: FELT_RIM_MM } : {}),

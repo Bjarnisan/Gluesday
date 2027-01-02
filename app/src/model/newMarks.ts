@@ -38,6 +38,8 @@ export const WORN_PRINT: 1 | undefined = 1;
 export const USED_PRINT: 1 | undefined = 1;
 /** A shape cut from a newspaper or a magazine has its page on it (ShapeLayer.pageV, PAP-080). Off: undefined. */
 export const CUT_PAGE: 1 | undefined = 1;
+/** The white core of printed paper shows where the blades leaned, and worn print is lost in flakes (LayerBase.coreV, CUT-243). Off: undefined. */
+export const PRINTED_CORE: 1 | undefined = 1;
 /**
  * 12: up to Kindergarten scissors leave no saw steps and tabs (CUT-241). 13: and below Weekend crafter they go round a curve as a child does (a few soft
  * sweeps, at Kindergarten short snips with small blunt corners), not in straight sides (CUT-246). Off: 12 takes away only the round cuts, 11 both.

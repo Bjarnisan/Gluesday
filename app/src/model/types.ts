@@ -129,6 +129,8 @@ export interface CutParams {
   roundByHand?: true;
   /** Never stored: from drawV 7. The pale cut side is wide here and gone there (model/rimWander.ts), and a light letter cut out of dark print is cut at the letter. */
   unevenRim?: true;
+  /** Never stored: from the layer's coreV. The pale cut side is as broad as the blades leaned, snip by snip (cut/lean.ts). */
+  leans?: true;
   /** Never stored: from drawV 9. From Weekend crafter up a round piece of a few mm is a round, not a polygon (cut/smallRound.ts). */
   smallRound?: true;
   /** Never stored: from drawV 10. Patterned scissors cut straight snips whose joins show a hand: the pattern misses there (cut/snipJoins.ts).
@@ -182,6 +184,8 @@ export interface PaperParams {
   template?: true;
   /** Never stored: from the card's mark tracedAs (model/look.ts). Of that line only short remains are left, at the cut (cut/templateLine.ts). */
   remains?: true;
+  /** Never stored: from the layer's coreV and how worn it is, 0..1: so much of the print is rubbed off at corners and creases (build/rubbed.ts). */
+  rub?: 1 | 2;
   /** Never stored: from drawV 6. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
   oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
@@ -283,6 +287,8 @@ export interface LayerBase {
   handV?: 1 | 2 | 3 | 4;
   /** In a photo, felt (of other papers nothing reads it): 1 = where its face is steep because it is bent, over the edge of another piece or in a lifted corner, it is shaded as a bent face (raytrace/matter/pile.ts). Absent = lit there as a cut side is, as before. */
   bentV?: 1;
+  /** Version mark: the white core of printed paper shows where the blades leaned, and where a worn piece lost its print. Absent = the even or waving rim of before, and no print lost. */
+  coreV?: 1;
   drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;

@@ -478,6 +478,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (layer.kind === 'text' && mm === l.sizeMm && typeof chosenMm === 'number' && chosenMm > (mm as number) && chosenMm <= 200) l.fontFit = { chosenMm, mm };
     else delete l.fontFit;
   }
+  if (l.coreV !== undefined && l.coreV !== 1) delete l.coreV;
   if (l.charV !== undefined && !(layer.kind === 'tape' && l.charV === 1)) delete l.charV;
   if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8 && l.drawV !== 9 && l.drawV !== 10 && l.drawV !== 11 && l.drawV !== 12 && l.drawV !== 13) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
