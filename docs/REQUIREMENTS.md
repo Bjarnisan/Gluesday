@@ -12905,6 +12905,26 @@ Said on the review page about our 16 cards of the two blind tests.
 - How: nothing in a slip may be a step of its own in the browser's painting (`layersTree.css`), or the slips lie in several layers and a strip that comes into sight is missing until all are painted; the small pictures are drawn once nothing is being cut (`app/src/ui/panels/farThumbs.ts`); a stretch of slips has a layer of its own only while the pointer is over the list, which an undo paid 3 ms for. Undo, paste, typing and the skill of the whole card take what they took; turning to a page of 150 pieces about 5 ms more (48 to 42), for the small pictures. Tests `app/src/ui/panels/__tests__/listFlight.test.tsx`, `listWindow.test.ts`.
 - Tried and not taken: `content-visibility` on every row (turning a page 115, undo 66; rows empty by the wheel in 17 pictures of 146; a screen reader is told of 10 rows of 156); rows out of sight away from the page (as quick, but 89 of 465 pictures with a hole by the bar, and nothing to search for).
 
+**NFR-207 · Opening again shows the card with as little in between as can be** — *Partly met* (timed in the cloud container only, with a graphics card's answers imitated; the program is still 1.18 MB packed, our ceiling for a first part is 350 KB) · stated (Owner: a start "well under a second")
+
+- Less program to read before the frame: 3.34 MB in place of 3.66, packed 1204 KB in place of 1325. Left out are the properties of a piece and the right-click menu, the reference library, Arrange, and what the page does itself only when a worker has failed (craft things, fire, ink, the glitter run). All of it is fetched as soon as the card stands (`util/later.tsx`), so it is there also when the helper has gone; the properties first, a hand reaches for them first.
+- One file, which the page names from the beginning together with its styles (`app/firstPlugin.ts`). It begins when the page has done its part of painting the kept frame (`start.ts`): before, the two came at the same time and the frame was seen only with the real one.
+- The card stood behind five kinds of glue, whatever was on it. All programs are still handed over in one go and in the same order, as the browser keeps them that way; but a card waits for its own glue (`Renderer.warmUp`, `GluePass.warmUp('surfaces')`, `stillFor`).
+- Those that any card needs are asked about first, and looked after every 4 ms in the first two seconds, not every 16 (`GLKit.first`). The flat stand-in for the wrinkles is filled in one go (it took 40 of the first picture's 120 ms).
+- After "Restore" or "Open it" the page does nothing but that until the card is seen (`project/onItsWay.ts`): the closed panes, the files left out and the picture of the empty card fell between the press and the card.
+- **In a browser that makes the drawing programs for the first time none of this changes the order of things** (NFR-199): what comes first, what waits and what is asked when are as they were; each of these is switched by whether the programs are kept (`programsKept`, `madeBefore.ts`). An earlier try (`cloud/lean-start-6`) had an order of its own there and was 2 s slower to its first menu on a graphics card. Looked at call by call in the container: the same 26 programs are handed over before the menu is there, the first question comes after the first painting, and where two runs differ, two runs of one build do as well.
+- Check: `node tests/perf/tocard.mjs --as-card --busy warm`, two builds of 2 Jan by turns, middle of nine starts, ms (rough costs: good for which is quicker, not for how long it takes). Before is `cloud/open-first-time-2`:
+
+  | second start | before | now |
+  |---|---|---|
+  | empty card, until it is seen | 754 | 619 |
+  | sample card, from "Restore" at once, and after 1 s | 1507, 811 | 1441, 673 |
+  | sample card, from "Open it" at once, and after 1 s | 1471, 752 | 1390, 659 |
+  | flat card, wrinkled card, "Restore" after 1 s | 242, 263 | 229, 239 |
+
+- Weak: pressed in the same moment as the question comes, the longest stop is 0.21 s in place of 0.15: what the first picture of all costs was paid by the empty card before. After a second it is as it was.
+- Evidence: tests `app/src/project/__tests__/onItsWay.test.ts`, `app/src/util/__tests__/later.test.tsx`, `app/src/util/__tests__/firstPlugin.test.ts`, "a later start" in `app/src/render/__tests__/firstStart.test.ts`, `app/src/render/__tests__/glkit.test.ts`; `app/tests/perf/tocard.mjs`, `firststart.mjs --kinds M`.
+
 **NFR-208 · What a hand does to one piece is seen at once, and never stops the page** — *Partly met* (at a quarter of the speed ten keys in a second still stop it for half a second: a picture of the page costs 45 ms there whatever changed, and Chrome holds back what the workers send for 50 ms after every key; the skill of lettering is seen after 200 ms; not looked at on a graphics card, not timed on the ARM computer) · deduced
 
 - Typing into a lettering piece, its sliders, the size and the colours of a photo, a colour, a name, hiding, turning: no stop of the page over 50 ms, and a key never waits for the letters to be cut. What is seen first is made from what is there; the piece as it stands at the end is the one it always was, to the bit.
