@@ -1,5 +1,5 @@
 /**
- * How a hard coat of print breaks over a fold (build/worn.ts, CUT-246): glossy photo paper, gift wrap, a thickly printed card. The coat can not bend, so along a sharp fold it
+ * How a hard coat of print breaks over a fold (build/worn.ts, CUT-248): glossy photo paper, gift wrap, a thickly printed card. The coat can not bend, so along a sharp fold it
  * splits into hairlines of bare paper, 0.05 to 0.2 mm wide. None of them is straight or of even width: each goes from grain to grain with small corners, leaves the fold a little
  * here and there, breaks off and begins again beside where it ended; short cracks branch off to the side, and where folds meet they join into a small net. Between the folds the
  * coat holds.

@@ -1,4 +1,4 @@
-/** A glossy coat splits over sharp folds into white hairlines: fine, branched, broken, never straight or even, and only on the folds (CUT-246). */
+/** A glossy coat splits over sharp folds into white hairlines: fine, branched, broken, never straight or even, and only on the folds (CUT-248). */
 import { describe, expect, it, vi } from 'vitest';
 import { decodeSmoothed } from '../../raytrace/smoothed';
 
