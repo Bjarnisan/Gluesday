@@ -609,7 +609,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.rimmedAs;
   if (json.rimmedAs === 1 || json.rimmedAs === 2) p.rimmedAs = json.rimmedAs;
   delete p.mirroredAs;
-  if (json.mirroredAs === 1 || json.mirroredAs === 2) p.mirroredAs = json.mirroredAs;
+  if (json.mirroredAs === 1 || json.mirroredAs === 2 || json.mirroredAs === 3) p.mirroredAs = json.mirroredAs;
   delete p.fibredAs;
   if (json.fibredAs === 1) p.fibredAs = 1;
   delete p.measuredAs;
@@ -622,6 +622,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (json.leggedAs === 1 || json.leggedAs === 2) p.leggedAs = json.leggedAs;
   delete p.creasedAs;
   if (json.creasedAs === 1) p.creasedAs = 1;
+  delete p.crossedAs;
+  if (json.crossedAs === 1) p.crossedAs = 1;
   delete p.snippedAs;
   if (json.snippedAs === 1) p.snippedAs = 1;
   delete p.woodAs;
@@ -898,7 +900,7 @@ function sanitizeCraft(l: CraftLayer): void {
   l.v = 1;
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
   if (l.cordSim !== undefined && (l.craft !== 'yarn' || l.cordSim !== 1)) delete l.cordSim;
-  if (l.underV !== undefined && (l.cordSim !== 1 || l.underV !== 1)) delete l.underV;
+  if (l.underV !== undefined && (l.cordSim !== 1 || (l.underV !== 1 && l.underV !== 2))) delete l.underV;
   if (l.roundV !== undefined && (l.cordSim !== 1 || (l.roundV !== 1 && (l.roundV !== 2 || (l.yarn ?? 'wool') !== 'wool')))) delete l.roundV;
   if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;

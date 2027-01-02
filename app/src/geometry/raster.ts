@@ -112,16 +112,30 @@ export const coverOf = (s: number): number => {
 export function rasterizeCoverage(rings: readonly Ring[], w: number, h: number, ox = 0, oy = 0, k = 1, normalize = true): Float32Array {
   const stride = w + 2;
   const acc = new Float32Array(stride * h + 2);
-  addSides(acc, rings, w, h, ox, oy, k, normalize);
+  const touched = new Uint8Array((acc.length >> 6) + 1);
+  addSides(acc, rings, w, h, ox, oy, k, normalize, touched);
   const out = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
-    let s = 0;
+    let s = 0, now = 0;
     const ls = y * stride;
     const lo = y * w;
-    for (let x = 0; x < w; x++) {
-      s += acc[ls + x];
-      const v = s < 0 ? -s : s;
-      out[lo + x] = v > 0.99999 ? 1 : v < 1e-5 ? 0 : v;
+    for (let x = 0; x < w; ) {
+      const lot = (ls + x) >> 6, end = Math.min(w, ((lot + 1) << 6) - ls);
+      // (no side goes through these: they are as the one before them, and most are such)
+      if (!touched[lot]) {
+        if (now !== 0) out.fill(now, lo + x, lo + end);
+        x = end;
+        continue;
+      }
+      for (; x < end; x++) {
+        const more = acc[ls + x];
+        if (more !== 0) {
+          s += more;
+          const v = s < 0 ? -s : s;
+          now = v > 0.99999 ? 1 : v < 1e-5 ? 0 : v;
+        }
+        out[lo + x] = now;
+      }
     }
   }
   return out;

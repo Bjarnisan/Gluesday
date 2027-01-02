@@ -30,7 +30,8 @@ export function thumbKey(p: Project, page: PageId): string {
   const f = c.face;
   const bg = p.background;
   return [
-    idOf(c.layers), idOf(c.groups), ...PAGE_MARKS.map((k) => idOf(c[k])), f.color, f.imageAssetId, f.imageZoom, idOf(f.imageOffset as object | undefined),
+    // (a page nobody has touched has no list of its own: it is given a new empty one whenever it is asked for, and counted as changed by that. All four pictures were made again after every change of one)
+    c.layers.length ? idOf(c.layers) : 0, idOf(c.groups), ...PAGE_MARKS.map((k) => idOf(c[k])), f.color, f.imageAssetId, f.imageZoom, idOf(f.imageOffset as object | undefined),
     idOf(bg.paper), bg.edge, idOf(bg.shape), idOf(p.lighting), idOf(p.finish), p.styleId, idOf(p.pieceDefaults), idOf(p.canvas), idOf(p.crease),
   ].join('|');
 }

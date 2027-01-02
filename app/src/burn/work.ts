@@ -10,8 +10,8 @@ import type { BurnMap } from '../model/burn';
 import type { CardOutline } from '../cut/cardOutline';
 import { beyondSteps, type Beyond } from '../render/burntShape';
 import { packMap, type PackedMap } from '../render/shadowMap';
-import { marksSteps, openSteps, type MarksAsk, type MarksMade, type OpenAsk, type OpenMade } from './result';
 import { singePieceSteps, type ToSinge } from '../three/scene3d/singed';
+import { marksSteps, openSteps, type MarksAsk, type MarksMade, type OpenAsk, type OpenMade } from './result';
 
 export type FireAsk =
   | { what: 'piece'; piece: ToBurn; opts: BurnOpts }

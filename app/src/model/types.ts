@@ -631,8 +631,8 @@ export interface CraftLayer extends LayerBase {
   cordV?: 2;
   /** Cord and wool: 1 = it comes to rest as a bundle of strands does (craftbox/rest.ts). Absent = it follows the drawn line, as before. */
   cordSim?: 1;
-  /** With cordSim: 1 = pressed flat under paper glued on over it, in 3D paper and photos (craftbox/underPaper.ts). Absent = as high there as beside it, as before. */
-  underV?: 1;
+  /** With cordSim: 1 = pressed flat under paper glued on over it, in 3D paper and photos (craftbox/underPaper.ts). Absent = as high there as beside it, as before. 2 = by a hand that pressed here and there, unevenly (craftbox/pressOver.ts); 1 = evenly all along. */
+  underV?: 1 | 2;
   /** With cordSim: 1 = in 3D paper a round body of twisted plies (three/scene3d/strand.ts). Absent = a raised picture with upright sides, as before. 2 (wool only) = its cut ends are full tufts, there and in photos, and its down lies along it. */
   roundV?: 1 | 2;
   /** Pipe cleaner and tinsel: 2 = the twist's bundles stand clear of one another, and red or blue film flashes red or blue (craftbox/pipe.ts). Absent = as before. */
@@ -705,6 +705,8 @@ export interface Background {
   shape?: import('./cardShapes').CardShape;
   /** Never saved, only on a page taken out of a torn rectangle that opens (pageProject): which page it is, for its fold stays whole. (A shape has its own.) */
   leaf?: import('./cardShapes').Leaf;
+  /** Never saved, only on a page taken out of a card with crossedAs on which something lies over the fold (pageProject): which page it is, for there the card goes on. */
+  past?: import('./cardShapes').Leaf;
   /** Never saved, only on a page taken out of a card that opens (pageProject): the inside of a sheet with a skin, drawn as its plain back (model/pages.ts asBackSide). */
   behind?: true;
   /**
@@ -1326,8 +1328,8 @@ export interface Project {
   curledAs?: 1;
   /** A card made since, in photos, the rims of its cut pieces and the outer fold of the card are uneven as paper is (raytrace/shape/rims.ts, RND-227). Absent = as before. 2: but the side of grey board stands upright. */
   rimmedAs?: 1 | 2;
-  /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. 2: under clear tape too. */
-  mirroredAs?: 1 | 2;
+  /** A card made since, in photos, its foil mirrors the room round it: window or lamp, ceiling, dark walls, whoever holds the camera (raytrace/matter/mirror.ts, RND-229). Absent = as before. 2: under clear tape too. 3: and it leaves the light between the other things on the card alone. */
+  mirroredAs?: 1 | 2 | 3;
   /** A card made since: the loose fibres one sees on its coloured paper are mostly of the sheet's own colour, half sunk in, of many lengths and unevenly strewn; some sheets have hardly any, smooth card none (model/pulp.ts looseOf, PAP-076). Absent = as before. */
   fibredAs?: 1;
   /** Coloured paper and grey board as measured on real sheets (model/measuredPaper.ts, PAP-077): grain, flecks, the board's colour. 2: only blue sheets have stray orange fibres. 3: and the flecks of bright sheets are as plain as measured. */
@@ -1344,6 +1346,8 @@ export interface Project {
   leggedAs?: 1 | 2;
   /** A card made since, crumpled and folded: in 3D paper its creases run up to the fold and over it, as in photos (ui/pages/card3d/book.ts foldGives). Absent = they fade out over the last 20 mm. */
   creasedAs?: 1;
+  /** A folded card made since: what reaches over the fold on an inside page or the back goes on over the other leaf, with a round bend as stiff as it is (ui/pages/card3d/book.ts, docs/research/OVER_FOLD.md). Absent = craft things ran straight on through that leaf, and paper was cut off at the fold. */
+  crossedAs?: 1;
   /** The edge of a card with a shape, cut with pinking or deckle scissors: the blades are set in again in the last tooth, as on pieces (cut/seatedJoins.ts). Absent = as before. */
   snippedAs?: 1;
   /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). 1: the table is as new. 2: its surface is worn by years of use (photo/used.ts). Absent = as before. */

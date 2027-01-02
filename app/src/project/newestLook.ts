@@ -24,7 +24,7 @@ import { finishingOf } from '../raytrace/photo/finish';
 import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
-import { blankColour, PAGE_IDS } from '../model/pages';
+import { blankColour, overTheFold, PAGE_IDS } from '../model/pages';
 import { hasSkin } from '../model/paperSides';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
@@ -54,6 +54,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Project.leggedAs': true,
+  'Project.crossedAs': true,
   'Project.creasedAs': true,
   'Project.snippedAs': true,
   'Project.woodAs': true,
@@ -219,6 +220,7 @@ const SAY = {
   pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
+  overFold: () => 'What lies over the fold bends with the card.',
   foldCreases: () => 'In 3D paper the creases of a crumpled card run right up to its fold and over it.',
   snips: () => 'The cuts of the decorative scissors round the card go on from each other.',
   creases: (n: number) => s(n, 'A crease goes on beyond the fold of the card.', '# creases go on beyond the fold of the card.'),
@@ -227,6 +229,7 @@ const SAY = {
   boardSide: () => 'In photos grey board has no pale line along its cut edges.',
   foil: () => 'Foil in photos of the card mirrors the room round it.',
   foilTape: () => 'Foil in photos of the card mirrors the room under clear tape too.',
+  foilAlone: () => 'White fur on a card with foil is as light in photos of the card as without the foil.',
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
@@ -477,7 +480,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.mirroredAs !== NEW_CARD_MARKS.mirroredAs) {
       const before = d.mirroredAs, tape = lists(d as Project).some(({ layer }) => layer.kind === 'tape');
       d.mirroredAs = NEW_CARD_MARKS.mirroredAs;
-      if ((!before || tape) && needsOfCard(d as Project).has('foil')) note(before ? 'foilTape' : 'foil', 'card');
+      if (needsOfCard(d as Project).has('foil')) {
+        if (!before) note('foil', 'card');
+        else if (before === 1 && tape) note('foilTape', 'card');
+        note('foilAlone', 'card');
+      }
     }
     if (d.fibredAs !== NEW_CARD_MARKS.fibredAs) {
       d.fibredAs = NEW_CARD_MARKS.fibredAs;
@@ -511,6 +518,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.creasedAs !== NEW_CARD_MARKS.creasedAs) {
       d.creasedAs = NEW_CARD_MARKS.creasedAs;
       if (d.opening && d.crease) note('foldCreases', 'card');
+    }
+    if (d.crossedAs !== NEW_CARD_MARKS.crossedAs) {
+      d.crossedAs = NEW_CARD_MARKS.crossedAs;
+      if (d.opening && overTheFold(was)) note('overFold', 'card');
     }
     for (const q of [d.pinches, ...Object.values(d.opening?.parked ?? {}).map((c) => c.pinches)])
       for (const one of q?.list ?? []) if (one.kind === 'crease' && one.across !== N.CREASE_ACROSS) {

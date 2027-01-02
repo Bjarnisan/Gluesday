@@ -13,7 +13,8 @@ vi.mock('../../../desk/ui/paint2d', () => ({
     dispose(): void {}
   },
 }));
-vi.mock('../../panels/historyEngine', () => ({ createLivePreviewEngine: () => ({ render: async () => ({}), dispose() {} }) }));
+const pictures = vi.hoisted(() => ({ made: 0 }));
+vi.mock('../../panels/historyEngine', () => ({ createLivePreviewEngine: () => ({ render: async () => (pictures.made++, {}), dispose() {} }) }));
 const looked = vi.hoisted(() => ({ older: false, asked: 0 }));
 vi.mock('../../../project/newestLook', async (real) => ({ ...(await real<object>()), hasOlderLook: () => (looked.asked++, looked.older) }));
 
@@ -29,6 +30,14 @@ const st = () => useStore.getState();
 let page: CountedPage;
 // (a clock of its own, which goes on only when the test says so: on a busy computer a drag took so long that the card rested in the middle of it)
 const wait = (ms: number) => page.act(() => vi.advanceTimersByTimeAsync(ms));
+/** Until so many more small pictures of pages are there, and drawn. (They come one by one after a pause, pageThumbs.ts: four of them took just as long as the 1.1 s waited here before, and
+ *  on a busy computer the last one was made together with that of the piece that moved.) */
+async function untilMade(more: number): Promise<void> {
+  const goal = pictures.made + more;
+  for (let i = 0; i < 400 && pictures.made < goal; i++) await wait(25);
+  expect(pictures.made).toBe(goal);
+  await wait(25);
+}
 const ALL = ['DeskLayer', 'VersionLine', 'PageStrip', 'SiblingNote'];
 const drawn = () => ALL.filter((n) => page.drawn.get(n));
 const open = (p: Project) => page.act(() => st().setProject(p, { savedName: 'Crowded' }));
@@ -138,13 +147,16 @@ describe('what they show draws them', () => {
   });
 
   it('the pages: a piece that moved gives a new small picture, once the card rests', async () => {
+    const before = pictures.made;
     await open(foldCard(st().project, 'side'));
-    await wait(1100);
+    await untilMade(4);
     page.zero();
     await page.act(() => st().updateLayer(TOP, (l) => void (l.transform.x += 30)));
     expect(page.drawn.get('PageStrip')).toBeUndefined();
-    await wait(1100);
+    await untilMade(1);
+    await wait(300);
     expect(page.drawn.get('PageStrip')).toBe(1);
+    expect(pictures.made).toBe(before + 5); // (and of no other page)
   });
 
   it('the note: another name, a piece that has gone', async () => {
