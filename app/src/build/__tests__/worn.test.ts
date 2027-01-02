@@ -103,6 +103,23 @@ describe('a print', () => {
     expect(at('printer', 0.8).line).toBeLessThan(at('printer', 0.25).line);
     expect(at('glossy-photo', 0.8).line).toBeGreaterThan(at('printer', 0.8).line);
   });
+  it('splits white along its folds where it has a glossy coat, which is gone there; a matt one and a card of the step before are only rubbed', () => {
+    const p = card(), made = (type: PaperTypeId, paper: object = {}, of = p): { d: Uint8ClampedArray; split?: true } => { const q = wornPiece(of, print(of, type, { wrinkle: 0.9, ...paper })).built!.pieces[0]; return { d: q.albedo.data, split: q.split }; };
+    for (const [type, paper] of [['glossy-photo', {}], ['wrapping', {}], ['cardstock', { gloss: 0.6 }]] as const) {
+      const { d, split } = made(type, paper);
+      let white = 0, off = 0;
+      for (let i = 0; i < (S * S) / 2; i++) { if (d[4 * i] > 170) { white++; expect(d[4 * i + 3]).toBeLessThan(150); } if (d[4 * i + 3] < 250) off++; }
+      expect(split, type).toBe(true);
+      expect(white / ((S * S) / 2), type).toBeGreaterThan(0.002);
+      expect(white / ((S * S) / 2), type).toBeLessThan(0.03);
+      expect(off / ((S * S) / 2), type).toBeLessThan(0.06);
+    }
+    for (const { d, split } of [made('cardstock'), made('matte-photo'), made('glossy-photo', {}, { ...p, crackedAs: 1 })]) {
+      expect(split).toBeUndefined();
+      expect(bare(d)).toBeLessThan(0.002);
+      for (let i = 3; i < d.length; i += 4) expect(d[i]).toBe(255);
+    }
+  });
   it('on a crumpled card breaks with it and takes its lines along when it is moved; what was laid on later is whole', () => {
     const p = card(), rl = print(p, 'printer', {}, [50, 60]);
     p.crease = { v: 1, sheets: ['sheet'], relief: 1, at: { print: { ...rl.layer.transform } } };
@@ -170,12 +187,12 @@ describe('writing', () => {
 
 it('the mark: new cards have it, it is saved and opened, and an old card gets it by "Update the card", which says so where it shows', () => {
   const p = card(), l = createShapeLayer(p, 'rect');
-  expect(p.crackedAs).toBe(1);
-  expect(unpackProject(packProject(p, [])).project.crackedAs).toBe(1);
+  expect(p.crackedAs).toBe(2);
+  for (const step of [1, 2] as const) expect(unpackProject(packProject({ ...p, crackedAs: step }, [])).project.crackedAs).toBe(step);
   l.look = { ...l.look, paper: { ...l.look.paper, wrinkle: 0.8 } };
   p.layers = [l]; delete p.crackedAs;
   expect('crackedAs' in unpackProject(packProject(p, [])).project).toBe(false);
-  expect(toNewestLook(p).crackedAs).toBe(1);
+  expect(toNewestLook(p).crackedAs).toBe(2);
   expect(olderLook(p).items.map((i) => i.id)).toContain('cracks');
   expect(olderLook({ ...p, layers: [] }).items.map((i) => i.id)).not.toContain('cracks');
 });

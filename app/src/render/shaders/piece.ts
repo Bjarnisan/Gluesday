@@ -105,6 +105,7 @@ uniform float u_baseH;        // mm: height of the paper's underside
 uniform float u_liftMm;
 uniform float u_opacity;
 uniform float u_card;         // 1: the background card (analytic outline, no fields / glue textures)
+uniform float u_split;        // 1: the alpha of u_albedo is how much of a glossy coat is there (BuiltPiece.split)
 uniform sampler2D u_albedo;   // piece albedo, or the card's background photo
 uniform float u_hasImg;       // 0: no picture (plain paper colour)
 uniform vec4 u_imgMap;        // texel -> albedo uv: uv = (t - xy) * zw
@@ -882,6 +883,8 @@ void main() {
   float hTop = u_baseH + u_thick + hgt;
   vec3 P = vec3(v_canvas / u_pxPerMm, hTop);
   float gloss = u_gloss * (1.0 - flap * 0.85) * (1.0 - 0.6 * matt);
+  // (a coat that split: no gloss where the bare paper shows. build/worn.ts)
+  if (u_split > 0.5) gloss *= 1.0 - 0.95 * (1.0 - A.a) * (1.0 - flap);
   gloss *= 1.0 + (pf.f - 0.5) * 2.0 * u_surfA2.z;                   // coated stock: gloss mottle follows formation
   gloss = max(gloss, sheen * 0.25);
   // coating orange peel / pebble tilts only the specular normal; peel finer than a pixel widens the

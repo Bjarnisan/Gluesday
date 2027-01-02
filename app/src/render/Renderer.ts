@@ -3410,7 +3410,7 @@ export class Renderer {
     p: Program,
     paper: PaperType,
     pp: PaperParams,
-    cut: { tool: CutToolId | 'clean'; skill: number; roughness: number; lip?: number; unevenRim?: true },
+    cut: { tool: CutToolId | 'clean'; skill: number; roughness: number; lip?: number; unevenRim?: true; split?: true },
     base: [number, number, number],
     print: Exclude<PrintModeId, 'auto'>,
     tex: { strength: number; grain: [number, number] },
@@ -3528,6 +3528,7 @@ export class Renderer {
       // (the cut of felt leaves no squeezed lip: it springs back soft, drawn as what a machine cut)
       .i('u_tool', paper.id === 'felt' && [0, 1, 5].includes(TOOL_ID[cut.tool] ?? 0) ? 8 : TOOL_ID[cut.tool] ?? 0)
       .f('u_lip', cut.lip ?? 0)
+      .f('u_split', cut.split ? 1 : 0)
       .f('u_rimWander', rimWander(cut))
       // cut.skill is a LADDER value (model/skill.ts); the edge shader is calibrated on the research index
       .f('u_skill', ladderToResearch(cut.skill))
@@ -4706,7 +4707,7 @@ export class Renderer {
     const ga = paperGrainAngle(piece, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, piece.key, 'gw') - 0.5) * 0.07);
     const lip = look.paper.clearFilm ? 0 : look.cut.punched ? bladeLip('punch', look.cut.skill) : look.cut.tool === 'knife' ? bladeLip('knife', look.cut.skill) : 0;
     const own = print === 'none' ? meanColor(piece) : null;
-    this.setPaper(prog, paper, look.paper, { ...look.cut, lip, ...(project.foiledAs && isCutFoil(look, rl.layer) ? { foil: true } : {}) }, base, print, {
+    this.setPaper(prog, paper, look.paper, { ...look.cut, lip, ...(project.foiledAs && isCutFoil(look, rl.layer) ? { foil: true } : {}), ...(piece.split ? { split: true as const } : {}) }, base, print, {
       strength: project.finish.paperTexture ?? 1,
       grain: [Math.cos(ga), Math.sin(ga)],
     }, hash01(piece.seed, piece.key, 'caliper'), own, sheetNature(project, paper.id, sheetColour(paper, print, own, fillTint ?? look.paper.tint ?? paper.baseColor)), paper.dyedThrough || pieceSides(rl.layer, piece, print).own);

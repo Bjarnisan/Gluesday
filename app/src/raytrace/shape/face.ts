@@ -68,6 +68,8 @@ export interface FacePlan {
   inkFloor: number | null;
   /** Its ink goes on past the drawn shape. */
   runs: boolean;
+  /** Its glossy coat has split, and alpha is how much of it is there: where most is gone the core is BARE. */
+  split?: boolean;
   /** The page printed on its back, where it shows through (matter/backPage.ts). */
   page: { paper: { id: PaperTypeId; showThrough?: number }; thicknessMm: number; spot: readonly [number, number]; through?: number } | null;
   shade: number;
@@ -79,7 +81,7 @@ export interface FacePlan {
 export const dearFace = (p: FacePlan): boolean => p.tornBandMm > 0 || p.pencil || !!p.page || p.shade !== 1;
 
 /** Texels `from` to `to` of a face to which nothing happened but its ink and its slits. */
-function calm(out: Uint8Array, data: FacePlan['data'], f: Float32Array | null, plain: readonly number[] | undefined, ink: readonly Uint8Array[] | null, runs: boolean, photo: boolean, from: number, to: number): void {
+function calm(out: Uint8Array, data: FacePlan['data'], f: Float32Array | null, plain: readonly number[] | undefined, ink: readonly Uint8Array[] | null, runs: boolean, photo: boolean, from: number, to: number, split = false): void {
   const [R, G, B] = ink ?? [], [r0, g0, b0] = plain ?? [0, 0, 0];
   for (let o = 4 * from; o < 4 * to; o += 4) {
     const a = data[o + 3];
@@ -95,7 +97,7 @@ function calm(out: Uint8Array, data: FacePlan['data'], f: Float32Array | null, p
       const dark = 1 - 0.35 * Math.min(1, f[o + 2]) * (photo ? Math.min(1, Math.max(0, (6 - f[o]) / 4)) : 1);
       r *= dark; g *= dark; b *= dark;
     }
-    out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = 255;
+    out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = split && a < 140 ? BARE : 255;
   }
 }
 
@@ -110,7 +112,7 @@ interface Paint {
 }
 /** A row of a face where every texel has to be thought about. (No list and nothing else is made for a texel: there are millions along the tears of a card.) */
 function dear(p: FacePlan, { out, page, core, plain, ink, uneven }: Paint, y: number): void {
-  const { width, data, fields: f, mmPerTexel, tornBandMm, torn, seed, core: coreColor, runs, shade, photo, pencil } = p, [C0, C1, C2] = coreColor, Yt = y * mmPerTexel, dyed = !ink;
+  const { width, data, fields: f, mmPerTexel, tornBandMm, torn, seed, core: coreColor, runs, split, shade, photo, pencil } = p, [C0, C1, C2] = coreColor, Yt = y * mmPerTexel, dyed = !ink;
   for (let x = 0, o = 4 * y * width; x < width; x++, o += 4) {
     let r = plain ? plain[0] : data[o], g = plain ? plain[1] : data[o + 1], b = plain ? plain[2] : data[o + 2];
     if (ink && (runs || data[o + 3] > 0)) {
@@ -172,7 +174,7 @@ function dear(p: FacePlan, { out, page, core, plain, ink, uneven }: Paint, y: nu
     out[o] = r;
     out[o + 1] = g;
     out[o + 2] = b;
-    out[o + 3] = bare > 0.5 ? BARE : 255;
+    out[o + 3] = bare > 0.5 || (split && data[o + 3] < 140) ? BARE : 255;
   }
 }
 
@@ -186,7 +188,7 @@ export function* paintFace(p: FacePlan): Generator<void, RtTexture> {
   if (!dearFace(p)) {
     for (let at = 0, all = width * height; at < all; at += 200000) {
       if (at) yield;
-      calm(out, data, f, plain, ink, runs, photo, at, Math.min(all, at + 200000));
+      calm(out, data, f, plain, ink, runs, photo, at, Math.min(all, at + 200000), p.split);
     }
     return tex;
   }

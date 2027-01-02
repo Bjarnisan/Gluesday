@@ -31,7 +31,7 @@ const { u_wrinkle: _w, u_foldAmt: _f, ...WRINKLED } = SHEET;
 /** The card a new browser shows: a flat sheet of plain card, nothing printed on it, not aged, cut clean. A third quicker to make than SHEET's. */
 const BLANK: Fixed = {
   ...SHEET, u_tool: 8, u_hasImg: 0, u_print: 0, u_aging: 0, u_transmit: 0, u_seeThru: 0, u_metal: 0, u_own: 0, u_felt: 0, u_warm: 0, u_flocDye: 0, 'u_pattern.x': 0,
-  'u_tearA.x': 0, u_lip: 0, u_fresh: 0, u_foilEdge: 0, u_rimWander: 0, u_foldMarks: 0, u_liftMm: 0,
+  'u_tearA.x': 0, u_lip: 0, u_split: 0, u_fresh: 0, u_foilEdge: 0, u_rimWander: 0, u_foldMarks: 0, u_liftMm: 0,
 };
 
 /**

@@ -6,7 +6,7 @@
  * and only the diffuse law and the surface inputs are ours. The price is a fixed three version: every splice
  * checks its anchor and throws with a clear message when three changed (patchShader; unit test in __tests__).
  *
- * Defines: P_WALL, P_CHAR (a side fire made, needs P_EDGE), P_FIRE (the faces near fire, aNearFire), P_ALBEDO, P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_BURNED, P_DYED, P_TORN, P_WEAR, P_EDGE
+ * Defines: P_WALL, P_CHAR (a side fire made, needs P_EDGE), P_FIRE (the faces near fire, aNearFire), P_ALBEDO, P_SPLIT (its alpha is a glossy coat), P_INK, P_COPY (photocopy toner), P_SCREEN, P_THIN, P_SEE, P_CRUMPLE, P_WAVE, P_FLAKES, P_BACKINK, P_FIELDS, P_RAW, P_LIP, P_TRACE, P_BURNED, P_DYED, P_TORN, P_WEAR, P_EDGE
  * (needs aEdgeMm), P_NO_ENV_DIFFUSE.
  */
 import { FOLDS_AT_GLSL, FOLD_MARKS_GLSL } from '../../sheet/folds';
@@ -156,6 +156,7 @@ vec3 pTrans = vec3( 0.0 ); // transmittance of the sheet
 vec3 pSeeT = vec3( 0.0 );
 float pCav = 1.0;
 vec3 pCoatN;
+float pCoatThere = 1.0;    // P_SPLIT: how much of a glossy coat is there
 float pCoatA2 = 0.0;       // extra coat alpha^2 from unresolved peel
 float pCoatK = 0.0;
 float pFold = 0.0;         // foil: how much of what this facet mirrors is other foil
@@ -580,6 +581,11 @@ const FRAG_SURFACE = /* glsl */ `
 
   // --- gloss
   roughnessFactor *= clamp( 1.0 + pForm.w * 0.5 * form, 0.6, 1.6 );
+  #if defined( P_SPLIT ) && !defined( P_WALL )
+    // (where the coat split, the paper under it is matt)
+    pCoatThere = texture2D( pAlbedo, vSheetUv * pAlbedoUv.zw + pAlbedoUv.xy ).a;
+    roughnessFactor = mix( 0.95, roughnessFactor, pCoatThere );
+  #endif
   float al = roughnessFactor * roughnessFactor;
 
   #ifdef P_FLAKES
@@ -672,7 +678,7 @@ const FRAG_COAT = /* glsl */ `
   material.specularF90 *= 1.0 - 0.85 * pFold;
 #endif
 #ifdef USE_CLEARCOAT
-  material.clearcoat = pCoatK;
+  material.clearcoat = pCoatK * pCoatThere;
   material.clearcoatRoughness = pow( min( pow2( pow2( clearcoatRoughness ) ) + pCoatA2, 1.0 ), 0.25 ) + geometryRoughness;
   // one interface, two lobes: what the mirror takes is missing in the wide one
   material.specularColor *= 1.0 - pCoatK;

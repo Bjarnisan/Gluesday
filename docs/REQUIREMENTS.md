@@ -2206,6 +2206,15 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: Wrinkles 80 %, ten sheets of 54 x 40 mm: 11.8 to 13.5 % of the sheet is lighter by 0.05 and more (the real one 10 to 15), 0.3 to 0.95 % by 0.35 (under 1), 0.01 to 0.04 % by 0.7. The relief worked out for it and the one Standard draws lie on each other to the dot. A crumpled card keeps its own lines. Time, in software: 30 to 75 ms once for a print of 56 mm, 1 to 7 ms more for a line of writing.
 - Not met yet: not seen by the owner. Writing in a photo was not seen: the program for it needs more memory than the cloud machine has; it gets the same reduced ink (the test asks the numbers). A card of one coloured skin (magazine, gift wrap) keeps the cracks it had, drawn by the views. The cracks of a printed card show in the card's own picture, so a small photo is made larger for them (9 dots a mm at the least).
 
+**CUT-246 · A glossy coat splits into white hairlines over sharp folds** - *Partly met* (owner, by the reviewing session: "Yes, and white cracks on glossy paper too") · user
+
+- On photo paper, gift wrap, magazine pages and card that was made glossy (from a gloss of 0.4 on) the coat can not bend: along the sharp folds of a wrinkled sheet and the creases made by hand it splits into hairlines of bare paper. They follow the folds of that very sheet (the net of CUT-245), go from grain to grain with small corners, are of uneven width, leave the fold a little here and there, break off after 1 to 6 mm and begin again beside it; short ones branch off, and where folds meet they make a small net. In them the gloss is gone. The print beside them is rubbed half as much as on a matt sheet. Writing on such a sheet breaks along them.
+- Matt prints keep the soft pale veins. Cards with step 1 of the mark `crackedAs` too; step 2 is on new cards and comes with "Update the card". A crumpled card keeps its own cracks.
+- The same in Standard, 3D paper and photos: the cracks are in the picture of the piece, and its alpha says where the coat is (`BuiltPiece.split`).
+- Check: `sheet/__tests__/coatCracks.test.ts`, `build/__tests__/worn.test.ts`.
+- Evidence: white share of a sheet of 54 x 40 mm, eight sheets: none without wrinkles and at 30 %, 0.31 % at 60 % (0.20 to 0.41), 1.16 % at 80 %, 1.36 % at 100 % (1.12 to 1.70). Width 0.045 to 0.23 mm, half of them under 0.07. `sheet/coatCracks.ts`.
+- Not met yet: not seen by the owner. Ray traced while one works shows them with their gloss. Of a card that is itself a glossy print they are seen, but shine as the rest. Folds that were pressed come with the printed core (CUT-243).
+
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 
 - On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.
