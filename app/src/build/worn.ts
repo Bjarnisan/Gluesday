@@ -37,8 +37,8 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 /** Flakes are so large, as a share of the length of the paper's fibres. */
 const FLAKE = 0.3;
 /** What broke on a wrinkled sheet of w x h mm, at mm from its top left: lines along its sharpest folds (sheet/foldLines.ts). Null: it is not wrinkled enough for that. */
-export const wrinkleBreaks = (paper: string, pp: PaperParams, spot: readonly [number, number], w: number, h: number): Broken | null =>
-  hasFolds(paper, pp) && foldsReady() ? foldWear(pp.wrinkle, spot, w, h, FLAKE * getPaperType(pp.type).fiberScaleMm) : null;
+export const wrinkleBreaks = (paper: PaperType['id'], pp: PaperParams, spot: readonly [number, number], w: number, h: number): Broken | null =>
+  hasFolds(paper, pp) && foldsReady() ? foldWear(pp.wrinkle, spot, w, h, FLAKE * getPaperType(paper).fiberScaleMm) : null;
 
 /** The same of creases made by hand. `to`: from the sheet's own coordinates to mm. */
 export function pinchBreaks(list: readonly Pinch[] | undefined, to: (x: number, y: number) => readonly [number, number]): Broken | null {
