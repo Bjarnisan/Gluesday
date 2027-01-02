@@ -18,8 +18,10 @@ const star: Ring = Array.from({ length: 10 }, (_, i): Vec2 => { const a = Math.P
 const PAPER = 0.22;
 /** At a tip or a corner (a line across a piece is strongest elsewhere than right in its middle); and of those one that stays up at its end. */
 const atTip = (k: Kink): boolean => k.peak === 0.5, staysUp = (k: Kink): boolean => (k.stays ?? 0) > 0;
-/** Of `n` pieces: all their kinks. */
-const many = (rings: Ring[], skill: number, n = 60, thicknessMm = PAPER) => Array.from({ length: n }, (_, k) => gripsOf({ seed: 900 + 31 * k, rings, thicknessMm, skill }));
+/** Of `n` pieces: all their kinks, the short creases beside a fold and all. */
+const every = (rings: Ring[], skill: number, n = 60, thicknessMm = PAPER) => Array.from({ length: n }, (_, k) => gripsOf({ seed: 900 + 31 * k, rings, thicknessMm, skill }));
+/** ... and only the folds themselves. */
+const many = (...a: Parameters<typeof every>) => every(...a).map((q) => q.filter((k) => !k.beside));
 const count = (q: ReturnType<typeof many>): number => q.reduce((s, k) => s + k.length, 0) / q.length;
 
 describe('the kinks of a piece', () => {
@@ -131,6 +133,37 @@ describe('the kinks of a piece', () => {
     expect(short).toBeGreaterThan(20);
   });
 
+  it('two to five short creases start at the fold, slanting off by 30 to 70 degrees, 4 to 12 mm long, weaker than it, and end inside the piece', () => {
+    for (const [rings, least] of [[[strip(70, 34)], 2], [[star], 1]] as const) {
+      const counts: number[] = [], longs: number[] = [];
+      for (const ks of every([...rings], 0, 400)) ks.forEach((fold, i) => {
+        if (fold.beside) return;
+        let n = 0;
+        for (let j = i + 1; j < ks.length && ks[j].beside; j++) {
+          const k = ks[j], [a, b] = [k.at[0], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), at = fold.at.findIndex(([x, y]) => Math.hypot(x - a[0], y - a[1]) < 1e-9), [p, q] = [fold.at[at - 1], fold.at[at + 1]], m = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          n++; longs.push(l);
+          expect(at).toBeGreaterThan(0);
+          const angle = (Math.acos(Math.abs((q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1])) / l / m) * 180) / Math.PI;
+          expect(angle).toBeGreaterThan(29.9);
+          expect(angle).toBeLessThan(70.1);
+          expect(l).toBeGreaterThan(3.99);
+          expect(l).toBeLessThan(12.01);
+          expect(pointInRings(b[0], b[1], [...rings])).toBe(true);
+          const steep = (e: Kink): number => e.dips !== undefined ? (2 * e.stays!) / e.left : (2 * e.high) / e.right;
+          expect(steep(k)).toBeLessThan(0.75 * steep(fold));
+          expect(steep(k)).toBeGreaterThan(0.25 * steep(fold));
+          // (a fold has none of it where it starts: no step)
+          expect(kinkHeight([k])(a[0], a[1])).toBeLessThan(0.01);
+          expect(kinkHeight([k])(b[0], b[1])).toBeLessThan(0.01);
+        }
+        counts.push(n);
+      });
+      expect(Math.max(...counts)).toBeLessThan(6);
+      expect(counts.filter((n) => n >= least).length / counts.length).toBeGreaterThan(0.9);
+      expect(Math.max(...longs) - Math.min(...longs)).toBeGreaterThan(4);
+    }
+  });
+
   it('of 200 pieces 25 to 40 % have one at Daycare, about a quarter at Kindergarten, large or small; at Weekend crafter one on a whole card', () => {
     const petal: Ring = Array.from({ length: 9 }, (_, k): Vec2 => { const a = -(k / 9) * 2 * Math.PI; return [14 + 12.5 * Math.cos(a), -9 + 7.5 * Math.sin(a)]; });
     for (const rings of [[strip(62, 9)], [strip(20, 9)], [strip(40, 35)], [star], [petal]]) {
@@ -184,7 +217,7 @@ describe('the kinks of a piece', () => {
   it('most of the sheet stays flat between them, and nothing stands up like a tent', () => {
     for (const rings of [[strip(60, 11)], [star], [strip(50, 40)]]) for (const skill of [0, 0.25]) {
       let flat = 0, all = 0, most = 0;
-      for (const ks of many(rings, skill, 120)) {
+      for (const ks of every(rings, skill, 120)) {
         const z = kinkHeight(ks);
         for (let u = 0.5; u < 60; u++) for (let v = -0.5; v > -44; v--) if (pointInRings(u, v, rings)) { const h = z(u, v); all++; if (h < 0.02) flat++; most = Math.max(most, h); expect(h).toBeGreaterThanOrEqual(0); }
       }
@@ -209,7 +242,7 @@ describe('the kinks of a piece', () => {
     const high = (mm: number): number => Math.max(...many([strip(60, 11)], 0, 300, mm).flat().map((k) => Math.max(k.high, k.stays ?? 0)));
     expect(high(0.6)).toBeLessThan(0.7 * high(PAPER));
     expect(count(many([strip(20, 5)], 0))).toBe(0);
-    expect(many([star], 0.1, 15)).toEqual(many([star], 0.1, 15));
+    expect(every([star], 0.1, 15)).toEqual(every([star], 0.1, 15));
   });
 });
 
@@ -250,7 +283,7 @@ describe('on a card', () => {
     for (const l of p.layers) {
       const b = engine.renderInput({ ...p, layers: [l] }).layers[0].built!.pieces[0], at = height(scene, l.id), x0 = l.transform.x * mm, y0 = -l.transform.y * mm;
       const kinks = gripsOf({ seed: hashSeed(b.seed, b.key), rings: b.rings.map((r) => r.map(([x, y]): Vec2 => [(x - b.x) * mm, -(y - b.y) * mm])), thicknessMm: PAPER, skill: 0 });
-      for (const k of kinks) if (k.eases !== undefined) {
+      for (const k of kinks) if (!k.beside) {
         const z = kinkHeight(kinks), i = Math.min(k.at.length - 2, Math.round(k.peak * (k.at.length - 1))), [m, e] = [k.at[i], k.at[k.at.length - 1]], d = Math.hypot(e[0] - k.at[0][0], e[1] - k.at[0][1]), nx = -(e[1] - k.at[0][1]) / d, ny = (e[0] - k.at[0][0]) / d;
         // (the sheet's own mm lie with the piece's picture: its corner is at b.x, b.y of the layer)
         const on = (q: number): number => at(x0 + b.x * mm + m[0] + nx * q, y0 - b.y * mm + m[1] + ny * q), as = (q: number): number => z(m[0] + nx * q, m[1] + ny * q), turn = (f: (q: number) => number): number => (2 * f(0) - f(1.5) - f(-1.5)) / 1.5;

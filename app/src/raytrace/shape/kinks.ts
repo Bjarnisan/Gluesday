@@ -41,6 +41,8 @@ export interface Kink {
   stays?: number;
   /** Of one that eases: bent the other way. The line is the lowest place: to its right the sheet comes down to it at this slope, out of a low swell, and to its left it goes up to `stays`. */
   dips?: number;
+  /** A short crease that starts at the fold before it in the list (grips.ts). */
+  beside?: true;
   box: [number, number, number, number];
 }
 export interface Handled {
