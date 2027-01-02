@@ -1662,6 +1662,11 @@ export class Engine {
     return kit;
   }
 
+  /** How long the hand has rested, ms: no key in a field, no drag, no wheel; 0 while the button is down. */
+  handRestsFor(): number {
+    return this.pointersDown.size ? 0 : performance.now() - this.lastWorkAt;
+  }
+
   // ---- the candle's flame ----------------------------------------------------------------------
   private noteInput(): void {
     this.lastInputAt = performance.now();

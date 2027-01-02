@@ -20,9 +20,9 @@ import { prefersReducedMotion } from '../../ui/kit/useExit';
 import { glideLanding } from '../../ui/viewport/viewActions';
 import { onTaken, useHands } from '../../hands/settings';
 import { lazyHands, roomOf, whose } from '../../hands/who';
-import { onLanded, withoutFlying } from '../flying';
+import { anyInAir, onLanded, withoutFlying } from '../flying';
 import { useOneLater } from '../../util/oneLater';
-import { deskMayFollow } from './follows';
+import { afterTheCut, deskMayFollow, onlyLeftovers } from './follows';
 import { deskScene } from '../scene';
 import { getPileUp, handFollows, onPileUp, startDesk } from '../session';
 import type { Desk, DeskPainter, DeskScene, DeskView } from '../types';
@@ -119,6 +119,8 @@ function layAt(el: HTMLCanvasElement, r: Region, dpr: number): void {
   Object.assign(el.style, { left: `${r.x0}px`, top: `${r.y0}px`, width: `${el.width / dpr}px`, height: `${el.height / dpr}px` });
 }
 
+const whenCut = afterTheCut({ building: () => engine.getStatus().building > 0, handRestsFor: () => engine.handRestsFor() });
+
 interface Motion {
   from: DeskScene;
   kind: MotionKind;
@@ -140,7 +142,7 @@ export function DeskLayer() {
   const live = useRef(useStore.getState().project);
   const asked = useStore((s) => (sameForDesk(live.current, s.project) ? live.current : (live.current = s.project)));
   // (the card goes first: follows.ts; not while a hand has hold of a scrap)
-  const { value: card } = useOneLater(asked, (was, now) => !held.current && deskMayFollow(was, now));
+  const { value: card } = useOneLater(asked, (was, now) => !held.current && deskMayFollow(was, now) && (onlyLeftovers(was, now) && !anyInAir() ? whenCut : true));
   const { zoom, panX, panY } = useShownView();
   const renderOn = useStore((s) => s.ui.renderOn);
   const tilted = useRenderMode(seesTilted);
@@ -181,7 +183,7 @@ export function DeskLayer() {
 
   const scene = useMemo(() => deskScene(pile ? card : { ...card, desk: undefined }, engineOutlines(card)), [card, pile, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null; behind?: boolean; /** The same desk with other outlines, come while scraps still land on it: shown when they lie. */ next?: DeskScene | null; far?: Painted | null; farJob?: Job | null; farT?: ReturnType<typeof setTimeout> | 0; size?: { w: number; h: number } }>({
+  const st = useRef<{ painter: DeskPainter | null; shown: DeskScene | null; scene: DeskScene; desk: Desk | undefined; card: string; motion: Motion | null; raf: number; late: ReturnType<typeof setTimeout> | 0; ahead?: ReturnType<typeof setTimeout> | 0; aheadFor?: DeskScene; wheel?: boolean; broom?: BroomHand | null; taking?: TakingHand | null; painted?: (Painted & { quick: boolean }) | null; job?: Job | null; behind?: boolean; /** The same desk with other outlines, come while scraps still land on it: shown when they lie. */ next?: DeskScene | null; far?: Painted | null; farJob?: Job | null; /** What is about to land, being drawn out of sight. */ coming?: Job | null; farT?: ReturnType<typeof setTimeout> | 0; size?: { w: number; h: number } }>({
     painter: null, shown: null, scene, desk: undefined, card: '', motion: null, raf: 0, late: 0,
   });
 
@@ -203,6 +205,39 @@ export function DeskLayer() {
     clearTimeout(j.timer);
     j.on.width = j.on.height = 0;
     st.current.farJob = null;
+  };
+  /** Lets go of what is about to land. */
+  const dropComing = (): void => {
+    const j = st.current.coming;
+    if (!j) return;
+    cancelAnimationFrame(j.raf);
+    clearTimeout(j.timer);
+    j.on.width = j.on.height = 0;
+    st.current.coming = null;
+  };
+  /**
+   * Draws every scrap of a desk once, out of sight, a little with each screen frame and only while nothing else wants the page; then `land`. The painter
+   * keeps what it has drawn: in the landing itself they are only laid down. Drawn there they held up the letter that was typed just then.
+   */
+  const readyToLand = (scene: DeskScene, desk: Desk | undefined, land: () => void): void => {
+    const r = st.current, v = viewNow();
+    if (!v || !r.painter?.steps) return land();
+    const region = around(v), on = new OffscreenCanvas(Math.max(1, Math.round(region.w * v.dpr)), Math.max(1, Math.round(region.h * v.dpr)));
+    const j: Job = { scene, view: v, region, quick: false, on, steps: r.painter.steps(withoutFlying(scene, desk?.events), seenBy(v, region), on), raf: 0, slow: true };
+    r.coming = j;
+    const go = (): void => {
+      if (!calm()) return lookLater(j, calm, go);
+      for (let px = 0, t = performance.now(); px < STEP_PX && performance.now() - t < STEP_MS; ) {
+        const n = j.steps.next();
+        if (n.done) {
+          dropComing();
+          return land();
+        }
+        px += n.value;
+      }
+      j.raf = requestAnimationFrame(go);
+    };
+    j.raf = requestAnimationFrame(go);
   };
   /** The desk's own picture is shown, or (`far`) the coarse one in its place. */
   const showFar = (far: boolean): void => {
@@ -449,6 +484,7 @@ export function DeskLayer() {
   // a new scene: work out how to get there
   useLayoutEffect(() => {
     const r = st.current;
+    dropComing();
     const same = r.card === card.id;
     const kind = same && r.shown ? motionKind(r.desk, card.desk) : 'snap';
     // (the piece was cut anew while its offcuts still land: every one of them would be drawn anew in the middle of that)
@@ -473,20 +509,25 @@ export function DeskLayer() {
       remake(false, true);
       return;
     }
-    const from = r.motion && kind === 'fader' ? r.shown! : r.scene; // (anything but the fader starts from the finished desk)
-    const reduced = prefersReducedMotion();
-    const still = kind === 'fader' && r.desk === card.desk && from.scraps.length === scene.scraps.length && scene.scraps.every((s, i) => s.key === from.scraps[i].key && s.x === from.scraps[i].x && s.y === from.scraps[i].y && s.rot === from.scraps[i].rot);
-    r.motion = kind === 'snap' || still || !MOTION_MS[kind] || (!from.scraps.length && !scene.scraps.length) ? null : { from, kind, start: performance.now(), ms: reduced ? REDUCED_MS : MOTION_MS[kind], reduced };
-    const hands = r.motion && !reduced && !tiltedNow.current && (kind === 'tidy' || kind === 'clean') ? deskHands() : null;
-    r.broom = null;
-    if (hands && r.motion && (kind === 'tidy' || kind === 'clean')) {
-      const start = r.motion.start + hands.LEAD_MS, broom = new hands.BroomHand(whose(card), from, scene, kind, start, r.motion.ms);
-      if (!broom.idle) [r.broom, r.motion.start] = [broom, start];
-    }
-    r.scene = scene;
-    r.desk = card.desk;
-    r.card = card.id;
-    paint.current();
+    const begin = (): void => {
+      const from = r.motion && kind === 'fader' ? r.shown! : r.scene; // (anything but the fader starts from the finished desk)
+      const reduced = prefersReducedMotion();
+      const still = kind === 'fader' && r.desk === card.desk && from.scraps.length === scene.scraps.length && scene.scraps.every((s, i) => s.key === from.scraps[i].key && s.x === from.scraps[i].x && s.y === from.scraps[i].y && s.rot === from.scraps[i].rot);
+      r.motion = kind === 'snap' || still || !MOTION_MS[kind] || (!from.scraps.length && !scene.scraps.length) ? null : { from, kind, start: performance.now(), ms: reduced ? REDUCED_MS : MOTION_MS[kind], reduced };
+      const hands = r.motion && !reduced && !tiltedNow.current && (kind === 'tidy' || kind === 'clean') ? deskHands() : null;
+      r.broom = null;
+      if (hands && r.motion && (kind === 'tidy' || kind === 'clean')) {
+        const start = r.motion.start + hands.LEAD_MS, broom = new hands.BroomHand(whose(card), from, scene, kind, start, r.motion.ms);
+        if (!broom.idle) [r.broom, r.motion.start] = [broom, start];
+      }
+      r.scene = scene;
+      r.desk = card.desk;
+      r.card = card.id;
+      paint.current();
+    };
+    // (left over from a piece that was cut anew: nobody waits for it)
+    if (kind === 'land' && typeof OffscreenCanvas !== 'undefined' && !tiltedNow.current && !r.motion && !anyInAir() && onlyLeftovers({ id: card.id, desk: r.desk }, card)) readyToLand(scene, card.desk, begin);
+    else begin();
   }, [scene, card]);
 
   useLayoutEffect(() => paint.current(), [tilted]);
@@ -532,6 +573,7 @@ export function DeskLayer() {
       clearTimeout(r.farT || undefined);
       drop();
       dropFar();
+      dropComing();
       r.raf = 0;
       r.painter?.dispose();
       r.painter = null;
