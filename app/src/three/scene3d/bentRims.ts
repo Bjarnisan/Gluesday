@@ -247,8 +247,8 @@ export function* bentRims(sheets: readonly Sheet3D[], inks: readonly Ink3D[], ho
           if (mat.texture !== undefined) graphite.push({ position: m.positions.map((v, i) => (i % 3 === 1 ? -v : v)), normal: m.normals.map((v, i) => (i % 3 === 1 ? -v : v)), uv: m.uvs!, index: m.indices.slice().reverse(), picture: r.textures[mat.texture] });
           continue;
         }
-        // (the under side is seen by nobody who looks from above, but where a tongue is bent round)
-        if (m.lit && (m.part === 'side' || mat.of.part === 0)) light.push(m);
+        // (where the light is as on the flat sheet, or falls on what lies on the table, nothing is laid over it)
+        if (m.lit) light.push({ ...m, indices: m.indices.filter((_, i) => { const t = i - (i % 3); return [0, 1, 2].some((k) => Math.abs(m.lit![m.indices[t + k]] - 1) > 0.01); }) });
         const q = of.get(mat.of.sheet) ?? [];
         of.set(mat.of.sheet, q);
         q.push({ m, part: m.part === 'side' ? 2 : mat.of.part });
