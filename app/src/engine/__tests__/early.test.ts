@@ -8,7 +8,7 @@ import { useRenderMode } from '../../state/renderMode';
 import { startEarly, takeCanvas } from '../early';
 import { DEFAULT_RENDER_MODE } from '../renderModes';
 
-const made: { className: string }[] = [];
+const made: { className: string; dataset: Record<string, string> }[] = [];
 beforeEach(() => {
   h.attach.mockReset();
   h.lost = false;
@@ -16,7 +16,7 @@ beforeEach(() => {
   useRenderMode.setState({ wanted: DEFAULT_RENDER_MODE });
   vi.stubGlobal('document', {
     createElement: () => {
-      const c = { className: '', getContext: () => ({ isContextLost: () => h.lost }) };
+      const c = { className: '', dataset: {} as Record<string, string>, getContext: () => ({ isContextLost: () => h.lost }) };
       made.push(c);
       return c;
     },
@@ -35,6 +35,7 @@ describe('beginning behind the question', () => {
     const c = takeCanvas('viewport-canvas');
     expect(c).toBe(h.attach.mock.calls[0][0]);
     expect(c.className).toBe('viewport-canvas');
+    expect(c.dataset.blank).toBe(''); // (not shown black before something is drawn on it, nor taken for the card by who looks)
     expect(takeCanvas('viewport-canvas')).not.toBe(c);
   });
 

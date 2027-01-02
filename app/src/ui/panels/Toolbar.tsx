@@ -32,6 +32,7 @@ import { HoleFlyout } from './HoleFlyout';
 import { usePanelSlot } from './panelSlots';
 import { TissuePick } from '../candle/CandleControls';
 import './panels.css';
+import { atPageStart, notAnyMore } from '../kit/sizeAtStart';
 
 /** `word` is written under the picture; `label` and the key letter are the tip. */
 export const TOOLS: { id: ToolId; word: string; icon: IconName; label: string; key: string }[] = [
@@ -227,12 +228,14 @@ function useWordsFit(ref: React.RefObject<HTMLDivElement | null>, look: unknown)
       const last = el.querySelector('.tb-help');
       if (last && last.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom - 2) el.classList.add('no-words');
     };
-    fit();
-    void document.fonts?.ready.then(fit);
+    // (asking for the letters makes the browser lay out the page just as well)
+    const begin = () => (fit(), void document.fonts?.ready.then(fit));
+    if (!atPageStart(el, begin)) begin();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     ro?.observe(el);
     window.addEventListener('resize', fit);
     return () => {
+      notAnyMore(el);
       ro?.disconnect();
       window.removeEventListener('resize', fit);
     };

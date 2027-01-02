@@ -13,6 +13,7 @@ import { PaperSheet, Tabs } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
 import { boardEdgeKind } from '../theme/themes';
 import { LayersPanel } from './LayersPanel';
+import { notLaidOut } from '../kit/sizeAtStart';
 import { PaneActiveContext } from './paneActive';
 import { PropertiesPanel, PropsPane } from './PropsPane';
 import { warmPanel } from './panelPick';
@@ -223,7 +224,8 @@ export function RightPanel() {
     setUi({ rightTab: id });
   };
   useLayoutEffect(() => {
-    if (body.current) body.current.scrollTop = scrolls.current[tab] ?? 0;
+    const to = scrolls.current[tab] ?? 0;
+    if (body.current && (to || !notLaidOut())) body.current.scrollTop = to; // (to put it where it is makes the browser lay out the page all the same)
   }, [tab]);
   // dev / link parameter ?tab=scene (also accepts 'render'), read once
   useEffect(() => {

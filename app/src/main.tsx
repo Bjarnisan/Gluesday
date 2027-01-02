@@ -10,9 +10,12 @@ import { getLogger, stackOf } from './diag/log';
 import { watchStart } from './diag/startMark';
 import { AppErrorBoundary, isSelfLoggingBoundary } from './ui/diag/ErrorBoundary';
 import { showBareCrashPage } from './ui/diag/CrashScreen';
+import { beginPage, soonAfter } from './ui/kit/sizeAtStart';
 import { keepFrameLater } from './ui/startFrame';
 import { tellWhenDrawn } from './ai/drawn';
+import { startEarly } from './engine/early';
 import { engine } from './engine/Engine';
+import { programsKept } from './render/screenShown';
 import { cardSeen, onItsWay } from './project/onItsWay';
 import { aheadState } from './project/openAhead';
 import { useQuickEntry } from './quick/entry';
@@ -71,7 +74,8 @@ const root = createRoot(document.getElementById('root')!, {
     });
   },
 });
-const show = (): void =>
+const show = (): void => {
+  beginPage();
   root.render(
     <StrictMode>
       <AppErrorBoundary>
@@ -79,7 +83,12 @@ const show = (): void =>
       </AppErrorBoundary>
     </StrictMode>,
   );
+  soonAfter();
+};
 // ("How do you want to start?" or the quick card is the first thing on the screen then: its program first, or an empty page would be. If it does
 // not come, the page says so)
-if (full) show();
+// (where the drawing programs are kept the card's canvas is opened right before, in a turn of its own: in the middle of the page's first picture it made one long stop of two)
+if (full && !RayTest && programsKept()) {
+  setTimeout(() => (startEarly(), void setTimeout(show, 0)), 0);
+} else if (full) show();
 else void QuickApp.load().then(show, show);
