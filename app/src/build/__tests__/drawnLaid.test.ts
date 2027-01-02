@@ -132,7 +132,8 @@ describe('what was done to a drawing', () => {
     for (const on of [false, true]) {
       const [now] = shown(q as Project, on);
       expect(colour(now, 9, 11)).toBeLessThan(0.05 * colour(plain, 9, 11));
-      expect(colour(now, 0, 4)).toBe(colour(plain, 0, 4));
+      // (laid in the page, not in the worker: a dot here and there is a step lighter or darker)
+      expect(colour(now, 0, 4) / colour(plain, 0, 4)).toBeCloseTo(1, 3);
       expect(shown(q as Project, on)[0]).toBe(now);
     }
     expect(shown(p)[0].albedo.data).toEqual(plain.albedo.data);
