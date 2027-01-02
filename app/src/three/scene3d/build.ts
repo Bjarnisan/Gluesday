@@ -86,7 +86,8 @@ import { packRim, rimOf, unpackRim, type Rim } from './rim';
 import { cornerChance, knocked } from './corners';
 import { foldIn } from '../../raytrace/shape/creases';
 import { LIFE } from '../../raytrace/shape/life';
-import { crispOf } from '../../raytrace/shape/grips';
+import { crispOf, gripsOn } from '../../raytrace/shape/grips';
+import { nicked } from './nicks';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
@@ -1823,6 +1824,9 @@ export class SceneBuilder {
     const wrinkles = sheetFolds(paper.id, look.paper, paperSpot(rl.layer.id, piece.key), piece.width * F.sx, piece.height * F.sy, [(piece.width * F.sx) / 2, -(piece.height * F.sy) / 2], grain, F);
     const hurt = often ? remembered(HURT, piece, `${F.sx}|${F.sy}|${often}`, () => knocked(rings, hashSeed(piece.seed, piece.key), often, (Math.min(piece.width, piece.height) - 2 * piece.pad) * Math.sqrt(F.sx * F.sy))) : null;
     if (hurt) rings = hurt.rings;
+    // (where a fold meets its edge the outline has a small kink)
+    const nick = gripped && look.glue.type !== 'foam-pads' ? nicked(rings, gripsOn(piece, mm, look.paper.thicknessMm ?? paper.thicknessMm, handOf(piece)), hashSeed(piece.seed, piece.key)) : null;
+    if (nick) rings = nick.rings;
     // (and its edge goes in and out with its own folds)
     if (wrinkles && ragMm(wrinkles.slope)) rings = rings.map((r) => ragged(r, wrinkles));
     const relief = foil ? this.reliefOf(rl, piece, F, grain) : null;
@@ -1830,10 +1834,10 @@ export class SceneBuilder {
     if (crinkled) rings = crinkled.rings;
     const { clipped, key: clipKey } = yield* this.trim(rings, F, W, H, over0);
     rings = clipped;
-    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}${relief ? `|foil ${look.cut.skill} ${relief.key}` : ''}${gripped ? '|gripped' : ''}`;
+    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}${relief ? `|foil ${look.cut.skill} ${relief.key}` : ''}${gripped ? '|gripped' : ''}${nick ? `|${nick.key}` : ''}`;
     const out: SheetSpec[] = [];
     const uncut = (u: number, v: number) => fieldAt(piece, 0, u / F.sx, -v / F.sy) * mm;
-    const cutLine = hurt ? (u: number, v: number) => hurt.edge(uncut(u, v), u, v) : uncut;
+    const cutLine = nick ? (u: number, v: number) => nick.edge(uncut(u, v), u, v) : hurt ? (u: number, v: number) => hurt.edge(uncut(u, v), u, v) : uncut;
     const { rim } = this;
     const edge = (u: number, v: number) => {
       const d = cutLine(u, v);

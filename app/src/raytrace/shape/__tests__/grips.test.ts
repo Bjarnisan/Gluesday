@@ -1,6 +1,7 @@
 /** What small hands leave in paper that they held and turned (raytrace/shape/grips.ts): kinks with flat paper between them, not one even wave. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { crispOf, gripsOf } from '../grips';
+import { crispOf, gripsOf, gripsOn } from '../grips';
+import { nicked } from '../../../three/scene3d/nicks';
 import { CREASE_WGSL } from '../../matter/crease';
 import { paler } from '../creases';
 import { creasesOf, cutKinks, kinkHeight, paleAt, type Kink } from '../kinks';
@@ -303,6 +304,29 @@ describe('on a card', () => {
     expect(mean(now)).toBeLessThan(1.4);
     expect(Math.abs(mean(was))).toBeLessThan(0.3);
   }, 120000);
+
+  it('where a fold meets the edge the outline is drawn in by 0.2 to 0.5 mm, and nowhere else; a piece without one keeps its outline', async () => {
+    const ring = strip(60, 11), deep: number[] = [];
+    for (const [i, ks] of every([ring], 0, 200).entries()) {
+      const n = nicked([ring], ks, i);
+      if (!ks.length) { expect(n).toBeNull(); continue; }
+      for (const [x, y] of n?.rings[0] ?? []) { const d = Math.min(x, 60 - x, -y, 11 + y), at = n!.at.some((p) => Math.hypot(p[0] - x, p[1] - y) < 1e-9); if (at) { deep.push(d); expect(ks.some((k) => !k.beside && k.at.some((p) => Math.hypot(p[0] - x, p[1] - y) < 1.5))).toBe(true); } else expect(d).toBeLessThan(1e-9); }
+      // (the distance to the edge goes by the new one)
+      for (const [x, y] of n?.at ?? []) { const own = Math.min(x, 60 - x, -y, 11 + y); expect(Math.abs(n!.edge(own, x, y))).toBeLessThan(1e-6); }
+      expect(n?.edge(5.5, 30, -5.5) ?? 5.5).toBeGreaterThan(3);
+    }
+    expect(deep.length).toBeGreaterThan(60);
+    expect(Math.min(...deep)).toBeGreaterThan(0.2);
+    expect(Math.max(...deep)).toBeLessThan(0.5);
+    // and the sheet in the scene has it
+    const p = card(4, 0), scene = await built(p, false), mm = 25.4 / p.canvas.dpi;
+    let met = 0;
+    for (const l of p.layers) {
+      const b = engine.renderInput({ ...p, layers: [l] }).layers[0].built!.pieces[0], own = b.rings.map((r) => r.map(([x, y]): Vec2 => [(x - b.x) * mm, -(y - b.y) * mm])), n = nicked(own, gripsOn(b, mm, PAPER, 0), hashSeed(b.seed, b.key)), P = scene.sheets.find((m) => m.kind === 'paper' && m.layerId === l.id)!.mesh.position;
+      for (const [u, v] of n?.at ?? []) { const x = l.transform.x * mm + b.x * mm + u, y = -l.transform.y * mm - b.y * mm + v; let d = 9; for (let i = 0; i < P.length; i += 3) d = Math.min(d, Math.hypot(P[i] - x, P[i + 1] - y)); expect(d).toBeLessThan(0.03); met++; }
+    }
+    expect(met).toBeGreaterThan(0);
+  }, 60000);
 
   it.each([false, true])('a child\'s strip that has no fold is flat from end to end, no even arch (photo: %s)', async (photo) => {
     const arch = async (handV: Layer['handV']): Promise<number[]> => {

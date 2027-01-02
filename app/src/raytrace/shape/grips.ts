@@ -9,6 +9,7 @@
  * A surer hand makes fewer, a perfect one none. The lines are those of kinks.ts, so 3D paper and a photo have the same ones.
  * HOW MANY, HOW STEEP and HOW LONG are set BY EYE: nothing was measured on a child's paper. Pure; mm of the flat sheet, u right, v up.
  */
+import type { BuiltPiece } from '../../build/types';
 import { pointInRings, signedArea, type Ring } from '../../geometry/polygon';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { givesWay } from './bend';
@@ -201,4 +202,14 @@ export function gripsOf(o: Gripped): Kink[] {
   const tip = (): boolean => Array.from({ length: 16 }).some(corner), one = (): boolean => (r() < TIPS ? tip() || fold() : fold() || tip());
   if (r() < byLevel(SHARE, o.skill) && one() && n * STEP_MM > LONG_MM && r() < SECOND) one();
   return out;
+}
+
+const known = new WeakMap<BuiltPiece, { key: string; folds: Kink[] }>();
+/** The same of a piece as it was built, `mm` to a pixel: asked for its shape and for its outline (three/scene3d/nicks.ts). */
+export function gripsOn(p: BuiltPiece, mm: number, thicknessMm: number, skill: number): Kink[] {
+  const key = `${mm}|${thicknessMm}|${skill}|${p.version}`, old = known.get(p);
+  if (old?.key === key) return old.folds;
+  const folds = gripsOf({ seed: hashSeed(p.seed, p.key), rings: p.rings.map((r) => r.map(([x, y]): P => [(x - p.x) * mm, -(y - p.y) * mm])), thicknessMm, skill });
+  known.set(p, { key, folds });
+  return folds;
 }

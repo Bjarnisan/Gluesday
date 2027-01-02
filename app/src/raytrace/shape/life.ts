@@ -32,7 +32,7 @@ import { cutKinks, creasesOfSteps, kinkHeight, kinkNear, kinksOf, type Handled, 
 import { chamfer, tipsOf } from './tips';
 import { asPaper, gathered, layOn } from './plate';
 import { bendOf } from './bend';
-import { crispOf, gripsOf } from './grips';
+import { crispOf, gripsOn } from './grips';
 import { longFolds } from './wet';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { tapeReal } from '../../glue/tapeSkill';
@@ -461,7 +461,7 @@ export const LIFE: PhotoShape = {
     lies.held = (u, v) => (foam ? 0 : 1 - yields * smooth(HELD_MM, 9, from(u, v)));
     // (its Wrinkles setting: how much this piece was handled, on top of what this hand does to every piece. Nothing in the photo read it before)
     // (and from handV 4 on what the hands that cut it left: kinks where it was held and turned, grips.ts)
-    const held = gripped && !foam ? gripsOf({ seed: hashSeed(p.seed, p.key), rings: p.rings.map((r) => r.map(([x, y]): [number, number] => [(x - p.x) * mm, -(y - p.y) * mm])), thicknessMm: thick, skill }) : [];
+    const held = gripped && !foam ? gripsOn(p, mm, thick, skill) : [];
     if (held.length) lies.grips = { key: `grips ${p.seed} ${p.key} ${skill}`, z: kinkHeight(held), near: kinkNear(held, GRIP_NEAR_MM), mm: 0.55, creases: null };
     const kept = foam ? null : yield* keptBy(hashSeed(p.seed, p.key, 'kept'), W, H, { thicknessMm: thick, wear: Math.min(2.2, (skill > 0.97 ? 0 : Math.min(1.3, 2 * (1 - skill))) + 2.2 * wrinkle), card: false },
       p.creases?.map(({ a, b, strength }) => ({ a: [a[0] * mm, -a[1] * mm] as const, b: [b[0] * mm, -b[1] * mm] as const, strength })), held);
