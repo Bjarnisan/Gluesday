@@ -12944,7 +12944,7 @@ Said on the review page about our 16 cards of the two blind tests.
 
 - The AI part gets ready only after all drawing programs, about when it did before (then it began after the first picture, which came at that time).
 - Tried and left out: asking for the long programs only when the first group is there. The card came after 3.0 to 3.3 s in a new browser, but pieces took 15 to 16 s instead of 7 to 9, and at a second start tape and glue came 0.6 to 0.9 s later.
-- Weak: after an update the long program is there about 1.1 s later than before, because the stand-ins are made too. A style whose card lies on a table or under a scanner lid (Scrapbook, Rustic, Zine) still waits for the long program. A star cut in the first seconds is seen only when its stand-in is there. (Asked for: see 31 Dec below.) Asking for that stand-in before the smaller programs might bring it sooner; not tried. Pressing "All the tools" stops the page once for about 1.1 s, as before.
+- Weak: after an update the long program is there about 1.1 s later than before, because the stand-ins are made too. A style whose card lies on a table or under a scanner lid (Scrapbook, Rustic, Zine) still waited for the long program (until 2 Jan, below). A star cut in the first seconds is seen only when its stand-in is there. (Asked for: see 31 Dec below.) Asking for that stand-in before the smaller programs might bring it sooner; not tried. Pressing "All the tools" stops the page once for about 1.1 s, as before.
 - One more round with that correction: 3.5 s in a new browser, 1.33 again, 1.46 after an update, 0.17 after the question.
 - By hand in a new browser: Restore of unsaved work, the crash note after the browser was ended hard (both ways to restore), a file dropped in the first seconds, a piece whose cut is changed to pinking shears (its shadow is seen, the piece comes with the long program, the note says so), a card in the quick view.
 - Not tried: Chrome (not installed on this PC).
@@ -12991,6 +12991,27 @@ Said on the review page about our 16 cards of the two blind tests.
   - The price: everything is there up to 7 s later than before after such a start (17 to 19 s instead of 14 on a flat card), once in a browser. Tape and glue taken in hand meanwhile are begun at once.
   - At rest no value of 2.3 million differs from main (flat, wrinkled, sample card; new browser and second start; software drawing).
   - Only a graphics card can say: the seconds themselves, how many programs its driver makes at once, and whether the second canvas is held up there as often. `tests/perf/start.mjs --card flat,wrinkled,flat-knife,ordinary,empty --starts cold,second`, and `tests/perf/droppedfile.mjs --base <main>,<this> --after 1500,3500`, by turns with main.
+- What was left of it (2 Jan, `cloud/open-first-time-2`). On the RTX 3080 `cloud/open-first-time` brought a flat card from 13.1 to 5.0 s, a wrinkled one from 16.3 to 4.6, one cut with a craft knife from 14.6 to 7.2, the sample card from 8.2 to 6.5, an empty one from 5.9 to 3.0. The stand-in for that card waits the same way with a driver that makes about three large programs at a time. So:
+  - The whole piece program (11 s) took one of the three places from the first moment, for a first picture that does without it. In a new browser it waits until the card is seen, unless the card needs it; then it comes first, in a canvas of its own, so that nothing stands behind it.
+  - The scissors took another, also for a card that has nothing cut with them. They wait 0.3 s for word of the card that comes (`CARD_KNOWN_MS`).
+  - While "Unsaved work found!" stands, only the pieces of that card were made. Now its programs are begun too, at once and not when the empty card is seen (`Engine.expectCard`, `project/openAhead.ts`).
+  - A card whose edge is seen, on a table, under a lid or with tape out over it, waited for the whole program. It has a stand-in for its sheet now, flat or wrinkled, one for each way its edge is made. Not for a shape, a burnt or a crumpled card. Against the whole program not one value of 3.2 million differs, and so for all other cards (`tests/perf/standin.mjs`, software drawing; allowed: 2 steps in 70 of a million, the owner, 29 Dec).
+  - Handwriting, a hole, a burn, cocoa, a peeled place and clear tape past the edge have small programs of their own, made at the draw that first needs them, with the page standing still: up to 4 s, behind the large ones. In a new browser a card waits for its own beside the page, and the others are made before the large ones (`render/rarePrograms.ts`).
+  - What a card waits for had one second canvas, which makes one batch after the other: now up to three at such a start (`glkit.ts`).
+
+  | s until the card is seen, stood in for, three programs at once | before | now |
+  |---|---|---|
+  | empty, flat, wrinkled | 2.3, 5.9, 5.9 | 2.3, 5.8, 5.9 |
+  | cut with a craft knife | 8.7 | 5.9 |
+  | the sample card | 7.9 | 6.4 |
+  | flat, on a table | 13.3 | 5.9 |
+  | Restore pressed after 3 s: flat, knife, sample card, on a table, with clear tape over its edge | 10.5, 13.2, 11.7, 13.2, 14.1 | 5.7, 5.8, 6.3, 5.7, 6.1 |
+  | a file dropped after 1.5 s: knife, sample card | 8.8, 8.0 | 6.1, 6.4 |
+
+  - All programs are there sooner than before in most of these starts (20 to 24 s, before 20 to 29). The price: the whole piece program is there 3 to 5 s later, and a drag in those seconds draws more of the card.
+  - What a flat card waits for now is its own sheet and the scissors, which it needs.
+  - Later starts are as they were before `cloud/open-first-time`, in the one thing in which that had changed them: a second canvas was opened while the card was being drawn, and the first drag waited for it (flat card 219 ms before, 299 after, on the RTX 3080; not timed again yet).
+  - Seen, not changed: at a later start every card with something on it waits for five kinds of glue, on it or not.
 - What a first start is made of (31 Dec, `tests/perf/firstparts.mjs`: a new browser profile each, middle of 5, cloud container with 4 processors, nothing drawn on the card, as that is the graphics card's; the making of programs is there only as far as software does it before drawing). Of the page's thread, ms until the card is seen and its share:
 
   | | empty card, before | now | sample card, before | now |
