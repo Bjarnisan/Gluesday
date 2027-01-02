@@ -13073,7 +13073,8 @@ Said on the review page about our 16 cards of the two blind tests.
 - It looks like tape because the cut faces of the film and its teeth catch the light as lines where they turn to it, and the bowed film throws back one band of the lamp.
 - A small program of its own over the strip (`glue/shaders.ts` `TAPE_OFF_FS`): the tape's own programs are the very ones they were. Photos are left as they were (`PassContext.noTapeEdge`): the strip already showed there.
 - Weak: the card's edge is taken as its rectangle.
-- Test: `project/__tests__/tapeEdge.test.ts`.
+- Test: `project/__tests__/tapeEdge.test.ts` (the mark); `app/tests/tape/pastEdge.mjs` (the drawn pictures, by numbers, in Standard and 3D paper, on wood and without a table: on wood 69 % of the part past the edge differs by 10 of 255 or more from the wood, 25 % without the mark; on the card not one dot changed in Standard. With `--fault` it has to fail).
+- Not there: the part that hangs free is no milkier than the rest, and has no specks of its own. Photos show the strip by its real mirroring and had painted lines in the first round, which were taken out again.
 - Owner, 1 Jan, 10:23, to before and after: "Yes, show it like this".
 
 **TAP-005 · Paper tape browns, chars and burns through** - *Met* (owner, 31 Dec: "Yes, burn it like this") · stated
