@@ -35,7 +35,7 @@ const leave = (): void => {
 export async function askFire<W extends FireAsk['what']>(ask: Extract<FireAsk, { what: W }>, o: AskOptions): Promise<FireMade[W]> {
   const { signal } = o, pool = o.pool === undefined ? getPiecePool() : o.pool;
   if (pool) {
-    const large = ask.what === 'piece' || ask.what === 'sprite' || ask.what === 'shadow';
+    const large = ask.what === 'piece' || ask.what === 'sprite' || ask.what === 'shadow' || ask.what === 'singe';
     if (large) await place(pool.size);
     let cancel: (() => void) | undefined;
     try {

@@ -607,13 +607,13 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.curledAs;
   if (json.curledAs === 1) p.curledAs = 1;
   delete p.rimmedAs;
-  if (json.rimmedAs === 1) p.rimmedAs = 1;
+  if (json.rimmedAs === 1 || json.rimmedAs === 2) p.rimmedAs = json.rimmedAs;
   delete p.mirroredAs;
-  if (json.mirroredAs === 1 || json.mirroredAs === 2) p.mirroredAs = json.mirroredAs;
+  if (json.mirroredAs === 1 || json.mirroredAs === 2 || json.mirroredAs === 3) p.mirroredAs = json.mirroredAs;
   delete p.fibredAs;
   if (json.fibredAs === 1) p.fibredAs = 1;
   delete p.measuredAs;
-  if (json.measuredAs === 1 || json.measuredAs === 2) p.measuredAs = json.measuredAs;
+  if (json.measuredAs === 1 || json.measuredAs === 2 || json.measuredAs === 3) p.measuredAs = json.measuredAs;
   delete p.tracedAs;
   if (json.tracedAs === 1) p.tracedAs = 1;
   delete p.foiledAs;
@@ -622,6 +622,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (json.leggedAs === 1 || json.leggedAs === 2) p.leggedAs = json.leggedAs;
   delete p.creasedAs;
   if (json.creasedAs === 1) p.creasedAs = 1;
+  delete p.crossedAs;
+  if (json.crossedAs === 1) p.crossedAs = 1;
   delete p.snippedAs;
   if (json.snippedAs === 1) p.snippedAs = 1;
   delete p.woodAs;

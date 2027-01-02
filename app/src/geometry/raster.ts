@@ -15,13 +15,10 @@ function prepare(rings: readonly Ring[], normalize: boolean): readonly Ring[] {
   return normalize ? normalizeOrientation(rings as Ring[]) : rings;
 }
 
-/**
- * Antialiased coverage 0..1 of the ring set (nonzero / union after orientation normalisation,
- * which equals even-odd for properly nested rings).
- */
-export function rasterizeCoverage(rings: readonly Ring[], w: number, h: number, ox = 0, oy = 0, k = 1, normalize = true): Float32Array {
+/** The signed areas that rasterizeCoverage sums along each row, added into `acc` (rows of w + 2): what it is before the sum, for coverRuns.ts.
+ * `touched`: gets a 1 for every 64 numbers of `acc` that something was added to. */
+export function addSides(acc: Float32Array, rings: readonly Ring[], w: number, h: number, ox = 0, oy = 0, k = 1, normalize = true, touched?: Uint8Array): void {
   const stride = w + 2;
-  const acc = new Float32Array(stride * h + 2);
   const R = prepare(rings, normalize);
   const line = (x0: number, y0: number, x1: number, y1: number) => {
     if (y0 === y1) return;
@@ -50,6 +47,7 @@ export function rasterizeCoverage(rings: readonly Ring[], w: number, h: number, 
       const xai = xaf | 0;
       const xbc = Math.ceil(xb);
       const xbi = xbc | 0;
+      if (touched) for (let q = (ls + xai) >> 6, end = (ls + Math.max(xbi, xai + 1)) >> 6; q <= end; q++) touched[q] = 1;
       if (xbi <= xai + 1) {
         const xmf = 0.5 * (x + xnext) - xaf;
         acc[ls + xai] += d - d * xmf;
@@ -99,15 +97,45 @@ export function rasterizeCoverage(rings: readonly Ring[], w: number, h: number, 
       else clipLine(x0, y0, x1, y1);
     }
   }
+}
+
+/** What a sum along a row says of a dot: 0..1. */
+export const coverOf = (s: number): number => {
+  const v = s < 0 ? -s : s;
+  return v > 0.99999 ? 1 : v < 1e-5 ? 0 : v;
+};
+
+/**
+ * Antialiased coverage 0..1 of the ring set (nonzero / union after orientation normalisation,
+ * which equals even-odd for properly nested rings).
+ */
+export function rasterizeCoverage(rings: readonly Ring[], w: number, h: number, ox = 0, oy = 0, k = 1, normalize = true): Float32Array {
+  const stride = w + 2;
+  const acc = new Float32Array(stride * h + 2);
+  const touched = new Uint8Array((acc.length >> 6) + 1);
+  addSides(acc, rings, w, h, ox, oy, k, normalize, touched);
   const out = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
-    let s = 0;
+    let s = 0, now = 0;
     const ls = y * stride;
     const lo = y * w;
-    for (let x = 0; x < w; x++) {
-      s += acc[ls + x];
-      const v = s < 0 ? -s : s;
-      out[lo + x] = v > 0.99999 ? 1 : v < 1e-5 ? 0 : v;
+    for (let x = 0; x < w; ) {
+      const lot = (ls + x) >> 6, end = Math.min(w, ((lot + 1) << 6) - ls);
+      // (no side goes through these: they are as the one before them, and most are such)
+      if (!touched[lot]) {
+        if (now !== 0) out.fill(now, lo + x, lo + end);
+        x = end;
+        continue;
+      }
+      for (; x < end; x++) {
+        const more = acc[ls + x];
+        if (more !== 0) {
+          s += more;
+          const v = s < 0 ? -s : s;
+          now = v > 0.99999 ? 1 : v < 1e-5 ? 0 : v;
+        }
+        out[lo + x] = now;
+      }
     }
   }
   return out;

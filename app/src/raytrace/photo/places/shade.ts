@@ -3,7 +3,7 @@
  * numbers (second.ts) instead of by looking. Pure.
  */
 import type { RtLight, RtMesh, V3 } from '../../scene';
-import { glow } from '../light';
+import { spotsOf } from '../light';
 
 /** Triangles that may be in the way, with a ball round each body, so that most are passed over quickly. */
 export interface Blocker {
@@ -52,14 +52,14 @@ export function blocked(o: V3, d: V3, by: readonly Blocker[]): boolean {
 
 /** What a white sheet at p that faces n shows of a lamp of radiance 1 (light.ts flatOf, with bodies in the way). */
 export function seenOf(l: RtLight, p: V3, by: readonly Blocker[], n: V3 = [0, 0, 1], N = 14): number {
-  const area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v);
+  // (each row a little further on: bars that run with the grid are not met all at once, or never)
+  const area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v), all = spotsOf(l.shape ?? 0, N, true), { center: o, u, v, dir } = l, d: V3 = [0, 0, 0];
   let e = 0;
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    // (each row a little further on: bars that run with the grid are not met all at once, or never)
-    const a = (((i + 0.5) / N + (j * 0.618) / N) % 1) * 2 - 1, b = (((j + 0.5) / N + (i * 0.618) / N) % 1) * 2 - 1, g = glow(l.shape ?? 0, a, b);
+  for (let k = 0; k < all.length; k += 3) {
+    const a = all[k], b = all[k + 1], g = all[k + 2];
     if (g <= 0) continue;
-    const d = [0, 1, 2].map((k) => l.center[k] + l.u[k] * a + l.v[k] * b - p[k]) as V3, r2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
-    const c = Math.max(0, d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) * Math.max(0, -(d[0] * l.dir[0] + d[1] * l.dir[1] + d[2] * l.dir[2]));
+    for (let i = 0; i < 3; i++) d[i] = o[i] + u[i] * a + v[i] * b - p[i];
+    const r2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], c = Math.max(0, d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) * Math.max(0, -(d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2]));
     if (c > 0 && !blocked(p, d, by)) e += (g * c) / (r2 * r2);
   }
   return (e * area) / (N * N) / Math.PI;

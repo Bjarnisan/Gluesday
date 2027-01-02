@@ -80,6 +80,16 @@ describe('a later step put on a piece', () => {
     }, 120_000);
   }
 
+  it('a card that is too full for any kept cut: the piece on screen is its own cut, and is not cut again when it burns', async () => {
+    const b = new LayerBuilder({ workers: false, pastBytes: 0, rapidMs: 0 }), a = card();
+    // (with no corner worn: then the pieces are as they were cut)
+    a.p.finish = { ...a.p.finish, handling: 0 };
+    await b.ensure(a.p, a.l);
+    const [p2, l2] = on(a.p, a.l, { burn: burn() }), got = (await b.ensure(p2, l2))!;
+    expect(b.timings.at(-1)!.path).toBe('kept');
+    expect(print(got)).toBe(print((await new LayerBuilder({ workers: false }).ensure(p2, l2))!));
+  }, 120_000);
+
   it('cuts anew when what is cut changes too', async () => {
     const b = new LayerBuilder({ workers: false, pastBytes: 200e6, rapidMs: 0 });
     const a = card();

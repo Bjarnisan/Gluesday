@@ -5,7 +5,7 @@
 import { engine } from '../../../engine/Engine';
 import { openPage, PAGE_IDS, pageProject, type PageId } from '../../../model/pages';
 import { straightEdge } from '../../../crumple/record';
-import type { Project } from '../../../model/types';
+import type { Background, Project } from '../../../model/types';
 import type { LightInfo, RenderInput } from '../../../render/contracts';
 import { getPaperType } from '../../../model/papers';
 import { lazyHands } from '../../../hands/who';
@@ -63,6 +63,8 @@ interface Live {
   eye: { from: Eye; to: Eye | null; k: number } | null;
   /** A page was asked for: go there once it has arrived. */
   page: PageId | null;
+  /** What was made ready for the picture of this number (watch). */
+  next?: { n: number; pose: string; book: Book; posed: ReturnType<typeof poseBook> } | null;
   /** The pose's number; 0: nothing drawn yet. */
   n: number;
   raf: number;
@@ -76,6 +78,10 @@ interface Live {
   /** The last picture's frame: what the grip is drawn from. */
   seen: { target: V3; widthMm: number; heightMm: number; edge: V3[]; card: Mesh3D[]; desk: readonly [number, number] } | null;
 }
+
+/** Is the open page to have a scene of its own here: the editor's ends at the fold, and something lies over it (pageProject). */
+const pastOf = (v: Pick<Live, 'project' | 'inputs'>): Background['past'] => v.inputs[openPage(v.project)].project.background.past;
+const withPast = (v: Pick<Live, 'project' | 'inputs'>, input: RenderInput): RenderInput => { const past = pastOf(v); return past ? { ...input, project: { ...input.project, background: { ...input.project.background, past } } } : input; };
 
 /** The page that is open as a flat card has it (the book bends it): made again when it has changed (its hot glue comes with `open`). */
 interface Flat { builder: SceneBuilder; of: string; scene: Scene3D | null; dented?: PageDent; /** of a page that is not in the picture yet (provider.ready) */ next?: { of: string; scene: Scene3D }; /** whose turn the builder is: who finds another's here stops */ turn?: object }
@@ -130,7 +136,7 @@ function redraw(v: Live): void {
 }
 
 /** The four page scenes, and the card of them. In steps: it takes seconds on a full card (engine.poseSoon). */
-function* makeSteps(v: Pick<Live, 'project' | 'inputs' | 'builders'>, open: Scene3D, input: RenderInput, light: LightInfo): Generator<void, NonNullable<Live['made']>> {
+function* makeSteps({ flat: before, ...v }: Pick<Live, 'project' | 'inputs' | 'builders'> & { /** what the open page was made flat with before */ flat?: SceneBuilder }, open: Scene3D, input: RenderInput, light: LightInfo): Generator<void, NonNullable<Live['made']>> {
   const front = v.inputs.front.project;
   const fold = v.project.opening!.fold;
   const shownPage = openPage(v.project);
@@ -140,11 +146,11 @@ function* makeSteps(v: Pick<Live, 'project' | 'inputs' | 'builders'>, open: Scen
   const of = Object.fromEntries(PAGE_IDS.map((page) => [page, v.inputs[page].project])) as Record<PageId, Project>;
   // (a card with a crease put on it: the book bends the pages, so their scenes are made on a flat card)
   const size = pageSize(front), dents = pageDents(of, fold, size.W, size.H);
-  const sheet = panelSheet(front), flat: Flat = { builder: new SceneBuilder(), of: '', scene: null, dented: dents?.[shownPage] };
+  const sheet = panelSheet(front), flat: Flat = { builder: before ? new SceneBuilder().startFrom(before) : new SceneBuilder(), of: '', scene: null, dented: dents?.[shownPage] };
   let whole = false;
   try {
     for (const page of PAGE_IDS)
-      if (page === shownPage) pages[page] = sheet || dents ? yield* flattenedSteps(flat, open, input, light) : open;
+      if (page === shownPage) pages[page] = sheet || dents || pastOf(v) ? yield* flattenedSteps(flat, open, withPast(v, input), light) : open;
       // (each page has a builder of its own that stays: a page that did not change is there at once)
       else pages[page] = (following[page] = yield* followSteps({ ...v.inputs[page], project: straightEdge(v.inputs[page].project) }, { light, flat: true, dented: dents?.[page] }, came, (v.builders[page] ??= new SceneBuilder()))).scene;
     yield;
@@ -203,9 +209,9 @@ const provider = (v: Live): ScenePose => ({
   },
   *ready(scene, input, light) {
     const { made } = v;
-    if (!made || !(made.book.crumple?.gentle || made.book.dents) || made.flat.of === scene.version) return;
+    if (!made || !(made.book.crumple?.gentle || made.book.dents || pastOf(v)) || made.flat.of === scene.version) return;
     // (the picture goes on asking for the page as it is; if it has to make it meanwhile, this is given up)
-    const { flat } = made, mine = (flat.turn = {}), steps = flat.builder.buildSteps(input, { light, flat: true, dented: flat.dented, later: () => {} });
+    const { flat } = made, mine = (flat.turn = {}), steps = flat.builder.buildSteps(withPast(v, input), { light, flat: true, dented: flat.dented, later: () => {} });
     for (;;) {
       const r = steps.next();
       if (r.done) return void (flat.next = { of: scene.version, scene: r.value });
@@ -218,10 +224,11 @@ const provider = (v: Live): ScenePose => ({
     else {
       const pages = { ...v.made.book.pages };
       for (const [page, f] of Object.entries(v.made.pages)) pages[page as PageId] = f.scene;
-      pages[openPage(v.project)] = v.made.book.crumple?.gentle || v.made.book.dents ? flattened(v.made.flat, scene, input, light) : scene;
+      pages[openPage(v.project)] = v.made.book.crumple?.gentle || v.made.book.dents || pastOf(v) ? flattened(v.made.flat, scene, withPast(v, input), light) : scene;
       if (versionsOf(pages) !== v.made.of) Object.assign(v.made, finish(stoodSteps(v, pages)));
     }
-    const posed = poseBook(v.made.book, poseOf(v), this.key, v.made.turn);
+    const pose = poseOf(v), { next } = v, posed = next && next.n === v.n && next.book === v.made.book && next.pose === JSON.stringify(pose) ? next.posed : poseBook(v.made.book, pose, this.key, v.made.turn);
+    if (next && next.n < v.n) v.next = null;
     const [x, y, z] = posed.scene.camera.target;
     const up = smooth(v.stand), by = ABOVE_STRIP * posed.scene.heightMm;
     const target: V3 = [x, y - by * (1 - up), z - by * up];
@@ -492,11 +499,19 @@ function watch(): void {
       if (mine !== token || live !== v) return;
       // (until all of it is there the picture is of the card from before: `late`. Its glue stays as it is: the pages to come ask for the same layers' glue)
       still(v.made);
-      const made = await engine.poseSoon((open, input, light) => makeSteps({ project, inputs, builders: v.builders }, open, input, light), pagesOf);
+      // (the very card of the next picture is made ready, as it lies or stands now: bent, its pages are other meshes than they were flat)
+      let next: Live['next'] = null;
+      const posed = (made: NonNullable<Live['made']>): Scene3D[] => {
+        const pose = poseOf({ ...v, made }), n = stamp + 1;
+        next = { n, pose: JSON.stringify(pose), book: made.book, posed: poseBook(made.book, pose, `card|${n}`, made.turn) };
+        return [next.posed.scene];
+      };
+      const made = await engine.poseSoon((open, input, light) => makeSteps({ project, inputs, builders: v.builders, flat: v.made?.flat.builder }, open, input, light), posed, true);
       if (mine !== token || live !== v) return still(made);
       v.project = project;
       v.inputs = inputs;
       v.made = made ?? null;
+      v.next = next;
       redraw(v);
     }).catch((e) => {
       if (mine === token && live === v) giveUp(e);
