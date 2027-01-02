@@ -11,6 +11,7 @@
 import { rdp, removeSelfIntersections, resample, signedArea, type Ring } from '../geometry/polygon';
 import type { Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
+import { evened, STEP_MM } from './evened';
 import { at, LONG_MM, TOL_MM, type SnipStraightOptions } from './handSnips';
 
 /** Below and at this ladder value the hand does not steer (Daycare, Kindergarten); from STEADY on it does so all the way. */
@@ -36,10 +37,8 @@ const MARK_MM = [1.2, 1, 0.4, 0.2, 0];
 const MARK_GAP_MM = [35, 35, 70, 140, 1e9];
 /** From here up a side between two corners shorter than this (mm) has no mark in its middle. */
 const CALM_FROM = 0.375, SHORT_SIDE_MM = 60;
-/** Point spacing while working, and what the finished line may differ from it (mm). */
-const STEP_MM = 0.4, KEEP_MM = 0.015;
-/** The pixel steps and tiny facets of the line that comes in are evened out over this length (mm). */
-const EVEN_MM = 1.7;
+/** What the finished line may differ from the one that was worked with (mm). */
+const KEEP_MM = 0.015;
 /** A side between two corners that leaves its chord by less than this share of the tolerance is a straight one, wobble and all. */
 const STRAIGHT = 0.65;
 /** Turns below this (tangent of 0.35 rad) need no looking at in the search for corners. */
@@ -49,72 +48,13 @@ const DEG = Math.PI / 180;
 const ease = (t: number): number => t * t * (3 - 2 * t);
 const ramp = (a: number, b: number, x: number): number => ease(Math.min(1, Math.max(0, (x - a) / (b - a))));
 
-/**
- * Smoothing over `sigma` steps done twice and the loss given back (2G - GG), so that a small circle does not shrink; the two passes
- * joined in one kernel. Its middle is at [2r], and `line` needs 2r points on either side of what is asked for.
- */
-let usual: { sigma: number; w: Float64Array } | null = null; // (nearly every side takes the same one)
-function kernel(sigma: number): Float64Array {
-  if (usual?.sigma === sigma) return usual.w;
-  const r = Math.max(1, Math.ceil(3 * sigma)), g = new Float64Array(2 * r + 1), out = new Float64Array(4 * r + 1);
-  let sum = 0;
-  for (let k = -r; k <= r; k++) sum += g[k + r] = Math.exp(-(k * k) / (2 * sigma * sigma));
-  for (let k = 0; k <= 2 * r; k++) g[k] /= sum;
-  for (let i = 0; i <= 2 * r; i++) {
-    out[i + r] += 2 * g[i];
-    for (let k = 0; k <= 2 * r; k++) out[i + k] -= g[i] * g[k];
-  }
-  if (sigma === EVEN_MM / STEP_MM) usual = { sigma, w: out };
-  return out;
-}
-
-/** The line between corners without its pixel steps. */
-function evened(pts: Ring, sharp: Uint8Array, mm: number): Ring {
-  const n = pts.length, most = EVEN_MM / STEP_MM, out = pts.slice();
-  /** Points i+1 .. i+m-1 anew, from the line of which `get` gives point k of the side in x and y. */
-  const side = (i: number, from: number, to: number, w: Float64Array, get: (k: number, xy: Float64Array, at: number) => void): void => {
-    const r = (w.length - 1) / 2, xy = new Float64Array(2 * (to - from + 2 * r));
-    for (let k = from - r, q = 0; k < to + r; k++, q += 2) get(k, xy, q);
-    for (let k = from; k < to; k++) {
-      let x = 0, y = 0;
-      for (let q = 0, z = 2 * (k - from); q < w.length; q++, z += 2) {
-        x += xy[z] * w[q];
-        y += xy[z + 1] * w[q];
-      }
-      out[(i + k) % n] = [x, y];
-    }
-  };
-  const first = sharp.indexOf(1);
-  if (first < 0) {
-    side(0, 0, n, kernel(Math.min(most, n / 16)), (k, xy, q) => {
-      const p = pts[(k + n) % n];
-      xy[q] = p[0];
-      xy[q + 1] = p[1];
-    });
-    return out;
-  }
-  for (let i = first; i < first + n; ) {
-    let j = i + 1;
-    while (j < first + n && !sharp[j % n]) j++;
-    const m = j - i, a = pts[i % n], b = pts[j % n];
-    // (the side goes on past its corners, turned round them, so that the corners stay where they are)
-    if (m >= 6) side(i, 1, m, kernel(Math.min(most, m / 8)), (k, xy, q) => {
-      const c = k < 0 ? a : k > m ? b : null, p = pts[(i + (k < 0 ? -k : k > m ? 2 * m - k : k)) % n];
-      xy[q] = c ? 2 * c[0] - p[0] : p[0];
-      xy[q + 1] = c ? 2 * c[1] - p[1] : p[1];
-    });
-    i = j;
-  }
-  return out;
-}
-
 /** The ring as a hand cuts it that steers. Only above STEER_FROM. */
 export function steeredSnips(ring: Ring, o: SnipStraightOptions): Ring {
   const mm = o.pxPerMm, close = o.close ? 0.6 : 1, tol = at(TOL_MM, o.ladder) * close * mm;
   if (!(tol > 0) || ring.length < 8) return ring;
   const raw = resample(ring, STEP_MM * mm, true, 25), n = raw.length;
   if (n < 16) return ring;
-  const hole = signedArea(raw) < 0, steer = ramp(STEER_FROM, STEADY, o.ladder);
+  const hole = signedArea(raw) < 0, steer = o.round ? 1 : ramp(STEER_FROM, STEADY, o.ladder);
   // two streams: the first is the one handSnips.ts uses, so that a straight side keeps its snips
   const rng = new Rng(hashSeed(o.seed, 'straight-snips')), own = new Rng(hashSeed(o.seed, 'steered'));
 

@@ -51,7 +51,7 @@ describe('patterned scissors: the joins between snips', () => {
   it('come with drawV 10, the mark of a new piece', () => {
     const p = createProject({ styleId: 'cutglue' });
     const l = createShapeLayer(p, 'circle');
-    expect(l.drawV).toBe(12);
+    expect(l.drawV).toBe(13);
     expect(resolveLook(p, l).cut.snipJoins).toBe(2);
     expect(resolveLook(p, { ...l, drawV: 10 }).cut.snipJoins).toBe(true);
     expect(resolveLook(p, { ...l, drawV: 9 }).cut.snipJoins).toBeUndefined();

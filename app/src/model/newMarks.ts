@@ -34,8 +34,11 @@ export const BENT_FELT: 1 | undefined = 1;
 export const USED_PRINT: 1 | undefined = 1;
 /** A shape cut from a newspaper or a magazine has its page on it (ShapeLayer.pageV, PAP-080). Off: undefined. */
 export const CUT_PAGE: 1 | undefined = 1;
-/** Up to Kindergarten scissors leave no saw steps and tabs (drawV 12, CUT-241). Off: 11. */
-export const CLUMSY_CUTS: 11 | 12 = 12;
+/**
+ * 12: up to Kindergarten scissors leave no saw steps and tabs (CUT-241). 13: and below Weekend crafter they go round a curve as a child does (a few soft
+ * sweeps, at Kindergarten short snips with small blunt corners), not in straight sides (CUT-246). Off: 12 takes away only the round cuts, 11 both.
+ */
+export const CLUMSY_CUTS: 11 | 12 | 13 = 13;
 /** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts);
  * 3: and a child writes as children do (child.ts), from Weekend crafter up as with 2 (TXT-25). Off: 2. */
 export const WRITTEN_FLOW: 2 | 3 = 3;

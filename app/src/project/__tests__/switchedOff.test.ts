@@ -25,7 +25,7 @@ const card = (): Project => {
   return p;
 };
 const OFF = { strong: 3, lies: undefined, hands: undefined, cut: 11, print: undefined, page: undefined, bent: undefined, close: 2, knot: undefined, flow: 2, dent: undefined, grip: 1, line: undefined, bite: undefined };
-const ON = { strong: 4, lies: 1, hands: 1, paper: 'cardstock-ribbed', cut: 12, print: 1, page: 1, bent: 1, close: 3, knot: 1, flow: 3, dent: 2, grip: 2, line: 2, bite: 1 };
+const ON = { strong: 4, lies: 1, hands: 1, paper: 'cardstock-ribbed', cut: 13, print: 1, page: 1, bent: 1, close: 3, knot: 1, flow: 3, dent: 2, grip: 2, line: 2, bite: 1 };
 
 describe('looks turned off', () => {
   it('new things have none of them', () => expect(marks(card())).toMatchObject(OFF));
@@ -33,7 +33,7 @@ describe('looks turned off', () => {
     const p = card(), [shape, cord, text, drawing] = p.layers as [ShapeLayer, CraftLayer, TextLayer, TextLayer];
     Object.assign(p, { measuredAs: 4, liesAs: 1, markedAs: 1 });
     p.background.paper.type = 'cardstock-ribbed';
-    Object.assign(shape, { drawV: 12, usedV: 1, pageV: 1, bentV: 1 });
+    Object.assign(shape, { drawV: 13, usedV: 1, pageV: 1, bentV: 1 });
     Object.assign(cord, { underV: 3, knotV: 1 });
     Object.assign(text.written!, { flow: 3, dent: 2, bite: 2 });
     Object.assign(drawing.written!.strokes![0], { dent: 2, bite: 1 });

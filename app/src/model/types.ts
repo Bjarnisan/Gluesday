@@ -125,6 +125,8 @@ export interface CutParams {
   steered?: true;
   /** Never stored: from drawV 12. Up to Kindergarten two snips of scissors meet as a hand can make them meet: no steps and tabs (cut/clumsyJoins.ts). */
   clumsyJoins?: true;
+  /** Never stored: from drawV 13. Below Weekend crafter scissors go round a curve in a few soft sweeps with tighter turns between, not in straight snips (cut/roundByHand.ts). */
+  roundByHand?: true;
   /** Never stored: from drawV 7. The pale cut side is wide here and gone there (model/rimWander.ts), and a light letter cut out of dark print is cut at the letter. */
   unevenRim?: true;
   /** Never stored: from drawV 9. From Weekend crafter up a round piece of a few mm is a round, not a polygon (cut/smallRound.ts). */
@@ -281,7 +283,7 @@ export interface LayerBase {
   handV?: 1 | 2 | 3;
   /** In a photo, felt (of other papers nothing reads it): 1 = where its face is steep because it is bent, over the edge of another piece or in a lifted corner, it is shaded as a bent face (raytrace/matter/pile.ts). Absent = lit there as a cut side is, as before. */
   bentV?: 1;
-  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   /** Render only, with `reverse`, of writing: where its middle is on the page it was written on, canvas px. */
