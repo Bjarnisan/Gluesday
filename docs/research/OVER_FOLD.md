@@ -34,8 +34,22 @@ everything lies tight round it, and nothing bridges.
 - On the inside, within `bridge` mm to either side of the crease, a point lies on a round curve that leaves the one page and meets the other along them, at its own height over that curve.
 - Paper and tape keep what lies past the fold, as far as the other leaf reaches; at the other edges they are trimmed as before. They lie on top of what is on that leaf.
 
+- A card with a shape, or a torn or burnt edge: what goes over ends at the edge of the other leaf. Both leaves are one shape (`cut/hinge.ts` bothLeaves), and along the fold runs no edge.
+
+## Pages one by one: Standard and printing
+
+What they showed before (measured 2 January 2027 on a card with seven pieces over the fold, on all four pages, `docs/research/over-fold-2` on `cloud/over-fold-2-pictures`): Standard drew
+the open page alone, and everything stopped in one straight line at the fold; turned to the other page, nothing of it was there. The pictures of the pages, the picture of the open card, the sheet
+printed at home and the one for a print shop are made of the same pages: each piece was printed half, on both faces of the sheet, and its other half was missing beside it.
+
+- The other half is the very piece, laid where it is on that page (`model/overPage.ts`): the same id, seed and build. So nothing is cut twice, and its two halves are two parts of one picture.
+  Where the pages meet on the printed sheet the step from pixel to pixel across the fold is the one beside it (1.5 to 2 of 255).
+- It lies on top of what is on that page. Where two pieces of two pages go over the fold and meet, one of them is on top on both sides of it: that of the inside right, and of the front.
+- It is drawn only: it is in no list, and cannot be picked there. A page that has nothing of its own is printed if something comes over. A kit has each piece once.
+- It costs no picture more: some pieces more are drawn in the one there is (1.26 s instead of 1.24 without a graphics card, within what it differs by itself), and only on a card that has any.
+
 ## Not done
 
-- Standard, which shows one page at a time, and printing: each page ends at its fold, as before.
-- Cards with a shape, or a torn or burnt edge: paper is still cut at the fold there. Craft things go over it.
-- Glue, glitter, paint and what is written end at the page, as they do at the edge of any card.
+- Rectangles cut with deckle or pinking scissors: 3D paper cuts their fold as well, so paper still ends there.
+- Glue, glitter, paint and what is written end at the page, as they do at the edge of any card; so does the glue under a piece.
+- On the screen each page has its own light, so the two halves differ by what the bare pages differ by; printed they do not.
