@@ -17,9 +17,11 @@ import { fill } from './inkMix';
 import { layOn, type Bed, type Sheet } from './marks/bed';
 import type { Grip } from './marks/bite';
 import { LEVEL } from './marks/dent';
+import { drawnGrip, gripOver } from './marks/gripParts';
 import { noise2 } from './marks/media';
 import { reliefOf } from './marks/relief';
 import { cardSheet, sheetOf } from './marks/sheets';
+import { holesAsked, openUnder, type Open } from './overHoles';
 import type { BuiltLayer, BuiltPiece } from './types';
 
 interface Host extends Sheet {
@@ -147,7 +149,7 @@ export interface Around {
   more?: () => void;
 }
 /** The same drawing, each stroke on the sheets it was drawn on. */
-function settledStrokes(project: Project, rl: RenderLayer, keep: boolean, around: Around): RenderLayer {
+function settledStrokes(project: Project, rl: RenderLayer, below: readonly RenderLayer[], keep: boolean, around: Around): RenderLayer {
   const built = rl.built!, pxPerMm = project.canvas.dpi / 25.4, here = laidAs(project, rl.layerMatrix), from = performance.now();
   const base = mat3Mul(rl.layerMatrix, mat3Scale(built.buildScale, built.buildScale)), sheets = new Map<string, RenderLayer | null>();
   // (where the piece lay when the stroke was drawn, seen from where the drawing lies now: its bumps go with the stroke)
@@ -159,17 +161,19 @@ function settledStrokes(project: Project, rl: RenderLayer, keep: boolean, around
     }
     return sheets.get(key)!;
   };
+  const holes = holesAsked(project, below, numberOf);
   let waits = false;
   const pieces = built.pieces.map((p) => {
     const over = p.ink?.over;
     if (!over || !p.ink?.grip) return p;
     const had = settled.get(p);
     if (keep) return had?.piece ?? p;
-    if (!over.length && p.ink.laid === here) return p;
-    const on = over.map(sheetOf).filter((q) => q !== null), asked = [here, ...on.map((q) => `${q.layer.id} ${numberOf(q.built!.pieces)} ${q.elevationMm} ${q.layerMatrix.join()}`)].join('|');
+    if (!over.length && p.ink.laid === here && !holes) return p;
+    const on = over.map(sheetOf).filter((q) => q !== null), asked = [here, holes, ...on.map((q) => `${q.layer.id} ${numberOf(q.built!.pieces)} ${q.elevationMm} ${q.layerMatrix.join()}`)].join('|');
     if (had?.asked === asked) return had.piece;
     if (around.more && performance.now() - from > LAY_MS) return (waits = true), had?.piece ?? p;
-    const m = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), piece = settle(project, p, m, hostsOf([...on].reverse(), p, m, pxPerMm), pxPerMm, asked);
+    const m = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), open = holes ? openUnder(project, below, m, p.width, p.height) : null;
+    const piece = !open && !over.length && p.ink.laid === here ? p : settle(project, p, m, hostsOf([...on].reverse(), p, m, pxPerMm), pxPerMm, asked, open);
     settled.set(p, { asked, key: asked, piece });
     return piece;
   });
@@ -179,17 +183,18 @@ function settledStrokes(project: Project, rl: RenderLayer, keep: boolean, around
 
 /** The same writing, on its sheets. `below`: what was laid before it. `around`: what a drawing asks for the sheets it is on. `keep`: a hand is moving something, what there is will do. */
 export function settledInk(project: Project, rl: RenderLayer, below: readonly RenderLayer[], keep: boolean, around?: Around): RenderLayer {
-  if (around && rl.built!.pieces.some((p) => p.ink?.over)) return settledStrokes(project, rl, keep, around);
+  if (around && rl.built!.pieces.some((p) => p.ink?.over)) return settledStrokes(project, rl, below, keep, around);
   const built = rl.built!, had = built.pieces.map((p) => (p.ink?.grip ? settled.get(p) : undefined));
   if (!built.pieces.some((p) => p.ink?.grip)) return rl;
   if (keep) return had.some(Boolean) ? { ...rl, built: withPieces(built, built.pieces.map((p, i) => had[i]?.piece ?? p)) } : rl;
-  const pxPerMm = project.canvas.dpi / 25.4, bed = [project.id, project.background.paper.type, rl.layerMatrix.join(), ...below.map((q) => `${q.layer.id} ${q.built ? numberOf(q.built.pieces) : ''} ${q.layerMatrix.join()} ${q.elevationMm} ${q.layer.opacity}`)].join('|');
+  const pxPerMm = project.canvas.dpi / 25.4, bed = [built.pieces.some(drawnGrip) ? holesAsked(project, below, numberOf) : '', project.id, project.background.paper.type, rl.layerMatrix.join(), ...below.map((q) => `${q.layer.id} ${q.built ? numberOf(q.built.pieces) : ''} ${q.layerMatrix.join()} ${q.elevationMm} ${q.layer.opacity}`)].join('|');
   if (built.pieces.every((p, i) => !p.ink?.grip || had[i]?.asked === bed)) return { ...rl, built: withPieces(built, built.pieces.map((p, i) => had[i]?.piece ?? p)) };
   return { ...rl, built: withPieces(built, built.pieces.map((p, i) => {
     if (!p.ink?.grip) return p;
     const m = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), hosts = hostsOf(below, p, m, pxPerMm);
-    const key = [project.id, project.background.paper.type, m.join(), ...hosts.map((q) => [q.paper, ...q.spot, ...q.grain, ...Array.from(q.toMm), q.step, q.rings.length, q.rings[0]?.length].join())].join('|');
-    const piece = had[i]?.key === key ? had[i]!.piece : settle(project, p, m, hosts, pxPerMm, key);
+    const open = drawnGrip(p) && openUnder(project, below, m, p.width, p.height);
+    const key = [...(open ? [open.sign] : []), project.id, project.background.paper.type, m.join(), ...hosts.map((q) => [q.paper, ...q.spot, ...q.grain, ...Array.from(q.toMm), q.step, q.rings.length, q.rings[0]?.length].join())].join('|');
+    const piece = had[i]?.key === key ? had[i]!.piece : settle(project, p, m, hosts, pxPerMm, key, open);
     settled.set(p, { asked: bed, key, piece });
     return piece;
   })) };
@@ -244,11 +249,14 @@ export function riddenInk(project: Project, rl: RenderLayer, all: readonly Rende
   return pieces.every((p, i) => p === built.pieces[i]) ? rl : { ...rl, built: withPieces(built, pieces) };
 }
 
-function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string): BuiltPiece {
+function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string, open: Open | null): BuiltPiece {
   const { width: w, height: h } = p, n = w * h, owner = new Uint8Array(n), top = Math.min(hosts.length, 254);
   for (let k = top - 1; k >= 0; k--) fill(owner, w, h, hosts[k].rings, top - k);
   const sheets: (Sheet & { step?: number })[] = [{ ...cardSheet(project), toMm: m.map((v, i) => (i % 3 === 2 ? v : v / pxPerMm)) }, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
-  const own = p.ink!.grip!, grip = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step ?? 0), hashSeed(p.seed, 'edge')) : own;
+  const own = p.ink!.grip!, laid = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step ?? 0), hashSeed(p.seed, 'edge')) : own;
+  // (a hole in the card only where the card is what it lies on)
+  if (open) for (let i = 0; i < n; i++) if (owner[i]) open.at[i] = 0;
+  const grip = open ? gripOver(laid, open.at) : laid;
   const ink = layOn(grip, w, h, sheets, top ? owner : undefined);
   return { ...p, albedo: { width: w, height: h, data: ink.rgba }, version: `${p.version}|on${hashSeed(0, key).toString(36)}`, ink: { ...p.ink, multiply: ink.multiply, map: ink.map, dry: ink.dry, grip, ...(ink.dent ? { dent: true } : {}) } };
 }

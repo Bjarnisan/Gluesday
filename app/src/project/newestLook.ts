@@ -416,7 +416,7 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
       if (k.e !== N.WRITTEN_EDGE) (k.e = N.WRITTEN_EDGE), (newer = true);
       if (k.t === 'poster' && k.wave !== N.PAINT_WAVE) (k.wave = N.PAINT_WAVE), (newer = true);
       if (N.PEN_DENT && N.dents(k.t) && (k.dent ?? 0) < N.PEN_DENT) (k.dent = N.PEN_DENT), (newer = true);
-      if (N.DRAWN_BITE && N.bites(k.t) && k.bite !== N.WRITTEN_BITE) (k.bite = N.WRITTEN_BITE), (newer = true);
+      if (N.DRAWN_BITE && N.bites(k.t) && k.bite !== N.DRAWN_BITE) (k.bite = N.DRAWN_BITE), (newer = true);
     }
     if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
     if (!l.written.strokes && (l.written.flow ?? 0) < N.WRITTEN_FLOW) {
@@ -424,7 +424,11 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
       if (l.written.flow !== 2 || (!l.written.block && ladderToResearch(resolveLook(d as Project, l as Layer).cut.skill) < ladderToResearch(CHILD_TO))) newer = true;
       l.written.flow = N.WRITTEN_FLOW;
     }
-    if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) (l.written.bite = N.WRITTEN_BITE), (newer = true);
+    if (!l.written.strokes && (l.written.bite ?? 0) < N.WRITTEN_BITE) {
+      // (from 1 to 2 only what was burnt, punched or stained looks another way, and what lies over a hole in the card)
+      if (!l.written.bite || l.burn || l.pokes || l.spill || [d, ...Object.values(d.opening?.parked ?? {})].some((q) => q.burn || q.pokes)) newer = true;
+      l.written.bite = N.WRITTEN_BITE;
+    }
     if (N.PEN_DENT && !l.written.strokes && (l.written.dent ?? 0) < N.PEN_DENT) { l.written.dent = N.PEN_DENT; if (N.dents(l.written.tool)) newer = true; }
     if (l.written.block && l.written.block !== N.WRITTEN_BLOCK) (l.written.block = N.WRITTEN_BLOCK), (newer = true);
     if (newer) note('pens');
@@ -587,9 +591,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
     }
     const w = d.advent && (d.advent.written ??= {});
-    if (w && (w.e !== N.WRITTEN_EDGE || (w.flow ?? 0) < N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE || (w.dent ?? 0) < N.PEN_DENT)) {
-      Object.assign(w, { e: N.WRITTEN_EDGE, flow: w.flow === 3 ? 3 : N.WRITTEN_FLOW, bite: N.WRITTEN_BITE, ...((w.dent ?? 0) < N.PEN_DENT ? { dent: N.PEN_DENT as 1 | 2 } : {}) });
-      note('pens', 'advent');
+    if (w && (w.e !== N.WRITTEN_EDGE || (w.flow ?? 0) < N.WRITTEN_FLOW || (w.bite ?? 0) < N.WRITTEN_BITE || (w.dent ?? 0) < N.PEN_DENT)) {
+      // (nothing was burnt or punched in a slip: nothing to be seen of a bite from 1 to 2)
+      const seen = w.e !== N.WRITTEN_EDGE || (w.flow ?? 0) < N.WRITTEN_FLOW || !w.bite || (w.dent ?? 0) < N.PEN_DENT;
+      Object.assign(w, { e: N.WRITTEN_EDGE, flow: w.flow === 3 ? 3 : N.WRITTEN_FLOW, bite: Math.max(w.bite ?? 0, N.WRITTEN_BITE) as 1 | 2, ...((w.dent ?? 0) < N.PEN_DENT ? { dent: N.PEN_DENT as 1 | 2 } : {}) });
+      if (seen) note('pens', 'advent');
     }
     if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
       if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note(d.woodAs ? 'woodWorn' : 'wood', 'card');

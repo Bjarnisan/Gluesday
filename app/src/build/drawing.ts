@@ -2,7 +2,7 @@
  * How a drawing is stored in the project: per stroke a tool, a colour, a tip width and the path as whole tenths of a
  * millimetre, each point as the step from the one before (small numbers, small files). Versioned.
  */
-import { bites, dents, PAINT_WAVE, PEN_DENT, WRITTEN_BITE, WRITTEN_EDGE, DRAWN_BITE } from '../model/newMarks';
+import { bites, dents, DRAWN_BITE, PAINT_WAVE, PEN_DENT, WRITTEN_EDGE } from '../model/newMarks';
 import type { MarkStroke, MarkTool } from './marks/types';
 
 export interface StoredStroke {
@@ -45,7 +45,7 @@ export function packStroke(tool: MarkTool, color: string, widthMm: number, point
     lx = ix;
     ly = iy;
   });
-  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: WRITTEN_EDGE, ...(tool === 'poster' ? { wave: PAINT_WAVE } : {}), ...(PEN_DENT && dents(tool) ? { dent: PEN_DENT } : {}), ...(DRAWN_BITE && bites(tool) ? { bite: WRITTEN_BITE } : {}) };
+  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: WRITTEN_EDGE, ...(tool === 'poster' ? { wave: PAINT_WAVE } : {}), ...(PEN_DENT && dents(tool) ? { dent: PEN_DENT } : {}), ...(DRAWN_BITE && bites(tool) ? { bite: DRAWN_BITE } : {}) };
 }
 
 export function unpackStroke(s: StoredStroke): MarkStroke {
