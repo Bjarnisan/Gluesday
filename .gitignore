@@ -1,4 +1,6 @@
 node_modules/
+# (a link to one, too: a branch that holds the link makes Git empty the folder behind it)
+node_modules
 app/dist/
 app/dist-test/
 tools/
