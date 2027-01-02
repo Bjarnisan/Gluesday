@@ -59,6 +59,41 @@ describe('3D paper', () => {
     expect(shader(was)).not.toMatch(/ikMap[^;]*\)\.b/);
     expect(now.customProgramCacheKey()).not.toBe(was.customProgramCacheKey());
   });
+  // (its line lies on top and is drawn only where there is graphite: the paper round it had none of the shade it has round a ballpoint line)
+  it('the sheet beside a pencil line is pressed too: by a layer of its own under the graphite, and only where the line has the mark', () => {
+    const now = inkMaterial(on(piece(true, false)), tex, false), text = shader(now.groove!);
+    expect((now.groove as THREE.MeshPhysicalMaterial).defines!.GD_DENT).toBe('');
+    expect(text).toContain('gdPressed / max(gdFlat');
+    expect(text).toMatch(/ikMap, vIk \+ vec2\(e\.x, 0\.0\)\)\.b/);
+    // (no colour in it, and none of its work where the sheet is flat)
+    expect(text).not.toContain('texture2D(ikInk, vIk)');
+    expect(text).toContain('if (dot(g, g) < 1e-7) discard;');
+    expect(now.groove!.customProgramCacheKey()).not.toBe(inkMaterial(on(piece(true, true)), tex, false).material.customProgramCacheKey());
+    expect(inkMaterial(on(piece(false, false)), tex, false).groove).toBeUndefined();
+    for (const dent of [true, false]) expect(inkMaterial(on(piece(dent, true)), tex, false).groove).toBeUndefined();
+  });
+  it('on the card it is drawn right before its graphite, over what lay there before, and goes with it', async () => {
+    const { SheetSet } = await import('../../three/render/sheets'), { SampledLights } = await import('../../three/render/lighting');
+    const set = new SheetSet(new SampledLights().u), host = { mesh: new THREE.Mesh(new THREE.BufferGeometry()) };
+    const own = set as unknown as { entries: Map<string, unknown>; syncInks: (s: unknown) => boolean };
+    own.entries.set('s', host);
+    const lines = [piece(true, false), piece(false, false), piece(true, false, true)].map((p, i) => ({ ...on(p), id: `${i}` }));
+    own.syncInks({ inks: lines });
+    const meshes = set.group.children as THREE.Mesh[];
+    expect(meshes.map((m) => m.children.length)).toEqual([1, 0, 1]);
+    for (const m of meshes) for (const g of m.children as THREE.Mesh[]) {
+      expect(g.renderOrder).toBeLessThan(m.renderOrder);
+      for (const other of meshes) if (other !== m) expect(g.renderOrder > other.renderOrder).toBe(m.renderOrder > other.renderOrder);
+      expect(g.geometry).toBe(m.geometry);
+    }
+    host.mesh.geometry = new THREE.BufferGeometry();
+    own.syncInks({ inks: lines });
+    expect((meshes[0].children[0] as THREE.Mesh).geometry).toBe(host.mesh.geometry);
+    let freed = 0;
+    ((meshes[0].children[0] as THREE.Mesh).material as THREE.Material[])[0].addEventListener('dispose', () => freed++);
+    own.syncInks({ inks: [] });
+    expect([set.group.children.length, freed]).toEqual([0, 1]);
+  });
 });
 
 describe('a photo', () => {
