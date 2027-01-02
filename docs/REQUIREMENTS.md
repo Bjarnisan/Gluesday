@@ -8915,7 +8915,7 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - The photo's own code lays it (`raytrace/shape/poked.ts`, coarser, without loose fibres; `three/scene3d/bentRims.ts`). The lamps of 3D paper are too soft for a dent of half a mm, so the light Standard paints is worked out on the bent paper and laid over it (`three/render/holeShade.ts`).
 - Kept by sheet: made again only when the sheet or its holes change; with one hole more only that one is formed anew.
 - Check: `three/scene3d/__tests__/bentRims.test.ts`, `three/render/__tests__/holeShade.test.ts`.
-- Evidence: @@NUMBERS@@
+- Evidence: a card with 65 holes (57 in the card, 8 in two pieces), drawn without a graphics card, each picture to its end: a drag 1.38 s a picture (painted rims 1.41), a turn 1.47 (1.37, 7 % more). 229,000 triangles instead of 87,000, but shadows, which are drawn for every lamp, take a coarse version of the rims (`Mesh3D.cast`). First laying of 48 holes 1.8 s in steps of 0.14 s at the most (0.4 s), one hole more 0.5 s (0.2), nothing changed: nothing made.
 - Not met yet: not seen by the owner nor on a graphics card. Painted as before: tape with holes, a card that stands open, Ray traced while one works.
 
 **SKL-075 · Skill decides how clean a hole is** — *Met* · user

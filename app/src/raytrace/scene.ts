@@ -175,6 +175,8 @@ export interface RtMesh {
   round?: number;
   /** (the same) Of each point, how the light falls on it there: 1 as on the flat sheet. */
   lit?: Float32Array;
+  /** (the same) The same paper in few triangles, for its shadow. */
+  few?: Uint32Array;
 }
 
 /** One-sided rectangular lamp facing `dir`. */

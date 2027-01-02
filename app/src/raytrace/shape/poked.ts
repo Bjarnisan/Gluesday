@@ -271,8 +271,8 @@ export function* punched(rt: RtScene, holes: PlacedHoles, live?: PunchedLive): G
     };
     // the round hole for the patch
     // (its corners are corners of the patch, or a hair within them: so nothing is cut away that the patch does not cover)
-    const rim = form.front, poly = Array.from({ length: SIDES }, (_, i) => {
-      const k = Math.floor(((det < 0 ? SIDES - 1 - i : i) * rim.cols) / SIDES), x = rim.was[2 * k], y = rim.was[2 * k + 1], by = Math.min(1, (form.reach * (1 - UNDER)) / Math.hypot(x, y));
+    const rim = form.front, sides2 = live ? SIDES / 2 : SIDES, poly = Array.from({ length: sides2 }, (_, i) => {
+      const k = Math.floor(((det < 0 ? sides2 - 1 - i : i) * rim.cols) / sides2), x = rim.was[2 * k], y = rim.was[2 * k + 1], by = Math.min(1, (form.reach * (1 - UNDER)) / Math.hypot(x, y));
       return world(by * x, by * y);
     });
     const box: [number, number, number, number] = [Math.min(...poly.map((p) => p[0])), Math.min(...poly.map((p) => p[1])), Math.max(...poly.map((p) => p[0])), Math.max(...poly.map((p) => p[1]))];
@@ -300,7 +300,20 @@ export function* punched(rt: RtScene, holes: PlacedHoles, live?: PunchedLive): G
       };
       // (`straightTo`: from the outer rim to that row in one go)
       for (let j = 0; j + 1 < n.rows; j++) if (!j || j >= straightTo) for (let i = 0; i < n.cols; i++) { const i1 = (i + 1) % n.cols; if (form.gone && n.cols === form.gone.length && (form.gone[i] || form.gone[i1])) continue; const a = j * n.cols + i, b = j * n.cols + i1, on = (j ? 1 : Math.max(1, straightTo)) * n.cols; tri(a, a + on, b); tri(b, a + on, b + on); }
-      for (const [material, list] of byMat) meshes.push({ positions: pos, normals: nor, uvs: uv, indices: Uint32Array.from(list), material, layerId: films ? films.mesh.layerId : id, ...(part ? { part } : {}), ...(live ? { was: NONE, ...(part ? { round: n.cols } : {}), ...(films ? {} : { lit }) } : {}) });
+      // (for shadows every third column will do, and the row the paper bends at; the outer rim keeps all its points, so that no light comes through beside it)
+      const few: number[] = [], rows = n.rows < 5 ? [0, n.rows - 1] : [0, Math.max(1, straightTo, Math.round(n.rows * 0.55)), n.rows - 1];
+      if (live && !films) for (let q = 0; q + 1 < rows.length; q++) for (let i = 0; i < n.cols; i += 3) {
+        const at = (r: number, c: number): number => r * n.cols + (c % n.cols), end = Math.min(n.cols, i + 3), cols = Array.from({ length: end - i + 1 }, (_, k) => i + k), U = rows[q], L = rows[q + 1];
+        if (cols.some((c) => (form.gone && n.cols === form.gone.length && form.gone[c % n.cols]) || (whole && (!l.spots[at(U, c)] || !l.spots[at(L, c)])))) {
+          // (at the edge of its share of the paper as it is)
+          for (const c of cols.slice(0, -1)) { const k = [at(U, c), at(L, c), at(U, c + 1), at(L, c + 1)]; if (!(form.gone && n.cols === form.gone.length && (form.gone[c] || form.gone[(c + 1) % n.cols])) && !(whole && k.some((v) => !l.spots[v]))) few.push(k[0], k[1], k[2], k[2], k[1], k[3]); }
+          continue;
+        }
+        if (q) few.push(at(U, i), at(L, i), at(U, end), at(U, end), at(L, i), at(L, end));
+        else { for (const c of cols.slice(0, -1)) few.push(at(U, c), at(L, i), at(U, c + 1)); few.push(at(U, end), at(L, i), at(L, end)); }
+      }
+      let first = true;
+      for (const [material, list] of byMat) { meshes.push({ positions: pos, normals: nor, uvs: uv, indices: Uint32Array.from(list), material, layerId: films ? films.mesh.layerId : id, ...(part ? { part } : {}), ...(live ? { was: NONE, ...(part ? { round: n.cols } : {}), ...(films ? {} : { lit, few: Uint32Array.from(first ? few : []) }) } : {}) }); first = false; }
     };
     // which face is where: seen from behind, the back of the form is up
     const upper = back ? form.back : form.front, lower = back ? form.front : form.back;

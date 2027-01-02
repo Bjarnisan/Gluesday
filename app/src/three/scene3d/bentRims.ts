@@ -20,7 +20,7 @@ const MOST = 160_000;
 const holesMade = new WeakMap<object, Map<string, { key: string; of: unknown }>>();
 const LIVE: PunchedLive = {
   most: MOST,
-  detail: ({ poke: { d, t } }) => ({ cols: Math.round(Math.min(96, 24 + 12 * d)), rows: t === 'punch' ? 6 : Math.round(Math.min(9, 6 + 0.6 * d)) }),
+  detail: ({ poke: { d, t } }) => ({ cols: Math.round(Math.min(90, 22 + 12 * d)), rows: t === 'punch' ? 6 : Math.round(Math.min(9, 6 + 0.6 * d)) }),
   light: lightOn,
   kept: <T>(h: PlacedHole, what: string, key: string, make: () => T): T => {
     let all = holesMade.get(h.poke);
@@ -160,11 +160,13 @@ function given(s: Sheet3D, sheet: number, materials: Tagged[]): RtMesh[] {
 
 /** The parts put together again as one mesh of this view. */
 function taken(s: Sheet3D, parts: readonly { m: RtMesh; part: number }[], inked: boolean): Mesh3D {
-  const { mesh: o } = s, pos: number[] = [], nor: number[] = [], uv: number[] = [], mm: number[] = [], edge: number[] = [], fire: number[] = [], ink: number[] = [], index: number[] = [], groups: Mesh3D['groups'] = [];
+  const { mesh: o } = s, pos: number[] = [], nor: number[] = [], uv: number[] = [], mm: number[] = [], edge: number[] = [], fire: number[] = [], ink: number[] = [], index: number[] = [], groups: Mesh3D['groups'] = [], cast: number[] = [], castGroups: Mesh3D['groups'] = [];
+  // (what is no rim of a hole goes into both)
+  const put = (to: number[] | null, a: number, b: number, c: number): void => { if (to) to.push(a, b, c); else { index.push(a, b, c); cast.push(a, b, c); } };
   const toMm = evenly(o, o.paperMm, 2), toXY = evenly(o, o.position, 3), up = new Float32Array(3), toEdge = asItWas(o, up), true3: number[] = [], old = new Map<number, number>();
   const on = (k: Six, u: number, v: number): [number, number] => [k[0] * u + k[1] * v + k[2], k[3] * u + k[4] * v + k[5]];
   for (const [k, part] of PARTS.entries()) {
-    const start = index.length;
+    const start = index.length, castFrom = cast.length;
     for (const { m, part: of } of parts) {
       if (of !== k) continue;
       const P = m.positions, N = m.normals, U = m.uvs!, known = m.was?.length ?? o.position.length / 3, seen = new Map<number, number>();
@@ -189,21 +191,21 @@ function taken(s: Sheet3D, parts: readonly { m: RtMesh; part: number }[], inked:
         if (inked) ink.push(...(own >= 0 ? (o.inkXY ? [o.inkXY[2 * own], o.inkXY[2 * own + 1]] : [o.position[3 * own], o.position[3 * own + 1]]) : rest));
         return at;
       };
-      const I = m.indices;
-      for (let i = 0; i < I.length; i += 3) {
+      for (const [I, to] of m.few ? [[m.indices, index], [m.few, cast]] as const : [[m.indices, null]] as const) for (let i = 0; i < I.length; i += 3) {
         const a = vert(I[i]), b = vert(I[i + 1]), c = vert(I[i + 2]);
         // (this view asks which way round a triangle is: the one its points look)
         const ux = pos[3 * b] - pos[3 * a], uy = pos[3 * b + 1] - pos[3 * a + 1], uz = pos[3 * b + 2] - pos[3 * a + 2], wx = pos[3 * c] - pos[3 * a], wy = pos[3 * c + 1] - pos[3 * a + 1], wz = pos[3 * c + 2] - pos[3 * a + 2];
         const n = (e: number): number => true3[3 * a + e] + true3[3 * b + e] + true3[3 * c + e];
-        if ((uy * wz - uz * wy) * n(0) + (uz * wx - ux * wz) * n(1) + (ux * wy - uy * wx) * n(2) >= 0) index.push(a, b, c);
-        else index.push(a, c, b);
+        if ((uy * wz - uz * wy) * n(0) + (uz * wx - ux * wz) * n(1) + (ux * wy - uy * wx) * n(2) >= 0) put(to, a, b, c);
+        else put(to, a, c, b);
       }
     }
     groups.push({ part, start, count: index.length - start });
+    castGroups.push({ part, start: castFrom, count: cast.length - castFrom });
   }
   return {
     position: Float32Array.from(pos), normal: Float32Array.from(nor), uv: Float32Array.from(uv), paperMm: Float32Array.from(mm), edgeMm: Float32Array.from(edge),
-    ...(o.nearFire ? { nearFire: Float32Array.from(fire) } : {}), ...(inked ? { inkXY: Float32Array.from(ink) } : {}), index: Uint32Array.from(index), groups,
+    ...(o.nearFire ? { nearFire: Float32Array.from(fire) } : {}), ...(inked ? { inkXY: Float32Array.from(ink) } : {}), index: Uint32Array.from(index), groups, ...(cast.length < index.length ? { cast: { index: Uint32Array.from(cast), groups: castGroups } } : {}),
   };
 }
 
@@ -245,7 +247,8 @@ export function* bentRims(sheets: readonly Sheet3D[], inks: readonly Ink3D[], ho
           if (mat.texture !== undefined) graphite.push({ position: m.positions.map((v, i) => (i % 3 === 1 ? -v : v)), normal: m.normals.map((v, i) => (i % 3 === 1 ? -v : v)), uv: m.uvs!, index: m.indices.slice().reverse(), picture: r.textures[mat.texture] });
           continue;
         }
-        if (m.lit) light.push(m);
+        // (the under side is seen by nobody who looks from above, but where a tongue is bent round)
+        if (m.lit && (m.part === 'side' || mat.of.part === 0)) light.push(m);
         const q = of.get(mat.of.sheet) ?? [];
         of.set(mat.of.sheet, q);
         q.push({ m, part: m.part === 'side' ? 2 : mat.of.part });

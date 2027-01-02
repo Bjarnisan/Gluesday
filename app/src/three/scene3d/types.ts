@@ -47,6 +47,8 @@ export interface Mesh3D {
    */
   onLeaf?: Float32Array;
   index: Uint32Array;
+  /** The same in fewer triangles, for shadows (bentRims.ts): an index of its own over the same points, its groups as below. Absent = the mesh itself. */
+  cast?: { index: Uint32Array; groups: Mesh3D['groups'] };
   /** Index ranges (start / count in INDICES), always front, back, wall in this order. */
   groups: { part: SheetPart; start: number; count: number }[];
 }

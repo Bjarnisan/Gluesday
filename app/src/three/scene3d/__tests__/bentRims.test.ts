@@ -78,6 +78,11 @@ describe('bent rims in 3D paper', { timeout: 120000 }, () => {
     // (the under side too: it is what throws the shadow on the table round the opening)
     expect(gaps).toEqual([]);
     expect(m.index.length).toBeGreaterThan(1.5 * was.index.length);
+    // (its shadow comes from far fewer triangles, and there is no light in it beside the openings either)
+    const few: Mesh3D = { ...m, ...m.cast! }, lit: string[] = [];
+    expect(few.index.length).toBeLessThan(1.4 * was.index.length);
+    for (let y = 36; y < 50; y += 0.37) for (let x = 16; x < 94; x += 0.41) if (heights(was, x, y).length && edge(x, -y) > 0.4 && !(heights(few, x, y).length && heights(few, x, y, 1).length)) lit.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+    expect(lit).toEqual([]);
     for (const s of [m, was]) {
       expect(s.groups.map((g) => g.part)).toEqual(['front', 'back', 'wall']);
       expect(s.groups.reduce((n, g) => n + g.count, 0)).toBe(s.index.length);
