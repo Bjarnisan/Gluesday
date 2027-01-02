@@ -12,23 +12,24 @@ export const CAPITALS_TO = 0.35, CHILD_TO = 0.5;
 
 /** Values at Daycare, Kindergarten, Weekend crafter. The last are flow.ts HAND's, or nothing. */
 const KID = {
-  sizeVar: [0.22, 0.13, 0.075],
-  turn: [0.2, 0.09, 0.065],
-  seat: [0.17, 0.085, 0.045],
+  sizeVar: [0.32, 0.13, 0.075],
+  turn: [0.3, 0.09, 0.065],
+  seat: [0.23, 0.085, 0.045],
   drift: [0.2, 0.09, 0.085],
   uphill: [6, 3, 1.7],
-  warp: [0.95, 0.55, 0.6],
+  warp: [1.3, 0.55, 0.6],
   tremor: [0.7, 0.3, 0.3],
-  slantVar: [0.24, 0.13, 0.095],
-  gapVar: [0.7, 0.45, 0.35],
-  mirror: [1 / 8, 1 / 20, 0], // of the letters in TURNED only
+  slantVar: [0.36, 0.13, 0.095],
+  gapVar: [0.95, 0.45, 0.35],
+  mirror: [0.25, 0.1, 0], // TXT-17, the owner's: of all letters that look another way in a mirror (turnedShare)
   restart: [0.04, 0.02, 0],
-  lift: [0.9, 0.4, 0.45], // a whole stroke beside its place, glyph units
-  ends: [1.6, 0.8, 0], // how far an end stops short or runs over, glyph units
-  ring: [0.85, 0.6, 0], // of the round letters, how many do not close in one go
+  lift: [1.4, 0.4, 0.45], // a whole stroke beside its place, glyph units
+  ends: [2.3, 0.8, 0], // how far an end stops short or runs over, glyph units
+  ring: [0.92, 0.6, 0], // of the round letters, how many do not close in one go
   corner: [0.45, 0.2, 0], // corners taken as a curve
   small: [0.14, 0.2, 0], // of the letters a child may know as small ones, how many it does
   first: [0.3, 0.16, 0], // the first letter larger than the rest
+  space: [0.45, 1, 1], // between words, times the usual: a small child hardly leaves any
   lineOwn: [2.5, 1.2, 0], // each line its own way up or down, degrees
   squeeze: [0.45, 0.4, 0], // what becomes of a word with too little room
   down: [0.3, 0.2, 0],
@@ -42,8 +43,11 @@ export function kid(k: KidKey, skill: number): number {
 }
 export const isKidKey = (k: string): k is KidKey => k in KID;
 
-/** What children turn round: characters that look to the left, and the S and N. */
-export const TURNED = /^[SNJZ37]$/;
+/** Characters that look another way in a mirror (not the small a, which would read as a D), and those among them that children turn round most: what looks to the left, and the S and the N. */
+export const MIRRORED = 'BCDEFGJKLNPQRSZ2345679er', OFTEN = 'SNJZ37';
+const MORE = 1.5, LESS = (MIRRORED.length - MORE * OFTEN.length) / (MIRRORED.length - OFTEN.length);
+/** How often this one is turned round: more or less than the level's share, which is kept over all of them. */
+export const turnedShare = (ch: string, skill: number): number => (MIRRORED.includes(ch) ? kid('mirror', skill) * (OFTEN.includes(ch) ? MORE : LESS) : 0);
 
 /** One line at a time. What is not here is drawn as in alphabet.ts. */
 const SHAPES: Record<string, string> = {
@@ -95,7 +99,7 @@ export function kidGlyph(typed: string, skill: number, handSeed: number, first: 
   const own = (knows ? SMALL : SHAPES)[base]?.split('|') ?? (marks.length ? all.slice(0, all.length - marks.length) : all);
   const soft = own.map((s) => (!s.startsWith('~') && s.split(' ').length > 2 && r() < kid('corner', skill) ? curved(s) : s));
   const strokes = [...soft, ...marks];
-  return { w: g[0], strokes, main: strokes.length, base, size: knows ? 1.15 : 1, turned: TURNED.test(ch) && r() < kid('mirror', skill) };
+  return { w: g[0], strokes, main: strokes.length, base, size: knows ? 1.15 : 1, turned: r() < turnedShare(ch, skill) };
 }
 
 /** Straight lines whose corners are taken in a swing. */

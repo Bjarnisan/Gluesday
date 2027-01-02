@@ -386,8 +386,8 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
         else if (then === 'down') downAt = fit;
         else flush();
       }
-      // (a child's gaps are uneven, but a space stays wider than a gap between letters)
-      if (width > 0) width += close < 1 ? space : space * (1 + (child ? 0.5 * gr() * v('gapVar') : (gr() - 0.5) * (at('gapVar', s) + 0.1)) * (s < 0.999 ? 1 : 0));
+      // (a child's gaps are uneven; at Kindergarten a space stays wider than any gap between letters)
+      if (width > 0) width += close < 1 ? space : space * (child ? kid('space', s) : 1) * (1 + (child ? 0.5 * gr() * v('gapVar') : (gr() - 0.5) * (at('gapVar', s) + 0.1)) * (s < 0.999 ? 1 : 0));
       let previous: Letter | null = null;
       for (const [i, l] of letters.entries()) {
         if (i === breakAt) {
