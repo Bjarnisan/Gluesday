@@ -76,8 +76,11 @@ export function arriveStarts(n: number, m: Manner): number[] {
 
 /** Height of a carried piece `ms` after it was taken. A stuck one holds on for a moment first. */
 export function carryLift(ms: number, stuck: boolean): number {
-  return 14 * easeOut((ms - (stuck ? 90 : 0)) / 130);
+  return 14 * easeOut((ms - (stuck ? STUCK_MS : 0)) / RISE_MS);
 }
+const STUCK_MS = 90, RISE_MS = 130;
+/** After so long a carried piece is as high as it gets, stuck or not. */
+export const CARRY_UP_MS = STUCK_MS + RISE_MS;
 
 export const SETTLE_MS = 220;
 /** Let go: down from `lift`, with one press. */

@@ -29,7 +29,8 @@ describe('a drawing in a photo', () => {
     expect(halves(ink('felt'), 1)).toEqual([0, 0]);
   });
   it('the shader has the words for it only when a stroke needs them', () => {
-    const card = (bite: boolean) => { const p = createProject({ name: 'T' }), l = createTextLayer(p, ' '), s = packStroke('felt', '#222222', 1.5, [[0, 0], [9, 0]], 0.5, 1); if (!bite) delete s.bite; l.written = { v: 1, tool: 'felt', strokes: [s] } as TextLayer['written']; p.layers = [l]; return needsOfCard(p); };
+    // (without the marks of hands, which take hold of the paper as well)
+    const card = (bite: boolean) => { const p = { ...createProject({ name: 'T' }), markedAs: undefined }, l = createTextLayer(p, ' '), s = packStroke('felt', '#222222', 1.5, [[0, 0], [9, 0]], 0.5, 1); if (!bite) delete s.bite; l.written = { v: 1, tool: 'felt', strokes: [s] } as TextLayer['written']; p.layers = [l]; return needsOfCard(p); };
     expect([card(true).has('grip'), card(false).has('grip')]).toEqual([true, false]);
     expect(traceWgsl('photo', card(true))).toContain('held *= gripOnWax(');
     expect(traceWgsl('photo', card(false))).not.toContain('gripOnWax');

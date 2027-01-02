@@ -159,7 +159,9 @@ export function useTiltedDesk(tilted: boolean, scene: DeskScene, desk: Desk | un
       setLaid([]);
       dropCopies();
       setDeskComing(false);
-      return engine.setView({ desk: undefined });
+      // (none is there: told all the same, the engine drew the whole card again after every key in a piece with offcuts)
+      if (engine.getView().desk) engine.setView({ desk: undefined });
+      return;
     }
     const ready = ahead.current?.made;
     ahead.current = null;

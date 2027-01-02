@@ -1,5 +1,5 @@
 /**
- * What a hard pen on one side of a thin sheet leaves on the other (TXT-23): its groove (dent.ts) stands up there as a faint ridge that one can feel, and
+ * What a hard pen on one side of a thin sheet leaves on the other (TXT-26): its groove (dent.ts) stands up there as a faint ridge that one can feel, and
  * through paper as thin as printer paper a little of the ink is seen. Card stock is too thick for both. How much is an estimate, no sheet was measured.
  */
 import { inkThrough, ridgeThrough, type Sheet } from '../../model/throughSheet';

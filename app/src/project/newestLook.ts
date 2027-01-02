@@ -117,6 +117,7 @@ export const MARKS: Record<string, true | string> = {
   'TextLayer.written.flow': true,
   'TextLayer.written.bite': true,
   'TextLayer.written.dent': true,
+  'TextLayer.written.block': true,
   'AdventSettings.written.e': true,
   'AdventSettings.written.flow': true,
   'AdventSettings.written.bite': true,
@@ -419,12 +420,13 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     }
     if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
     if (!l.written.strokes && (l.written.flow ?? 0) < N.WRITTEN_FLOW) {
-      // (from 2 to 3 only a child writes another way)
-      if (l.written.flow !== 2 || ladderToResearch(resolveLook(d as Project, l as Layer).cut.skill) < ladderToResearch(CHILD_TO)) newer = true;
+      // (from 2 to 3 only a child writes another way; big letters have a way of their own)
+      if (l.written.flow !== 2 || (!l.written.block && ladderToResearch(resolveLook(d as Project, l as Layer).cut.skill) < ladderToResearch(CHILD_TO))) newer = true;
       l.written.flow = N.WRITTEN_FLOW;
     }
     if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) (l.written.bite = N.WRITTEN_BITE), (newer = true);
     if (N.PEN_DENT && !l.written.strokes && (l.written.dent ?? 0) < N.PEN_DENT) { l.written.dent = N.PEN_DENT; if (N.dents(l.written.tool)) newer = true; }
+    if (l.written.block && l.written.block !== N.WRITTEN_BLOCK) (l.written.block = N.WRITTEN_BLOCK), (newer = true);
     if (newer) note('pens');
   }
   if (l.fromDesk?.creased !== undefined && l.fromDesk.folds !== N.FROM_DESK_FOLDS) {

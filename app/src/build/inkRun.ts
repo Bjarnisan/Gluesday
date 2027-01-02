@@ -1,4 +1,5 @@
 /** The whole job of a written or drawn layer, free of the DOM: lay it out, draw it. */
+import { blockColour } from '../fonts/handwriting/blocks';
 import { writeText, type WriteOptions } from '../fonts/handwriting/write';
 import { getPaperType } from '../model/papers';
 import { dents } from '../model/newMarks';
@@ -97,7 +98,7 @@ export function layWrite(j: WriteJob): { strokes: MarkStroke[]; box: InkResult['
     ...j.write,
     maxWidthMm: (cardW - 3 * MARGIN) / scale,
     maxHeightMm: (cardH - 2 * MARGIN) / scale,
-    colorOf: (n) => j.letterColors[n] ?? (j.single ? palette[0] : palette[n % palette.length]),
+    colorOf: (n) => j.letterColors[n] ?? (j.single ? palette[0] : j.write.block ? blockColour(palette, n, j.write.seed, j.write.skill) : palette[n % palette.length]),
   });
   // the card's edges seen from the layer's centre, in the layer's own mm (a turned message is judged unturned)
   const dx = inside(text.box[0], text.box[2], (MARGIN - cx) / scale, (cardW - MARGIN - cx) / scale);

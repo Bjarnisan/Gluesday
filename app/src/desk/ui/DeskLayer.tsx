@@ -30,6 +30,7 @@ import { engineOutlines } from './actions';
 import { between, MOTION_MS, motionKind, REDUCED_MS, type MotionKind } from './motion';
 import { DeskPaint2D } from './paint2d';
 import { gpuMark } from './gpuMark';
+import { lookLater } from './lookLater';
 import { around, DESK_MARGIN, deskMove, farView, reachesFurther, reaching, scrapBox, seenBy, type Painted, type Region } from './deskMove';
 import { useTake, type Held } from './useTake';
 import { useTiltedDesk } from './useTiltedDesk';
@@ -105,6 +106,7 @@ interface Job extends Painted {
   on: OffscreenCanvas;
   steps: Generator<number, void, void>;
   raf: number;
+  timer?: ReturnType<typeof setTimeout>;
   /** Behind the card: begun and gone on with only while nothing else wants the page or the graphics process (calm), each step once that process is through with the one before (mark). */
   slow?: boolean;
   mark?: (() => boolean) | null;
@@ -198,6 +200,7 @@ export function DeskLayer() {
     const j = st.current.farJob;
     if (!j) return;
     cancelAnimationFrame(j.raf);
+    clearTimeout(j.timer);
     j.on.width = j.on.height = 0;
     st.current.farJob = null;
   };
@@ -211,6 +214,7 @@ export function DeskLayer() {
     const j = st.current.job;
     if (!j) return;
     cancelAnimationFrame(j.raf);
+    clearTimeout(j.timer);
     j.on.width = j.on.height = 0;
     st.current.job = null;
   };
@@ -227,7 +231,8 @@ export function DeskLayer() {
     const j: Job = { scene, view: v, region, quick, on, steps: r.painter.steps(withoutFlying(scene, r.desk?.events), seenBy(quick ? { ...v, draft: true } : v, region), on), raf: 0, slow };
     r.job = j;
     const go = (): void => {
-      if (j.slow && (!calm() || (j.mark && !j.mark()))) return void (j.raf = requestAnimationFrame(go));
+      if (j.slow && !calm()) return lookLater(j, calm, go);
+      if (j.slow && j.mark && !j.mark()) return void (j.raf = requestAnimationFrame(go));
       for (let px = 0, t = performance.now(); px < STEP_PX && performance.now() - t < STEP_MS; ) {
         const n = j.steps.next();
         if (n.done) return show();
@@ -247,7 +252,8 @@ export function DeskLayer() {
       follow();
       if (!quick) planFar();
     };
-    j.raf = requestAnimationFrame(go);
+    if (slow && !calm()) lookLater(j, calm, go);
+    else j.raf = requestAnimationFrame(go);
   };
   /** The view has moved, or rests (`still`): the picture of the desk goes with it, and a new one is begun when it is not enough. */
   const follow = (still = !st.current.late): void => {
@@ -325,7 +331,8 @@ export function DeskLayer() {
       r.farJob = j;
       const go = (): void => {
         if (r.scene !== scene) return dropFar();
-        if (!calm() || (j.mark && !j.mark())) return void (j.raf = requestAnimationFrame(go));
+        if (!calm()) return lookLater(j, calm, go);
+        if (j.mark && !j.mark()) return void (j.raf = requestAnimationFrame(go));
         for (let px = 0, t = performance.now(); px < STEP_PX && performance.now() - t < STEP_MS; ) {
           const n = j.steps.next();
           if (n.done) {

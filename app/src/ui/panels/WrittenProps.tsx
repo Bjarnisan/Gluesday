@@ -3,6 +3,7 @@ import type { Draft } from 'immer';
 import { WRITTEN_WONKINESS } from '../../build/written';
 import type { MarkTool } from '../../build/marks/types';
 import { isOverridden } from '../../model/look';
+import { WRITTEN_BLOCK } from '../../model/newMarks';
 import { formatSkill, SKILL_LADDER } from '../../model/skill';
 import type { HandId, Project, TextLayer } from '../../model/types';
 import { newWriting } from '../../fonts/handwriting/hands';
@@ -33,8 +34,32 @@ const WHOSE: { value: HandId; label: string; hint: string }[] = [
   { value: 'hurried', label: 'In a hurry', hint: 'Low and quick, the ends run off' },
 ];
 
-/** A message is written much smaller than a cut-out title. */
-export const MESSAGE_CAP_MM = 9;
+/** A message is written much smaller than a cut-out title, and big letters about as large as a hand can draw and colour in. */
+export const MESSAGE_CAP_MM = 9, BIG_CAP_MM = 30;
+
+/** How a text is made: cut out, written, or drawn in big letters. */
+export type TextWay = 'cut' | 'write' | 'big';
+export const wayOf = (l: Pick<TextLayer, 'written'>): TextWay => (!l.written ? 'cut' : l.written.block ? 'big' : 'write');
+/** The one place where the ways are offered (TextModeChips shows them) and begun (setWay). */
+export const TEXT_WAYS: { value: TextWay; label: string; hint: string }[] = [
+  { value: 'cut', label: 'Cut-out letters', hint: 'Each letter cut from paper and glued on' },
+  { value: 'write', label: 'Write a message', hint: 'Written by hand, straight onto the card' },
+  { value: 'big', label: 'Draw big letters', hint: 'Capitals drawn round and coloured in, straight onto the card' },
+];
+export function setWay(l: Draft<TextLayer>, way: TextWay, p: Pick<Project, 'id' | 'layers'>): void {
+  if (way === wayOf(l)) return;
+  if (way === 'cut') return void delete l.written;
+  const marks = newWriting(p);
+  if (way === 'big') {
+    // (the colours stay: with several a child takes another one for some letters)
+    l.written = { v: 1, tool: 'crayon', ...marks, block: WRITTEN_BLOCK };
+    l.sizeMm = BIG_CAP_MM;
+    return;
+  }
+  l.written = { v: 1, tool: 'felt', ...marks };
+  l.colorMode = 'single';
+  l.sizeMm = Math.min(l.sizeMm, MESSAGE_CAP_MM);
+}
 
 function edit(layer: TextLayer, recipe: (l: Draft<TextLayer>) => void, label: string, coalesce?: string): void {
   editLayers([layer.id], (l) => recipe(l as Draft<TextLayer>), label, coalesce);
@@ -42,29 +67,12 @@ function edit(layer: TextLayer, recipe: (l: Draft<TextLayer>) => void, label: st
 
 export function TextModeChips({ layer }: { layer: TextLayer }) {
   return (
-    <ChoiceChips<'cut' | 'write'>
+    <ChoiceChips<TextWay>
       ariaLabel="How the text is made"
-      value={layer.written ? 'write' : 'cut'}
+      value={wayOf(layer)}
       columns={2}
-      options={[
-        { value: 'cut', label: 'Cut-out letters', hint: 'Each letter cut from paper and glued on' },
-        { value: 'write', label: 'Write a message', hint: 'Written by hand, straight onto the card' },
-      ]}
-      onChange={(v) =>
-        edit(
-          layer,
-          (l) => {
-            if (v === 'cut') {
-              delete l.written;
-              return;
-            }
-            l.written = { v: 1, tool: 'felt', ...newWriting(useStore.getState().project) };
-            l.colorMode = 'single';
-            l.sizeMm = Math.min(l.sizeMm, MESSAGE_CAP_MM);
-          },
-          v === 'cut' ? 'Cut-out letters' : 'Write a message',
-        )
-      }
+      options={TEXT_WAYS}
+      onChange={(v) => edit(layer, (l) => setWay(l, v, useStore.getState().project), TEXT_WAYS.find((w) => w.value === v)!.label)}
     />
   );
 }
@@ -100,7 +108,7 @@ export function WrittenControls({ project, layer, swatches }: { project: Project
         )}
       </Setting>
       <Setting level="simple">
-        <Slider label="Writing size" fx="letterHeight" value={layer.sizeMm} min={3} max={40} step={0.5} format={mm} hint="Height of a capital letter" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Writing size', 'size')} />
+        <Slider label={layer.written!.block ? 'Letter height' : 'Writing size'} fx="letterHeight" value={layer.sizeMm} min={3} max={40} step={0.5} format={mm} hint="Height of a capital letter" onChange={(v) => edit(layer, (l) => void (l.sizeMm = v), 'Writing size', 'size')} />
       </Setting>
       <Setting level="simple">
         <div className="pp-sub">Write with</div>
@@ -121,7 +129,7 @@ export function WrittenControls({ project, layer, swatches }: { project: Project
           />
         </div>
       </Setting>
-      {layer.written!.flow && (
+      {layer.written!.flow && !layer.written!.block && (
         <Setting level="more">
           <div className="pp-sub">Handwriting</div>
           <ChoiceChips<HandId> ariaLabel="Handwriting" value={layer.written!.hand ?? 'plain'} columns={3} options={WHOSE} onChange={(v) => edit(layer, (l) => void (l.written!.hand = v), 'Handwriting')} />

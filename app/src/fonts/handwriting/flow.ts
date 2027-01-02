@@ -115,7 +115,7 @@ interface Letter {
 }
 
 /** A glyph's stroke, followed closely (glyph units). */
-function follow(part: string): Pt[] {
+export function follow(part: string): Pt[] {
   const curve = part.startsWith('~');
   let P = part.slice(curve ? 1 : 0).split(' ').map((p) => p.split(',').map(Number) as Pt);
   if (!curve) P = P.flatMap((p, i) => (i > 0 && i < P.length - 1 ? [p, p] : [p]));

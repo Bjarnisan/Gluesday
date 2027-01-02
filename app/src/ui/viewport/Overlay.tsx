@@ -4,7 +4,7 @@
  * view and live tool previews.
  * Everything is drawn in screen px (viewport CSS px). OWNER: panels/viewport agent.
  */
-import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
 import type { ID, Project, ShapeKind, Vec2 } from '../../model/types';
 import { groupIndex } from '../../model/groups';
 import { inView } from '../../model/candle';
@@ -13,8 +13,10 @@ import { cornersBox, followEdge, layerFrame, layerOutlineLocal, ringsToPath, svg
 import { SHAPE_ICONS } from '../panels/shapeIcons';
 import { isMotifKind } from '../../build/motifs';
 import type { SnapGuide } from './snap';
+import { canHold, Spot, STILL_MS, wholePx } from './Spot';
 import { edgeHandles } from './stretch';
 import { cursorVar } from '../craft/cursors';
+import { usePulled } from '../kit/pulled';
 import { frameMemberIds, groupTag, handlesLocked, hoverIdsFor, memberOutlineIds, sideHandlesAllowed, singlePickedGroup } from './groupCanvas';
 
 export type Preview =
@@ -226,8 +228,36 @@ function scissorsSpot(o: LocalOutline, toScreen: (x: number, y: number) => Vec2)
   return { at: pick.at, angle: ang };
 }
 
+/** So far (px) the outline may be beside its piece while both move: a sheet moved by whole px of the screen leaves something over. */
+const MOST_OFF = 0.4;
+const offPx = (v: number): number => Math.abs(v - wholePx(v));
+/**
+ * The outline of what is picked, with its scissors. While it only changes its place (`at`, px of the viewport; `same`: everything else it goes
+ * by) the sheet it was drawn on goes along, by whole px, and it is not drawn again: drawn anew for each step of a drag it had the browser put the
+ * whole page together again each time (docs/REQUIREMENTS.md NFR-209). Once it lies still it is drawn where it is, to the fraction of a px.
+ */
+function Carried({ same, at, children }: { same: readonly unknown[]; at: Vec2; children: ReactNode }) {
+  const drawn = useRef<{ same: readonly unknown[]; at: Vec2; children: ReactNode } | null>(null), [, anew] = useReducer((n: number) => n + 1, 0);
+  const had = drawn.current, goes = canHold() && !!had && had.same.length === same.length && had.same.every((v, i) => v === same[i]) && at.every((v, i) => offPx(v - had.at[i]) <= MOST_OFF);
+  if (!goes) drawn.current = { same, at, children };
+  const d = drawn.current!, x = at[0] - d.at[0], y = at[1] - d.at[1];
+  useEffect(() => {
+    if (!x && !y) return;
+    const t = setTimeout(() => {
+      drawn.current = null;
+      anew();
+    }, STILL_MS);
+    return () => clearTimeout(t);
+  }, [x, y]);
+  return <Spot x={x} y={y} sheet>{d.children}</Spot>;
+}
+
+/** A clear sheet as large as the viewport: what it lies under keeps its bounds whatever moves in it (viewport.css .vp-still). */
+export const Still = () => <rect className="vp-still" width="100%" height="100%" />;
+
 function OverlayImpl(props: OverlayProps) {
   const { project, selection, hoverId, zoom, panX, panY, preview } = props;
+  const pulled = usePulled();
   const S = (p: Vec2): Vec2 => [p[0] * zoom + panX, p[1] * zoom + panY];
   const byId = new Map(project.layers.map((l) => [l.id, l]));
   // what a piece is on the card goes through its groups: a piece in a hidden group is not drawn, one in a locked group is locked
@@ -265,11 +295,17 @@ function OverlayImpl(props: OverlayProps) {
   const members = new Set(memberOutlineIds(project, selection));
   const sel: ReactNode[] = [];
   let snip: ReactNode = null;
-  for (const id of selection) {
+  let first: Vec2 | null = null;
+  const same: unknown[] = [zoom];
+  // (while a knob is pulled nothing lies over the edge that changes: UI-136)
+  for (const id of pulled ? [] : selection) {
     const l = byId.get(id);
     if (!l || !gi.visible(l)) continue;
     const o = outlineOf(l);
     if (!o) continue;
+    const [x, y] = S([o.m[6], o.m[7]]);
+    first ??= [x, y];
+    same.push(id, o.rings, o.open, gi.locked(l), members.has(id), (x - first[0]).toFixed(2), (y - first[1]).toFixed(2), ...[0, 1, 3, 4].map((i) => o.m[i]));
     sel.push(
       <g key={id} className={`vp-sel ${o.open ? 'is-open' : ''} ${gi.locked(l) ? 'is-locked' : ''} ${members.has(id) ? 'is-member' : ''}`}>
         {outlinePath(o, 'vp-sel-halo')}
@@ -322,7 +358,7 @@ function OverlayImpl(props: OverlayProps) {
   }
 
   let handles: ReactNode = null;
-  const frame = props.showHandles ? selectionFrame(project, selection) : null;
+  const frame = props.showHandles && !pulled ? selectionFrame(project, selection) : null;
   if (frame) {
     // a group in the pick: the handles are locked only when nothing in it can move (locked pieces stay behind); else as ever
     const locked = handlesLocked(project, selection);
@@ -477,22 +513,33 @@ function OverlayImpl(props: OverlayProps) {
   }
 
   return (
-    <svg className="vp-overlay" width="100%" height="100%">
-      <defs>
-        <filter id="vp-pencil" x="-2%" y="-2%" width="104%" height="104%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G" />
-        </filter>
-      </defs>
-      <g className="vp-cutlines">{cutLines}</g>
-      {guides}
-      {hover}
-      <g filter="url(#vp-pencil)">{sel}</g>
-      {snip}
-      {handles}
-      {pv}
-      {brush}
-    </svg>
+    <>
+      <svg className="vp-overlay" width="100%" height="100%">
+        <defs>
+          <filter id="vp-pencil" x="-2%" y="-2%" width="104%" height="104%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </defs>
+        <g className="vp-cutlines">{cutLines}</g>
+        {guides && <Still />}
+        {guides}
+        {hover}
+      </svg>
+      {first && (
+        <Carried same={same} at={first}>
+          <g filter="url(#vp-pencil)">{sel}</g>
+          {snip}
+        </Carried>
+      )}
+      {(handles || pv || brush) && (
+        <svg className="vp-overlay" width="100%" height="100%">
+          {handles}
+          {pv}
+          {brush}
+        </svg>
+      )}
+    </>
   );
 }
 

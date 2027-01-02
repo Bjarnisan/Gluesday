@@ -1,4 +1,4 @@
-/** What was written with a hard pen on thin paper is felt on the page behind (TXT-23): which writing, how strong, and that it stands exactly behind itself. */
+/** What was written with a hard pen on thin paper is felt on the page behind (TXT-26): which writing, how strong, and that it stands exactly behind itself. */
 import { describe, expect, it, vi } from 'vitest';
 import type { BuiltPiece } from '../../build/types';
 import { heightAt } from '../../build/marks/dent';

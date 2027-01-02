@@ -6677,7 +6677,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: `build/marks/__tests__/dent.test.ts`, `render/__tests__/penDent.test.ts` (each view), `project/__tests__/penDentFile.test.ts`.
 - Evidence: `app/src/build/marks/dent.ts`, `app/src/render/inkPass.ts`, `app/src/three/render/inks.ts`, `app/src/raytrace/matter/clear.ts`, `body.ts`. Missing: the live ray traced view has none; a pencil drawing that runs over sheets of several papers is pressed everywhere as in the one under its middle (writing asks each sheet).
 
-**TXT-23 · Writing on thin paper is felt and faintly seen on the page behind** — *Partly met* (a question to the owner; photos still to be seen on a graphics card) · from the dent of a pen (TXT-22), asked for 2 Jan
+**TXT-26 · Writing on thin paper is felt and faintly seen on the page behind** — *Partly met* (a question to the owner; photos still to be seen on a graphics card) · from the dent of a pen (TXT-22), asked for 2 Jan
 
 - On a folded card of thin paper a ballpoint line or a pencil stroke stands up on the other side of its leaf, mirrored, as a faint ridge, and through printer paper a little of the ink is seen. Construction paper shows only a hint of the ridge and no ink. Card stock, watercolour paper, boards and foil: nothing.
 - How much is an estimate by how thick the sheet is (`model/throughSheet.ts`): nothing from 0.27 mm on, at most 0.6 of the depth of the groove and 12 % of the ink at 0.1 mm.
@@ -6699,6 +6699,17 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - How: a step of its own of the mark (`written.flow` 3); older writing stays until Update card, which speaks of it only where a child writes. No setting: the skill decides. The name on an envelope and the words in a calendar are written so too.
 - Check: `fonts/handwriting/__tests__/child.test.ts`.
 - Missing: big drawn letters (block letters by hand), which are on another branch; photos.
+
+**TXT-23 · Big letters as children make them: drawn round and coloured in** — *In progress* (the owner sees pictures before it goes in) · user
+
+- Capitals whose strokes are narrow boxes, drawn round first and then coloured in with the same pen. The line is pressed harder than the filling and gone over twice in places; it runs past a corner or does not quite reach it. The filling goes back and forth along one slant, paper showing, over the line here and short of it there, now and then a patch the other way on top. The letters stand on a shallow arc, no two alike, get larger or smaller along the line, and are squeezed where it runs out; a word is never broken, the whole text is drawn smaller instead. Hearts and stars are made the same way.
+- By skill: Daycare wobbles, leaves the line and misses the corners; Master is even and filled to the edge; the flawless hand misses nothing.
+- Picked as the third way to make a text, beside "Cut-out letters" and "Write a message": "Draw big letters", at every level, no setting of its own (the ways stand in one list, `TEXT_WAYS` in `ui/panels/WrittenProps.tsx`). It begins with crayon at 30 mm; every pen of writing can be taken. With several colours most letters have the first and some another (a neat hand takes turns); picking a colour makes all of them one.
+- Small letters are drawn as capitals; every character writing has, accents and signs too.
+- Saved writing is as it was: the mark `written.block` is only on letters made this way. Like all writing the card keeps the words, the seed and the marks; the strokes are worked out from them, the same every time.
+- Source: owner, of a real card (HAPPY MOTHER'S DAY in red crayon): "That font is typical of children".
+- Check: `fonts/handwriting/__tests__/blocks.test.ts`, `ui/panels/__tests__/textWays.test.tsx`; harness scene writing-big.
+- Evidence: `app/src/fonts/handwriting/blocks.ts`. Seen in Standard and 3D paper without a graphics card. Missing: photos not looked at; the making-of film shows one pen for letters of several colours; the same for shapes (a sun, a flower) is not asked for yet.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
@@ -12459,6 +12470,11 @@ Said on the review page about our 16 cards of the two blind tests.
 - Check: from the photo on without a mouse: select a thing, take a part away, keep it, select another, cut both out.
 - Evidence: 1 Jan, `tests/ui/matkeys.mjs` at 1280 x 720 and 1024 x 700 (pretend AI, headless Chromium), `ui/ai/mat/keyMark.test.ts`. Left out: drawing with the lasso and dragging a box. Not tried: a real screen reader.
 
+**UI-136 · The box round a piece is away while a knob in its properties is pulled** — *Met* (owner, 2 Jan: "Yes, hide it while I pull") · user
+
+- The box, its handles and the thin line along the edge of the piece go at the second step of a pull and come back when the hand lets go: nothing lies over the edge that changes. A click on the strip and the keys hide nothing.
+- Evidence: `ui/kit/pulled.ts`, `ui/viewport/Overlay.tsx`; `viewport/__tests__/carried.test.tsx`.
+
 **NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
 
 - Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.
@@ -12995,6 +13011,18 @@ Said on the review page about our 16 cards of the two blind tests.
 - At a quarter of the speed (a laptop on its battery), since then, by turns against cloud/smooth-list, 150 pieces, the middle of three runs: `node tests/perf/onepiece.mjs --build --slow 4`. How late the field is behind the hand while ten keys come in a second: 1081 to 78 ms; longest stop 1078 to 534; longest without a new picture of the letters 1121 to 520. The knob of a slider behind the hand 75 to 112, now 66 to 71, at most 110 to 175, now 108 to 140; letter height: longest stop 197 to 109. The handle that turns 46 and 47. At full speed typing 50 to 31, letter height 33 to 26, the others as they were.
 - How: the field and the knob show themselves what the hand did (`app/src/ui/kit/ownValue.ts`), the card has it at once, and the rest of the properties comes after the picture, or once the hand rests where it takes long (`app/src/ui/panels/panelPick.ts`; any other control in them brings them up to date first). The key of a piece is remembered (`keyOf` in `app/src/build/builder.ts`). Check that nothing of it is seen on the card: `node tests/ui/panelfollows.mjs --against <the program as it was>`: every slider of a lettering piece, a photo and a shape and three ways of typing, at a quarter of the speed, both cards the same field by field. Tests `panelPick.test.ts`, `keyOf.test.ts`.
 - Weak: a letter put in the middle of a word whose colours go round gives those behind it another colour: they are cut for the first look too, and with more than six new letters at once it is the coarse look at all of them, as before.
+
+**NFR-209 · A picture of the page costs what has changed on it, not what stands there** — *Partly met* (typing and sliders still have the whole page put together for every picture with a new outline or a caret that moved; not looked at on a graphics card, not timed on a laptop) · deduced
+
+- While a hand types, pulls a slider or drags a piece the browser makes a picture of the whole page for every step. What of it does not change costs next to nothing; the interface looks the same.
+- Source: Owner, 27 Dec: "It needs to be smooth and quick to work on the card".
+- What it was made of, 150 pieces, a quarter of the speed (`node tests/perf/pagepicture.mjs --build --slow 4`): 9 to 11 ms the painted parts of the page put together anew (`PaintArtifactCompositor::Update` in a trace), and that goes by how many parts the page has: two thirds are the properties and the list, in hundreds of small shares (every clip, tilt, shadow and icon is one). 7 ms what is under the pointer, asked again after every key. 4 ms paint, 4 ms style and layout. And one to two and a half pictures more for each step with nothing new on them at all.
+- What makes the browser put the whole page together (Chrome 159, found by trying on an empty page too): a caret that moves, every `transform` or `left` that changes on something with `will-change`, every `transform` attribute in an SVG, and bounds of a group that change. What does not: what an animation moves (also one that stands still and is set to a time), rolling, a canvas that is drawn on, a path that changes inside bounds that stay.
+- How: nothing that only waits asks for a screen frame (`app/src/desk/ui/lookLater.ts`, `app/src/fx/overlay/arrivals.ts`). The properties far from sight are left out while the hand is at work and come back one by one (`app/src/ui/panels/outOfSight.ts`; `node tests/ui/outofsight.mjs`: nothing that is seen moves by it, 104 places). The outline of a piece that is moved goes along on its sheet, and so do the signs beside it, held by two animations that stand still; once they lie still they are drawn where they are (`app/src/ui/viewport/Spot.tsx`, `Carried` in `Overlay.tsx`).
+- Measured by turns with cloud/quick-hand, the middle of three rounds, ms for all pictures that one step brings: at a quarter of the speed a key 55 to 44, a step of a slider 63 to 51, of a drag 41 to 29 (4 ms of every picture there are a container's without a graphics card: it copies the canvases each time, which a card does not); at full speed 34 to 17, 17 to 14, 10 to 7. Put together anew: 11 to 5 ms in typing, 9 to 5 with a slider, 7 to 2 in a drag (for one picture in four only). What is under the pointer: 7 to 4 ms a key. The same program twice differs by up to a tenth, in a drag by a fifth.
+- The look: `node tests/ui/samepicture.mjs --against <the program as it was>`, 25 states, at 100 and 150 % (125 % too, before the last mending): all of them the same but for 1 to 3 of 255 along the outline (it lies on a layer of its own now), a few px of the little crosses where a piece snaps, and the words of a group's tag, which at 125 and 150 % were painted between two px and blurred, and are sharp now.
+- Left for the owner, because it would be seen: the handles hidden while a slider is pulled, as they are in a drag (they are 44 parts that get new places at each step: most of what such a picture still costs); their shadows falling straight down in one group instead of turning with each chip.
+- Tests `idlePictures.test.tsx`, `carryShadow.test.ts`, `outOfSight.test.ts`, `panelStays.test.tsx`, `carried.test.tsx`; in the browser `tests/ui/dragtogether.mjs`.
 
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
