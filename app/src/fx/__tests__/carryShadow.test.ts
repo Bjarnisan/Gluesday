@@ -61,3 +61,36 @@ describe('the carried shadow follows the view', () => {
     }
   });
 });
+
+describe('a piece that is held', () => {
+  it('asks for frames while it is lifted and put down, and for none in between; the engine\'s own pictures draw it', async () => {
+    const { Arrivals } = await import('../overlay/arrivals');
+    const ctx = (): CanvasRenderingContext2D => new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true }) as CanvasRenderingContext2D;
+    const restore = [globalThis.document, (globalThis as { Path2D?: unknown }).Path2D];
+    Object.assign(globalThis, { document: { createElement: () => ({ width: 1, height: 1, getContext: ctx }) }, Path2D: class { rect() {} addPath() {} moveTo() {} lineTo() {} closePath() {} } });
+    try {
+      const p = createProject(), l = createShapeLayer(p, 'rect'), shown: Project = { ...p, layers: [l] }, waits: (() => void)[] = [];
+      let now = 0, drawn = 0, engineDrew = (): void => {};
+      const host = {
+        source: () => ({ width: 800, height: 600 }), view: () => ({ zoom: 1, panX: 0, panY: 0, dpr: 1 }), shown: () => (drawn++, shown), now: () => now, raf: (f: () => void) => waits.push(f),
+        onFrame: (f: () => void) => ((engineDrew = f), () => {}), pieces: () => [{ rings: [[[0, 0], [20, 0], [20, 10]]] }],
+      };
+      const a = new Arrivals({ width: 1, height: 1, style: {}, getContext: ctx } as unknown as HTMLCanvasElement, host as never);
+      /** So many frames of the screen; how many were asked for. */
+      const frames = (n: number): number => { let asked = 0; for (let i = 0; i < n; i++) { now += 16; const f = waits.splice(0); asked += f.length; f.forEach((g) => g()); } return asked; };
+      a.grab(shown, [l.id], true);
+      expect(frames(30)).toBeLessThan(18); // (up in 220 ms)
+      expect(frames(100)).toBe(0);
+      drawn = 0;
+      engineDrew();
+      expect(drawn).toBe(1);
+      a.release();
+      const down = frames(30);
+      expect(down).toBeGreaterThan(10);
+      expect(down).toBeLessThan(18);
+      expect(frames(50)).toBe(0);
+    } finally {
+      Object.assign(globalThis, { document: restore[0], Path2D: restore[1] });
+    }
+  });
+});

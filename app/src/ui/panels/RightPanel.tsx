@@ -18,6 +18,7 @@ import { warmPanel } from './panelPick';
 import { noteSlotRef, toolSlotRef } from './panelSlots';
 import { later, type Later } from '../../util/later';
 import './panels.css';
+import { outOfSight } from './outOfSight';
 
 // (the panes that are closed at every start)
 const StylePanel = later(() => import('./StylePanel').then((m) => m.StylePanel));
@@ -114,6 +115,9 @@ function Splitter(props: { listH: number | null; onChange: (h: number | null) =>
 const WARM_AT_LAST_MS = 30_000;
 /** So long they wait for what is still missing once the pieces are drawn: 1 s at most starts, half a minute at the first of a new version, and that is good quiet time to make them in. */
 const WARM_AFTER_PIECES_MS = 3000;
+
+/** (one and the same function at every drawing, or React would begin anew each time) */
+const watchSight = (panel: HTMLDivElement | null): (() => void) | undefined => (panel ? outOfSight(panel) : undefined);
 
 export function RightPanel() {
   const theme = useUiTheme();
@@ -231,7 +235,7 @@ export function RightPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <div className="rightpanel rp">
+    <div className="rightpanel rp" ref={watchSight}>
       {/* a board lying on the work surface (the work surface is a different level, UI-94) */}
       <PaperSheet seed="rightpanel-board" className="bar-sheet bar-sheet-r" color="var(--ui-board)" edges={['straight', 'straight', 'straight', boardEdgeKind(theme)]} amp={theme.edges.amp} />
       <div className="rp-tabs">

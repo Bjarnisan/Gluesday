@@ -2,6 +2,7 @@
  * Kind-specific properties: lettering, paper shapes, tape, glue-brush layers, photo cut-outs.
  * OWNER: panels/viewport agent.
  */
+import { allInSight } from './outOfSight';
 import { stripSheet } from '../../papermill/actions';
 import { openSnowflake } from '../../snowflake/ops';
 import { useEffect, useRef, useState } from 'react';
@@ -195,6 +196,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
     const t = setTimeout(() => {
       const ta = box.current?.querySelector('textarea');
       if (ta) {
+        allInSight();
         ta.focus();
         ta.select();
         ta.scrollIntoView({ block: 'nearest' });

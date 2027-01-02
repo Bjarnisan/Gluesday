@@ -7,7 +7,7 @@ import { glueZigzag, liftShadow, liftView, lineUpTo } from '../../motion/handMot
 import type { ID, Layer, Project } from '../../model/types';
 import { resolveLook } from '../../model/look';
 import { effectiveDefault } from '../../state/pieceDefaults';
-import { arrivePose, arriveStarts, dropPose, stickPose, type How, carryLift, GLUE_MS, IN_AIR, mannerOf, SETTLE_MS, settlePose, type Manner } from '../arriveMotion';
+import { arrivePose, arriveStarts, dropPose, stickPose, type How, carryLift, CARRY_UP_MS, GLUE_MS, IN_AIR, mannerOf, SETTLE_MS, settlePose, type Manner } from '../arriveMotion';
 import { ringBounds } from '../rip';
 import { clamp01, smooth, type Pt } from '../types';
 import { newCanvas, patchOf, ringsPath, spriteOf, takeShot, type Canvas, type Sprite, type View } from './sprites';
@@ -160,7 +160,9 @@ export class Arrivals {
   }
   release(): void {
     const c = this.carried;
-    if (c && !c.down) c.down = { at: this.host.now(), lift: carryLift(this.host.now() - c.t0, c.stuck) };
+    if (!c || c.down) return;
+    c.down = { at: this.host.now(), lift: carryLift(this.host.now() - c.t0, c.stuck) };
+    this.start();
   }
 
   /** Whatever is moving is where it belongs already: just stop drawing it. */
@@ -182,8 +184,17 @@ export class Arrivals {
   }
   private frame(): void {
     this.raf = 0;
+    const on = this.moves(); // (asked before: the last one drawn is after the end)
     this.draw();
-    if (this.arrival || this.carried) this.raf = this.host.raf(() => this.frame());
+    if (on && (this.arrival || this.carried)) this.raf = this.host.raf(() => this.frame());
+  }
+  /**
+   * Does anything move by itself? A piece that is up and carried without a hand goes only where the card's own picture takes it, and is drawn with
+   * that (onFrame). Asked for all the same, a picture of the whole page was made sixty times a second for as long as the piece was held.
+   */
+  private moves(): boolean {
+    const c = this.carried;
+    return !!this.arrival || (!!c && (!!c.down || !!c.hand || this.host.now() - c.t0 <= CARRY_UP_MS));
   }
 
   /** `engineDrew`: the engine's canvas has just been drawn, so a piece that is built is on it. */

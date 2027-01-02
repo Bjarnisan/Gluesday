@@ -4,6 +4,7 @@
  * the group when it is folded, brings it to the top and moves the keyboard focus to its heading. It holds no setting, so it is
  * the same at Simple and at All settings.
  */
+import { allInSight } from './outOfSight';
 import type { Layer } from '../../model/types';
 
 export interface JumpTarget {
@@ -35,6 +36,7 @@ export function jumpToSection(from: Element, cls: string): void {
     const strip = pane.querySelector<HTMLElement>('.pp-jump');
     const sticky = strip && getComputedStyle(strip).position === 'sticky' ? strip.offsetHeight : 0;
     pane.scrollTop += section.getBoundingClientRect().top - pane.getBoundingClientRect().top - sticky - 12;
+    allInSight();
     section.querySelector<HTMLElement>('.pp-sec-toggle, button, input')?.focus({ preventScroll: true });
   });
 }

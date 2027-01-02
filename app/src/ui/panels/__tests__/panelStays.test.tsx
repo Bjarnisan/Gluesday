@@ -9,6 +9,8 @@ import type { ID, Layer, Project } from '../../../model/types';
 vi.mock('../../ai/sources', () => ({ useThumb: () => null }));
 vi.mock('../../ai/actions', () => ({ openCuttingMat: () => {} }));
 vi.mock('../../../glitter/spots/make', () => ({ glitterBrightSpots: async () => {} }));
+const sight = vi.hoisted(() => ({ all: 0 }));
+vi.mock('../outOfSight', () => ({ allInSight: () => void sight.all++ }));
 
 import { useStore } from '../../../state/store';
 import { catchUpPanel } from '../panelPick';
@@ -62,6 +64,21 @@ beforeEach(() => page.act(() => {
 afterEach(() => editRuns.reset());
 
 describe('the panel after another pick', () => {
+  // (a sheet that is left out while a hand types is as tall as it was with the piece before: come back later it pushed the others about)
+  it('has everything in sight again at once, and not at every change of the piece', async () => {
+    await pick(PIECES.words);
+    for (const id of [PIECES.words2, PIECES.image, PIECES.image2]) {
+      sight.all = 0;
+      await pick(id);
+      expect(sight.all, id).toBe(1);
+    }
+    await page.act(() => {
+      st().updateLayer(PIECES.image2, (l) => void (l.transform.scale *= 1.1));
+      catchUpPanel();
+    });
+    expect(sight.all).toBe(1);
+  });
+
   for (const level of ['all', 'simple'] as const)
     it(`is the panel made anew for that piece, whatever was there before (${level})`, async () => {
       // (at Simple one of each: the same parts, less of them shown)
