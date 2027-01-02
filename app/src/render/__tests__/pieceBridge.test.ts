@@ -129,11 +129,12 @@ describe('the bridge', () => {
     await b.ask(smallPieces(8)[0]);
     await b.ask(smallPieces(8)[1]);
     await b.ask(smallPieces(8)[2]);
-    await b.ask(smallPieces(8)[3]); // (the four that a blank sheet can be drawn by)
+    await b.ask(smallPieces(8)[3]);
+    await b.ask(smallPieces(8)[4]); // (the five that a blank sheet can be drawn by)
     card(b);
     expect(b.settle()).toBeInstanceOf(Promise);
-    expect(t.asked).toEqual(['render-piece-blank', 'render-piece-card', 'render-piece-wrinkled', 'render-piece-card-8', 'render-piece']);
-    expect(say).toHaveBeenCalledTimes(4);
+    expect(t.asked).toEqual(['render-piece-blank', 'render-piece-card', 'render-piece-wrinkled', 'render-piece-card-8', 'render-piece-wrinkled-8', 'render-piece']);
+    expect(say).toHaveBeenCalledTimes(5);
     say.mockRestore();
   });
 

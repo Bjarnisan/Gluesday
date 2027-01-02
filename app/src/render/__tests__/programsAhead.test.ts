@@ -226,6 +226,30 @@ describe('programs made ahead', () => {
     expect(log).toContain('second 2: given up');
   });
 
+  it('at a start that makes them for the first time, what a card waits for does not stand behind what was waited for before, nor beside the one that takes long', async () => {
+    const { kit, log, second } = await started();
+    kit.atATime = 4;
+    void kit.programAsync('whole', 'v', 'whole', 'alone');
+    void kit.programAsync('table', 'v', 'table', true);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(log.filter((l) => /link/.test(l))).toEqual(['second 1: link whole', 'second 2: link table']);
+    void kit.programAsync('scissors', 'v', 'scissors');
+    await vi.advanceTimersByTimeAsync(100);
+    void kit.programAsync('knife', 'v', 'knife');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(log.filter((l) => /link/.test(l)).slice(2)).toEqual(['second 3: link scissors', 'second 4: link knife']);
+    // (three at most: then it is the turn of the last one)
+    void kit.programAsync('tape', 'v', 'tape');
+    await vi.advanceTimersByTimeAsync(100);
+    void kit.programAsync('glue', 'v', 'glue');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(second).toHaveLength(5);
+    // (somebody waits for the long one now: it is asked about as such)
+    void kit.programAsync('whole', 'v', 'whole');
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(log).toContain('own: link whole');
+  });
   it('wanted while it stands behind another that nobody waits for: that one is not put off either', async () => {
     const { kit, second } = await started();
     let hand: Hand = 0;
@@ -310,6 +334,8 @@ describe('programs made ahead', () => {
     gl.getSyncParameter = (m) => (Date.now() - at.get(m)! >= 6 ? 7 : 8);
     gl.getProgramParameter = (p, what) => getProgramParameter(p, what) && (what !== 1 || own.asked.at(-1) !== 'long');
     const kit = new GLKit(own.gl), first = kit.programAsync('start', 'v', 'start');
+    // (at a start that makes its programs for the first time)
+    kit.atATime = 4;
     void kit.programAsync('long', 'v', 'long');
     own.ready();
     await vi.advanceTimersByTimeAsync(100);
@@ -322,6 +348,25 @@ describe('programs made ahead', () => {
     await vi.advanceTimersByTimeAsync(800);
     expect(at.size).toBeGreaterThan(100);
     expect(there).toBe(true);
+  });
+  it('at a later start no second canvas is opened while the card is being drawn, wanted or not: the page waited for it at the first drag', async () => {
+    for (const anew of [true, false]) {
+      const log: string[] = [], second: ReturnType<typeof fakeGl>[] = [], own = fakeGl(log, 'own'), at = new Map<object, number>();
+      vi.stubGlobal('document', { createElement: () => ({ getContext: () => (second.push(fakeGl(log, 'second')), second.at(-1)!.gl) }) });
+      const gl = own.gl as unknown as { fenceSync: () => object; getSyncParameter: (x: object) => number; getProgramParameter: (p: object, what: number) => boolean }, { getProgramParameter } = gl;
+      gl.fenceSync = () => { const m = {}; at.set(m, Date.now()); return m; };
+      gl.getSyncParameter = (m) => (Date.now() - at.get(m)! >= 6 ? 7 : 8);
+      gl.getProgramParameter = (q, what) => getProgramParameter(q, what) && (what !== 1 || own.asked.at(-1) !== 'long');
+      const kit = new GLKit(own.gl), first = kit.programAsync('start', 'v', 'start');
+      if (anew) kit.atATime = 4;
+      void kit.programAsync('long', 'v', 'long');
+      own.ready();
+      await vi.advanceTimersByTimeAsync(100);
+      await first;
+      void kit.programAsync('held', 'v', 'held');
+      await vi.advanceTimersByTimeAsync(300);
+      expect(second.length, String(anew)).toBe(anew ? 1 : 0);
+    }
   });
 
   it('a large program is made ready before the second canvas asks more about it, a small one that is waited for is not held up', async () => {

@@ -1102,6 +1102,13 @@ export class Engine {
     if (p.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue' && l.laid?.over)) this.gluePass?.prepareOver?.('hot-glue');
   }
 
+  /** "Restore it?" is being asked: the programs of that card are begun, where this start makes them for the first time. `card` is only looked up then. */
+  expectCard(card: () => Project): void {
+    if (!this.renderer?.makesPrograms?.()) return;
+    const p = card();
+    this.renderer.expect?.(this.renderOn ? p : workingView(p), extraLayers(p));
+  }
+
   /** The standard renderer's glue pass (compileAhead asks it). */
   private gluePass: ReturnType<typeof createGluePass> | null = null;
   /** Layers whose pieces have been on screen, and whether some still wait for their turn (bringIn). */

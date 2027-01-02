@@ -40,6 +40,8 @@ export interface Pace {
  * other. So once the card's picture is out all are handed on together, and the second canvas makes BESIDE_AT_A_TIME at once (programsAhead.ts): what a card
  * that is opened meanwhile needs then does not stand behind all of them. */
 export const BESIDE: Pace = { quietMs: 250, restMs: 0, atATime: Infinity }, BESIDE_AT_A_TIME = 4;
+/** At such a start the piece cut with scissors waits so long for word of the card that comes (the saved one is found after 0.1 to 0.2 s): one without such a piece has its own first, ms. */
+export const CARD_KNOWN_MS = 300;
 
 export class ProgramSteps {
   private waiting: Step[] = [];

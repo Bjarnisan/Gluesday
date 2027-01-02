@@ -99,12 +99,13 @@ import { foreseeMarks } from './peelBake';
 import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
-import { BESIDE, BESIDE_AT_A_TIME, ProgramSteps } from './programSteps';
+import { RARE_PROGRAMS, rareFor } from './rarePrograms';
+import { BESIDE, BESIDE_AT_A_TIME, CARD_KNOWN_MS, ProgramSteps } from './programSteps';
 import { madeBefore, noteMade, stampOf } from './madeBefore';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
-import { bareCard, BLANK_SHEET, CARD_SHEET, CUT_PIECE, KNIFE_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
+import { bareCard, BLANK_SHEET, CUT_PIECE, KNIFE_PIECE, ownSheet, piecesNeed, sheetNeeds } from './standIns';
 import { withFire } from '../holes/drawn';
 import { afterFire, keepBeyond, knowsBeyond, pastTheEdge, wholeCard } from './burntShape';
 import { askFire } from '../burn/ask';
@@ -487,6 +488,11 @@ export class Renderer {
   /** The same for those that only some cards need, asked for by such a card (ownStandIn). */
   private ownWaits = new Map<SmallPiece, Promise<void> | null>();
   private askOwn: ((s: SmallPiece) => Promise<void>) | null = null;
+  /** At a start that makes its programs for the first time: those that only some cards need, until they are there (rarePrograms.ts). */
+  private readonly rareWaits = new Map<string, Promise<void>>();
+  /** At such a start too: the piece cut with scissors is begun now, or when the card's picture is out (null: it is begun, or waits there). */
+  private cutNow: (() => void) | null = null;
+  private cutLater: (() => void) | null = null;
   /** Drawing in software, what the first picture does not need is made one after another (programSteps.ts). Null: all is handed over at once. */
   private steps: ProgramSteps | null = null;
   /** Draws on screen in place of the whole piece program until that is there (pieceProgram). */
@@ -596,7 +602,7 @@ export class Renderer {
     const t0 = performance.now();
     const kit = this.kit;
     const times: Record<string, number> = (this.warmTimes = {});
-    const ask = (list: typeof RENDER_PROGRAMS, ahead = false): Promise<void>[] => list.map(([n, vs, fs]) =>
+    const ask = (list: readonly Source[], ahead: boolean | 'alone' = false): Promise<void>[] => list.map(([n, vs, fs]) =>
       kit.programAsync(n, vs, fs, ahead).then(
         () => {
           times[n] = Math.round(performance.now() - t0);
@@ -668,13 +674,22 @@ export class Renderer {
         this.invalidate();
       });
     if (small) {
-      this.cutWait = standIn(CUT_PIECE).then(() => void (this.cutWait = null));
+      // (a driver makes about three large programs at a time: with this one before them, the knife of a card that has nothing cut with scissors came 2 s later)
+      const cut = anew ? new Promise<void>((done) => {
+        const soon = setTimeout(() => this.cutNow?.(), CARD_KNOWN_MS);
+        this.cutNow = () => ((this.cutNow = this.cutLater = null), clearTimeout(soon), void standIn(CUT_PIECE).then(done));
+        this.cutLater = () => ((this.cutLater = null), clearTimeout(soon), void steps!.later(CUT_PIECE.name, async () => this.cutNow?.()));
+      }) : standIn(CUT_PIECE);
+      this.cutWait = cut.then(() => void (this.cutWait = null));
       this.askOwn = standIn;
     }
-    // (the whole piece program never waits for its turn: the first drag needs it, for the pictures of what lies above the piece in hand)
+    // (before them: small, and where one is missing the page stands still at the draw that needs it, behind all of these)
+    if (anew) for (const p of RARE_PROGRAMS) this.rareWaits.set(p[0], steps!.later(p[0], (ahead) => Promise.all(ask([p], ahead && 'alone')), () => void kit.programAsync(...p).catch(() => {})).then(() => void this.rareWaits.delete(p[0])));
+    // (the whole piece program does not wait for its turn: the first drag needs it, for the pictures of what lies above the piece in hand. But where it is made for the first
+    // time it takes 11 s, and the first picture of a card that does without it stood behind it: there it comes first of all that waits for that picture)
     const [whole, table] = rest.map((p) => {
-      const make = (ahead = false): Promise<unknown> => Promise.all(ask([p], ahead)).then(() => primed([p])).catch(() => {});
-      return p[0] === 'render-piece' ? make() : inTurn(p, make);
+      const big = p[0] === 'render-piece', make = (ahead = false): Promise<unknown> => Promise.all(ask([p], ahead && big ? 'alone' : ahead)).then(() => primed([p])).catch(() => {});
+      return big && !anew ? make() : inTurn(p, make);
     });
     this.wholeWait = whole.then(() => {
       this.wholeWait = null;
@@ -706,9 +721,13 @@ export class Renderer {
   stillFor(project: Project, beside: readonly Layer[] = [], S = 0): Promise<unknown>[] {
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return [];
     const need = this.askStandIns(project, beside), sheet = this.sheetFor(project, beside, S);
+    if (need === 'whole' || sheetNeeds(project) === null) this.steps?.want((n) => n === 'render-piece');
     const pieces = need === 'whole' ? [this.wholeOr(undefined)] : [...need].map((tool) => this.wholeOr(tool === 'knife' ? this.ownWaits.get(KNIFE_PIECE) : this.cutWait));
+    const rare = this.rareWaits.size ? rareFor(project, beside) : [];
+    if (rare.length) this.steps?.want((n) => rare.includes(n));
     return [
       ...(sheet ? [sheet] : []),
+      ...rare.flatMap((n) => this.rareWaits.get(n) ?? []),
       ...pieces.filter((w) => w !== null),
       ...(this.glue.stillFor?.(project, beside) ?? []),
       ...(project.layers.some((l) => l.kind === 'glitter') && !this.glitterThere ? [this.primeGlitter()] : []),
@@ -720,6 +739,14 @@ export class Renderer {
     if (!this.steps?.left) return;
     this.steps.hold();
     this.stillFor(project, beside);
+  }
+  /** Does this start make its programs for the first time? Then it is worth a while to say early which card may come (expect). */
+  makesPrograms(): boolean {
+    return !!this.kit.atATime && !!this.steps?.left;
+  }
+  /** A card that is asked about ("Restore it?"): what it is drawn with is made while the question stands. */
+  expect(project: Project, beside: readonly Layer[] = []): void {
+    if (this.makesPrograms()) this.wantFor(project, beside);
   }
   /** The tape or the glue was taken in hand: its programs are begun now. */
   wantTool(tool: 'tape' | 'glue'): void {
@@ -746,18 +773,20 @@ export class Renderer {
   /** The table under this card, or what the card's own sheet is drawn with, if it is not there yet: then no picture can be made at all. */
   sheetFor(project: Project, beside: readonly Layer[] = [], S = 0): Promise<unknown> | null {
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return null;
+    const table = this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn));
+    // (begun at once, not when those of every card are there)
+    if (table) this.steps?.want((n) => n === 'render-table');
     // (what every card needs; one with nothing on it far less)
     if (!this.firstDone) {
       const bare = this.bareWarm && bareCard(project, beside, S);
       if (!bare) return this.firstWarm;
       if (!this.bareDone) return this.bareWarm;
     }
-    if (this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn))) {
-      this.steps?.want((n) => n === 'render-table');
-      return this.tableWait;
-    }
+    if (table) return this.tableWait;
     const need = sheetNeeds(project);
-    return this.wholeOr(need === 'blank' ? this.sheetWait : need === 'flat' ? this.ownWaits.get(CARD_SHEET) : need === 'wrinkled' ? this.ownWaits.get(WRINKLED_SHEET) : undefined);
+    const own = ownSheet(project);
+    if (own && !this.ownWaits.has(own)) this.steps?.want((n) => n === 'render-piece');
+    return this.wholeOr(need === 'blank' ? this.sheetWait : own ? this.ownWaits.get(own) : undefined);
   }
   /** A stand-in that is made only for a card that needs it: every other start would be the slower for it. */
   private ownStandIn(s: SmallPiece): void {
@@ -769,9 +798,12 @@ export class Renderer {
   /** This card is on its way to the screen: those that only it needs are begun. None where a piece on it waits for the whole program anyway. */
   private askStandIns(project: Project, beside: readonly Layer[]): ReturnType<typeof piecesNeed> {
     const need = piecesNeed(project, beside);
+    // (there is a card, and now it is known whether it needs scissors; one that is still empty says nothing)
+    if (need !== 'whole') need.has('scissors') ? this.cutNow?.() : project.layers.length && this.cutLater?.();
     if (need !== 'whole') {
-      const sheet = sheetNeeds(project);
-      if (sheet === 'wrinkled' || sheet === 'flat') this.ownStandIn(sheet === 'flat' ? CARD_SHEET : WRINKLED_SHEET);
+      const sheet = ownSheet(project);
+      // (one whose edge is seen has the whole program from the disk at a later start, and that is made there as it always was)
+      if (sheet && (layoutOf(project).surround === 'none' || this.kit.atATime)) this.ownStandIn(sheet);
       if (need.has('knife')) this.ownStandIn(KNIFE_PIECE);
     }
     return need;

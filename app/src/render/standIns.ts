@@ -9,6 +9,7 @@ import { getStyle } from '../model/styles';
 import type { Layer, Project } from '../model/types';
 import { layoutOf } from './capture/caps';
 import { smallPieces, type SmallPiece } from './shaders/pieceSmall';
+import { cardEdgeTool } from '../cut/cardOutline';
 import { TOOL_ID } from './util';
 
 const of = (kind: string): SmallPiece => smallPieces(TOOL_ID.scissors).find((s) => s.name.startsWith(`render-piece-${kind}`))!;
@@ -19,13 +20,31 @@ export const CARD_SHEET = of('card');
 /** The card's own sheet, wrinkled or not, with nothing around it: only asked for by a card that has such a sheet (Kindergarten, Matisse, Victorian). */
 export const WRINKLED_SHEET = of('wrinkled');
 
+/** The same where something is round the card, a table, a lid or the mat with tape out over it, so that its edge is seen: one for each way the edge is made. Only asked for by such a card. */
+const edged = new Map<string, SmallPiece>();
+export function edgedSheet(edge: keyof typeof TOOL_ID, wrinkled = false): SmallPiece {
+  const name = `render-piece-${wrinkled ? 'wrinkled' : 'card'}-${TOOL_ID[edge]}`;
+  if (!edged.has(name)) edged.set(name, smallPieces(TOOL_ID[edge]).find((s) => s.name === name)!);
+  return edged.get(name)!;
+}
+
 /** The stand-in that the card's sheet can be drawn with, null: only the whole program will do. */
-export function sheetNeeds(p: Project): 'blank' | 'flat' | 'wrinkled' | null {
+export function sheetNeeds(p: Project): 'blank' | 'flat' | 'wrinkled' | 'edged' | 'edged wrinkled' | null {
   const paper = cardPaperOf(p);
-  if (layoutOf(p).surround !== 'none' || paper.clearFilm || paper.type === 'foil' || getPaperSurface(paper.type).crinkle) return null;
+  if (paper.clearFilm || paper.type === 'foil' || getPaperSurface(paper.type).crinkle) return null;
+  // (a shape, and what fire or a crumpling hand did to the edge: by the whole one)
+  if (layoutOf(p).surround !== 'none') return cardEdgeTool(p) === 'burned' || p.background.shape || p.burn || p.crease ? null : paper.wrinkle > 0 ? 'edged wrinkled' : 'edged';
   if (paper.wrinkle > 0) return 'wrinkled';
   // (what else BLANK takes for granted goes with plain card: standIns.test.ts)
   return paper.type === 'cardstock' && !paper.sheetId && !(paper.aging > 0) && !p.background.imageAssetId && p.background.edge === 'clean' && !p.background.shape ? 'blank' : 'flat';
+}
+
+/** The stand-in for this card's sheet, if it is one that only some cards ask for (null: the one that every start makes, or none). */
+export function ownSheet(p: Project): SmallPiece | null {
+  const need = sheetNeeds(p);
+  if (need === 'flat') return CARD_SHEET;
+  if (need === 'wrinkled') return WRINKLED_SHEET;
+  return need === 'edged' || need === 'edged wrinkled' ? edgedSheet(cardEdgeTool(p), need === 'edged wrinkled') : null;
 }
 
 /**
@@ -34,7 +53,7 @@ export function sheetNeeds(p: Project): 'blank' | 'flat' | 'wrinkled' | null {
  * card is put on the screen another way).
  */
 export function bareCard(p: Project, beside: readonly Layer[] = [], S = 0): boolean {
-  return !p.layers.length && !beside.length && !(S > 1) && sheetNeeds(p) !== null && !p.background.imageAssetId && !p.background.shape && p.background.edge !== 'torn' &&
+  return !p.layers.length && !beside.length && !(S > 1) && layoutOf(p).surround === 'none' && sheetNeeds(p) !== null && !p.background.imageAssetId && !p.background.shape && p.background.edge !== 'torn' &&
     !p.peels?.length && !p.burn && !p.spill && !p.pinches && !p.crease;
 }
 

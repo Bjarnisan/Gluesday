@@ -863,6 +863,7 @@ export function workAheadOnOffered(): void {
   if (!rec) return;
   workAhead({
     key: `record ${rec.project.id} ${rec.savedAt}`,
+    card: () => normalizeProject(structuredClone(rec.project)),
     async read(signal) {
       const project = normalizeProject(structuredClone(rec.project));
       const pictures: [AssetMeta, Blob][] = [];

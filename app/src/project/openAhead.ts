@@ -32,6 +32,8 @@ export interface AheadCard {
   /** This card as it is now: another one once it has been worked on. */
   key: string;
   read(signal: AbortSignal): Promise<{ project: Project; pictures: [AssetMeta, Blob][] } | null>;
+  /** The card alone, where it is at hand without reading. */
+  card?(): Project;
 }
 
 interface Work {
@@ -131,6 +133,8 @@ async function run(w: Work, card: AheadCard): Promise<boolean> {
     return false;
   }
   const { engine, layersToBuild } = await import('../engine/Engine');
+  // (its drawing programs, in a browser that makes them for the first time: seconds, and they are made beside the page. So at once, and not when the empty card is seen)
+  if (card.card && !stop()) engine.expectCard(card.card);
   if (!(await seen(engine, signal)) || stop()) return false;
   // (without workers the pieces are cut on the page's own thread: the question would not answer)
   const pool = getPiecePool();
@@ -142,6 +146,7 @@ async function run(w: Work, card: AheadCard): Promise<boolean> {
   const got = await card.read(signal);
   if (!got || stop()) return false;
   const { project } = got;
+  if (!card.card) engine.expectCard(() => project);
   const pictures = new Map(got.pictures.map((p) => [p[0].id, p]));
   const layers = layersToBuild(project).slice(0, MAX_AHEAD_LAYERS);
   aheadState.layers = layers.length;

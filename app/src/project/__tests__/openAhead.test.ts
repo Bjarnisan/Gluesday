@@ -25,12 +25,15 @@ const m = vi.hoisted(() => ({
   marks: [] as (string | null)[],
   stopped: [] as string[],
   canMark: true,
+  /** The cards whose drawing programs were asked for, and whether the first picture was there by then. */
+  expected: [] as [Project, boolean][],
 }));
 vi.mock('../../build/worker/pool', async (orig) => ({ ...(await orig<object>()), getPiecePool: () => m.pool }));
 vi.mock('../../engine/Engine', () => ({
   layersToBuild: (p: Project) => p.layers,
   engine: {
     hasDrawn: () => m.drawn,
+    expectCard: (c: () => Project) => void m.expected.push([c(), m.drawn]),
     getStatus: () => ({ warming: false, building: m.building }),
     onFrame: (f: () => void) => {
       m.frames.add(f);
@@ -258,6 +261,24 @@ describe('when nothing is made ahead', () => {
     await until(() => read.mock.calls.length === 1);
   });
 
+  it('its drawing programs do not wait for the first picture: a card at hand tells them at once, one that is read first when it is read', async () => {
+    m.drawn = false;
+    const p = card(), q = card();
+    m.expected.length = 0;
+    workAhead(ask(p, { card: () => p }));
+    await vi.waitFor(() => expect(m.expected).toEqual([[p, false]]));
+    letGo();
+    m.drawn = true;
+    workAhead(ask(q));
+    await vi.waitFor(() => expect(m.expected).toHaveLength(2));
+    expect(m.expected[1]).toEqual([q, true]);
+    letGo();
+    m.stopped = ['x'];
+    workAhead(ask(p, { key: 'x', card: () => p }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(m.expected).toHaveLength(2);
+    m.stopped = [];
+  });
   it('a card that cannot be read, no workers, no place for the mark', async () => {
     await none(ask(card(), { read: async () => Promise.reject(new Error('damaged')) }));
     expect(m.marks.at(-1)).toBeNull();
