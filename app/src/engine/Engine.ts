@@ -2202,13 +2202,14 @@ export class Engine {
     if (this.handsFor !== key) {
       this.handsFor = key;
       if (this.handsSoon) clearTimeout(this.handsSoon);
+      // (as they are now: once the marks are known they are put among these very layers)
+      const now = [...layers];
       const go = (): void => {
         this.handsSoon = 0;
         if (this.interacting) return void (this.handsFor = ''); // (letting go draws again, and asks again)
         // (not while the pieces are still being cut)
         if (this.builder.getStatus().building) return void (this.handsSoon = setTimeout(go, 150));
         // (in steps: the hand goes on; what it begins meanwhile makes a newer plan, which drops this one)
-        const now = [...layers];
         void runInSteps(hands.inSteps(project, now, ppm), { key: 'hands', urgency: SOON }).done.then(() => this.requestRender());
       };
       this.handsSoon = setTimeout(go, 60);
