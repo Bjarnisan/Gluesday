@@ -21,6 +21,7 @@ import { MEASURED_GREY_BOARD } from '../model/measuredPaper';
 import * as N from '../model/newMarks';
 import { getPaperType } from '../model/papers';
 import { finishingOf } from '../raytrace/photo/finish';
+import { showsGrips } from '../raytrace/shape/grips';
 import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
@@ -297,8 +298,10 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   // (the marks of the kinds the factories make: craft things and glitter carry neither)
   if (l.kind !== 'craft' && l.kind !== 'glitter') {
     if (l.handV !== NEW_PIECE_MARKS.handV) {
+      // (from handV 3 on only the kinks of a hand that is not perfect are new: raytrace/shape/grips.ts)
+      const shows = l.handV !== 3 || (isPiece(l) && showsGrips(resolveLook(d as Project, l as Layer).cut));
       l.handV = NEW_PIECE_MARKS.handV;
-      if (isPiece(l) && !written(l)) note('cut');
+      if (shows && isPiece(l) && !written(l)) note('cut');
     }
   }
   if (isPiece(l) && l.drawV !== NEW_PIECE_MARKS.drawV) {

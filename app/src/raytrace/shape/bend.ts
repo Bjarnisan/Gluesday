@@ -33,6 +33,8 @@ export interface Bent {
   bond(u: number, v: number): number;
   /** From the outline to the middle of its broadest part, mm. */
   deep: number;
+  /** Pieces that hands have kinked (grips.ts): 0..1, how much sharper its one bend is than that of a sheet nobody held, which rolls and never creases. Absent: 0. */
+  crisp?: number;
   /** It was folded and opened again: one straight sharp line across its middle, two flat faces like a roof. */
   roof?: boolean;
 }
@@ -99,11 +101,11 @@ function whole(o: Bent, rnd: () => number, much: number, wander: Height): Bend |
   mu /= at.length; mv /= at.length;
   for (const [u, v] of at) { uu += (u - mu) ** 2; vv += (v - mv) ** 2; uv += (u - mu) * (v - mv); }
   const axis = 0.5 * Math.atan2(2 * uv, uu - vv), s = Math.hypot(uu - vv, 2 * uv) / (uu + vv + 1e-9), fibres = o.grain;
-  const kind = rnd(), what = o.roof || kind < 0.52 ? 'ridge' : kind < 0.82 ? 'flap' : 'roll';
+  const kind = rnd(), what = o.roof || kind < 0.52 ? 'ridge' : kind < 0.82 || (o.crisp ?? 0) > 0.3 ? 'flap' : 'roll';
   // the angle between the faces. A real fold is one that is SEEN, the light of its two sides 15 to 25 % apart: a neater hand makes fewer of them, not many faint ones
   // (a roof: the folded triangles of reference 08 kids-cutout-collage-flowers, a line one can see and two clearly different faces; angles by eye)
   const turn = o.roof ? (20 + 8 * rnd()) * DEG * Math.sqrt(Math.min(1, givesWay(o.thicknessMm))) : (9 + 11 * rnd() ** 1.2) * DEG * Math.min(1.2, 0.5 + 0.7 * much) * Math.sqrt(Math.min(1, givesWay(o.thicknessMm)));
-  const soft = o.roof ? 0.3 + 0.3 * rnd() : 1.1 + 3 * rnd() ** 2, shift = rnd();
+  const soft = o.roof ? 0.3 + 0.3 * rnd() : (1.1 + 3 * rnd() ** 2) * (1 - 0.85 * (o.crisp ?? 0)), shift = rnd();
   let best: { z: Height; near: Bend['near']; high: number; held: number } | null = null;
   for (let i = 0; i < TRIES; i++) {
     // the direction of the fold line

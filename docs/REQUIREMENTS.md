@@ -2194,6 +2194,15 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: `crumple/__tests__/feel.test.ts`, `corner.test.ts`; by eye beside real crumpled sheets of thick coloured paper.
 - Evidence: `crumple/feel.ts`, `crumple/facets.ts`; the sheet file keeps what it was told (byte 29). Twelve 60 x 84 mm cards of thick paper stand on their creases 3.09 mm on average (before, at the same thickness, 1.09).
 
+**CUT-242 · Paper that a child held is kinked, not waved** — *Partly met* (waiting for the owner: before and after in `docs/mockups/handled-paper`) · user
+
+- A piece made from now on (`handV` 4) that was cut by a hand below God-like has small kinks with flat paper between them, in 3D paper and in photos: a fold from edge to edge where a strip or a petal is narrow (10 to 22 degrees between two flat faces), a bent tip (at most 1.4 mm up), and a crescent where a thumb held it near the edge. Kindergarten about 2 on 100 mm of outline, Weekend crafter 0.5, Master 0.1, God-like none. Most of the sheet is flat. In a photo the fibres are broken along them. Torn pieces, stickers and snowflakes stay as they were; older pieces too.
+- Source: the owner, 1 Jan: "the bends are too smooth given the skill of the person cutting out the paper" and "the bends on the paper that make up the tree look too smooth".
+- Cause: the wave had nothing to do with the hand. It was a slow noise over every sheet (0.1 to 0.26 mm high, 20 to 33 mm long), one bend of the whole piece with a radius of 1 to 4 mm (`raytrace/shape/bend.ts`), and paper that follows what lies under it. Wrinkles is nearly 0 on a new piece and adds none. Now the noise is down to a fifth at Kindergarten, the one bend is a fold, and the kinks come on top. Paper still follows what lies under it softly.
+- Time: the sheets of a card in a photo take 4 to 5 % longer, in 3D paper 7 to 13 % of the meshing (4 ms a piece, once when it changes).
+- Evidence: `app/src/raytrace/shape/grips.ts`, `Lies.grips`, `kinks.ts` (`faces`). Tests: `raytrace/shape/__tests__/grips.test.ts`, `project/__tests__/newestLook.test.ts`.
+- Open: how many, how steep and how long are set by eye: no child's paper was measured. The Standard view has no bends of its own and shows none of this. In the soft light of 3D paper from above they are faint, as the waves were; light from the side shows them.
+
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 
 - On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.

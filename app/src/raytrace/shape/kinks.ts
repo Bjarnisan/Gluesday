@@ -30,6 +30,8 @@ export interface Kink {
   broken: number;
   /** As high and as broken all along: a fold that was made on purpose, or by the hand that cut. */
   even?: true;
+  /** Both its sides are flat faces, as where a strip was bent across (grips.ts); else the long one is hollow, as beside a dent. */
+  faces?: true;
   box: [number, number, number, number];
 }
 export interface Handled {
@@ -169,7 +171,7 @@ export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => nu
     for (const k of kinks) {
       if (!inBox(k, u, v)) continue;
       const d = near(k, u, v), s = along, e = k.rest ? 0.6 + 0.4 * share(k, s) : share(k, s), run = (d > 0 ? k.left : k.right) * (0.25 + 0.75 * e), a = Math.sqrt(d * d + 0.25 * k.wide * k.wide) - 0.5 * k.wide;
-      if (a < run) { const f = 1 - a / run; z += k.high * e * f * (d > 0 === k.left < k.right ? Math.sqrt(f) : f); }
+      if (a < run) { const f = 1 - a / run; z += k.high * e * f * (k.faces ? 1 : d > 0 === k.left < k.right ? Math.sqrt(f) : f); }
       if (k.rest && d > 0) z += k.rest * (d - 0.5 * k.wide * (1 - Math.exp(-d / (0.5 * k.wide))));
     }
     return z;
@@ -177,7 +179,9 @@ export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => nu
 }
 /** Where a mesh has to be fine to show them. */
 export function kinkNear(kinks: readonly Kink[], mm: number): (u: number, v: number) => boolean {
-  return (u, v) => kinks.some((k) => inBox(k, u, v) && Math.abs(near(k, u, v)) < mm);
+  // (asked for every triangle there is: most are ruled out by the box close round the line)
+  const close = kinks.map((k) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, y] of k.at) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return [a - mm, b - mm, c + mm, d + mm]; });
+  return (u, v) => kinks.some((k, i) => { const q = close[i]; return u >= q[0] && u <= q[2] && v >= q[1] && v <= q[3] && inBox(k, u, v) && Math.abs(near(k, u, v)) < mm; });
 }
 
 export interface Creases { width: number; height: number; data: Uint8Array }

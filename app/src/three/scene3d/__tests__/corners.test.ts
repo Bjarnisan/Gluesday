@@ -58,6 +58,6 @@ describe('knocked corners of pieces', () => {
   });
 
   it('new pieces carry the mark', () => {
-    expect(createShapeLayer(createProject(), 'rect').handV).toBe(3);
+    expect(createShapeLayer(createProject(), 'rect').handV).toBe(4);
   });
 });

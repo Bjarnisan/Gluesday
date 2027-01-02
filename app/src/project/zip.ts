@@ -461,7 +461,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.wave !== undefined && s.wave !== 1) delete s.wave;
   if ('edgeV' in l && ((l as { kind?: string }).kind !== 'tape' || (l as { edgeV?: unknown }).edgeV !== 1)) delete (l as { edgeV?: unknown }).edgeV;
   if ('flakeV' in l && ((l as { kind?: string }).kind !== 'tape' || (l as { flakeV?: unknown }).flakeV !== 2)) delete (l as { flakeV?: unknown }).flakeV;
-  if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2 && l.handV !== 3) delete l.handV;
+  if (l.handV !== undefined && l.handV !== 1 && l.handV !== 2 && l.handV !== 3 && l.handV !== 4) delete l.handV;
   if (l.clipV !== undefined && !(layer.kind === 'text' && l.clipV === 2)) delete l.clipV;
   // (the letter height a line had before a wider font made it smaller, fonts/fitFont.ts: kept only while it can be right)
   if (l.fontFit !== undefined) {
