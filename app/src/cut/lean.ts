@@ -1,7 +1,7 @@
 /**
  * How the blades leaned, snip by snip (pieces made from now on, layer.coreV). The pale core of a printed sheet shows beside the print where the cut side looks up: broad where the blades
  * leaned outwards, and not at all where they leaned inwards, under the sheet. A hand holds its tilt while the blades close once and takes another with the next snip; a little of it is the
- * hand's own and runs through the whole piece. Before (model/rimWander.ts, drawV 7) the rim came and went by slow waves over the sheet, which knew nothing of the cuts.
+ * hand's own and runs through the whole piece. Every piece has some of each: drawn by luck alone, a heart of five snips had four that leaned outwards, and its rim was as even as ever. Before (model/rimWander.ts, drawV 7) the rim came and went by slow waves over the sheet, which knew nothing of the cuts.
  *
  * It goes by the outline as it was cut: a snip ends where the line turns, or where the blades were closed. The share of the even width (rimWander.ts MOST at most) is laid into the third
  * number of the piece's fields near its edge, below 0 (LEAN_AT), where only torn pieces had anything below 0 before. Standard (the lip, render/shaders/paper.ts) and the 3D views (the slant
@@ -18,7 +18,7 @@ const KNIFE_TURN_IN_ALL = 2.2;
 /** The longest snip, mm: children's scissors are short, a practised hand closes long blades all the way. At Daycare, Kindergarten, Weekend crafter, Master, God-like. */
 const LONG_MM = [14, 17, 24, 30, 30], KNIFE_LONG_MM = 60;
 /** How far each snip strays from the hand's own tilt, that tilt itself, and how far it goes over within one snip, as the wrist turns (one standard deviation; the range). */
-const STRAY = 0.95, HAND = 0.35, ROLL = 1.5;
+const STRAY = 1.1, HAND = 0.1, ROLL = 1;
 /** (in so many mm or more: a short snip leaves the wrist no time) */
 const ROLL_MM = 12;
 /** How far from the outline the number is laid down, mm: as far as any rim is broad, and for the lattice round it. */
@@ -60,7 +60,7 @@ export function leansOf(ring: Ring, o: LeanOptions): Leans {
   while (first < n && !ends(first)) first++;
   if (first === n) first = Math.floor(rng.float() * n);
   // (a hand's own tilt, and with it which way round it cut)
-  const own = HAND * rng.gauss();
+  const own = HAND * rng.gauss(), snips: { begin: number; done: number; len: number }[] = [];
   for (let done = 0; done < n; ) {
     const cap = Math.min(most * rng.range(0.6, 1.2), Math.max(3, around / 4)), begin = done;
     let len = 0, all = 0;
@@ -70,14 +70,23 @@ export function leansOf(ring: Ring, o: LeanOptions): Leans {
       done++;
       all += turn[(first + done) % n] * Math.min(1, long[i] / WINDOW_MM);
     } while (done < n && !ends((first + done) % n) && len < cap && Math.abs(all) < (knife ? KNIFE_TURN_IN_ALL : TURN_IN_ALL));
-    const mid = own + STRAY * rng.gauss(), roll = ROLL * Math.min(1, len / ROLL_MM) * (rng.float() - 0.5), a = mid - roll, b = mid + roll;
     starts.push((first + begin) % n);
+    snips.push({ begin, done, len });
+  }
+  // (each takes another part of the range, as much of it as it is long, in any order: so on every piece as much of the edge leans each way, be it cut in five snips or in thirty)
+  const turnOf = snips.map((_, j) => j);
+  for (let j = turnOf.length - 1; j > 0; j--) { const q = Math.floor(rng.float() * (j + 1)); [turnOf[j], turnOf[q]] = [turnOf[q], turnOf[j]]; }
+  let sofar = 0;
+  for (const which of turnOf) {
+    const { begin, done, len } = snips[which], u = Math.min(0.985, Math.max(0.015, (sofar + len * rng.range(0.25, 0.75)) / (around || 1))), stray = Math.log(u / (1 - u)) / 1.7;
+    const mid = own + STRAY * stray, roll = ROLL * Math.min(1, len / ROLL_MM) * (rng.float() - 0.5), a = mid - roll, b = mid + roll;
     for (let j = begin, s = 0; j < done; j++) {
       const i = (first + j) % n, s1 = s + long[i], at = (x: number): number => rimShareOf(a + ((b - a) * x) / (len || 1), o.wander);
       from[i] = at(s);
       to[i] = at(s1);
       s = s1;
     }
+    sofar += len;
   }
   return { from, to, starts };
 }

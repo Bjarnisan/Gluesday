@@ -5,15 +5,26 @@
  */
 import { cornersOf } from '../three/scene3d/corners';
 import { fbm2D } from '../geometry/noise';
+import { cutKinks } from '../raytrace/shape/kinks';
 import type { Ring } from '../geometry/polygon';
 import { hashSeed, mulberry32 } from '../util/random';
+import type { PaperParams } from '../model/types';
 import type { CutResult } from './types';
 
 /** Grains of the paper, mm, and how far in from the tip a corner is rubbed at the most, mm. */
 const GRAIN_MM = 0.42, CORNER_MM = 2.6;
+/** A flake of ink beside a crease, mm from its middle to its rim. */
+const FLAKE_MM = 0.2;
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export interface RubOptions { mm: number; /** 0..1, model/look.ts PaperParams.rub. */ much: number; seed: number; core: readonly [number, number, number] }
+/** How much of its print is gone, 0..1: by its age, its wrinkles, and a little if it was handled at all (PaperParams.rub 2), but never by a perfect hand. */
+export function rubbedOff(paper: Pick<PaperParams, 'rub' | 'aging' | 'wrinkle'>, perfect: boolean): number {
+  if (!paper.rub) return 0;
+  const much = Math.min(1, (paper.rub === 2 && !perfect ? 0.12 : 0) + 0.9 * (paper.aging ?? 0) + 0.9 * Math.max(0, (paper.wrinkle ?? 0) - 0.08));
+  return much < 0.1 ? 0 : much;
+}
+
+export interface RubOptions { mm: number; /** 0..1, rubbedOff. */ much: number; seed: number; /** What its folds wander by (raytrace/shape/life.ts: hashSeed(seed, key, 'kept')). */ ridge: number; core: readonly [number, number, number] }
 
 /** `data`: w x h px from ox, oy. */
 export function paintRubbed(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, cut: Pick<CutResult, 'rings' | 'creases'>, o: RubOptions): void {
@@ -35,15 +46,20 @@ export function paintRubbed(data: Uint8ClampedArray, w: number, h: number, ox: n
       return d < 1 ? 0.92 * smooth(0, 0.22, 0.98 - d - 0.75 * grain(x, y)) : 0;
     });
   });
-  for (const { a, b, strength } of cut.creases) {
-    const ax = a[0] / mm, ay = a[1] / mm, dx = b[0] / mm - ax, dy = b[1] / mm - ay, long = Math.hypot(dx, dy), wide = 0.1 + 0.22 * much, some = Math.min(1, 1.6 * strength + 0.5 * much);
-    if (long < 1) continue;
-    box(Math.min(ax, ax + dx) - 1, Math.min(ay, ay + dy) - 1, Math.max(ax, ax + dx) + 1, Math.max(ay, ay + dy) + 1, (x, y) => {
-      const s = ((x - ax) * dx + (y - ay) * dy) / long, d = Math.abs((x - ax) * dy - (y - ay) * dx) / long;
-      if (s < 0 || s > long || d > 2 * wide) return 0;
-      // (in stretches: where the ridge was pressed hardest, dying away towards its ends)
-      const here = 0.5 + 0.5 * fbm2D(s, 3.7, seed ^ 0x3c5, 3.5, 2), ends = smooth(0, 0.2, Math.min(s, long - s) / long);
-      return 0.85 * some * ends * smooth(0.4, 0.62, here) * (1 - smooth(0.5 * wide, 1.5 * wide, d)) * smooth(0.25, 0.5, 1 - grain(x, y));
-    });
+  // along the very line where the sheet stands up (raytrace/shape/kinks.ts: no ruler was laid along it), not along a ruled one
+  const folds = cut.creases.map(({ a, b, strength }) => ({ a: [a[0] / mm, -a[1] / mm] as const, b: [b[0] / mm, -b[1] / mm] as const, strength })).filter((f) => Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]) >= 1.5);
+  for (const [i, { at, long }] of cutKinks(o.ridge, folds, { thicknessMm: 0.2, wear: 1, card: false }).entries()) {
+    const r = mulberry32(hashSeed(seed, 'crease', i)), some = Math.min(1, 1.2 * folds[i].strength + 0.6 * much);
+    // flakes of ink that came off one by one: close together and large where the fold was pinched, few and tiny between, none at its ends
+    for (let s = 0.3 * r(); s < long; ) {
+      const pinched = smooth(0.36, 0.64, 0.5 + 0.5 * fbm2D(s, 3.7 + 9 * i, seed ^ 0x3c5, 4.5, 2)) * smooth(0, 0.16, Math.min(s, long - s) / long) * (0.45 + 0.55 * some);
+      const t = (s / long) * (at.length - 1), k = Math.min(at.length - 2, Math.floor(t)), [ax, ay] = at[k], [bx, by] = at[k + 1], ux = (bx - ax) * (t - k), uy = (by - ay) * (t - k), l = Math.hypot(bx - ax, by - ay) || 1;
+      const size = FLAKE_MM * (0.35 + 1.1 * pinched) * Math.exp(0.55 * (r() + r() + r() - 1.5)), beside = (0.05 + 0.16 * pinched) * (r() + r() - 1) * 2, x0 = ax + ux - ((by - ay) / l) * beside, y0 = -(ay + uy + ((bx - ax) / l) * beside), way = Math.PI * r(), flat = 0.5 + 0.5 * r(), c = Math.cos(way), q = Math.sin(way);
+      if (r() < 0.3 * some + 0.9 * pinched) box(x0 - 1.5 * size, y0 - 1.5 * size, x0 + 1.5 * size, y0 + 1.5 * size, (x, y) => {
+        const dx = x - x0, dy = y - y0, d = Math.hypot(dx * c + dy * q, (dy * c - dx * q) / flat) / size;
+        return 0.9 * smooth(0, 0.35, 1 - d + 1.9 * (grain(2.2 * x, 2.2 * y) - 0.5));
+      });
+      s += 0.1 + (0.1 + 0.9 * (1 - pinched) ** 2) * -Math.log(1 - 0.98 * r());
+    }
   }
 }

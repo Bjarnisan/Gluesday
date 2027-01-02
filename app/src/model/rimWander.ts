@@ -24,7 +24,7 @@ export const RIM_MOST = MOST;
 
 /** The width of the rim where the blades leaned so far (pieces with layer.coreV, cut/lean.ts): 0 = as the usual hand, in standard deviations of it, + outwards. */
 export function rimShareOf(lean: number, wander: number): number {
-  const v = 1 + wander * (1.05 * lean - 0.5), room = MOST - 1;
+  const v = 1 + wander * (1.05 * lean - 0.27), room = MOST - 1;
   // (towards the widest it grows more and more slowly: cut off there, a whole snip had one width, like a ruled line)
   return v <= 0 ? 0 : v <= 1 ? v : 1 + room * (1 - Math.exp(-(v - 1) / room));
 }

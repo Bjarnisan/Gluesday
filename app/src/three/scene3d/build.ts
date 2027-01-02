@@ -282,7 +282,7 @@ interface SheetSpec {
   /** The width of the slant there, as a share of `bevel` (model/rimWander.ts); absent = even. Never more than 1 here: the face's rim stays
    *  as near the cut outline as it was (scene3d.test.ts holds that). */
   rim?: (u: number, v: number) => number;
-  /** Pieces with layer.coreV: where the blades leaned outwards the slant may be broader than the even one, up to BROAD times. */
+  /** Pieces with layer.coreV: where the blades leaned outwards the slant may be broader than the even one, up to BROAD_MM. */
   broad?: true;
   decal: Decal | null;
   /** Outlines (sheet mm) of the foam pads holding it up. */
@@ -303,8 +303,8 @@ const LIVE_STEEP = 2.4, LIVE_STEEP_PIECE = 1.8;
 /** (three numbers in a row: a list made for each was half of the time a mesh took) */
 const put3 = (to: Float32Array | Uint32Array, at: number, a: number, b: number, c: number): void => { to[at] = a; to[at + 1] = b; to[at + 2] = c; };
 
-/** How many times the even slant of a cut side the broadest may be: the rim of the face keeps within 0.14 mm of the cut line (scene3d.test.ts holds that). */
-const BROAD = 1.35;
+/** As far in as the broadest slant of a cut side may go, mm: the rim of the face keeps within 0.14 mm of the cut line (scene3d.test.ts holds that). Thin paper comes to about twice its even slant. */
+const BROAD_MM = 0.135;
 function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: number, Y: number) => number, kinks?: (X: number, Y: number) => number): Generator<void, Mesh3D> {
   const n = tri.xy.length / 2;
   const nb = tri.boundary.length / 2;
@@ -334,7 +334,7 @@ function* sheetMesh(tri: Tri2D, s: SheetSpec, bottom: Grid | number, plus?: (X: 
     for (let i = 0; i < n; i++) {
       const l = Math.hypot(inX[i], inY[i]);
       if (l > 0) {
-        const by = s.square?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ? 0 : (s.bevel * Math.min(s.broad ? BROAD : 1, s.rim?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ?? 1)) / l;
+        const by = s.square?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ? 0 : Math.min(s.broad ? Math.max(s.bevel, BROAD_MM) : s.bevel, s.bevel * (s.rim?.(tri.xy[2 * i], tri.xy[2 * i + 1]) ?? 1)) / l;
         inX[i] *= by;
         inY[i] *= by;
       }

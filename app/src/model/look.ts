@@ -66,8 +66,8 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (layer.coreV) {
     // (the cut side shows where the blades leaned, cut/lean.ts; and a worn piece has lost print at its corners and creases, build/rubbed.ts. Of the card's Handling only whether it was
     //  handled at all: how much must not build every piece anew while its slider is dragged)
-    const handled = handSkill(look, 'tidiness') < 0.97 && (project.finish?.handling ?? 0) > 0.01 ? 0.12 : 0, rub = Math.round(100 * Math.min(1, handled + 0.9 * (look.paper.aging ?? 0) + 0.9 * Math.max(0, (look.paper.wrinkle ?? 0) - 0.08))) / 100;
-    look = { ...look, cut: { ...look.cut, leans: true }, ...(rub >= 0.1 && !layer.sticker && !look.paper.clearFilm ? { paper: { ...look.paper, rub } } : {}) };
+    const rub: 1 | 2 = (project.finish?.handling ?? 0) > 0.01 ? 2 : 1;
+    look = { ...look, cut: { ...look.cut, leans: true }, ...(!layer.sticker && !look.paper.clearFilm ? { paper: { ...look.paper, rub } } : {}) };
   }
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.tracedAs) look = { ...look, paper: { ...look.paper, remains: true } };

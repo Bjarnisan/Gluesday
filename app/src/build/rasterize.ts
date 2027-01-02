@@ -40,7 +40,7 @@ import { hashSeed } from '../util/random';
 import { leansOf, stampLeans } from '../cut/lean';
 import { bladesLean, rimWander } from '../model/rimWander';
 import { colouredThrough } from '../model/paperSides';
-import { paintRubbed } from './rubbed';
+import { paintRubbed, rubbedOff } from './rubbed';
 import { drewRound, paintRemains, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
@@ -875,7 +875,8 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
   // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
   if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, sheetSeed(src), src.fill.kind === 'color');
-  if (pxPerMm && look.paper.rub && !colouredThrough(paper, src.fill.kind !== 'color') && (paper.metallic ?? 0) === 0) paintRubbed(data, w, h, ox, oy, { rings: rings as Ring[], creases }, { mm: pxPerMm, much: look.paper.rub, seed: hashSeed(src.seed, src.key), core: hexRgb(paper.coreColor) });
+  const rubbed = pxPerMm ? rubbedOff(look.paper, !(rimWander(look.cut) > 0)) : 0;
+  if (pxPerMm && rubbed && !colouredThrough(paper, src.fill.kind !== 'color') && (paper.metallic ?? 0) === 0) paintRubbed(data, w, h, ox, oy, { rings: rings as Ring[], creases }, { mm: pxPerMm, much: rubbed, ridge: hashSeed(src.seed, src.key, 'kept'), seed: hashSeed(src.seed, src.key), core: hexRgb(paper.coreColor) });
   if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm, rings);
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
     if (src.fill.kind === 'image' && look.paper.homeInk && !look.paper.clearFilm && printsDull(paper.id, look.paper.printMode)) applyHomeInk(data);

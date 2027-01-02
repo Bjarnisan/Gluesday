@@ -173,7 +173,7 @@ export interface PaperParams {
   /** Never stored: from the card's mark tracedAs (model/look.ts). Of that line only short remains are left, at the cut (cut/templateLine.ts). */
   remains?: true;
   /** Never stored: from the layer's coreV and how worn it is, 0..1: so much of the print is rubbed off at corners and creases (build/rubbed.ts). */
-  rub?: number;
+  rub?: 1 | 2;
   /** Never stored: from drawV 6. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
   oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
