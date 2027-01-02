@@ -11,6 +11,7 @@
  *    of the layer (GlueMapArgs.groupRings).
  * Cancellation (AbortSignal): queued jobs are removed, running ones finish and are discarded.
  */
+import { readyToPrint } from './readyToPrint';
 import type { BuiltPiece, CutResult, PieceSource, Ring } from './types';
 import { cutPiece } from '../cut';
 import { drawFillBase, rasterizePiece, type PieceRect } from './rasterize';
@@ -95,6 +96,7 @@ export async function buildPieces(sources: PieceSource[], o: BuildPiecesOptions,
 // ---------------------------------------------------------------------------------------------
 
 export async function buildPiecesOnMain(sources: PieceSource[], o: BuildPiecesOptions): Promise<BuiltPiece[]> {
+  for (const src of sources) await readyToPrint(src.look);
   const out: BuiltPiece[] = [];
   if (!o.group) {
     for (const src of sources) {

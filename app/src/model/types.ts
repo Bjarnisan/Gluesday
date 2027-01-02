@@ -153,6 +153,8 @@ export interface PaperParams {
   used?: import('./usedPrint').UsedPrint;
   /** Never stored: which roll it was cut from, put here when the look is resolved (model/look.ts): all of a card's gift wrap of one colour and print is from one. */
   usedRoll?: number;
+  /** Never stored: of a page, how much of its other side shows through, put here where its pieces are made (build/shapes.ts): it is painted with the print, and showThrough is 0. */
+  usedThrough?: number;
   /** 0..1 yellowing, fading and wear. */
   aging: number;
   /** Overrides of the paper type's physical constants (undefined = use paper type). */
@@ -489,6 +491,8 @@ export interface ShapeLayer extends LayerBase {
   shape: ShapeKind;
   /** Version mark: cut from gift wrap it has that paper's print, and is crumpled a little, unless chosen otherwise (model/look.ts). Absent = plain, as before. */
   usedV?: 1;
+  /** Version mark: cut from a newspaper or a magazine it has that page's print, unless chosen otherwise (model/look.ts). Absent = plain, as before. */
+  pageV?: 1;
   /** A snowflake the user folded and snipped (shape 'snowflake'): the cuts, and which of the pieces this is. */
   snow?: SnowPiece;
   /** Layer-local px polygon for shape 'polygon' (freehand lasso cuts). */

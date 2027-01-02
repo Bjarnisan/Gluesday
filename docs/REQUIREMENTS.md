@@ -2212,7 +2212,21 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Older pieces stay plain, also after "Update the card": words would be something nobody chose. The panel offers the prints for them too.
 - Time: 12 ms for a piece of 5 cm, which took 100 ms to build; once about 80 ms to lay out a sheet, in a worker.
 - Evidence: `app/src/build/usedSheet.ts`, `model/usedPrint.ts`, `PaperParams.used`, `ShapeLayer.usedV`. Test: `build/__tests__/usedSheet.test.ts`.
-- Open: the white wear at the corners of that real tree and its holes are not made by themselves. Newspaper and magazine pages have no print on their front when a shape is cut from them: the letters drawn for show-through are too rough to be read from the front. A snowflake of gift wrap is plain. Nothing was measured; sizes are by eye.
+- Open: the white wear at the corners of that real tree and its holes are not made by themselves. (Newspaper and magazine pages: PAP-080.) A snowflake of gift wrap is plain. Nothing was measured; sizes are by eye.
+
+**PAP-080 · A piece cut from a newspaper or a magazine has its page on it** — *Met* (owner, 2 Jan: "Yes, print the page on them") · user
+
+- A shape made from now on and cut from Newspaper has columns of small print set to their width, a headline now and then, a line between, and a piece of a grey picture in printed dots; from Magazine larger print, a coloured headline, a picture in colour, white letters in a box of colour. Each piece is cut from its own place on the page, any way round, so its outline cuts lines and pictures off where it likes.
+- Newspaper ink is a dark warm grey on the grey of the sheet, a little thinner here and there; the other side of the page shows through, mirrored and soft, more on one piece than on the next (5 to 16 %, or what "Let light through" says). A sheet of another colour keeps it under the ink.
+- It is painted into the picture of the piece, so Standard, 3D paper and photos have the same. The page that Standard and photos used to draw for the other side is left out on such a piece (3D paper never had it).
+- Every word and both pictures are made for this program: no real paper's name, article or photograph. The letters are those of font files the program has already.
+- "Printed with", under Paper from the level More up: "Columns, headlines, a picture", or "Plain, no print". Lettering is never cut from a page: it could not be read. Trunks, bows and the like are of other paper.
+- Older pieces stay blank, also after "Update the card", as with gift wrap. A mark of its own (`ShapeLayer.pageV`), so each of the two can be had or left by itself.
+- Source: the owner about a real tree (PAP-078): "the paper used to make the tree has writing on it"; asked for 2 Jan.
+- Sizes are those of common papers (capitals 2 mm high, lines 3.1 mm apart, columns 45 mm, a screen of about 85 lines to an inch), from general knowledge, not measured.
+- Time, here: 60 ms (newspaper) and 95 ms (magazine) for 5 x 5 cm at 12 pixels to a mm; once about 0.3 s in each worker to lay out a page, which then holds about 7 MB.
+- Evidence: `app/src/build/printedPage.ts`, `readyToPrint.ts` (its letters are read before a piece is painted, in a worker too), `model/usedPrint.ts`. Test: `build/__tests__/printedPage.test.ts`.
+- Open: one page of each kind, so a card with very many pieces shows the same headline twice; snowflakes, moving parts and pictures on such paper are as before.
 
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 

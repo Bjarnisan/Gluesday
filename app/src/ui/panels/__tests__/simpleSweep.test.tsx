@@ -137,7 +137,7 @@ describe('Properties: a photo (UI-85)', () => {
 describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
   it('a shape of gift wrap has no more at Simple than one of any other paper; what it is printed with is behind the chip, plain first', () => {
     const L = setup(), rows = (h: string): number => (h.match(/class="lv-setting"/g) ?? []).length;
-    const on = (type: 'construction' | 'wrapping') => {
+    const on = (type: 'construction' | 'wrapping' | 'newspaper' | 'magazine') => {
       const q = useStore.getState().project;
       useStore.getState().setProject({ ...q, layers: q.layers.map((l) => (l.id === L.shp.id ? { ...l, look: { paper: { type } } } : l)) } as typeof q, { resetHistory: true });
       return { simple: props('simple', L.shp.id), all: props('all', L.shp.id) };
@@ -151,6 +151,15 @@ describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
     useStore.getState().select([L.shp.id]);
     expect(has(unescape(renderToStaticMarkup(<LevelOverride level="simple" peeked={['paper']}><PropertiesPanel /></LevelOverride>)), 'Printed with')).toBe(true);
     expect(USED_PRINTS[0]).toBe('plain');
+    // (a page of a newspaper or a magazine: the same row, with its own two choices)
+    for (const type of ['newspaper', 'magazine'] as const) {
+      const page = on(type);
+      expect(has(page.simple, 'Printed with'), type).toBe(false);
+      expect(has(page.all, 'Printed with'), type).toBe(true);
+      expect(has(page.all, 'Columns, headlines, a picture'), type).toBe(true);
+      expect(has(page.all, 'Glad words'), type).toBe(false);
+    }
+    expect(has(wrap.all, 'Columns, headlines, a picture')).toBe(false);
   });
 
   it('lettering: text, font and letter height at Simple; Letter spacing, Wonkiness and the Backing rows only behind a chip or All', () => {

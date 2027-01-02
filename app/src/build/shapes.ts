@@ -591,6 +591,11 @@ export async function shapeSources(layer: ShapeLayer, ctx: SourceContext): Promi
   const W = Math.max(4, layer.width * ctx.buildScale);
   const H = Math.max(4, layer.height * ctx.buildScale);
   const look = shapeLook(ctx.look);
+  // (a page: its ink is drawn smooth, a screen of dots would saw-tooth the small print, and its other side with it: more on one piece than on the next)
+  if (look.paper.used === 'page') {
+    const p = look.paper;
+    look.paper = { ...p, printMode: p.printMode === 'auto' ? 'photo' : p.printMode, usedThrough: p.showThrough ?? new Rng(hashSeed(layer.seed >>> 0, 'through')).range(0.05, 0.16), showThrough: 0 };
+  }
   const main: RGB = layer.fill.kind === 'color' ? layer.fill.color : '#d8cfc0';
   const cover = await loadCover(layer);
   const thick = paperThicknessMm(look);
@@ -625,7 +630,7 @@ export async function shapeSources(layer: ShapeLayer, ctx: SourceContext): Promi
   const fit = fitter(parts, W, H, layer.shape, hashSeed(layer.seed >>> 0, 'warp'));
   const out: PieceSource[] = [];
   // (the trunk of a tree, the bow of a bell: of another paper, which was not round anything before)
-  const { used, ...bare } = look.paper, other = used ? { ...look, paper: bare } : look;
+  const { used, ...bare } = ctx.look.paper, other = used ? { ...look, paper: bare } : look;
   for (const part of parts) {
     const isMain = part.color === undefined, own = isMain ? look : other;
     const fill: FillSpec = { kind: 'color', color: part.color ?? main };

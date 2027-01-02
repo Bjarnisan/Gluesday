@@ -10,8 +10,8 @@ import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, ImageLayer, Laye
 import { STITCH_KINDS } from '../../craftbox/model';
 import { SEAM_THREAD } from '../../craftbox/stitches';
 import { isOverridden } from '../../model/look';
-import { USED_PRINT } from '../../model/newMarks';
-import { hasUsedPrint, USED_NAMES, USED_PRINTS, type UsedPrint } from '../../model/usedPrint';
+import { CUT_PAGE, USED_PRINT } from '../../model/newMarks';
+import { isPage, printsOf, USED_NAMES, type UsedPrint } from '../../model/usedPrint';
 import { inkBleedSliderShown } from '../../build/watercolour';
 import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDefaults';
 import { followState, setFollow, type FollowState } from '../../state/pieceDefaults';
@@ -338,6 +338,7 @@ export function PaperSection(props: Props) {
   // the paper colour shows only under a printed photo: letters and shapes take their colour from the lettering
   // colours / the shape's paper colour
   const hasPrint = layers.some((l) => l.kind === 'image');
+  const prints = printsOf(look.type, layers.every((l) => l.kind === 'shape') ? 'shape' : 'text');
   // Simple shows what the paper IS for every kind of piece (glitter or kraft letters are a first-card step); how it is printed,
   // and the paper's own colour under a photo, are one chip away: the style and the paper already chose them to match
   // order: measured impact x how often it is used; Dot size sits under Print, which switches it on
@@ -417,14 +418,14 @@ export function PaperSection(props: Props) {
         </Setting>
       )}
       {/* (the sheet was something else before: build/usedSheet.ts) */}
-      {!mixed('type') && !look.sheet && !hasPrint && hasUsedPrint(look.type) && (USED_PRINT || look.used) && (
+      {!mixed('type') && !look.sheet && !hasPrint && prints.length > 0 && ((isPage(look.type) ? CUT_PAGE : USED_PRINT) || look.used) && (
         <Setting level="more" changed={ovr('used')}>
         <Select<UsedPrint>
           label={L(mixed('used') ? 'Printed with (mixed)' : 'Printed with', 'used')}
           value={look.used ?? 'plain'}
-          options={USED_PRINTS.map((value) => ({ value, label: USED_NAMES[value] }))}
+          options={prints.map((value) => ({ value, label: USED_NAMES[value] }))}
           onChange={(v) => set({ used: v })}
-          hint="What was on the gift wrap the piece was cut from; each piece is cut from another place on it"
+          hint={isPage(look.type) ? 'What was on the page the piece was cut from; each piece is cut from another place on it' : 'What was on the gift wrap the piece was cut from; each piece is cut from another place on it'}
         />
         </Setting>
       )}

@@ -28,6 +28,8 @@ export const HAND_MARKS: 1 | undefined = 1;
 export const WRITTEN_BITE: 1 | 2 = 2;
 /** Gift wrap with a print on it (ShapeLayer.usedV, PAP-078). Off: undefined. */
 export const USED_PRINT: 1 | undefined = 1;
+/** A shape cut from a newspaper or a magazine has its page on it (ShapeLayer.pageV, PAP-080). Off: undefined. */
+export const CUT_PAGE: 1 | undefined = 1;
 /** Up to Kindergarten scissors leave no saw steps and tabs (drawV 12, CUT-241). Off: 11. */
 export const CLUMSY_CUTS: 11 | 12 = 12;
 /** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts);

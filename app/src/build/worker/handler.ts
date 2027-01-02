@@ -17,6 +17,7 @@ import { keptPieces } from '../keptPiece';
 import { finish } from '../../util/steps';
 import { makeRelief } from './makeRelief';
 import { maxLift } from '../lift';
+import { readyToPrint } from '../readyToPrint';
 
 /** Cuts kept between the 'cut' and 'raster' phases (oldest dropped beyond this). */
 const MAX_HELD = 256;
@@ -47,6 +48,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   }
 
   async function toSource(w: WireSource): Promise<PieceSource> {
+    await readyToPrint(w.look);
     let fill: FillSpec;
     const f = w.fill;
     if (f.kind === 'image') {
