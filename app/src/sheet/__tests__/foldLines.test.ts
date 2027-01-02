@@ -1,4 +1,4 @@
-/** Ink on a wrinkled sheet is worn along the sharpest folds of the relief that is drawn: straight from crossing to crossing, rubbed pale beside them, and bare only in flakes (CUT-245). */
+/** Print on a wrinkled sheet is rubbed pale along the sharp folds of the relief that is drawn, as a net that hangs together (CUT-245): held to what was measured on a real print. */
 import { describe, expect, it, vi } from 'vitest';
 import { decodeSmoothed } from '../../raytrace/smoothed';
 
@@ -9,93 +9,107 @@ vi.mock('../../raytrace/smoothed', async (real) => ({ ...(await real<object>()),
 const { foldLines, foldRelief, foldWear } = await import('../foldLines');
 
 const W = 54, H = 40, P = 10, SPOTS = Array.from({ length: 10 }, (_, s) => [s * 31.7 + 3, s * 77.1] as const);
-/** What is seen of black ink (linear 0.01) where so much of it is gone, 0..255: above two thirds it reads as white paper, from 45 on (whole ink: 25) as rubbed. */
-const seen = (gone: number): number => { const v = 0.01 + 0.9 * gone; return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055); }, WHITE = 170, PALE = 45;
 type Wear = ((x: number, y: number) => number) | null;
-/** How much the slope changes across a spot, in the way it changes most, within 0.3 mm (by a measure of this test's own), and how much only the sharpest tenth of the sheet has. */
-function bends(wrinkle: number, spot: readonly [number, number]): { at(x: number, y: number): number; sharp: number } {
+type Lines = ReturnType<typeof foldLines>;
+/** How much the slope changes across a spot, in the way it changes most, within 0.3 mm (by a measure of this test's own), and how much only the sharpest share of the sheet has. */
+function bends(wrinkle: number, spot: readonly [number, number]): { at(x: number, y: number): number; top(share: number): number } {
   const relief = foldRelief(wrinkle, spot, W, H), a: [number, number] = [0, 0], b: [number, number] = [0, 0], WAYS = 12, all: number[] = [];
   const at = (x: number, y: number): number => { let most = 0; for (let q = 0; q < WAYS; q++) { const c = Math.cos((q * Math.PI) / WAYS), s = Math.sin((q * Math.PI) / WAYS); relief(x + 0.3 * c, y + 0.3 * s, a); relief(x - 0.3 * c, y - 0.3 * s, b); most = Math.max(most, Math.abs((a[0] - b[0]) * c + (a[1] - b[1]) * s)); } return most; };
   for (let y = 0.5; y < H - 0.5; y += 0.31) for (let x = 0.5; x < W - 0.5; x += 0.31) all.push(at(x, y));
-  return { at, sharp: all.sort((p, q) => p - q)[Math.floor(0.9 * all.length)] };
+  all.sort((p, q) => p - q);
+  return { at, top: (share) => all[Math.floor((1 - share) * all.length)] };
 }
-/** On a black print: shares (%) that are white paper, and rubbed or half off. */
-function look(f: Wear): { white: number; pale: number } {
-  let white = 0, pale = 0;
-  if (f) for (let y = 0.05; y < H; y += 1 / P) for (let x = 0.05; x < W; x += 1 / P) { const v = seen(f(x, y)); if (v > WHITE) white++; else if (v > PALE) pale++; }
-  const all = (W * H * P * P) / 100;
-  return { white: white / all, pale: pale / all };
-}
-type Lines = ReturnType<typeof foldLines>;
-const endsOf = (l: Lines[number]): [number, number][] => [[l.x[0], l.y[0]], [l.x[l.x.length - 1], l.y[l.y.length - 1]]];
+/** Share of the sheet (%) where more than so much of the paper shows. */
+const over = (f: Wear, ...most: number[]): number[] => {
+  const n = most.map(() => 0);
+  if (f) for (let y = 0.05; y < H; y += 1 / P) for (let x = 0.05; x < W; x += 1 / P) { const v = f(x, y); most.forEach((m, i) => { if (v > m) n[i]++; }); }
+  return n.map((v) => (100 * v) / (W * H * P * P));
+};
+const near = (l: Lines[number], x: number, y: number): number => l.x.reduce((v, X, i) => Math.min(v, Math.hypot(X - x, l.y[i] - y)), Infinity);
 
-describe('worn ink on a wrinkled sheet', { timeout: 120000 }, () => {
-  it.each(SPOTS.map((s, i) => [i, s] as const))('Wrinkles 80, sheet %i: on its sharpest folds, hardly any white, and little that is pale', (_i, spot) => {
-    const q = look(foldWear(0.8, spot, W, H)), b = bends(0.8, spot);
-    expect(q.white).toBeGreaterThan(0.05);
-    expect(q.white).toBeLessThan(0.8);
-    expect(q.pale).toBeGreaterThan(2 * q.white);
-    expect(q.pale).toBeLessThan(4.5);
-    // at nine of ten points of the lines the slope changes as in the sharpest tenth of the sheet
-    let on = 0, points = 0;
-    for (const l of foldLines(0.8, spot, W, H)) for (let i = 0; i < l.x.length; i++) { points++; if (b.at(l.x[i], l.y[i]) >= b.sharp) on++; }
-    expect(points).toBeGreaterThan(150);
-    expect(on / points).toBeGreaterThanOrEqual(0.9);
+describe('rubbed print on a wrinkled sheet', { timeout: 120000 }, () => {
+  it.each(SPOTS.map((s, i) => [i, s] as const))('Wrinkles 80, sheet %i: much of it, and pale', (_i, spot) => {
+    const [pale, light, white] = over(foldWear(0.8, spot, W, H), 0.05, 0.35, 0.7);
+    expect(pale).toBeGreaterThanOrEqual(8);
+    expect(pale).toBeLessThanOrEqual(16);
+    expect(light).toBeLessThanOrEqual(1.2);
+    expect(white).toBeLessThanOrEqual(0.1);
   });
 
-  it('runs straight between corners and crossings, and hangs on another fold or the edge of the sheet', () => {
-    let straight = 0, pieces = 0;
+  it('lies on the sharp folds, and is paler the sharper they are', () => {
     for (const spot of SPOTS) {
-      const lines = foldLines(0.8, spot, W, H), b = bends(0.8, spot);
-      for (const l of lines) {
-        const loose = endsOf(l).filter(([x, y], k) => {
-          if (Math.min(x, y, W - x, H - y) < 1) return false;
-          // (round its end: a fold of the relief that comes in from another side than the line and its going on)
-          const n = l.x.length, m = k ? n - 5 : 4, way = Math.atan2(y - l.y[m], x - l.x[m]);
-          for (const r of [0.7, 1, 1.3]) for (let q = 0; q < 36; q++) { const a = way + (q * Math.PI) / 18; if (Math.abs(Math.sin(a - way)) > 0.5 && b.at(x + r * Math.cos(a), y + r * Math.sin(a)) > 0.5 * b.sharp) return false; }
-          return true;
-        });
-        expect(loose.length).toBeLessThan(2);
-        // (one or two straight pieces: how far it strays from the best pair of them)
-        const n = l.x.length, off = (from: number, to: number): number => { const dx = l.x[to] - l.x[from], dy = l.y[to] - l.y[from], long = Math.hypot(dx, dy) || 1; let v = 0; for (let i = from + 1; i < to; i++) v = Math.max(v, Math.abs((l.x[i] - l.x[from]) * dy - (l.y[i] - l.y[from]) * dx) / long); return v; };
-        let least = off(0, n - 1);
-        for (let k = 1; k + 1 < n; k++) least = Math.min(least, Math.max(off(0, k), off(k, n - 1)));
-        // (one that runs on over several crossings may turn at each)
-        if (n * 0.25 > 8) continue;
-        pieces++;
-        if (least < 0.25) straight++;
+      const b = bends(0.8, spot), lines = foldLines(0.8, spot, W, H), sharp = b.top(0.1), fold = b.top(0.35), strong = { on: 0, all: 0 }, all = { on: 0, all: 0 }, pairs: [number, number][] = [];
+      for (const l of lines) for (let i = 0; i < l.x.length; i++) {
+        const v = b.at(l.x[i], l.y[i]);
+        pairs.push([v, l.rubbed[i]]);
+        if (l.rubbed[i] < 0.05) continue;
+        all.all++; if (v >= fold) all.on++;
+        if (l.rubbed[i] > 0.25) { strong.all++; if (v >= sharp) strong.on++; }
+      }
+      expect(all.on / all.all).toBeGreaterThan(0.9);
+      expect(strong.on / strong.all).toBeGreaterThan(0.85);
+      pairs.sort((p, q) => p[0] - q[0]);
+      const mean = (q: [number, number][]): number => q.reduce((n, p) => n + p[1], 0) / q.length, third = Math.floor(pairs.length / 3);
+      expect(mean(pairs.slice(-third))).toBeGreaterThan(1.3 * mean(pairs.slice(0, third)));
+    }
+  });
+
+  it('is one net, or a few: no line stands alone, and a free end has nearly nothing left', () => {
+    for (const spot of SPOTS) {
+      const lines = foldLines(0.8, spot, W, H), net = lines.map((_, i) => i), root = (i: number): number => (net[i] === i ? i : root(net[i]));
+      for (const [i, l] of lines.entries()) for (let k = 0; k < i; k++) if (l.x.some((x, m) => near(lines[k], x, l.y[m]) < 0.35)) net[root(i)] = root(k);
+      const long = new Map<number, number>();
+      lines.forEach((l, i) => long.set(root(i), (long.get(root(i)) ?? 0) + l.x.length * 0.25));
+      expect(lines.length).toBeGreaterThan(4);
+      expect(Math.min(...long.values())).toBeGreaterThan(12);
+      for (const [i, l] of lines.entries()) for (const m of [0, l.x.length - 1]) {
+        const x = l.x[m], y = l.y[m];
+        if (Math.min(x, y, W - x, H - y) < 1 || lines.some((q, k) => k !== i && near(q, x, y) < 0.35)) continue;
+        expect(l.rubbed[m]).toBeLessThan(0.1);
       }
     }
-    expect(pieces).toBeGreaterThan(100);
-    expect(straight / pieces).toBeGreaterThan(0.85);
   });
 
-  it('has no clean border: the bare core is in flakes, and the rubbed zone lies to one side', () => {
-    const spot = SPOTS[1], f = foldWear(0.8, spot, W, H)!, lines = foldLines(0.8, spot, W, H);
-    let up = 0, down = 0, turns = 0, mm = 0;
-    for (const l of lines) for (let i = 1; i + 1 < l.x.length; i++) {
-      const dx = (l.x[i + 1] - l.x[i - 1]) / (2 * 0.25), dy = (l.y[i + 1] - l.y[i - 1]) / (2 * 0.25);
-      // (beside another fold both sides are rubbed)
-      if (!lines.some((q) => q !== l && q.x.some((X, k) => Math.hypot(X - l.x[i], q.y[k] - l.y[i]) < 2.5))) for (const d of [0.4, 0.6, 0.8]) { up += f(l.x[i] - d * l.side * dy, l.y[i] + d * l.side * dx); down += f(l.x[i] + d * l.side * dy, l.y[i] - d * l.side * dx); }
-      if (l.bare[i] < 0.3) continue;
-      // (along its side, a hair from the middle: bare and not bare take turns)
-      mm += 0.25;
-      let was = false;
-      for (let t = 0; t < 5; t++) { const is = f(l.x[i] + 0.05 * t * dx - 0.07 * dy, l.y[i] + 0.05 * t * dy + 0.07 * dx) > 0.5; if (t && is !== was) turns++; was = is; }
+  it('is soft: brightest in the middle, run out within 3 mm, a fine speckle and no veil', () => {
+    for (const spot of SPOTS.slice(0, 4)) {
+      const f = foldWear(0.8, spot, W, H)!, lines = foldLines(0.8, spot, W, H), sum = [0, 0, 0, 0, 0];
+      let rough = 0, mean = 0, n = 0;
+      for (const l of lines) for (let i = 2; i + 2 < l.x.length; i++) {
+        expect(l.wide[i]).toBeLessThanOrEqual(3);
+        if (l.rubbed[i] < 0.1) continue;
+        const dx = (l.x[i + 2] - l.x[i - 2]), dy = (l.y[i + 2] - l.y[i - 2]), long = Math.hypot(dx, dy);
+        // (only where no other line is)
+        if (lines.some((q) => q !== l && near(q, l.x[i], l.y[i]) < 4)) continue;
+        for (const side of [-1, 1]) [0, 0.35, 0.7, 1.3, 3].forEach((d, k) => (sum[k] += f(l.x[i] - (side * d * dy) / long, l.y[i] + (side * d * dx) / long)));
+        // (from one dot to the next a tenth of a mm on)
+        for (let k = 0; k < 4; k++) { const a = f(l.x[i] + 0.1 * k, l.y[i]), b = f(l.x[i] + 0.1 * k + 0.1, l.y[i]); rough += Math.abs(a - b); mean += (a + b) / 2; n++; }
+      }
+      expect(n).toBeGreaterThan(50);
+      for (let k = 1; k < 5; k++) expect(sum[k]).toBeLessThan(sum[k - 1]);
+      expect(sum[1]).toBeGreaterThan(0.45 * sum[0]); // (no hard side)
+      expect(sum[4]).toBeLessThan(0.05 * sum[0]);
+      expect(rough / mean).toBeGreaterThan(0.1);
     }
-    expect(up).toBeGreaterThan(1.5 * down);
-    expect(mm).toBeGreaterThan(20);
-    expect(turns / mm).toBeGreaterThan(0.8);
+  });
+
+  it('keeps to the paper: the picture of a piece is half as wide again as the piece', () => {
+    const box = [13, 12, 13 + W, 12 + H] as const;
+    for (const spot of SPOTS) {
+      const f = foldWear(0.8, spot, W + 26, H + 24, 0.13, box)!;
+      const [pale] = over((x, y) => f(x + 13, y + 12), 0.05);
+      expect(pale).toBeGreaterThanOrEqual(8);
+      expect(pale).toBeLessThanOrEqual(16);
+      for (const l of foldLines(0.8, spot, W + 26, H + 24, box)) for (let i = 0; i < l.x.length; i++) expect(l.x[i] >= 12.9 && l.y[i] >= 11.9 && l.x[i] <= 13.1 + W && l.y[i] <= 12.1 + H).toBe(true);
+    }
   });
 
   it('is nothing at 30 %, a few faint folds at half, and more the more it is wrinkled', () => {
-    const sum = (w: number): { white: number; pale: number } => SPOTS.reduce((n, spot) => { const q = look(foldWear(w, spot, W, H)); return { white: n.white + q.white / SPOTS.length, pale: n.pale + q.pale / SPOTS.length }; }, { white: 0, pale: 0 });
-    for (const spot of SPOTS) expect(foldWear(0.3, spot, W, H)).toBeNull();
+    const sum = (w: number): number => SPOTS.reduce((n, spot) => n + over(foldWear(w, spot, W, H), 0.05)[0] / SPOTS.length, 0);
+    for (const spot of SPOTS) { expect(foldWear(0.3, spot, W, H)).toBeNull(); expect(over(foldWear(0.5, spot, W, H), 0.25)[0]).toBeLessThan(0.1); }
     const [a, b, c] = [0.5, 0.65, 0.9].map(sum);
-    expect(a.white).toBeLessThan(0.03);
-    expect(a.pale).toBeGreaterThan(0.05);
-    expect(a.pale).toBeLessThan(1);
-    expect(b.white + b.pale).toBeGreaterThan(a.white + a.pale);
-    expect(c.white + c.pale).toBeGreaterThan(b.white + b.pale);
+    expect(a).toBeGreaterThan(0.1);
+    expect(a).toBeLessThan(4);
+    expect(b).toBeGreaterThan(a);
+    expect(c).toBeGreaterThan(b);
   });
 });

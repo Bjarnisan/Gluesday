@@ -16,7 +16,7 @@ import { heldInk, roughOf, type Grip } from './marks/bite';
 import { noise2 } from './marks/media';
 import { reliefOf } from './marks/relief';
 import type { BuiltPiece } from './types';
-import { cardWearKey, cardBreaks, crumpleBreaks, crumpleKey, pinchBreaks, together, wearKey, wrinkleBreaks, type Broken } from './worn';
+import { cardWearKey, cardBreaks, crumpleBreaks, crumpleKey, paperIn, pinchBreaks, together, wearKey, wrinkleBreaks, type Broken } from './worn';
 
 interface Host {
   paper: PaperTypeId;
@@ -62,7 +62,7 @@ function hostsOf(project: Project, below: readonly RenderLayer[], ink: BuiltPiec
         step: thick + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + p.elevationMm,
         ...(project.crackedAs ? {
           worn: wearKey(p.paper.id, p.look.paper, rl.layer.pinches, numberOf),
-          broken: () => together([wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(rl.layer.id, p.key), p.width * k, p.height * k), pinchBreaks(rl.layer.pinches?.list, (x, y) => [(x * built.buildScale - p.x) * k, (y * built.buildScale - p.y) * k])]),
+          broken: () => together([wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(rl.layer.id, p.key), p.width * k, p.height * k, paperIn(p, k)), pinchBreaks(rl.layer.pinches?.list, (x, y) => [(x * built.buildScale - p.x) * k, (y * built.buildScale - p.y) * k])]),
         } : {}),
       });
     }

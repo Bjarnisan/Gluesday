@@ -39,6 +39,8 @@ function print(p: Project, type: PaperTypeId = 'printer', paper: object = {}, at
   return { layer, layerMatrix: mat3Translate(...at), elevationMm: 0, baseHeightMm: 0, built: { version: 'b', buildScale: 1, pieces: [{ key: 'main', seed: 3, x: 0, y: 0, width: S, height: S, rings: [[[0, 0], [S, 0], [S, S], [0, S]]], paper: getPaperType(type), look, elevationMm: 0, version: 'v', albedo: { width: S, height: S, data }, fields }] } } as never;
 }
 const picture = (rl: Rl): Uint8ClampedArray => rl.built!.pieces[0].albedo.data;
+/** The paper of that print where nothing is on it. */
+const pieceWhite = (): number => 255;
 /** Share of the black half that is black no more. */
 const bare = (d: Uint8ClampedArray): number => { let n = 0; for (let i = 0; i < (S * S) / 2; i++) if (d[4 * i] > 110) n++; return n / ((S * S) / 2); };
 
@@ -49,14 +51,14 @@ beforeAll(() => {
 });
 
 describe('the lines are those of the creases', () => {
-  it('a wrinkled sheet breaks along its sharpest folds (sheet/__tests__/foldLines.test.ts), more the more it is wrinkled, and not at all from handling', () => {
+  it('a wrinkled sheet is rubbed along its sharp folds (sheet/__tests__/foldLines.test.ts), more the more it is wrinkled, and not at all from handling', () => {
     const share = (w: number): number => { const f = wrinkleBreaks('printer', { folds: 2, wrinkle: w } as never, [31, 77], 40, 40); let n = 0; for (let y = 0; y < 40; y += 0.25) for (let x = 0; x < 40; x += 0.25) n += f?.(x, y) ?? 0; return n / 25600; };
     expect(share(0.3)).toBe(0);
-    expect(share(0.5)).toBeLessThan(0.01);
+    expect(share(0.5)).toBeLessThan(0.008);
     expect(share(0.8)).toBeGreaterThan(share(0.6));
-    expect(share(0.6)).toBeGreaterThan(share(0.45));
-    expect(share(1)).toBeGreaterThan(0.003);
-    expect(share(1)).toBeLessThan(0.03);
+    expect(share(0.6)).toBeGreaterThan(share(0.4));
+    expect(share(1)).toBeGreaterThan(0.01);
+    expect(share(1)).toBeLessThan(0.05);
     expect(wrinkleBreaks('printer', { wrinkle: 1 } as never, [31, 77], 40, 40)).toBeNull(); // (wrinkles of before there were folds)
   });
   it('a crease made by hand breaks it on its ridge, a crumpled card along its folds, over white paper as well', () => {
@@ -74,24 +76,26 @@ describe('the lines are those of the creases', () => {
 });
 
 describe('a print', () => {
-  it('is bare paper in those lines, and only there; white paper stays white', () => {
+  it('shows so much of its paper along the folds of a wrinkled sheet as those say, and only there; white paper stays white', () => {
     const p = card(), was = print(p, 'printer', { wrinkle: 0.9 }), now = wornPiece(p, was), d = picture(now), f = wrinkleBreaks('printer', { folds: 2, wrinkle: 0.9 } as never, paperSpot('print', 'main'), 40, 40)!;
-    expect(bare(d)).toBeGreaterThan(0.001); // (only the core of a worn fold is bare)
-    expect(bare(d)).toBeLessThan(0.01);
+    const core = pieceWhite(), gone = 0.98 - 0.2 * getPaperType('printer').inkAbsorption;
+    let most = 0;
     for (let i = 0; i < S * S; i += 7) {
       const b = f(((i % S) + 0.5) / 10, (Math.floor(i / S) + 0.5) / 10);
-      if (b < 0.002) expect(d[4 * i]).toBe(picture(was)[4 * i]);
-      else if (b > 0.9 && i < (S * S) / 2) expect(d[4 * i]).toBeGreaterThan(190);
+      if (i < (S * S) / 2) { expect(Math.abs(d[4 * i] - (20 + b * gone * (core - 20)))).toBeLessThan(3); most = Math.max(most, d[4 * i]); }
       if (i >= (S * S) / 2) expect(d[4 * i]).toBe(255);
     }
+    expect(most).toBeGreaterThan(60);
     expect(now.built!.version).not.toBe(was.built!.version);
     expect(wornPiece(p, was).built).toBe(now.built); // (worked out once)
     expect(picture(was)[0]).toBe(20);
   });
   it('comes off cleaner and whiter from photo paper, and with handling dirt stays in the lines', () => {
+    // (along creases made by hand)
     const at = (type: PaperTypeId, handling: number): { white: number; line: number } => {
-      const p = card(); p.finish.handling = handling;
-      const d = picture(wornPiece(p, print(p, type, { wrinkle: 0.9 }))), all = Array.from({ length: (S * S) / 2 }, (_, i) => d[4 * i]).filter((v) => v > 150).sort((a, b) => a - b), low = Array.from({ length: (S * S) / 2 }, (_, i) => d[4 * ((S * S) / 2 + i)]);
+      const p = card(), rl = print(p, type); p.finish.handling = handling;
+      rl.layer.pinches = { v: 1, list: [[20, 40, 380, 360], [360, 30, 60, 380], [200, 10, 210, 390]].map(([x, y, x2, y2], n) => ({ kind: 'crease', x, y, x2, y2, much: 0.9, skill: 1, n })) };
+      const d = picture(wornPiece(p, rl)), all = Array.from({ length: (S * S) / 2 }, (_, i) => d[4 * i]).filter((v) => v > 150).sort((a, b) => a - b), low = Array.from({ length: (S * S) / 2 }, (_, i) => d[4 * ((S * S) / 2 + i)]);
       return { white: all[Math.floor(all.length * 0.9)], line: Math.min(...low) };
     };
     expect(at('glossy-photo', 0.25).white).toBeGreaterThan(at('printer', 0.25).white);
@@ -153,13 +157,14 @@ describe('writing', () => {
   it('breaks with the wrinkled sheet under it, along that sheet\'s own lines', () => {
     const p = card(), sheet = print(p, 'printer', { wrinkle: 1 }, [40, 140]), w = word(p, 'felt'), on = picture(settledInk(p, w, [sheet], false)), old = { ...p }; delete old.crackedAs;
     const was = picture(settledInk(old, word(p, 'felt'), [sheet], false)), f = wrinkleBreaks('printer', { folds: 2, wrinkle: 1 } as never, paperSpot('print', 'main'), 40, 40)!;
-    let lost = 0;
+    let lost = 0, left = 0, much = 0;
     for (let i = 0; i < W * H; i++) {
       const b = f(((i % W) + 10.5) / 10, (Math.floor(i / W) + 10.5) / 10);
       if (b < 0.01) expect(on[4 * i + 3]).toBe(was[4 * i + 3]);
-      else if (b > 0.6 && was[4 * i + 3] > 100) { lost++; expect(on[4 * i + 3]).toBeLessThan(0.65 * was[4 * i + 3]); }
+      else if (b > 0.15 && was[4 * i + 3] > 100) { lost++; left += on[4 * i + 3] / was[4 * i + 3]; much += b; }
     }
-    expect(lost).toBeGreaterThan(10);
+    expect(lost).toBeGreaterThan(20);
+    expect(left / lost).toBeLessThan(1 - (0.4 * much) / lost); // (so much of the ink is off)
   });
 });
 

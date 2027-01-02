@@ -24,7 +24,7 @@ import { paperSpot } from '../render/paperGrainAngle';
 import { hash01 } from '../render/util';
 import { place } from '../render/creaseDraw';
 import { cardPinches } from '../sheet/card';
-import { foldWear } from '../sheet/foldLines';
+import { foldWear, type Box } from '../sheet/foldLines';
 import { hasFolds } from '../sheet/folds';
 import { pinchShape } from '../sheet/pinch';
 import { pieceSides } from './pieceColour';
@@ -34,11 +34,18 @@ import type { BuiltPiece } from './types';
 export type Broken = (x: number, y: number) => number;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
-/** Flakes are so large, as a share of the length of the paper's fibres. */
-const FLAKE = 0.3;
-/** What broke on a wrinkled sheet of w x h mm, at mm from its top left: lines along its sharpest folds (sheet/foldLines.ts). Null: it is not wrinkled enough for that. */
-export const wrinkleBreaks = (paper: PaperType['id'], pp: PaperParams, spot: readonly [number, number], w: number, h: number): Broken | null =>
-  hasFolds(paper, pp) && foldsReady() ? foldWear(pp.wrinkle, spot, w, h, FLAKE * getPaperType(paper).fiberScaleMm) : null;
+/** The speckle of a rubbed fold is so large, as a share of the length of the paper's fibres. */
+const SPECKLE = 0.4;
+/** How far a wrinkled sheet of w x h mm is rubbed along its folds (sheet/foldLines.ts), at mm from its top left: the share of its paper that one sees through the ink. Null: it is not wrinkled enough. */
+export const wrinkleBreaks = (paper: PaperType['id'], pp: PaperParams, spot: readonly [number, number], w: number, h: number, box?: Box): Broken | null =>
+  hasFolds(paper, pp) && foldsReady() ? foldWear(pp.wrinkle, spot, w, h, SPECKLE * getPaperType(paper).fiberScaleMm, box) : null;
+
+/** Where a piece has paper in its picture (wrinkleBreaks' box). `k`: mm of one of its dots. */
+export function paperIn({ rings, x, y, width, height }: Pick<BuiltPiece, 'rings' | 'x' | 'y' | 'width' | 'height'>, k: number): Box {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const r of rings) for (const [u, v] of r) { a = Math.min(a, u - x); b = Math.min(b, v - y); c = Math.max(c, u - x); d = Math.max(d, v - y); }
+  return a < c && b < d ? [Math.max(0, a) * k, Math.max(0, b) * k, Math.min(width, c) * k, Math.min(height, d) * k] : [0, 0, width * k, height * k];
+}
 
 /** The same of creases made by hand. `to`: from the sheet's own coordinates to mm. */
 export function pinchBreaks(list: readonly Pinch[] | undefined, to: (x: number, y: number) => readonly [number, number]): Broken | null {
@@ -108,19 +115,24 @@ const GRIME = [0.9, 1, 1.18] as const;
 const LIN = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
 const srgb = (v: number): number => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 
-/** Less than this is nothing: the rubbed zone beside a fold runs out softly. Of a crumpled card's cracks nothing so faint is drawn. */
-const FAINT = 0.002, CRACKED = 0.02;
-const cracked = (v: number): number => (v < CRACKED ? 0 : v);
+/** Less than this is nothing: of a crack, and of a rubbed fold, which runs out softly. */
+const CRACKED = 0.02, FAINT = 0.003;
 
-/** Breaks the print of a picture. `core`: the paper under it, linear. `at`: where a pixel lies, in what `broken` wants; `mm`: of a pixel. */
-export function breakPrint(data: Uint8ClampedArray, w: number, h: number, broken: (i: number, j: number) => number, core: readonly number[], line: Line, handling: number, mm: number, seed: number): boolean {
+/** Breaks the print of a picture. `core`: the paper under it, linear. `mm`: of a pixel. `rubbed`: how much of the paper one sees through the ink there (wrinkleBreaks). */
+export function breakPrint(data: Uint8ClampedArray, w: number, h: number, broken: (i: number, j: number) => number, core: readonly number[], line: Line, handling: number, mm: number, seed: number, rubbed?: ((i: number, j: number) => number) | null): boolean {
   const dirt = line.dirt * Math.min(DIRT_MOST, DIRT * (handling / USUAL));
   let any = false;
+  const paper = core.map(srgb);
   for (let j = 0, o = 0; j < h; j++)
     for (let i = 0; i < w; i++, o += 4) {
       if (!data[o + 3]) continue;
-      const b = broken(i, j);
-      if (b < FAINT) continue;
+      const b = broken(i, j), r = rubbed?.(i, j) ?? 0;
+      if (r >= FAINT) {
+        any = true;
+        // (a share of what one sees, as it was measured: between the two colours as they are on the screen)
+        for (let c = 0; c < 3; c++) data[o + c] += r * line.gone * Math.max(0, paper[c] - data[o + c]);
+      }
+      if (b < CRACKED) continue;
       any = true;
       const x = i * mm, y = j * mm, tone = 1 + line.uneven * valueNoise2D(x * 9, y * 9, seed), grime = dirt * (0.55 + 0.9 * (0.5 + 0.5 * valueNoise2D(x * 0.8, y * 0.8, seed ^ 0x51))), gone = b * line.gone;
       for (let c = 0; c < 3; c++) {
@@ -155,17 +167,17 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
     const sides = pieceSides(layer, p, printOf(p));
     if (sides.own) return p; // (one colour all through: nothing lies on it that could come off)
     const w = p.width, h = p.height, line = lineOf(p.paper), texel = mat3Mul(m, mat3Translate(p.x, p.y)), seed = p.seed >>> 0;
-    const here = together([wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k), pinchBreaks(layer.pinches?.list, (x, y) => [(x * scale - p.x) * k, (y * scale - p.y) * k])]), fallen = crease ? crumpleBreaks(project, layer) : null;
-    if (!here && !fallen) return p;
+    const folds = wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, paperIn(p, k)), rubbed = folds && ((i: number, j: number): number => folds((i + 0.5) * k, (j + 0.5) * k)), here = pinchBreaks(layer.pinches?.list, (x, y) => [(x * scale - p.x) * k, (y * scale - p.y) * k]), fallen = crease ? crumpleBreaks(project, layer) : null;
+    if (!folds && !here && !fallen) return p;
     const core = line.white ? [0.95, 0.955, 0.96] : sides.core;
     const broken = (i: number, j: number): number => {
       const x = i + 0.5, y = j + 0.5;
-      return Math.max(here ? here(x * k, y * k) : 0, fallen ? cracked(fallen(texel[0] * x + texel[3] * y + texel[6], texel[1] * x + texel[4] * y + texel[7])) : 0);
+      return Math.max(here ? here(x * k, y * k) : 0, fallen ? fallen(texel[0] * x + texel[3] * y + texel[6], texel[1] * x + texel[4] * y + texel[7]) : 0);
     };
     // (of a piece there may be more than one picture: without its painted light, and for 3D paper with that of a worn corner: types.ts)
     const on = (was: BuiltPiece['albedo']): BuiltPiece['albedo'] | null => {
       const d = new Uint8ClampedArray(was.data), kx = w / was.width, ky = h / was.height;
-      return breakPrint(d, was.width, was.height, kx === 1 && ky === 1 ? broken : (i2, j2) => broken((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5), core, line, project.finish.handling ?? 0, k * kx, seed) ? { ...was, data: d } : null;
+      return breakPrint(d, was.width, was.height, kx === 1 && ky === 1 ? broken : (i2, j2) => broken((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5), core, line, project.finish.handling ?? 0, k * kx, seed, rubbed && ((i2, j2) => rubbed((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5))) ? { ...was, data: d } : null;
     };
     const albedo = on(p.albedo);
     if (!albedo) return p;
@@ -178,13 +190,14 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
   return any ? { ...rl, built: now } : rl;
 }
 
-/** What breaks on the card itself, at canvas px. */
-export function cardBreaks(p: Project): Broken | null {
-  const all = crumpleBreaks(p, null);
+/** What happened to what lies on the card itself, at canvas px: where it broke, and where it is rubbed along its wrinkles. */
+function cardWear(p: Project): { broken: Broken | null; rubbed: Broken | null } {
   const perMm = p.canvas.dpi / 25.4, pp = cardPaperOf(p), w = p.canvas.widthPx / perMm, h = p.canvas.heightPx / perMm, marks = cardPinches(p);
-  const folds = wrinkleBreaks(pp.type, pp, [hash01(p.id, 'bx') * 300, hash01(p.id, 'by') * 300], w, h), own = together([folds, marks && nearLine(marks)]);
-  return together([own && ((x, y) => own(x / perMm, y / perMm)), all && ((x, y) => cracked(all(x, y)))]);
+  const folds = wrinkleBreaks(pp.type, pp, [hash01(p.id, 'bx') * 300, hash01(p.id, 'by') * 300], w, h), own = marks && nearLine(marks);
+  return { broken: together([own && ((x, y) => own(x / perMm, y / perMm)), crumpleBreaks(p, null)]), rubbed: folds && ((x, y) => folds(x / perMm, y / perMm)) };
 }
+/** Both in one, for what is written on it. */
+export const cardBreaks = (p: Project): Broken | null => { const { broken, rubbed } = cardWear(p); return together([broken, rubbed]); };
 export const cardWearKey = (p: Project): string => [wearKey(p.background.paper.type, cardPaperOf(p), p.pinches, numberOf), crumpleKey(p, null)].filter(Boolean).join('|');
 
 /** The card's picture has at least so many dots a mm where it breaks, and never more than so many in all. */
@@ -196,8 +209,8 @@ export function wornFace(p: Project, picture: ImageBitmap): ImageBitmap {
   if (!creased || typeof OffscreenCanvas !== 'function') return picture;
   const key = `${creased}|${p.finish.handling ?? 0}`, had = faces.get(picture);
   if (had?.key === key) return had.bmp;
-  const broken = cardBreaks(p);
-  if (!broken) return picture;
+  const { broken, rubbed } = cardWear(p);
+  if (!broken && !rubbed) return picture;
   // (a small photo is made larger: a crack is a tenth or two of a mm wide)
   const { widthPx: W, heightPx: H } = p.canvas, perMm = p.canvas.dpi / 25.4, was = pictureRect(picture.width, picture.height, W, H, framingOf(p.background));
   const up = Math.max(1, Math.min((CARD_PX_MM * was.w) / perMm / picture.width, Math.sqrt(MOST_PX / (picture.width * picture.height)))), w = Math.round(picture.width * up), h = Math.round(picture.height * up), c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
@@ -206,7 +219,8 @@ export function wornFace(p: Project, picture: ImageBitmap): ImageBitmap {
   g.drawImage(picture, 0, 0, w, h);
   const pic = g.getImageData(0, 0, w, h), sx = was.w / w, sy = was.h / h, hex = cardSides(p.background).core, line = lineOf(paper);
   const core = line.white ? [0.95, 0.955, 0.96] : [1, 3, 5].map((i) => LIN[parseInt(hex.slice(i, i + 2), 16) || 0]);
-  const done = breakPrint(pic.data, w, h, (i, j) => { const x = was.x + (i + 0.5) * sx, y = was.y + (j + 0.5) * sy; return x < 0 || y < 0 || x > W || y > H ? 0 : broken(x, y); }, core, line, p.finish.handling ?? 0, sx / perMm, 7);
+  const at = (f: Broken | null) => (i: number, j: number): number => { const x = was.x + (i + 0.5) * sx, y = was.y + (j + 0.5) * sy; return !f || x < 0 || y < 0 || x > W || y > H ? 0 : f(x, y); };
+  const done = breakPrint(pic.data, w, h, at(broken), core, line, p.finish.handling ?? 0, sx / perMm, 7, rubbed && at(rubbed));
   if (done) g.putImageData(pic, 0, 0);
   const bmp = done ? c.transferToImageBitmap() : picture;
   faces.set(picture, { key, bmp });
