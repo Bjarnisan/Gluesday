@@ -16,3 +16,11 @@ There is no real photo here. The ray tracer needs more memory on the machine wit
 sample. The `.gluesday` cards are there so that a photo can be taken on one with a graphics card: open, Photo, table angle.
 
 Drawn without a graphics card.
+
+## Pressed close (`underV` 3, `cloud/press-over-3`)
+
+| File | What it shows |
+| --- | --- |
+| `*-close.gluesday` | The `*-after` cards with `underV` 3 on both strands, nothing else changed: to photograph |
+| `photo-bodies-close.png` | **Not a photo:** the sheets as the photo lays them, under a low lamp. Left `underV` 2, right 3. Above Weekend crafter, below Daycare |
+| `photo-bodies-film-and-tent.png` | The same: left the first try of 3 (`cloud/press-over-2`, like plastic film), right now |
