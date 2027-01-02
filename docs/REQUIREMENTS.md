@@ -3322,6 +3322,16 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `model/measuredPaper.ts`, `raytrace/matter/table.ts` evened and board, `raytrace/matter/nature.ts` flecked; test `model/__tests__/measuredPaper.test.ts`; an older card's photo compared, identical.
 - Open: black has no grey sheen and comes out darker than the real sheet. The grey board's colour is from one set of photos; in Standard and 3D paper only its colour changes.
 
+**PAP-078 · Card stock can have a surface: ribbed or canvas** — *Partly met* (a question to the owner; photos still to be seen on a graphics card) · from two real cards in the guessing game (2 Jan), believed for their paper
+
+- Under Cardstock, for the card and for pieces, from the level More: Surface smooth, ribbed or canvas. It is the same card stock in everything else: its cut edge, colour, bend, ageing, and which sheet of the card it is.
+- Ribbed: soft round ribs along the grain, some 0.6 to 1 mm apart, no two as wide or as high, not quite straight, and here and there one fades for a centimetre. Canvas: a plain weave, threads 0.5 to 0.8 mm apart, thick and thin, over one and under the next.
+- It is pressed height and no printed pattern: plain in light from the side, most of all across the ribs, and faint under the usual lamp. It turns with the piece. How deep it is, is a guess (no real card was measured): one number each, `EMBOSS_MM` in `model/papers.ts`, from which Standard, 3D paper and photos all take theirs.
+- Crayon and pencil ride on the tops and leave the hollows nearly bare, written (`build/settle.ts` settledInk, as on rough paper) and drawn (riddenInk, only on these sheets). Felt pen runs over both, paint fills them.
+- Saved as the kind of paper (`cardstock-ribbed`, `cardstock-canvas`), as watercolour paper has its three: a program from before opens such a card as smooth card stock.
+- Check: `three/material/__tests__/paperTiles.test.ts`, `build/__tests__/settle.test.ts`, `ui/panels/__tests__/simpleSweep.test.tsx`.
+- Evidence: `app/src/three/material/paperTiles.ts` ribbed and canvas, `app/src/model/papers.ts` CARDSTOCKS. Missing: in a photo a free drawing has the gaps of the right share and size but not on the very ribs drawn there (writing has).
+
 ### Superseded in PAP
 
 - **PAP-21 · Thin papers opaque by default** (deduced) — superseded by GLU-027. Was: Thin papers stay opaque by default (no show-through of what lies beneath). Source: work log 4 §7 (design decisions); work log 5 §7. Note: Check against U014 texture bleed-through via glue wetting, which may supersede this in part. GLU-027 (faint dry show-through) is designed, not built.
@@ -6649,7 +6659,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 
 - On a folded card of thin paper a ballpoint line or a pencil stroke stands up on the other side of its leaf, mirrored, as a faint ridge, and through printer paper a little of the ink is seen. Construction paper shows only a hint of the ridge and no ink. Card stock, watercolour paper, boards and foil: nothing.
 - How much is an estimate by how thick the sheet is (`model/throughSheet.ts`): nothing from 0.27 mm on, at most 0.6 of the depth of the groove and 12 % of the ink at 0.1 mm.
-- Only writing with a dent, so older cards stay as they are; not what was written on a piece glued to the page, and no felt pen.
+- Its own step of the mark of the dent (`dent` 2; 1 is the groove alone), so that it can be had or left by itself. Older cards stay as they are; not what was written on a piece glued to the page, and no felt pen.
 - How: the road the back of a seam goes (`craftbox/backSide.ts`): layers that are in no file, mirrored and laid under the page's own things; their heights are turned over (`build/marks/throughSheet.ts`). The writing is laid out once more in the worker when the page behind is opened.
 - Check: `craftbox/__tests__/writtenThrough.test.ts`.
 - Missing: felt pen that bleeds through thin paper; a flat card's back, which is not shown anywhere.

@@ -105,6 +105,8 @@ describe('the groove of a pen', () => {
   it('every paper says what it takes; glitter and felt take nothing', () => {
     for (const { id } of PAPER_TYPES) { const [soft, rim] = softnessOf(id); expect(soft >= 0 && soft <= 1 && rim >= 0 && rim <= 0.12, id).toBe(true); }
     expect(softnessOf('glitter')[0] + softnessOf('felt')[0]).toBe(0);
+    // (card stock with ribs or a weave is card stock to a pen)
+    for (const id of ['cardstock-ribbed', 'cardstock-canvas'] as const) expect(softnessOf(id)).toEqual(softnessOf('cardstock'));
   });
 });
 
@@ -120,7 +122,7 @@ describe('old and new', () => {
   });
   it('a pencil line drawn now is pressed, a felt-tip one is not marked', () => {
     const points = [[0, 0], [5, 1], [10, 0]];
-    expect(packStroke('pencil', '#444444', 0.9, points, 0.7, 1).dent).toBe(1);
+    expect(packStroke('pencil', '#444444', 0.9, points, 0.7, 1).dent).toBe(2);
     expect('dent' in packStroke('felt', '#444444', 1.4, points, 0.7, 1)).toBe(false);
     const ink = runInk({ stroke: packStroke('pencil', '#444444', 0.9, points, 0.7, 1), pxPerMm: K, paper: 'construction', seed: 1 });
     expect(Math.min(...heights(ink))).toBeLessThan(-0.01);

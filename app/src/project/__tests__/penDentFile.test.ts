@@ -17,8 +17,9 @@ const old = { v: 1, tool: 'ballpoint', e: 4, flow: 2, bite: 1, hand: 'plain' };
 describe('the groove of a pen in a file', () => {
   it('writing made now has it, and it is there when the card is opened again', () => {
     const p = card({ v: 1, tool: 'ballpoint', ...newWriting(createProject({ name: 'T' })) });
-    expect(writ(p).dent).toBe(1);
-    expect(writ(reopened(p)).dent).toBe(1);
+    expect(writ(p).dent).toBe(2);
+    expect(writ(reopened(p)).dent).toBe(2);
+    expect(writ(reopened(card({ ...old, dent: 1 }))).dent).toBe(1);
     expect(writ(reopened(card({ v: 1, tool: 'pencil', strokes: [stroke('pencil', 1)] }))).strokes![0].dent).toBe(1);
   });
   it('older writing and drawing has none, and a value this version does not know is dropped', () => {
@@ -29,14 +30,15 @@ describe('the groove of a pen in a file', () => {
   });
   it('"newest look" gives it to writing and to pencil strokes, and says so', () => {
     const now = toNewestLook(card(old)), drawn = toNewestLook(card({ v: 1, tool: 'pencil', strokes: [stroke('pencil'), stroke('felt')] }));
-    expect(writ(now).dent).toBe(1);
+    expect(writ(now).dent).toBe(2);
+    expect(writ(toNewestLook(card({ ...old, dent: 1 }))).dent).toBe(2);
     expect(olderLook(card(old)).items.map((i) => i.id)).toContain('pens');
     expect(olderLook(now).items.map((i) => i.id)).not.toContain('pens');
-    expect(writ(drawn).strokes!.map((s) => s.dent)).toEqual([1, undefined]);
+    expect(writ(drawn).strokes!.map((s) => s.dent)).toEqual([2, undefined]);
   });
   it('the slips of an advent calendar keep it too', () => {
     const a = defaultAdvent({ id: 'x', layers: [] });
-    expect(a.written!.dent).toBe(1);
-    expect(normalizeAdvent(JSON.parse(JSON.stringify(a)), {})!.written!.dent).toBe(1);
+    expect(a.written!.dent).toBe(2);
+    expect(normalizeAdvent(JSON.parse(JSON.stringify(a)), {})!.written!.dent).toBe(2);
   });
 });

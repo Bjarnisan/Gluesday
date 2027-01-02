@@ -144,7 +144,7 @@ export const MATTER: Record<PaperId, PaperMatter> = {
 };
 
 const PAPERS: Partial<Record<string, PaperId>> = {
-  construction: 'woolly', felt: 'felted', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'pressed', 'watercolor-rough': 'rough', watercolor: 'coldpress', handmade: 'cotton', parchment: 'cotton',
+  construction: 'woolly', felt: 'felted', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', 'cardstock-ribbed': 'card', 'cardstock-canvas': 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'pressed', 'watercolor-rough': 'rough', watercolor: 'coldpress', handmade: 'cotton', parchment: 'cotton',
   kraft: 'pulp', cardboard: 'pulp', newspaper: 'pulp', 'glossy-photo': 'coated', 'matte-photo': 'coated', magazine: 'coated', wrapping: 'coated', vellum: 'coated',
 };
 /** Of a sheet of this paper type. Undefined: not paper to the eye (foil, glitter). A cut edge and a bare back are always paper. */
@@ -205,7 +205,7 @@ const DARK_F0 = 0.06;
 /** Light spreads inside the sheet and evens its clouds out by itself, but here they lie on real relief: a little weaker than in 3D paper is as much as Standard shows (measured: 1 to 2 % over 3 to 8 mm). */
 const CLOUDS = 0.8;
 /** Of a paper with a structure of its own, how much of its relief shows (a photo's lamp is harder than 3D paper's: washi looked like bark). */
-const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5, linen: 0.5, laid: 0.75, felt: 0.8 };
+const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5, linen: 0.5, laid: 0.75, felt: 0.8, 'cardstock-ribbed': 0.4, 'cardstock-canvas': 0.4 };
 /** A material in photo quality: what the fibre mat shows in truth is not painted on top as well. */
 export function photoMaterial(m: RtMaterial): RtMaterial {
   if (!m.matter || !m.paper) return m;

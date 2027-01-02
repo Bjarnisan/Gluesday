@@ -2,6 +2,8 @@
  * Coloured paper as it was measured (PAP-077, cards with the mark measuredAs): photos of real sheets, one lamp, 31 Dec. A fine, nearly even
  * grain, and short, straight, faint flecks, so many of them as the paper of that colour has. Only numbers came from those photos.
  */
+import { stockOf } from './papers';
+
 type Rgb = readonly [number, number, number];
 
 /** Flecks of one sheet. perCm2: how many; paler, darker: how much of the sheet's tone they add or take; share: of them the paler ones;
@@ -42,7 +44,7 @@ export function strongOf(c: Rgb): number {
  * Smooth card has fewer and is a little more even. Null: leave this sheet as it is.
  */
 export function dyedOf(colour: Rgb, paper: string): Flecks | null {
-  const card = paper === 'cardstock', much = card ? strongOf(colour) : 1;
+  const card = stockOf(paper) === 'cardstock', much = card ? strongOf(colour) : 1;
   if (much < 0.05 || !(card || paper === 'construction')) return null;
   const f = flecksOf(colour), w = weights(colour), lumps = w.reduce((n, v, i) => n + v * LUMPS[i], 0);
   return { ...f, perCm2: f.perCm2 * (card ? 0.5 : 0.8) * much, paler: 0.7 * f.paler, darker: 0.9 * f.darker, share: Math.min(0.5, f.share), orange: 0.5 * f.orange, full: true, lumps: lumps * (card ? 0.75 : 1) * much };

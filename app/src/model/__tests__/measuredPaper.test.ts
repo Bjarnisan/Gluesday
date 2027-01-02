@@ -134,6 +134,8 @@ describe('strong colours on cards with measuredAs 4', () => {
     for (const hex of ['#ffffff', '#f4efe4', '#f2c4cf']) expect(told('cardstock', hex).soft, hex).toBe(false);
     for (const hex of ['#b3272d', '#f2c4cf']) { expect(told('construction', hex).soft, hex).toBe(true); expect(told('construction', hex, false).soft, hex).toBe(false); }
     expect(told('printer', '#b3272d').soft).toBe(false);
+    // (and what is pressed into card stock does not change its dye)
+    for (const id of ['cardstock-ribbed', 'cardstock-canvas'] as const) { expect(told(id, '#b3272d'), id).toEqual(told('cardstock', '#b3272d')); expect(told(id, '#f4efe4').soft).toBe(false); }
   });
   it('red card has no loose threads any more: they were neon red, as evenly strewn as sprinkles', () => {
     const now = face('cardstock', '#b3272d', true).front.paper!, was = face('cardstock', '#b3272d', false).front.paper!;

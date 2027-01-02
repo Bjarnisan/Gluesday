@@ -18,7 +18,7 @@ const card = (paper: PaperTypeId, written: object, fold: 'side' | 'top' = 'side'
   const p = createProject({ name: 'T' });
   p.background.paper.type = paper;
   const l = createTextLayer(p, 'mum');
-  Object.assign(l, { id: 'w', written: { v: 1, tool: 'ballpoint', e: 4, flow: 2, bite: 1, dent: 1, ...written }, transform: { ...l.transform, x: 200, y: 300, rotation: 0.1 } });
+  Object.assign(l, { id: 'w', written: { v: 1, tool: 'ballpoint', e: 4, flow: 2, bite: 1, dent: 2, ...written }, transform: { ...l.transform, x: 200, y: 300, rotation: 0.1 } });
   p.layers = [...more, l];
   return switchPage(foldCard(p, fold), 'inside-left');
 };
@@ -39,12 +39,14 @@ describe('writing seen from behind', () => {
   it('only what pressed: no felt pen, no writing from before the dent, and nothing written on a piece', () => {
     expect(behind(card('printer', { tool: 'felt' }))).toHaveLength(0);
     expect(behind(card('printer', { dent: undefined }))).toHaveLength(0);
+    // (1: the groove alone)
+    expect(behind(card('printer', { dent: 1 }))).toHaveLength(0);
     const p = createProject({ name: 'T' }), piece = createShapeLayer(p, 'rect', '#ffffff');
     Object.assign(piece, { width: 300, height: 300, transform: { ...piece.transform, x: 200, y: 300, scale: 1 } });
     expect(behind(card('printer', {}, 'side', [piece]))).toHaveLength(0);
     expect(behind(card('printer', {}, 'side', [{ ...piece, visible: false }]))).toHaveLength(1);
     const line = { t: 'pencil', c: '#444444', w: 9, p: [0, 0, 50, 0], k: 70, s: 1, e: 4 };
-    const drawn = behind(card('printer', { tool: 'pencil', strokes: [{ ...line, dent: 1 }, line, { ...line, dent: 1, on: [{ id: 'x', m: [1, 0, 0, 0, 1, 0, 0, 0, 1], r: [] }] }] }));
+    const drawn = behind(card('printer', { tool: 'pencil', strokes: [{ ...line, dent: 2 }, line, { ...line, dent: 2, on: [{ id: 'x', m: [1, 0, 0, 0, 1, 0, 0, 0, 1], r: [] }] }] }));
     expect(drawn[0].written!.strokes).toHaveLength(1);
   });
   it('stands behind itself, mirrored, for both folds, and is laid out where it was written', () => {

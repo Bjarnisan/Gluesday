@@ -39,8 +39,13 @@ export const WRITTEN_EDGE = 4 as const;
 export const WRITTEN_FLOW = 2 as const;
 /** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
 export const WRITTEN_BITE = 1 as const;
-/** Writing and drawing that presses a groove into its sheet (build/marks/dent.ts). */
-export const PEN_DENT = 1 as const;
+/**
+ * Writing and drawing that presses a groove into its sheet (build/marks/dent.ts): 1 the groove alone, 2 and on thin paper it is felt and faintly seen on the
+ * page behind (craftbox/backSide.ts). What is made from now on gets this; 0: none of it.
+ */
+export const PEN_DENT: 0 | 1 | 2 = 2;
+/** Whether card stock is offered with ribs or a weave pressed in (papers.ts CARDSTOCKS). A card that has such a sheet shows it all the same. */
+export const CARD_SURFACES: boolean = true;
 /** The pens that do: a hard small tip. (Felt is soft, wax and paint lie on top.) */
 export const dents = (tool: string | undefined): boolean => tool === 'ballpoint' || tool === 'pencil';
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */

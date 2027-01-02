@@ -5,9 +5,10 @@
  * Runs in the page when the writing or a sheet under it has come to rest; what it made is kept with the ink (settledInk).
  */
 import { paperGrainAngle, paperSpot } from '../render/paperGrainAngle';
-import { mat3Apply, mat3Invert, mat3Mul, mat3Translate, type Mat3 } from '../render/glkit';
+import { mat3Apply, mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import type { RenderLayer } from '../render/contracts';
 import { hash01 } from '../render/util';
+import { isEmbossed } from '../model/papers';
 import type { PaperTypeId, Project } from '../model/types';
 import { hashSeed } from '../util/random';
 import { fill } from './inkMix';
@@ -155,6 +156,45 @@ function withPieces(built: NonNullable<RenderLayer['built']>, pieces: BuiltPiece
   const now = { ...built, pieces, version: `${built.version}|${pieces.map((p) => p.version).join()}` };
   kept.set(built, { pieces, built: now });
   return now;
+}
+
+/** How much of a crayon or pencil stroke of a free drawing stays in the hollows of card with a surface, and from where to where up a rib it takes hold (0 the deepest hollow, 1 the top). */
+const IN_HOLLOWS = 0.16, TAKES = [0.16, 0.5] as const;
+const ridden = new WeakMap<BuiltPiece, { key: string; piece: BuiltPiece }>();
+/**
+ * A free drawing is made without knowing its sheet (build/drawn.ts). Where it lies on card with ribs or a weave pressed in, crayon and pencil ride on those
+ * all the same: here they thin out over the hollows of the very sheet. (Felt pen runs into them, paint fills them.) Other paper: as it was drawn.
+ */
+export function riddenInk(project: Project, rl: RenderLayer, all: readonly RenderLayer[], keep: boolean): RenderLayer {
+  // (asked for every picture: most cards have no such sheet)
+  if (!isEmbossed(project.background.paper.type) && !all.some((q) => q.built?.pieces.some((p) => isEmbossed(p.paper.id) && !p.ink))) return rl;
+  const built = rl.built!, pxPerMm = project.canvas.dpi / 25.4;
+  const pieces = built.pieces.map((p) => {
+    if (!p.ink?.dry || p.ink.grip) return p;
+    const on = p.ink.on, under = on && all.find((q) => q.layer.id === on.id), sheet = under ? under.built?.pieces.find((q) => !q.ink) : undefined;
+    const paper = on ? sheet?.paper.id : project.background.paper.type;
+    if (!paper || !isEmbossed(paper)) return p;
+    const had = ridden.get(p);
+    if (had && keep) return had.piece;
+    // (texel of the ink -> mm on its sheet: the card, or the piece it was drawn on)
+    const here = mat3Translate(p.x, p.y), m = on ? mat3Mul(mat3Translate(-sheet!.x, -sheet!.y), mat3Mul(mat3Mul(mat3Scale(under!.built!.buildScale, under!.built!.buildScale), Float32Array.from(on.m)), mat3Mul(mat3Scale(1 / built.buildScale, 1 / built.buildScale), here))) : mat3Mul(rl.layerMatrix, here);
+    const perMm = on ? scaleOf(under!.layerMatrix) / pxPerMm : 1 / pxPerMm, key = [paper, perMm, ...m].join();
+    if (had?.key === key) return had.piece;
+    const W = project.canvas.widthPx, H = project.canvas.heightPx, angle = on ? paperGrainAngle(sheet!, (hash01(under!.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(under!.layer.id, sheet!.key, 'gw') - 0.5) * 0.07) : 0;
+    const high = reliefOf({ paper, spot: on ? paperSpot(under!.layer.id, sheet!.key) : [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300], grain: on ? [Math.cos(angle), Math.sin(angle)] : W >= H ? [1, 0] : [0, 1] });
+    const { width, height } = p, data = new Uint8ClampedArray(p.albedo.data), map = new Uint8ClampedArray(p.ink.map);
+    for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i += 4) {
+      if (!data[i + 3]) continue;
+      const h = high((m[0] * (x + 0.5) + m[3] * (y + 0.5) + m[6]) * perMm, (m[1] * (x + 0.5) + m[4] * (y + 0.5) + m[7]) * perMm), t = Math.min(1, Math.max(0, (h - TAKES[0]) / (TAKES[1] - TAKES[0]))), k = IN_HOLLOWS + (1 - IN_HOLLOWS) * t * t * (3 - 2 * t);
+      for (let c = 0; c < 4; c++) data[i + c] *= k;
+      map[i] *= k;
+      map[i + 1] *= k;
+    }
+    const piece: BuiltPiece = { ...p, albedo: { width, height, data }, version: `${p.version}|over${hashSeed(0, key).toString(36)}`, ink: { ...p.ink, map } };
+    ridden.set(p, { key, piece });
+    return piece;
+  });
+  return pieces.every((p, i) => p === built.pieces[i]) ? rl : { ...rl, built: withPieces(built, pieces) };
 }
 
 function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string): BuiltPiece {

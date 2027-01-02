@@ -33,7 +33,7 @@ export interface WriteJob {
   /** The layer's written.bite: the pen takes hold of its sheet (marks/bite.ts). */
   bite?: 1;
   /** The layer's written.dent: the pen presses its sheet (marks/dent.ts). */
-  dent?: 1;
+  dent?: 1 | 2;
 }
 
 /** One stroke of a free drawing. */

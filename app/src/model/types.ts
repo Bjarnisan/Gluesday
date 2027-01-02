@@ -40,6 +40,8 @@ export type CutToolId =
 
 export type PaperTypeId =
   | 'cardstock'
+  | 'cardstock-ribbed' // card stock with fine ribs pressed into it, and
+  | 'cardstock-canvas' // with a weave: surfaces of card stock, papers.ts CARDSTOCKS
   | 'construction'
   | 'printer'
   | 'glossy-photo'
@@ -441,7 +443,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1 | 2; bite?: 1; dent?: 1; hand?: HandId };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1 | 2; bite?: 1; dent?: 1 | 2; hand?: HandId };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
   /**

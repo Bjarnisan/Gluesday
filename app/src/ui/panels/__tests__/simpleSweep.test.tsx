@@ -179,6 +179,33 @@ describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
   });
 });
 
+describe('the surface of card stock (PAP-078)', () => {
+  const on = (type: 'cardstock' | 'cardstock-ribbed' | 'kraft') => {
+    const L = setup();
+    useStore.getState().updateProject((d) => {
+      d.background.paper.type = type;
+      const l = d.layers.find((q) => q.id === L.shp.id)!;
+      l.look = { ...l.look, paper: { ...l.look.paper, type } };
+    });
+    return L.shp.id;
+  };
+  it('is offered for a piece and for the card of card stock from More on, and for no other paper; Simple does not show it', () => {
+    for (const type of ['cardstock', 'cardstock-ribbed'] as const) {
+      const id = on(type);
+      for (const h of [props('all', id), at('all', <StylePanel />)]) {
+        expect(h).toContain('aria-label="Surface of the cardstock"');
+        for (const l of ['Smooth', 'Ribbed', 'Canvas']) expect(has(h, l), l).toBe(true);
+      }
+      expect(props('simple', id)).not.toContain('Surface of the cardstock');
+      // card stock with ribs is still card stock in the list
+      expect(has(props('all', id), 'Cardstock')).toBe(true);
+    }
+    const kraft = on('kraft');
+    expect(props('all', kraft)).not.toContain('Surface of the');
+    expect(at('all', <StylePanel />)).not.toContain('Surface of the');
+  });
+});
+
 describe('Style tab (UI-86)', () => {
   it('Simple: the project style cards, the card colour and picture; Card paper, Age, Wrinkles, Card edge and the post behind a chip', () => {
     setup();

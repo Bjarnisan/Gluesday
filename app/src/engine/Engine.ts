@@ -16,7 +16,7 @@ import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
 import { runInSteps, type StepJob } from '../util/stepRunner';
 import { edgeSoon } from '../build/cardEdgeSoon';
 import { ownBuilt, ownLine, ownLineSteps, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
-import { settledInk } from '../build/settle';
+import { riddenInk, settledInk } from '../build/settle';
 import { tapeHoles } from '../build/tapeHoles';
 import { keptPieces } from '../build/keptPiece';
 import { getPiecePool } from '../build/worker/pool';
@@ -1493,6 +1493,8 @@ export class Engine {
       else if (layer.kind === 'tape' && (torn || layer.pokes || layer.burn)) rl = this.ownTape(project, rl, onScreen, torn);
       // (writing takes hold of the very sheets under it: their bumps, their edges)
       if (layer.kind === 'text' && layer.written?.bite && built) rl = settledInk(project, rl, layers, onScreen && this.interacting);
+      // (a free drawing on card with ribs or a weave pressed in rides on them)
+      else if (layer.kind === 'text' && layer.written?.strokes && built) rl = riddenInk(project, rl, layers, onScreen && this.interacting);
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
       if (built?.seam) layers.push(seamLayer(rl));

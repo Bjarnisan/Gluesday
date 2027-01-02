@@ -31,7 +31,7 @@ export interface MarkStroke {
    */
   edge?: 2 | 3 | 4;
   /** The tip presses a groove into its sheet (marks/dent.ts). Absent = drawn before that: colour only. */
-  dent?: 1;
+  dent?: 1 | 2;
 }
 
 export interface Marks {

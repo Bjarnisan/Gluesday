@@ -17,7 +17,7 @@ const sewnThrough = (l: Layer): boolean =>
 /** Writing and pencil strokes that pressed the card's own sheet, where that is thin enough for it to come out behind. What was written on a piece stays in the piece. */
 function pressedThrough(layers: readonly Layer[], l: Layer, seen: (l: Layer) => boolean): boolean {
   if (l.kind !== 'text' || !l.written) return false;
-  if (l.written.strokes ? !l.written.strokes.some((s) => s.dent && !s.on) : !(l.written.dent && dents(l.written.tool))) return false;
+  if (l.written.strokes ? !l.written.strokes.some((s) => s.dent === 2 && !s.on) : !(l.written.dent === 2 && dents(l.written.tool))) return false;
   const { x, y } = l.transform;
   return !layers.slice(0, layers.indexOf(l)).some((q) => q.kind === 'shape' && seen(q) && Math.abs(x - q.transform.x) < (q.width * q.transform.scale) / 2 && Math.abs(y - q.transform.y) < (q.height * q.transform.scale) / 2);
 }
@@ -32,7 +32,7 @@ function mirrored(l: Layer, axis: 'x' | 'y', w: number, h: number): Layer {
   const transform = axis === 'x' ? { ...t, x: w - t.x, rotation: -t.rotation } : { ...t, y: h - t.y, rotation: Math.PI - t.rotation };
   const out = { ...l, id: l.id + BACK_ID, transform, reverse: true as const, moves: undefined };
   // (letters are mirrored, a seam has its own other side; and they are laid out where they stand, for writing is kept on its card)
-  if (l.kind === 'text' && l.written) Object.assign(out, { transform: { ...transform, flipX: !t.flipX }, writtenAt: [t.x, t.y], ...(l.written.strokes ? { written: { ...l.written, strokes: l.written.strokes.filter((s) => s.dent && !s.on) } } : {}) });
+  if (l.kind === 'text' && l.written) Object.assign(out, { transform: { ...transform, flipX: !t.flipX }, writtenAt: [t.x, t.y], ...(l.written.strokes ? { written: { ...l.written, strokes: l.written.strokes.filter((s) => s.dent === 2 && !s.on) } } : {}) });
   made.set(l, { key, out });
   return out;
 }
