@@ -1,5 +1,5 @@
 // A first start: the card is shown when what IT is drawn with is there, not when every drawing program is (Renderer.warmFor, GluePass.stillFor).
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGluePass, glueProgramList } from '../../glue/gluePass';
 import { glueNeeds } from '../../glue/needs';
 import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
@@ -7,6 +7,7 @@ import type { Layer, Project } from '../../model/types';
 import type { GLKit } from '../glkit';
 import { BARE, RENDER_PROGRAMS, Renderer } from '../Renderer';
 import { KNIFE_PIECE, sheetNeeds } from '../standIns';
+import { BESIDE } from '../programSteps';
 
 /** A kit that makes a program when it is told to. */
 function fakeKit(software: 'per draw' | 'at once' | null = null) {
@@ -91,6 +92,57 @@ describe('the programs of a first start', () => {
     await finish((n) => n === 'render-table');
     expect(r.sheetFor(on(true))).toBeNull();
     expect(s.yet).toBe(true);
+  });
+});
+
+describe('with a graphics card, in a browser that has not made these programs yet', () => {
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+  const waits = /^(render-table|glue-tape-\d|glue-surface-\d)$/;
+  /** A flat sheet of coloured paper with a star on it, glued with white glue. */
+  const flat = (): Project => {
+    const base = card(), star = createShapeLayer(base, 'star', '#c03028');
+    return { ...base, background: { ...base.background, paper: { ...base.background.paper, type: 'construction' } }, layers: [{ ...star, look: { ...star.look, glue: { ...star.look.glue, type: 'pva' } } }] };
+  };
+
+  it('a card stands behind nothing that it is not drawn with: its sheet, its glue and the piece programs are handed over, the rest once it is seen', async () => {
+    const { r, asked, finish } = rig(true), p = flat(), s = shown(r, p), glue = [...glueNeeds(p).glues];
+    expect(glue).toEqual(['pva']);
+    expect(asked).toEqual(expect.arrayContaining(['render-piece-card', 'render-piece-extras-0', 'render-piece']));
+    expect(asked.filter((n) => waits.test(n))).toHaveLength(1);
+    await finish((n) => n !== 'render-piece');
+    expect(s.yet).toBe(true);
+    await new Promise((res) => setTimeout(res, BESIDE.quietMs + 400));
+    expect(asked.filter((n) => waits.test(n)).sort()).toEqual([...glueProgramList().map(([n]) => n), 'render-table'].filter((n) => waits.test(n)).sort());
+    expect(store.size).toBe(0); // (not all are made yet)
+    await finish(() => true);
+    expect(store.size).toBe(1);
+  });
+
+  it('a file waits for none of them in line', () => {
+    const { r, asked } = rig(true);
+    shown(r, flat());
+    void r.hurry();
+    expect([...asked].filter((n) => !/^render-piece-/.test(n)).sort()).toEqual([...RENDER_PROGRAMS.map(([n]) => n), ...glueProgramList().map(([n]) => n)].sort());
+  });
+
+  it('from the next start on all are handed over in one go, as ever; again in order when a program has changed', async () => {
+    const first = rig(true);
+    shown(first.r, flat());
+    void first.r.hurry();
+    await first.finish(() => true);
+    await first.finish(() => true);
+    const [key, note] = [...store][0], second = rig(true);
+    shown(second.r, flat());
+    expect(second.asked.filter((n) => waits.test(n)).length).toBeGreaterThan(12);
+    store.set(key, `${note}x`);
+    const third = rig(true);
+    shown(third.r, flat());
+    expect(third.asked.filter((n) => waits.test(n))).toHaveLength(1);
   });
 });
 

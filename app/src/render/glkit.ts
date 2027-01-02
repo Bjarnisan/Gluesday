@@ -207,6 +207,8 @@ export class GLKit {
     return promise;
   }
 
+  /** So many programs that nobody waits for are made at once in the second canvas (absent: programsAhead.ts says). */
+  atATime: number | undefined;
   private beside(): ProgramsAhead {
     const kitOn = (gl: WebGL2RenderingContext): GLKit => {
       const kit = new GLKit(gl);
@@ -214,7 +216,7 @@ export class GLKit {
       kit.hand = (pause) => this.hand(pause);
       return kit;
     };
-    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely, !surely), this.software ? 1 : undefined);
+    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely, !surely), this.software ? 1 : this.atATime);
   }
 
   /** Hands a program to the driver, and asks about it from the next poll on. */

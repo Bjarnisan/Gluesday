@@ -1072,10 +1072,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
   }
 
   /** Compiles `list` beside the page and primes it. Never fails: what did not compile is logged, and reported again where it is drawn. */
-  async function warm(list: [string, string, string, 1 | 2][]): Promise<void> {
+  async function warm(list: [string, string, string, 1 | 2][], ahead = false): Promise<void> {
     const k = kit as GLKit & { programAsync?: GLKit['programAsync'] };
     const failed = (e: unknown): void => console.error(`[glue] ${e instanceof Error ? e.message.split('\n')[0] : e}`);
-    if (typeof k.programAsync === 'function') await Promise.all(list.map(([n, vs, fs]) => k.programAsync(n, vs, fs).then(() => undefined, failed)));
+    if (typeof k.programAsync === 'function') await Promise.all(list.map(([n, vs, fs]) => k.programAsync(n, vs, fs, ahead).then(() => undefined, failed)));
     else {
       for (const [n, vs, fs] of list) {
         await sleep(0);
@@ -1141,6 +1141,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
      * driver's threads with KHR_parallel_shader_compile, else one per tick), then primes them with
      * a tiny draw each. Errors are logged; the draw-time kit.program() calls report them again.
      */
+    programs: glueProgramList,
     async warmUp(part?: 'first' | 'later', steps?: ProgramSteps): Promise<void> {
       const t0 = performance.now();
       if (steps) inSteps = steps;
@@ -1149,8 +1150,8 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       if (part !== 'later') await warm(list);
       // (each by itself: tape can be laid as soon as its own program is there)
       else await Promise.all(list.map((entry) => {
-        const make = (): Promise<void> => warm([entry]).catch(() => {});
-        const made = (steps ? steps.later(entry[0], make) : make()).then(() => void later.delete(entry[0]));
+        const [n, vs, fs] = entry, make = (ahead = false): Promise<void> => warm([entry], ahead).catch(() => {});
+        const made = (steps ? steps.later(n, make, () => void kit.programAsync(n, vs, fs).catch(() => {})) : make()).then(() => void later.delete(entry[0]));
         later.set(entry[0], made);
         return made;
       }));

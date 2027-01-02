@@ -99,7 +99,8 @@ import { foreseeMarks } from './peelBake';
 import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
-import { ProgramSteps } from './programSteps';
+import { BESIDE, BESIDE_AT_A_TIME, ProgramSteps } from './programSteps';
+import { madeBefore, noteMade, stampOf } from './madeBefore';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
@@ -595,8 +596,8 @@ export class Renderer {
     const t0 = performance.now();
     const kit = this.kit;
     const times: Record<string, number> = (this.warmTimes = {});
-    const ask = (list: typeof RENDER_PROGRAMS): Promise<void>[] => list.map(([n, vs, fs]) =>
-      kit.programAsync(n, vs, fs).then(
+    const ask = (list: typeof RENDER_PROGRAMS, ahead = false): Promise<void>[] => list.map(([n, vs, fs]) =>
+      kit.programAsync(n, vs, fs, ahead).then(
         () => {
           times[n] = Math.round(performance.now() - t0);
           if (CAPTURE_PROGRAMS_SRC.every(([cn, cvs, cfs]) => kit.isReady(cn, cvs, cfs))) setCaptureProgramsReady(true);
@@ -611,8 +612,12 @@ export class Renderer {
     );
     const app = this.deferFullPiece && this.constructor === Renderer;
     // (an engine that is not on screen waits for all of them anyway: Engine.whenWarm asks hurry())
-    const steps = (this.steps = app && kit.software ? new ProgramSteps(() => kit.hand() === 0, () => kit.gpuIdle()) : null);
-    const inTurn = (name: string, make: () => Promise<unknown>): Promise<unknown> => (steps ? steps.later(name, make) : make());
+    // (and with a graphics card in a browser that makes them for the first time: a card's own sheet waited there for 13 kinds of tape and glue that were not on it)
+    const stamp = app && !kit.software ? stampOf([...RENDER_PROGRAMS, ...(this.glue.programs?.() ?? [])].map(([, , fs]) => fs)) : '', anew = !!stamp && !madeBefore(stamp);
+    const steps = (this.steps = app && (kit.software || anew) ? new ProgramSteps(() => kit.hand() === 0, () => kit.gpuIdle(), kit.software ? undefined : BESIDE) : null);
+    if (anew) kit.atATime = BESIDE_AT_A_TIME;
+    const inTurn = ([name, vs, fs]: (typeof RENDER_PROGRAMS)[number], make: (ahead?: boolean) => Promise<unknown>): Promise<unknown> =>
+      (steps ? steps.later(name, make, () => void kit.programAsync(name, vs, fs).catch(() => {})) : make());
     const glueWarm = async (part: 'first' | 'later'): Promise<void> => {
       try {
         await this.glue.warmUp?.(part, steps ?? undefined);
@@ -668,8 +673,8 @@ export class Renderer {
     }
     // (the whole piece program never waits for its turn: the first drag needs it, for the pictures of what lies above the piece in hand)
     const [whole, table] = rest.map((p) => {
-      const make = (): Promise<unknown> => Promise.all(ask([p])).then(() => primed([p])).catch(() => {});
-      return p[0] === 'render-piece' ? make() : inTurn(p[0], make);
+      const make = (ahead = false): Promise<unknown> => Promise.all(ask([p], ahead)).then(() => primed([p])).catch(() => {});
+      return p[0] === 'render-piece' ? make() : inTurn(p, make);
     });
     this.wholeWait = whole.then(() => {
       this.wholeWait = null;
@@ -684,6 +689,7 @@ export class Renderer {
         this.warmDone = true;
         this.warmUpMs = performance.now() - t0;
         times.idle = Math.round(this.warmUpMs);
+        if (stamp) noteMade(stamp);
         this.invalidate();
         if (LEAN_PIECE) setTimeout(() => this.prefetchFullPiece(), PIECE_FULL_PREFETCH_MS);
         console.info(`[renderer] shaders ready in ${Math.round(this.warmUpMs)} ms`, JSON.stringify(times));

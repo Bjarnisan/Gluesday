@@ -21,9 +21,25 @@ const LATE_MS = 100;
 
 interface Step {
   name: string;
-  start: () => Promise<unknown>;
+  /** `ahead`: nobody waits for it yet. */
+  start: (ahead: boolean) => Promise<unknown>;
+  /** It was begun ahead, and now somebody waits. */
+  press?: () => void;
+  ahead?: boolean;
   done: () => void;
 }
+
+/** How fast they follow each other. */
+export interface Pace {
+  quietMs: number;
+  restMs: number;
+  /** So many at once. */
+  atATime: number;
+}
+/** With a graphics card, in a browser that makes its programs for the first time (madeBefore.ts): they are made beside the page and hold nothing up but each
+ * other. So once the card's picture is out all are handed on together, and the second canvas makes BESIDE_AT_A_TIME at once (programsAhead.ts): what a card
+ * that is opened meanwhile needs then does not stand behind all of them. */
+export const BESIDE: Pace = { quietMs: 250, restMs: 0, atATime: Infinity }, BESIDE_AT_A_TIME = 4;
 
 export class ProgramSteps {
   private waiting: Step[] = [];
@@ -40,13 +56,14 @@ export class ProgramSteps {
   constructor(
     private readonly free: () => boolean = () => true,
     private readonly atRest: () => Promise<void> = () => Promise.resolve(),
+    private readonly pace: Pace = { quietMs: QUIET_MS, restMs: REST_MS, atATime: 1 },
   ) {}
 
   /** To be made some time. Resolves when it is through (`start` says how it went), or when all of this is given up. */
-  later(name: string, start: () => Promise<unknown>): Promise<void> {
+  later(name: string, start: (ahead: boolean) => Promise<unknown>, press?: () => void): Promise<void> {
     if (this.over) return Promise.resolve();
     return new Promise((done) => {
-      this.waiting.push({ name, start, done });
+      this.waiting.push({ name, start, press, done });
       this.look();
     });
   }
@@ -66,10 +83,11 @@ export class ProgramSteps {
   /** Somebody waits for these. */
   want(is: (name: string) => boolean): void {
     if (pageGone()) return;
+    for (const s of this.going) if (s.ahead && is(s.name)) (s.ahead = false), s.press?.();
     const now = this.waiting.filter((s) => is(s.name));
     if (!now.length) return;
     this.waiting = this.waiting.filter((s) => !now.includes(s));
-    now.forEach((s) => this.go(s));
+    now.forEach((s) => this.go(s, false));
   }
 
   /** Somebody waits for all of them. Resolves when they are through. */
@@ -95,18 +113,19 @@ export class ProgramSteps {
     this.tellIdle();
   }
 
-  private go(s: Step): void {
+  private go(s: Step, ahead: boolean): void {
     const t0 = performance.now();
+    s.ahead = ahead;
     this.going.add(s);
     const through = (): void => {
       if (!this.going.delete(s)) return; // (given up meanwhile)
       const now = performance.now();
-      this.restUntil = now + Math.min(REST_MAX_MS, Math.max(REST_MS, now - t0));
+      this.restUntil = this.pace.restMs ? now + Math.min(REST_MAX_MS, Math.max(this.pace.restMs, now - t0)) : 0;
       s.done();
       this.tellIdle();
       this.look();
     };
-    s.start().then(through, through);
+    s.start(ahead).then(through, through);
   }
 
   private tellIdle(): void {
@@ -117,10 +136,10 @@ export class ProgramSteps {
   }
 
   private look(): void {
-    if (this.timer || this.asking || !this.begun || !this.waiting.length || this.going.size) return;
+    if (this.timer || this.asking || !this.begun || !this.waiting.length || this.going.size >= this.pace.atATime) return;
     const now = performance.now();
     if (!inSight() || !this.free()) this.hold();
-    else if (now >= this.restUntil && now - this.quietSince >= QUIET_MS) return void this.ask();
+    else if (now >= this.restUntil && now - this.quietSince >= this.pace.quietMs) return void this.ask();
     this.timer = setTimeout(() => {
       this.timer = 0;
       // (the page stood still: it is not quiet)
@@ -136,7 +155,7 @@ export class ProgramSteps {
     await this.atRest();
     this.asking = false;
     if (performance.now() - t0 > LATE_MS) this.hold();
-    if (this.quietSince === since && inSight() && this.free() && this.waiting.length && !this.going.size) this.go(this.waiting.shift()!);
-    else this.look();
+    if (this.quietSince === since && inSight() && this.free() && this.waiting.length) while (this.waiting.length && this.going.size < this.pace.atATime) this.go(this.waiting.shift()!, true);
+    this.look();
   }
 }

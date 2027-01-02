@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { softwareByName, softwareDrawing } from '../../gpu/software';
 import { LEAVING_MS } from '../pageSight';
-import { ProgramSteps, QUIET_MS, REST_MS } from '../programSteps';
+import { BESIDE, ProgramSteps, QUIET_MS, REST_MS } from '../programSteps';
 
 /** A queue whose programs are ready when the test says so. */
 function rig(free: () => boolean = () => true, atRest?: () => Promise<void>) {
@@ -17,6 +17,22 @@ describe('programs one after another', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('with a graphics card: none before the first picture, then all together, as what nobody waits for; one that is wanted is pressed on', async () => {
+    const steps = new ProgramSteps(() => true, () => Promise.resolve(), BESIDE), begun: string[] = [], pressed: string[] = [];
+    for (const n of ['a', 'b', 'c']) void steps.later(n, (ahead) => (begun.push(`${n} ${ahead}`), new Promise<void>(() => {})), () => void pressed.push(n));
+    await pass(60_000);
+    expect(begun).toEqual([]);
+    steps.want((n) => n === 'b');
+    expect(begun).toEqual(['b false']);
+    steps.begin();
+    await pass(BESIDE.quietMs + 300);
+    expect(begun).toEqual(['b false', 'a true', 'c true']);
+    // (b was wanted from the start; the same one is pressed on once)
+    steps.want(() => true);
+    steps.want(() => true);
+    expect(pressed).toEqual(['a', 'c']);
   });
 
   it('none before the first picture, nor until it has been quiet for a while; then one at a time with a rest between', async () => {
