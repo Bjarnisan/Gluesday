@@ -73,9 +73,13 @@ export function* planInSteps(project: Project, layers: readonly RenderLayer[], p
   const touch: { u: number; go: () => Generator<void> }[] = [];
   for (const q of g.pieces) {
     const k = dark(q);
-    if (k > 0.25 && q.rl.layer.kind !== 'image') touch.push({
-      u: roll(q, 'rubs') / (k ** 2.5 * long(q)), go: function* () {
-        const rng = new Rng(hashSeed(q.rl.layer.seed, q.piece.key, 'rubs')), e = pick(q, rng, (c) => { const p = beside(c, 1.5), s = g.at(p[0], p[1]); return !!s && (s.on === null || s.on.n < q.n) && !s.on?.spared && onCard(p) && lightOf(s.color) > lightOf(q.color) + LIGHTER; }, 1.6);
+    // (most of it comes from black; a long black strip, the frame of a picture, rubs off in two places)
+    if (k > 0.25 && q.rl.layer.kind !== 'image') for (const place of k > 0.85 && long(q) === 1 ? ['rubs', 'rubs too'] : ['rubs']) touch.push({
+      u: roll(q, place) / (k ** 4 * long(q)), go: function* () {
+        const rng = new Rng(hashSeed(q.rl.layer.seed, q.piece.key, place));
+        const onto = (far: number) => (c: Edge): boolean => { const p = beside(c, far), s = g.at(p[0], p[1]); return !!s && (s.on === null || s.on.n < q.n) && !s.on?.spared && onCard(p) && lightOf(s.color) > lightOf(q.color) + LIGHTER; };
+        // (sooner where there is sheet to rub on than on a narrow strip of it)
+        const e = pick(q, rng, (c) => onto(1.5)(c) && onto(7)(c), 1.6) ?? pick(q, rng, onto(1.5), 1.6);
         if (e) yield* add('rubbed', q, 'under', rubbed(q, e, k * (0.35 + 1.15 * dirt), rng));
       },
     });
@@ -96,7 +100,7 @@ export function* planInSteps(project: Project, layers: readonly RenderLayer[], p
     });
   }
   touch.sort((a, b) => a.u - b.u);
-  for (const t of touch.slice(0, chance(own, 6.5 * dirt * luck))) yield* t.go();
+  for (const t of touch.slice(0, chance(own, 7.5 * dirt * luck))) yield* t.go();
 
   // a finger that was on something dark touches something light next
   const darkest = g.pieces.filter((q) => dark(q) > 0.35).sort((a, b) => roll(a, 'finger') / dark(a) - roll(b, 'finger') / dark(b));

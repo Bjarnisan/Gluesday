@@ -92,7 +92,7 @@ const smudge = (v: number, most: number): number => most * (1 - Math.exp(-v / mo
 
 /** Colour of a dark piece on the sheet beside it: a breath from its rim outwards, in short strokes across the edge. */
 export function rubbed(q: Lying, e: Edge, much: number, rng: Rng): Painting {
-  const color = comesOff(q.color), seed = rng.int(0, 1 << 30), half = rng.range(5, 10), far = rng.range(1.5, 3), [nx, ny] = e.out, slant = rng.range(-0.5, 0.5);
+  const color = comesOff(q.color), seed = rng.int(0, 1 << 30), half = rng.range(7, 14), far = rng.range(2, 4.2), [nx, ny] = e.out, slant = rng.range(-0.5, 0.5);
   return picture('rub', round(e.at[0], e.at[1], half + 3), (x, y) => {
     const d = -inside(q, x, y), dx = x - e.at[0], dy = y - e.at[1], r = Math.hypot(dx, dy) / half;
     if (!(d > -0.5) || r >= 1 || !Number.isFinite(d)) return null;
