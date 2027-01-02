@@ -27,9 +27,9 @@ const made = (id: PaperTypeId, measured: boolean) => sheetMaterials(sheet(id), {
 describe('measured coloured paper', () => {
   it('a new card has the mark, it is saved and opened, and an old card stays without it', () => {
     const p = createProject();
-    expect(p.measuredAs).toBe(3);
+    expect(p.measuredAs).toBe(4);
     expect(handled(p).measured).toBe(true);
-    expect(unpackProject(packProject(p, [])).project.measuredAs).toBe(3);
+    expect(unpackProject(packProject(p, [])).project.measuredAs).toBe(4);
     delete p.measuredAs;
     expect(handled(p).measured).toBe(false);
     expect('measuredAs' in unpackProject(packProject(p, [])).project).toBe(false);
@@ -96,9 +96,58 @@ describe('measured coloured paper', () => {
     p.background.color = getPaperType('greyboard').baseColor;
     expect(says(p)).toBe(true);
     const now = toNewestLook(p);
-    expect(now.measuredAs).toBe(3);
+    expect(now.measuredAs).toBe(4);
     expect(now.background.color).toBe(MEASURED_GREY_BOARD);
     expect(says(now)).toBe(false);
     expect(toNewestLook({ ...p, background: { ...p.background, color: '#445566' } }).background.color).toBe('#445566');
+  });
+});
+
+describe('strong colours on cards with measuredAs 4', () => {
+  const face = (id: PaperTypeId, hex: string, dyed: boolean) => { const s = sheet(id) as { material: { faceColor: unknown; coreColor: unknown } }; s.material.faceColor = s.material.coreColor = linear(hex); return sheetMaterials(s as never, { quality: 'photo', measured: true, flecksFull: true, dyed, card: 'c1', fibred: true }); };
+  /** What the shader reads: is the sheet one of these, and how uneven from one mm to the next. */
+  const told = (id: PaperTypeId, hex: string, dyed = true): { soft: boolean; lumps: number } => {
+    const f = face(id, hex, dyed).front.paper!.flecks;
+    return { soft: f?.lumps !== undefined, lumps: f?.lumps ?? 0 };
+  };
+  it('construction paper and strong card stock are; white and pale card stock, and everything on a card from before, are not', () => {
+    for (const hex of ['#b3272d', '#1f4e9e', '#2f7a3a', '#1c1c1e']) { expect(told('cardstock', hex).soft, hex).toBe(true); expect(told('cardstock', hex, false).soft, hex).toBe(false); }
+    for (const hex of ['#ffffff', '#f4efe4', '#f2c4cf']) expect(told('cardstock', hex).soft, hex).toBe(false);
+    for (const hex of ['#b3272d', '#f2c4cf']) { expect(told('construction', hex).soft, hex).toBe(true); expect(told('construction', hex, false).soft, hex).toBe(false); }
+    expect(told('printer', '#b3272d').soft).toBe(false);
+  });
+  it('red card has no loose threads any more: they were neon red, as evenly strewn as sprinkles', () => {
+    const now = face('cardstock', '#b3272d', true).front.paper!, was = face('cardstock', '#b3272d', false).front.paper!;
+    expect(was.flecks).toBeUndefined(); // (the shader strews its threads where a dark card says nothing of flecks)
+    expect(now.flecks!.perCm2).toBeGreaterThan(0);
+    expect(now.flecks!.perCm2).toBeLessThan(4);
+    expect(now.flecks!.share).toBeLessThanOrEqual(0.5);
+  });
+  it('black is the most uneven, pink hardly', () => {
+    expect(told('construction', '#1c1c1e').lumps).toBeGreaterThan(1.5 * told('construction', '#2f7a3a').lumps);
+    expect(told('construction', '#f2c4cf').lumps).toBeLessThan(0.013);
+    expect(told('construction', '#f2c4cf').lumps).toBeGreaterThan(0.006);
+  });
+  it('the shader is told by the whole part of one number, and the rest of it stays what it was', () => {
+    const row = (dyed: boolean): number[] => Array.from(matterRows([face('construction', '#2f7a3a', dyed).front], ['coarse', 'fine'])), now = row(true), was = row(false), at = now.flatMap((v, k) => (v === was[k] ? [] : [k]));
+    expect(at.length).toBeLessThanOrEqual(4);
+    const z = now[at.find((k) => now[k] >= 1 && was[k] < 1 && Math.floor(now[k]) === 1 + Math.round(1000 * told('construction', '#2f7a3a').lumps))!];
+    expect(z % 1).toBeCloseTo(face('construction', '#2f7a3a', true).front.paper!.flecks!.darker, 4);
+  });
+  it('the cut side of a strong sheet is a hint paler than its face; of a pale one it is as it was', () => {
+    const red = linear('#b3272d'), side = face('cardstock', '#b3272d', true).wall.color as number[];
+    expect(side[1]).toBeGreaterThan(red[1] + 0.05);
+    expect(side[1]).toBeLessThan(red[1] + 0.13);
+    expect(face('cardstock', '#b3272d', false).wall.color).toEqual(red);
+    expect(face('cardstock', '#f4efe4', true).wall.color).toEqual(linear('#f4efe4'));
+  });
+  it('a card with measuredAs 3 keeps its papers, and is told what "Update the card" would change', () => {
+    const p = { ...createProject(), measuredAs: 3 as const }; p.layers = [{ ...createShapeLayer(p, 'rect', '#b3272d'), look: { paper: { type: 'cardstock' as const } } }];
+    expect([handled(p).flecksFull, handled(p).dyed]).toEqual([true, false]);
+    expect(unpackProject(packProject(p, [])).project.measuredAs).toBe(3);
+    expect(olderLook(p).items.map((i) => i.id)).toContain('strong');
+    expect(handled(toNewestLook(p)).dyed).toBe(true);
+    const pale = structuredClone(p); pale.background.color = '#f4efe4'; pale.background.paper.type = 'cardstock'; (pale.layers[0] as { fill: unknown }).fill = { kind: 'color', color: '#f4efe4' };
+    expect(olderLook(pale).items.map((i) => i.id)).not.toContain('strong');
   });
 });

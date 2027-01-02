@@ -10,7 +10,10 @@ export interface Flecks { perCm2: number; paler: number; darker: number; share: 
   /** How much of the relief of its fibres it shows (1: as the matter it is made of). */
   rough: number;
   /** Cards with measuredAs 3: a paler fleck is as much paler as was measured also where the sheet is so bright that no more of its own colour fits in (yellow, orange). */
-  full?: true }
+  full?: true;
+  /** Cards with measuredAs 4: how much lighter and darker the sheet is from one mm to the next (share of what one sees of it, standard deviation). With it
+   *  the flecks are soft, of many lengths and few (matter/nature.ts softFlecked), and the colour keeps its grey. */
+  lumps?: number }
 
 /** The sheets that were measured: colour (linear, against white paper) and flecks. Contrasts a little over the photos': a lens takes some. */
 const SHEETS: readonly { at: Rgb; f: Flecks }[] = [
@@ -23,19 +26,47 @@ const SHEETS: readonly { at: Rgb; f: Flecks }[] = [
 ];
 
 /**
+ * How much the same sheets vary from one mm to the next. Black 3.8 %, pale pink 0.4 to 1.6 % were measured on them; the others are about half of what
+ * construction paper in collages has (references 08 and 24, model/pulp.ts PULP): the owner liked it calmer.
+ */
+const LUMPS = [0.018, 0.009, 0.022, 0.02, 0.038, 0.009] as const;
+const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Is this a strong colour, deep or dark? 0 white, cream and pastel .. 1 red, blue, leaf green, black. */
+export function strongOf(c: Rgb): number {
+  const top = Math.max(...c), y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  return Math.max(smooth(0.35, 0.75, top > 0 ? (top - Math.min(...c)) / top : 0), 1 - smooth(0.05, 0.2, y));
+}
+/**
+ * A dyed sheet on a card with measuredAs 4: construction paper, and card stock of a strong colour. Few flecks that one can see, soft, most of them next to
+ * the sheet's own tone; on red card there were threads in neon red, strewn as evenly as sprinkles (owner, 2 Jan: "Red paper looks artificial").
+ * Smooth card has fewer and is a little more even. Null: leave this sheet as it is.
+ */
+export function dyedOf(colour: Rgb, paper: string): Flecks | null {
+  const card = paper === 'cardstock', much = card ? strongOf(colour) : 1;
+  if (much < 0.05 || !(card || paper === 'construction')) return null;
+  const f = flecksOf(colour), w = weights(colour), lumps = w.reduce((n, v, i) => n + v * LUMPS[i], 0);
+  return { ...f, perCm2: f.perCm2 * (card ? 0.5 : 0.8) * much, paler: 0.7 * f.paler, darker: 0.9 * f.darker, share: Math.min(0.5, f.share), orange: 0.5 * f.orange, full: true, lumps: lumps * (card ? 0.75 : 1) * much };
+}
+/** The side of such a sheet: the knife opens fibres the dye did not reach all through, a hint paler than the face. */
+export const cutPale = (core: Rgb): [number, number, number] => core.map((v) => v + 0.13 * strongOf(core) * Math.max(0, 0.75 - v)) as [number, number, number];
+
+/**
  * Fibres of another colour are in a sheet or they are not. With less than the first share of the blue sheet in a colour it has none of them, from the second on all
  * that are due. Shared out like the rest, every colour got a few: about one fleck in two hundred on black was a bright orange fibre, two pale dots on a whole black sheet.
  */
 const OTHER_FIBRE = [0.12, 0.5] as const;
 const NUMBERS = ['perCm2', 'paler', 'darker', 'share', 'orange', 'rough'] as const;
+/** How much a measured sheet counts for a colour. (In roots, near to how the eye spaces them: dark colours would else all be one.) */
+const nearTo = (at: Rgb, colour: Rgb): number => 1 / (at.reduce((n, v, i) => n + (Math.sqrt(Math.max(0, v)) - Math.sqrt(Math.max(0, colour[i]))) ** 2, 0) ** 2 + 1e-6);
+/** The same by hue first and only then by how light it is: a dark green sheet is uneven as green ones are, not as black ones. */
+const hued = (c: Rgb): Rgb => { const top = Math.max(1e-4, ...c), grey = Math.min(1, Math.max(0, (top - Math.min(...c)) / top) * 2); return c.map((v) => grey * (v / top) * 0.6 + (1 - grey) * v) as unknown as Rgb; };
+const weights = (colour: Rgb): number[] => { const w = SHEETS.map((s) => nearTo(hued(s.at), hued(colour))), sum = w.reduce((a, b) => a + b, 0); return w.map((v) => v / sum); };
 /** The flecks of a sheet of this colour: the measured sheets, each by how near its colour is (nearest counts by far the most). */
 export function flecksOf(colour: Rgb): Flecks {
   const out: Flecks = { perCm2: 0, paler: 0, darker: 0, share: 0, orange: 0, rough: 0 };
   let sum = 0, other = 0;
   for (const s of SHEETS) {
-    // (in roots, near to how the eye spaces them: dark colours would else all be one)
-    const d = s.at.reduce((n, v, i) => n + (Math.sqrt(Math.max(0, v)) - Math.sqrt(Math.max(0, colour[i]))) ** 2, 0);
-    const w = 1 / (d * d + 1e-6);
+    const w = nearTo(s.at, colour);
     sum += w;
     if (s.f.orange) other += w;
     for (const k of NUMBERS) out[k] += w * s.f[k];

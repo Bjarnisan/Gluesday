@@ -179,6 +179,7 @@ const PAINT_PITS = 0.3;   // how much more of a printed or painted colour lies i
 const CREEP = 0.05;
 const MISSED = 0.055;   // mm
 const HAIRS = 0.3;
+const SHEEN_LEFT = 0.4; const DULLER = 0.03; const DEEPER = 0.1;   // (real strong papers in photos are a little darker and greyer than ours: mean of the calm spots of red, yellow and green cards, 2 Jan)
 const STREAK = 0.034; const FINE_STREAK = 0.023; const PALE_FIBRE = 0.07;   // (dyed construction paper, nature.ts streaks. They stand for fibres too fine to see: where those show, less of it. At twice this it looked like felt: from 0.7 to 2.8 mm a scanned sheet and real collages vary 1 to 2 %, green pieces of ours did 3 to 4 %)
 const INK_UNEVEN = 0.2;
 const OWN_INK = 0.1;   // how much more or less of one ink there is in a place, whatever the others do (reference 09, patches beside a ruler)
@@ -213,8 +214,10 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
   if (m.sheet.w > 1.5) { col = printAt(m, M, col, at, px, high, false); }
   else if (printed) { col = printInPaper(m, col, mm, Detail(vec4f(0.0), vec2f(0.0), vec2f(1.6 * high, blotch), cloud, 0.0, 0.0, 0.0, 0.0, 1.0), px); }
   // (the app's colours are what a sheet looks like, its sheen included)
-  if (m.net > 0.5) { let e = select(m.f0 * clamp(1.49 - 1.17 * m.rough, 0.35, 1.0), SHINE_SEEN * M.f0, m.coat.x <= 0.0 && M.wall < 0.5); col = max((col - e) / (1.0 - e), 0.15 * col); }
+  // (of a dyed sheet less is taken out: from above little of its sheen comes back, and red lost half of the green and blue that keep it from being neon)
+  if (m.net > 0.5) { let e = select(1.0, SHEEN_LEFT, softDyed(M) && !printed) * select(m.f0 * clamp(1.49 - 1.17 * m.rough, 0.35, 1.0), SHINE_SEEN * M.f0, m.coat.x <= 0.0 && M.wall < 0.5); col = max((col - e) / (1.0 - e), 0.15 * col); }
   // (light stopped by the next fibre takes on colour twice, but that is well under 1 % of it: measured in an even white room, every paper)
+  if (softDyed(M) && !printed) { let y = dot(col, vec3f(0.2126, 0.7152, 0.0722)); let top = max(col.r, max(col.g, col.b)); let s = (top - min(col.r, min(col.g, col.b))) / max(top, 1e-3); col = mix(col, vec3f(y), DULLER * s) * (1.0 - DEEPER * s); }
   let bare = m.sheet.rgb; let old = agedAt(M.nature.y, M.nature.z, M.seed, M.age, mm, select(col, bare, printed));
   if (!printed) {
     // dye settles where the pulp is dense. White has none to settle
@@ -231,14 +234,14 @@ fn inkAt(m: Mat, M: Matter, uv: vec2f, mm: vec2f, px: f32, f: Fibre) -> Dye {
       c *= exp(select(STREAK, FINE_STREAK, fineDots()) * much * k.x * (0.45 + 0.4 * clamp(-log(max(c, vec3f(1e-3))), vec3f(0.0), vec3f(2.5)))); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(PALE_FIBRE * much * k.y * min(-log(own), 1.0) * select(1.0, 0.3 * min(-1.0 - M.nature.w, 1.0), M.nature.w < -0.5), 0.0, 0.5) * (1.0 - dark));
     }
     if (M.nature.w > 0.0) { let k = HAIRS * M.nature.w * dyedHairs(M, mm, px) * min(-log(own), 1.0) * uneven * (1.0 - dark); c = mix(c, sqrt(max(c, vec3f(1e-4))), clamp(k, 0.0, 0.6)) * exp(min(k, 0.0)); }
-    if (M.flecks.x > 0.0) { c = flecked(M, c, mm, px); }
+    if (softDyed(M)) { c = softFlecked(M, lumped(M, c, mm), mm, px); } else if (M.flecks.x > 0.0) { c = flecked(M, c, mm, px); }
     if (M.nature.w < -0.5 && M.flecks.x <= 0.0 && !strandFelt(weaveOf(m))) {
       // (dark smooth card, which looseOf gives none, has a few all the same: about a third, a little paler than the sheet, none white)
       let card = looseIn(M) < 0.01 && own < 0.12; var f = looseFibres(M, mm, px, select(looseIn(M), 0.4, card));
       if (card) { f = vec2f(1.9 * abs(f.x), 0.0); }
       c = loosened(c, f, min(-log(own), 1.0) * uneven * (1.0 - dark));
     }
-    if (dark > 0.0) { c = threaded(M, c, dark, mm, px); }
+    if (dark > 0.0 && !softDyed(M)) { c = threaded(M, c, dark, mm, px); }
     let t = markTone(M, mm); c = mix(c, sqrt(max(c, vec3f(1e-4))) * 0.94, clamp(t.y * min(-log(own), 1.0), 0.0, 0.5)) * (1.0 - t.x * vec3f(0.9, 1.0, 1.15)) * old;
     let z = brokenAt(m, M, uv, mm, px); if (z.x > 0.0) { c = tornDye(M, c, z); }
     // undyed specks, 0.1 to 0.2 mm, at random (as Standard's: render/shaders/piece.ts)
@@ -480,7 +483,7 @@ export const BODY_STEP = /* wgsl */ `
           }
           // (what the noise filter knows of the paper: its shine is part of the colour, and fibres are no noise)
           // (and it is told how unevenly the fibres took dye or ink: it took that for noise, and a third of the finest grain in print was gone. White has none)
-          if (b == 0u && over.on == 0u && (M.white.w <= 0.5 || m.sheet.w > 0.5)) { sA += vec4f(thr / fair * (dyeSeen(m, M, uv, p.xy, pxMm, f, col) - col), 0.0); }
+          if (b == 0u && over.on == 0u && (M.white.w <= 0.5 || m.sheet.w > 0.5 || softDyed(M))) { sA += vec4f(thr / fair * (dyeSeen(m, M, uv, p.xy, pxMm, f, col) - col), 0.0); }
           if (b == 0u && lens.on) { sN += vec4f(WET_RELIEF * (s.n - ns), 0.0); }
           // (the same under dried white glue: else the filter smooths the tooth away again)
           let dried = over.on != 0u && over.ior > 1.0 && !over.film && !lens.on;
