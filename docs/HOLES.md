@@ -134,6 +134,12 @@ Everything else uses those two.
 4. **3D paper, photo**: the outline is cut exactly out of the card's sheet; the rim comes with the marks film.
 5. **A card that opens**: the other face of the leaf gets the same holes mirrored, with `b` turned round. With one page open, the inside page behind it is pictured (`burn/underPage.ts`) and shown in the hole by every view; 3D paper and photos lay it as a sheet under the card (`pageBehind`, three/scene3d/build.ts).
 
+## What it takes (1 Jan, cloud, one core, no workers)
+A card with 70 holes and four pieces, from nothing, the middle of three runs: pieces 898 ms (1,196 before), 3D paper 930 (1,101), a photo's scene 2,448 (2,786), its bodies 677
+(the same); together 4.96 s instead of 5.76. The card's outline is filled and traced anew for each lot of holes that touch, and both pass over what is empty now
+(`geometry/raster.ts`, `geometry/contour.ts`: everything that is cut, lettered or glued goes through them); for the outline of a hole it is only asked whether there is paper
+(`lightForm.ts`). The same to the last bit: `geometry/__tests__/passedOver.test.ts`, `holes/__tests__/seenFromAbove.test.ts`.
+
 ## Not done
 
 - The dot of the punch does not fall on the desk.

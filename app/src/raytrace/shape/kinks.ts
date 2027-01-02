@@ -30,6 +30,11 @@ export interface Kink {
   broken: number;
   /** As high and as broken all along: a fold that was made on purpose, or by the hand that cut. */
   even?: true;
+  /**
+   * Where paper gave way in a hand (grips.ts): at the line it turns sharply, and from there both sides ease back to flat, so the tone is strongest beside the line and fades away from
+   * it. So strong is it where the line begins (0..1); it is strongest at `peak` and runs out at the end.
+   */
+  eases?: number;
   box: [number, number, number, number];
 }
 export interface Handled {
@@ -147,7 +152,24 @@ function lineOf(k: Kink): Float64Array {
 }
 /** Nearest place on a line: how far off (+ to its left), and in `along` how far along, mm. (Asked some millions of times for a card: no pair is made for it.) */
 let along = 0;
+/** A line that eases, seen from the straight way between its ends: where that begins, which way it goes, and how far the line is to its left after each so many mm. */
+interface Straight { x: number; y: number; ux: number; uy: number; step: number; off: Float64Array }
+const straights = new WeakMap<Kink, Straight>();
+function straightOf(k: Kink): Straight {
+  let q = straights.get(k);
+  if (!q) {
+    const [x, y] = k.at[0], [bx, by] = k.at[k.at.length - 1], l = Math.hypot(bx - x, by - y) || 1e-6, ux = (bx - x) / l, uy = (by - y) / l;
+    straights.set(k, (q = { x, y, ux, uy, step: l / (k.at.length - 1), off: Float64Array.from(k.at, ([px, py]) => ux * (py - y) - uy * (px - x)) }));
+  }
+  return q;
+}
 function near(k: Kink, x: number, y: number): number {
+  if (k.eases !== undefined) {
+    // (not to the nearest place of the crooked line: on its hollow side that jumps from bend to bend, and the sheet had rays there. The line's wander moves the whole slope instead)
+    const q = straightOf(k), s = (x - q.x) * q.ux + (y - q.y) * q.uy, n = q.off.length - 1, t = Math.min(n, Math.max(0, s / q.step)), i = Math.min(n - 1, Math.floor(t));
+    along = Math.min(k.long, Math.max(0, s));
+    return q.ux * (y - q.y) - q.uy * (x - q.x) - (q.off[i] + (q.off[i + 1] - q.off[i]) * (t - i));
+  }
   const L = lineOf(k);
   let best = 1e9, d = 0, run = 0;
   along = 0;
@@ -160,7 +182,7 @@ function near(k: Kink, x: number, y: number): number {
 }
 const inBox = (k: Kink, x: number, y: number): boolean => x > k.box[0] && x < k.box[2] && y > k.box[1] && y < k.box[3];
 /** How much of its height it has here: from nothing at its ends straight up to its peak, and level there for a while, so that the faces beside it are flat. */
-const share = (k: Kink, s: number): number => { if (k.even) return Math.min(1, Math.max(0, Math.min(s, k.long - s) / Math.min(2, 0.3 * k.long))); const p = k.peak * k.long; return Math.min(1, Math.max(0, 1.5 * (s < p ? s / p : (k.long - s) / (k.long - p)))); };
+const share = (k: Kink, s: number): number => { if (k.eases !== undefined) { const p = k.peak * k.long, t = Math.min(1, Math.max(0, s < p ? 1 - s / p : (s - p) / (k.long - p))), e = t * t * (3 - 2 * t); return 1 - (s < p ? 1 - k.eases : 1) * e; } if (k.even) return Math.min(1, Math.max(0, Math.min(s, k.long - s) / Math.min(2, 0.3 * k.long))); const p = k.peak * k.long; return Math.min(1, Math.max(0, 1.5 * (s < p ? s / p : (k.long - s) / (k.long - p)))); };
 
 /** What the kinks add to the height of the sheet, mm. */
 export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => number {
@@ -169,7 +191,7 @@ export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => nu
     for (const k of kinks) {
       if (!inBox(k, u, v)) continue;
       const d = near(k, u, v), s = along, e = k.rest ? 0.6 + 0.4 * share(k, s) : share(k, s), run = (d > 0 ? k.left : k.right) * (0.25 + 0.75 * e), a = Math.sqrt(d * d + 0.25 * k.wide * k.wide) - 0.5 * k.wide;
-      if (a < run) { const f = 1 - a / run; z += k.high * e * f * (d > 0 === k.left < k.right ? Math.sqrt(f) : f); }
+      if (a < run) { const f = 1 - a / run; z += k.high * e * f * (k.eases !== undefined ? f : d > 0 === k.left < k.right ? Math.sqrt(f) : f); }
       if (k.rest && d > 0) z += k.rest * (d - 0.5 * k.wide * (1 - Math.exp(-d / (0.5 * k.wide))));
     }
     return z;
@@ -177,8 +199,13 @@ export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => nu
 }
 /** Where a mesh has to be fine to show them. */
 export function kinkNear(kinks: readonly Kink[], mm: number): (u: number, v: number) => boolean {
-  return (u, v) => kinks.some((k) => inBox(k, u, v) && Math.abs(near(k, u, v)) < mm);
+  // (asked for every triangle there is: most are ruled out by the box close round the line)
+  const close = kinks.map((k) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, y] of k.at) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return [a - mm, b - mm, c + mm, d + mm]; });
+  return (u, v) => kinks.some((k, i) => { const q = close[i]; return u >= q[0] && u <= q[2] && v >= q[1] && v <= q[3] && inBox(k, u, v) && Math.abs(near(k, u, v)) < mm; });
 }
+
+/** Of a kink that eases the fibres are broken only where the fingers were: so far along the line on either side, mm. */
+const PINCHED_MM = 3;
 
 export interface Creases { width: number; height: number; data: Uint8Array }
 /** Red is whole up to the first and gone at the second, mm: halfway between two lines the sign of the distance jumps, and there must be nothing to see. */
@@ -199,7 +226,7 @@ export function* creasesOfSteps(kinks: readonly Kink[], W: number, H: number): G
       const d = near(k, ((i + 0.5) * W) / width, (-(j + 0.5) * H) / height), s = along, o = j * width + i;
       if (Math.abs(d) >= best[o]) continue;
       best[o] = Math.abs(d);
-      data.set([Math.round(255 * k.broken * (k.rest ? 1 : Math.sqrt(share(k, s))) * Math.min(1, Math.max(0, (RED_MM[1] - Math.abs(d)) / (RED_MM[1] - RED_MM[0])))), k.high >= 0 ? 255 : 0, 0, Math.min(255, Math.max(0, Math.round(127.5 + (127.5 * d * steep) / FAR_MM)))], 4 * o);
+      data.set([Math.round(255 * k.broken * (k.eases !== undefined ? Math.max(0, 1 - Math.abs(s - k.peak * k.long) / PINCHED_MM) : k.rest ? 1 : Math.sqrt(share(k, s))) * Math.min(1, Math.max(0, (RED_MM[1] - Math.abs(d)) / (RED_MM[1] - RED_MM[0])))), k.high >= 0 ? 255 : 0, 0, Math.min(255, Math.max(0, Math.round(127.5 + (127.5 * d * steep) / FAR_MM)))], 4 * o);
     }
   }
   return { width, height, data };

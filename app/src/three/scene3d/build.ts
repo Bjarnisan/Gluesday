@@ -74,7 +74,7 @@ import { bendOver, lowUnder, paperOver, RUBBED, RUBBED_BEND } from '../../craftb
 import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
-import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, holdingEdge, marksOver, thinSteps, type Curl, type PlanKept } from './burntSheet';
+import { RIM_LIFT, boxOf, curlSteps, edgeLift, gluedOn, holdingEdge, marksOver, thinSteps, type Curl, type Fire, type PlanKept } from './burntSheet';
 import { addFuzz, FELT_RIM_MM, feltRound, isFelt } from './feltRim';
 import { addFringe, fringeOf } from './fringe';
 import { cleanRings, clipRing, triangulateSteps, type Tri2D } from './triangulate';
@@ -86,6 +86,7 @@ import { packRim, rimOf, unpackRim, type Rim } from './rim';
 import { cornerChance, knocked } from './corners';
 import { foldIn } from '../../raytrace/shape/creases';
 import { LIFE } from '../../raytrace/shape/life';
+import { crispOf } from '../../raytrace/shape/grips';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
@@ -109,7 +110,7 @@ export { PEELS_ID };
 export const PAGE_BEHIND_ID = 'page-behind';
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
 /** (the builder runs on every change of the card; these take some ms a piece) */
-const HURT = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof knocked> }>(), BEND = new WeakMap<BuiltPiece, { key: string; value: Lies['bend'] }>(), CRINKLED = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof foilOutline> }>(),
+const HURT = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof knocked> }>(), BEND = new WeakMap<BuiltPiece, { key: string; value: Pick<Lies, 'bend' | 'grips'> }>(), CRINKLED = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof foilOutline> }>(),
   PADS = new WeakMap<BuiltPiece, { key: string; value: Ring[] }>(), FLAPS = new WeakMap<BuiltPiece, { key: string; value: Ring[] }>();
 function remembered<T>(map: WeakMap<BuiltPiece, { key: string; value: T }>, piece: BuiltPiece, key: string, make: () => T): T {
   let hit = map.get(piece);
@@ -268,6 +269,8 @@ interface SheetSpec {
   steep?: number;
   /** Height (mm) of a knocked corner, and in 3D paper of the bend a photo gives (pieces with layer.handV). */
   handled?: (u: number, v: number) => number;
+  /** 3D paper: the kinks of the hands that cut it (pieces with layer.handV 4). A photo has them among what it kept (life.kept). */
+  grips?: Kept;
   /** (photo) How much wider than paper of this kind it bends, for its own thickness. */
   thicker?: number;
   /** It rests on what lies this far beyond its edge too (torn ends of tape reach there), mm. */
@@ -620,12 +623,32 @@ export class SceneBuilder {
    * on the one with it, last used first. A build keeps its own (Land), whatever another card's build in between keeps here. */
   private bares: { key: string; z: Float32Array }[] = [];
 
+  /** The card's own burnt edge, as long as it is the same one: made for the page that was built last, and given up with its meshes. */
+  private singed: Singed | null = null;
+  /** What fire took of the card (firedBy); how far all is from its burnt edge is kept. */
+  private firedCard(project: Project, W: number, H: number): ReturnType<typeof firedBy> {
+    const of = cardEdgeTool(project) === 'burned' ? edgeName(project, W, H) : null;
+    if (of === null) this.singed = null;
+    else if (this.singed?.of !== of) this.singed = { of, edge: cardEdge(project, W, H) };
+    return firedBy(project, W, H, this.singed?.edge);
+  }
+  /** The card's picture browned along that edge (singedCard). */
+  private *singedFor(W: number, H: number, edge: Fire, shaped: boolean, colour: string): Generator<void, Picture> {
+    const kept = this.singed!, name = `${shaped} ${colour}`;
+    if (kept.picture?.name === name) return kept.picture.made;
+    const made = yield* this.inParts(singedCard(W, H, edge, shaped, colour));
+    // (meanwhile another card may have been built here)
+    if (this.singed?.of === kept.of) this.singed = { ...kept, picture: { name, made } };
+    return made;
+  }
+
   /** Begins with what another builder has made so far: that one goes on with its own. (Nothing in these is written to, only put in the place of another.) */
   startFrom(other: SceneBuilder): this {
     this.tris = new Map(other.tris);
     this.meshes = new Map(other.meshes);
     this.plans = new Map(other.plans);
     this.bares = [...other.bares];
+    this.singed = other.singed;
     return this;
   }
 
@@ -1311,7 +1334,7 @@ export class SceneBuilder {
 
   /** What bends the sheet by itself: a photo's dents, and its creases. The card's dents are not in `spec`. */
   private keptOf(spec: SheetSpec, own: boolean, play = 1) {
-    const base = !own ? null : spec.kind === 'card' ? this.kept : spec.life?.kept;
+    const base = !own ? null : spec.kind === 'card' ? this.kept : spec.life?.kept ?? spec.grips;
     if (base && spec.piece && this.overStrand.has(spec.piece)) return withMarks({ ...base, key: `${base.key}|rubbed`, z: (u: number, v: number) => RUBBED_BEND * base.z(u, v) }, spec.marks);
     const { pressed, frame } = spec, calm = base && play < 1 ? { ...base, key: `${base.key}|play`, z: (u: number, v: number) => play * base.z(u, v) } : base;
     return withMarks(calm && pressed ? { ...calm, z: (u: number, v: number) => heldUnder(pressed, ...toWorld(frame, u, v), calm.z(u, v)) } : calm, spec.marks);
@@ -1641,7 +1664,7 @@ export class SceneBuilder {
       const tri = (yield* this.triFor(spec))!;
       hit = { key, value: { mesh: yield* this.inParts(this.folds ? sheetMesh(tri, spec, makeGrid(0, -H, W, 0, 0, 2), this.folds.z) : sheetMesh(tri, spec, under, undefined, this.keptOf(spec, true)?.z)), top: null } };
       // (a card whose own edge was burnt, made since fire takes the sides too: char along that edge, not the core)
-      const burnt = !this.photo && project.burnedAs && cardEdgeTool(project) === 'burned' ? firedBy(project, W, H).burntEdge : undefined;
+      const burnt = !this.photo && project.burnedAs && cardEdgeTool(project) === 'burned' ? this.firedCard(project, W, H).burntEdge : undefined;
       if (project.burn || burnt) sidesFrom(hit.value.mesh, burnt ? (u, v) => (burnt(u, v) < 0.6 ? 1 : own(u, v)) : own, project.burn ? fireDistance(spec.rings, own) : undefined);
       this.meshes.set('card', hit);
     }
@@ -1657,12 +1680,13 @@ export class SceneBuilder {
     const material: SheetMaterial = {
       paper, thicknessMm: thick, faceColor: face, coreColor: core, backColor: back, ownColour: colouredThrough(paper, !!img),
       albedo: null, picture, fields: null, mmPerTexel: 1, decal: null, backUp: false, cut: bg.edge, tornBandMm: lines ? tornBand(paper) : 0,
-      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...firedBy(project, W, H),
+      translucency: 0, gloss: bg.paper.gloss ?? paper.gloss, metallic: paper.metallic ?? 0, seed: hashSeed(project.id, 'card'), clouds: cloudsAt(300 * hash01(project.id, 'bx'), 300 * hash01(project.id, 'by'), W >= H ? 0 : Math.PI / 2, W >= H ? 0 : Math.PI / 2), ...this.firedCard(project, W, H),
       ...(project.burnedAs && cardEdgeTool(project) === 'burned' ? { freshEdge: true } : {}),
       folds: this.cardFolds(project, W, H, spec.grain),
     };
     // (3D paper has no shader that draws a burnt edge, as Standard does: it is painted into the card's picture)
-    if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = yield* this.inParts(singedCard(W, H, material.burntEdge, !!project.background.shape, bg.color));
+    if (!this.photo && !img && project.burnedAs && material.burntEdge && cardEdgeTool(project) === 'burned') material.albedo = yield* this.singedFor(W, H, material.burntEdge, !!project.background.shape, bg.color);
+    else if (!this.photo && this.singed?.picture) this.singed = { of: this.singed.of, edge: this.singed.edge };
     const { painted: marks } = this;
     if (marks && picture) {
       const painted = printedPicture(img!, picture.offset, picture.scale, W, H, marks);
@@ -1791,6 +1815,9 @@ export class SceneBuilder {
     const marked = !!rl.layer.handV && !torn && !ripped && !look.paper.clearFilm && !snow && !stiffPrint;
     const wear = marked ? Math.min(1.5, Math.sqrt(this.handling / 0.25)) + 2 * Math.min(1, Math.max(0, look.paper.wrinkle ?? 0)) : 0;
     // (from mark 2 on the worn corners are in the piece itself, build/cornerPiece.ts; mark 1 keeps these)
+    // (from mark 4 on paper that a child held is kinked, not waved: raytrace/shape/grips.ts)
+    const gripped = marked && rl.layer.handV === 4 && !vinyl;
+    if (gripped) base.wave *= 1 - crispOf(look.cut.skill);
     const often = marked && rl.layer.handV === 1 ? cornerChance(look.cut.skill, wear) : 0;
     const wrinkles = sheetFolds(paper.id, look.paper, paperSpot(rl.layer.id, piece.key), piece.width * F.sx, piece.height * F.sy, [(piece.width * F.sx) / 2, -(piece.height * F.sy) / 2], grain, F);
     const hurt = often ? remembered(HURT, piece, `${F.sx}|${F.sy}|${often}`, () => knocked(rings, hashSeed(piece.seed, piece.key), often, (Math.min(piece.width, piece.height) - 2 * piece.pad) * Math.sqrt(F.sx * F.sy))) : null;
@@ -1802,7 +1829,7 @@ export class SceneBuilder {
     if (crinkled) rings = crinkled.rings;
     const { clipped, key: clipKey } = yield* this.trim(rings, F, W, H, over0);
     rings = clipped;
-    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}${relief ? `|foil ${look.cut.skill} ${relief.key}` : ''}`;
+    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}${relief ? `|foil ${look.cut.skill} ${relief.key}` : ''}${gripped ? '|gripped' : ''}`;
     const out: SheetSpec[] = [];
     const uncut = (u: number, v: number) => fieldAt(piece, 0, u / F.sx, -v / F.sy) * mm;
     const cutLine = hurt ? (u: number, v: number) => hurt.edge(uncut(u, v), u, v) : uncut;
@@ -1844,20 +1871,20 @@ export class SceneBuilder {
     const loosely = (u: number, v: number) => (corner ? fieldAt(corner, 0, u / F.sx, -v / F.sy) : field(3, u, v));
     const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, loosely(u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
     const { photo } = this, later = vinyl || !photo ? undefined : function* (): Generator<void, Lies> {
-      const loose = yield* photo.pieceSteps(piece, { mm, skill: look.cut.skill, grain, spacing });
+      const loose = yield* photo.pieceSteps(piece, { mm, skill: look.cut.skill, grain, spacing, gripped });
       // (paper lace has no broad parts that could swell)
       return snow ? Object.assign((u: number, v: number, e: number) => snow.lift * loose(u, v, e), { held: loose.held }) : loose;
     };
     if (photo) yield* this.pause();
     // (3D paper: the bends a photo gives, for pieces made from now on)
-    const bend = marked && !this.photo && !vinyl ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}`, () => LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing }).bend) : undefined;
+    const own3d = marked && !this.photo && !vinyl ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}${gripped ? '|gripped' : ''}`, () => { const { bend, grips } = LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing, gripped }); return { bend, grips }; }) : undefined, bend = own3d?.bend;
     const handled = hurt || bend || corner ? (u: number, v: number) => (hurt?.up(u, v) ?? 0) + (bend?.(u, v) ?? 0) + (corner ? fieldAt(corner, 1, u / F.sx, -v / F.sy) : 0) : undefined;
     let pads: Ring[] | undefined;
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G
       pads = (yield* this.trim(remembered(PADS, piece, '', () => traced(piece, (i) => Math.max(piece.glue![4 * i], piece.glue![4 * i + 1]) / 255)).map((r) => toMm(r, 0, 0)), F, W, H)).clipped;
     }
-    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, later, ...(vinyl ? { wave: 0.015, stiffness: 0.1 } : {}),...(handled && !foam ? { handled } : {}), ...(this.hotRest.length ? { free: onHot } : {}), pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });
+    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, later, ...(vinyl ? { wave: 0.015, stiffness: 0.1 } : {}),...(handled && !foam ? { handled } : {}), ...(own3d?.grips && !foam ? { grips: own3d.grips } : {}), ...(this.hotRest.length ? { free: onHot } : {}), pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });
     if (relief && crinkled) {
       const { z, rim } = foilLift(relief, edge, look.cut.skill);
       // (tape over an edge holds it down)
@@ -2530,15 +2557,25 @@ function byHole(piece: BuiltPiece, F: Frame): (x: number, y: number) => number {
 }
 const byEdge = (burntEdge: (x: number, y: number) => number): Pick<SheetMaterial, 'charred' | 'burntEdge'> => ({ charred: burntEdge, burntEdge });
 
-/** What fire took of the card: holes, and its whole edge when that was burnt (all but the fold). */
-export function firedBy(project: Project, W: number, H: number): Pick<SheetMaterial, 'charred' | 'burntEdge'> {
-  const { charred } = charredBy(project, W, H);
-  if (cardEdgeTool(project) !== 'burned') return charred ? { charred } : {};
+/** A card's burnt edge as a builder keeps it: what it is known by (edgeName), how far a spot is from it, and the card's picture with its brown, by what that goes by besides. */
+interface Singed { of: string; edge: Fire; picture?: { name: string; made: Picture } }
+/** All that cardEdge() goes by: the size of the card, its outline, and which side of it is the fold. */
+function edgeName(project: Project, W: number, H: number): string {
+  const leaf = leafOf(project);
+  return [W, H, rimOf(project)?.key ?? '', leaf ? `${leaf.fold} ${leaf.page}` : ''].join('|');
+}
+/** How far a spot is from the edge of a card that was burnt all round, but for the fold. */
+function cardEdge(project: Project, W: number, H: number): Fire {
   const leaf = leafOf(project), far = leaf && (leaf.page === 'inside-left' || (leaf.fold === 'side' && leaf.page === 'back'));
   const past = (x: number, y: number): [number, number] | null => (!leaf ? null
     : leaf.fold === 'top' ? (far ? (y < FOLD_MM - H ? [x, -H - PAST_MM] : null) : y > -FOLD_MM ? [x, PAST_MM] : null)
       : far ? (x > W - FOLD_MM ? [W + PAST_MM, y] : null) : x < FOLD_MM ? [-PAST_MM, y] : null);
-  const edge = edgeFire(rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]], past);
+  return edgeFire(rimOf(project)?.rings ?? [[[0, 0], [W, 0], [W, -H], [0, -H]]], past);
+}
+/** What fire took of the card: holes, and its whole edge when that was burnt. `edge`: the answer of cardEdge(), if it is known. */
+export function firedBy(project: Project, W: number, H: number, edge: Fire = cardEdge(project, W, H)): Pick<SheetMaterial, 'charred' | 'burntEdge'> {
+  const { charred } = charredBy(project, W, H);
+  if (cardEdgeTool(project) !== 'burned') return charred ? { charred } : {};
   return charred ? { charred: (x, y) => Math.min(charred(x, y), edge(x, y)), burntEdge: edge } : byEdge(edge);
 }
 

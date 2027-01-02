@@ -41,6 +41,8 @@ export interface Lies {
   kept?: Kept;
   /** The part of it that is one clear bend of its own (raytrace/shape/bend.ts): 3D paper takes this much. */
   bend?(u: number, v: number): number;
+  /** What the hands that cut it left (raytrace/shape/grips.ts); in `kept` as well. 3D paper takes this much of that. */
+  grips?: Kept;
   /** The part of its height that comes from a torn edge. */
   tears?(u: number, v: number, edgeMm: number): number;
 }
@@ -131,9 +133,9 @@ export interface PhotoShape {
   snow: { thicknessMm: number; stiffness: number; lift: number };
   /** Height of a strip of tape over what carries it: u along it, v across, mm. */
   tape(l: TapeLayer): (u: number, v: number, edgeMm: number) => number;
-  piece(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number }): Lies;
+  piece(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number; /** Pieces with handV 4: kinked by the hands that cut it. */ gripped?: boolean }): Lies;
   /** piece() in small parts. */
-  pieceSteps(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number }): Generator<void, Lies>;
+  pieceSteps(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number; gripped?: boolean }): Generator<void, Lies>;
   /** A piece crosses the edge of what it lies on in a bend so many times wider than in the live picture: long and faint. */
   over: number;
   /** The underside of a piece pressed down on `support`, in place of drape(): it spans what it cannot bend into. */
