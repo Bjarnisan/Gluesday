@@ -442,6 +442,7 @@ export class RayTracer {
       }
       if (m.age) scn.set([...m.age.at, m.age.much, m.age.turn], o + 60);
       if (m.smoothed) scn.set([m.smoothed.slope, m.smoothed.torn, ...m.smoothed.at], o + 66);
+      else if (p?.faces !== undefined) scn.set([0, -1 - p.faces], o + 66); // (foil: matter/body.ts foilFaces)
       if (m.skin) { // (fleck.y: 0 = none)
         scn.set([m.skin.round ?? 0, { painted: 1, tape: 1.2, own: 2, whole: 3, soft: 4 }[m.skin.relief], slots[m.skin.texture].page, m.skin.metal ?? 0], o + 32);
         scn.set(at(m.skin.texture), o + 56);

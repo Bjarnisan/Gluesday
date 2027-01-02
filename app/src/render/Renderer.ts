@@ -51,7 +51,7 @@ import { matInPicture, paintMatUnder } from './deskSheet';
 import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
 import { KEPT_MAT_FS, KEPT_MAT_VS, MatKept } from './matKept';
-import { facetData } from '../three/material/noise';
+import { facesData, facetData } from '../three/material/noise';
 import { drawnOnce, feltTone, paperTile, standardTile, tileTone, warmSpecks } from '../three/material/paperTiles';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { LOOK_EXPORT_FS } from './shaders/screenLook';
@@ -454,6 +454,7 @@ export class Renderer {
   /** Baked tileable crumple crease network (same lifecycle as paperTexture). */
   protected crumpleTexture: WebGLTexture | null = null;
   private foilTexture: WebGLTexture | null = null;
+  private facesTexture: WebGLTexture | null = null;
   private ownTiles = new Map<PaperTypeId, WebGLTexture>();
   /** Baked tileable wear texture: dust / lint, micro-scratches, dents (same lifecycle as paperTexture). */
   protected wearTexture: WebGLTexture | null = null;
@@ -1083,6 +1084,11 @@ export class Renderer {
   /** Foil's own relief, made when a foil sheet is first drawn. */
   private foilRelief(): WebGLTexture {
     return (this.foilTexture ??= this.kit.texture({ width: 1024, height: 1024, data: facetData(), wrap: this.kit.gl.REPEAT, filter: this.kit.gl.LINEAR, mipmap: true }));
+  }
+
+  /** ... and that of a piece with few large faces (Project.foiledAs 3): the same program draws it. */
+  private foilFaces(): WebGLTexture {
+    return (this.facesTexture ??= this.kit.texture({ width: 512, height: 512, data: facesData(), wrap: this.kit.gl.REPEAT, filter: this.kit.gl.LINEAR, mipmap: true }));
   }
 
   protected crumple(): WebGLTexture {
@@ -3158,6 +3164,7 @@ export class Renderer {
     if (this.paperTexture2) gl.deleteTexture(this.paperTexture2);
     if (this.crumpleTexture) gl.deleteTexture(this.crumpleTexture);
     if (this.foilTexture) gl.deleteTexture(this.foilTexture);
+    if (this.facesTexture) gl.deleteTexture(this.facesTexture);
     for (const t of this.ownTiles.values()) gl.deleteTexture(t);
     if (this.wearTexture) gl.deleteTexture(this.wearTexture);
     if (this.peelTex?.tex) gl.deleteTexture(this.peelTex.tex);
@@ -3190,7 +3197,7 @@ export class Renderer {
     this.paperTexture = null;
     this.paperTexture2 = null;
     this.crumpleTexture = null;
-    this.foilTexture = null;
+    this.foilTexture = this.facesTexture = null;
     this.ownTiles.clear();
     this.wearTexture = null;
     this.lastResult = null;
@@ -4647,7 +4654,7 @@ export class Renderer {
       .tex('u_noise', this.noise)
       .tex('u_paperTex', this.paperOf(paper.id))
       .tex('u_paperTex2', this.paper2())
-      .tex('u_crumple', paper.id === 'foil' ? this.foilRelief() : this.crumple())
+      .tex('u_crumple', paper.id === 'foil' ? (project.foiledAs === 3 ? this.foilFaces() : this.foilRelief()) : this.crumple())
       .tex('u_wearTex', this.wear())
       .tex('u_albedo', tex.albedo)
       .tex('u_fields', tex.fields)

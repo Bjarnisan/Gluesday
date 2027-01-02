@@ -104,6 +104,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     lpi: o.lpi ?? (look?.halftoneLpi || undefined),
     // (folds are a sheet of their own: not the facets as well)
     wrinkle: m.folds ? 0 : (o.wrinkle ?? look?.wrinkle),
+    faces: m.faces,
     folds: m.folds,
     aging: o.aging ?? look?.aging,
     fields,

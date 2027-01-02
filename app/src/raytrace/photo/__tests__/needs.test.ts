@@ -49,7 +49,7 @@ describe('what a card needs of the shader', () => {
   it('whatever the guess leaves out is there before a picture is drawn', async () => {
     const every: Record<Need, RtMaterial> = {
       clear: { ...sheet, matter: 'glue-dry' }, crepe: { ...sheet, matter: 'tape-masking' }, marks: { ...sheet, matter: 'ink-wax' }, grip: { ...sheet, matter: 'ink-wax', grip: { on: 0, tool: 'crayon', rough: 0.5 } }, chips: { ...sheet, matter: 'glitter' },
-      foil: { ...sheet, paper, metal: 0.9 }, mirror: { ...sheet, paper, metal: 0.9, mirrors: 1 }, lain: { ...sheet, metal: 0.9, paper: { ...paper!, lain: [10, 0, 0] } }, coat: { ...sheet, paper, coat: { sigmaUm: 0.2, alpha: 0.1, peelSlope: 0, peelTileMm: 1 } },
+      foil: { ...sheet, paper, metal: 0.9 }, mirror: { ...sheet, paper, metal: 0.9, mirrors: 1 }, lain: { ...sheet, metal: 0.9, paper: { ...paper!, lain: [10, 0, 0] } }, faces: { ...sheet, metal: 0.9, paper: { ...paper!, lain: [10, 0, 0], faces: 0.3 } }, coat: { ...sheet, paper, coat: { sigmaUm: 0.2, alpha: 0.1, peelSlope: 0, peelTileMm: 1 } },
       dots: { ...sheet, paper, print: { kind: 'screen' } as RtMaterial['print'] }, solid: { ...sheet, opacity: 0.5 }, wool: { ...sheet, matter: 'wool' }, pile: { ...sheet, paper, matter: 'felted' },
       leaf: { ...sheet, leaf: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] },
     };
@@ -73,6 +73,9 @@ describe('what a card needs of the shader', () => {
     const gold = createShapeLayer(p, 'circle', '#d8a93a');
     gold.look.paper = { ...gold.look.paper, type: 'foil' };
     expect(needsOfCard({ ...p, layers: [gold] }).has('lain')).toBe(true); // (its creases go with the piece; the card itself lies where it lies)
+    expect(needsOfCard({ ...p, layers: [gold] }).has('faces')).toBe(true);
+    expect(needsOfCard({ ...p, layers: [gold], foiledAs: 2 }).has('lain')).toBe(true);
+    expect(needsOfCard({ ...p, layers: [gold], foiledAs: 2 }).has('faces')).toBe(false); // (a card of before keeps its many small creases)
     expect(needsOfCard({ ...p, layers: [gold], foiledAs: 1 }).has('lain')).toBe(false);
     p.background.paper = { ...p.background.paper, type: 'foil' };
     p.layers = [{ kind: 'tape', tape: 'masking', visible: true }, { kind: 'glitter', visible: true }, { kind: 'glue', glue: 'pva', visible: false }] as unknown as Layer[];

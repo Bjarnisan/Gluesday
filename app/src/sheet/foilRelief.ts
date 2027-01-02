@@ -114,6 +114,34 @@ export function photoFoil(scene: number, fleck: number, slope: number): { height
   };
 }
 
+/** The large faces of a piece of foil since Project.foiledAs 3 (raytrace/matter/body.ts foilFaces takes these numbers): smooth, and crumpled hard. */
+export const FACES = {
+  /** How much larger than before the pattern of its creases lies. */
+  wide: [1.9, 1.2],
+  /** How much there is of the short folds between the long ones. */
+  few: [0.12, 0.55],
+  /** How steep all of it is. */
+  deep: [0.95, 1.35],
+  /** The long sharp folds. */
+  fold: 1.35,
+} as const;
+const between = ([a, b]: readonly [number, number], t: number): number => a + (b - a) * Math.min(1, Math.max(0, t));
+/**
+ * photoFoil of such a piece, at mm of the piece, y down. `much`: how hard it was crumpled, 0..1. Wider folds of the same slope stand higher: an edge takes no more of them than
+ * it took of the narrow ones, so that it wanders and stands up as far as before, with fewer and longer bends.
+ */
+export function faceFoil(fleck: number, slope: number, much: number): ReturnType<typeof photoFoil> {
+  const n = valueNoise(0), big = creaseHeight(3), mid = creaseHeight(57), wide = between(FACES.wide, much), few = between(FACES.few, much), deep = between(FACES.deep, much);
+  const ox = fract(fleck * 7.13) * 97, oy = fract(fleck * 13.7) * 97;
+  return {
+    height(x, y) {
+      const p = x / wide + ox, q = y / wide + oy, bx = p + 0.55 * n(p * 0.5 + 31, q * 0.5 + 31), by = q + 0.55 * n(p * 0.5 + 87, q * 0.5 + 87);
+      return slope * deep * (FACES.fold * 7.1 * big(bx / 8.5, by / 6) + few * 3.1 * mid((TURN[0] * bx - TURN[1] * by) / 3.1, (TURN[1] * bx + TURN[0] * by) / 3.1));
+    },
+    slow: (x, y) => 0.63 * n((x / wide + ox) * 0.21, (y / wide + oy) * 0.21),
+  };
+}
+
 // ---- 3D paper ----
 const FACETS = 256;
 let facets: { h: Float32Array; k: number } | null = null;

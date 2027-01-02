@@ -37,7 +37,7 @@ import { paperGrainAngle, paperSpot } from '../../render/paperGrainAngle';
 import { sheetFolds } from '../../sheet/folds';
 import { cornerLift, ragged, ragMm } from '../../sheet/foldRag';
 import { FOIL_LIFT_MM, FOIL_MM, FOIL_RIM_MM, foilLift, foilOutline, foldedEdge, foldedLift, isCutFoil } from '../../sheet/foilEdge';
-import { FACET_SHARE, FOIL_CRUMPLE, facetFoil, fleckOf, photoFoil, type FoilRelief } from '../../sheet/foilRelief';
+import { FACET_SHARE, FOIL_CRUMPLE, faceFoil, facetFoil, fleckOf, photoFoil, type FoilRelief } from '../../sheet/foilRelief';
 import { FACET_CELLS } from '../material/noise';
 import { paperPbr } from '../material/params';
 import { smoothedPicture } from '../../raytrace/smoothed';
@@ -617,8 +617,8 @@ export class SceneBuilder {
 
   /** What a build has in hand while it lays one sheet down. */
   private hand() {
-    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, handling, trims, hotNear, hotRest, overStrand } = this;
-    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, handling, trims, hotNear, hotRest, overStrand };
+    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, foilFaces, handling, trims, hotNear, hotRest, overStrand } = this;
+    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, foilFaces, handling, trims, hotNear, hotRest, overStrand };
   }
   /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
   private *pause(): Generator<void, void> {
@@ -650,7 +650,8 @@ export class SceneBuilder {
     const cardThick = project.background.paper.thicknessMm ?? cardPaper.thicknessMm;
     this.rimmed = !!project.rimmedAs;
     this.foiled = project.foiledAs ? hashSeed(project.id, 'raytrace') : null;
-    this.foilGoes = project.foiledAs === 2;
+    this.foilGoes = (project.foiledAs ?? 0) >= 2;
+    this.foilFaces = project.foiledAs === 3;
     this.handling = effectiveDefault(project, 'skill') > 0.97 ? 0 : (project.finish.handling ?? 0);
     // (a card that was crumpled: the real creased sheet, and everything on it follows)
     const own = opts.photo?.bow(project, W, H), lies = own && opts.flat ? { ...own, key: 'flat', z: () => 0 } : own, kept = (this.kept = opts.photo && !opts.flat ? yield* this.inParts(opts.photo.kept(project, W, H)) : null);
@@ -906,10 +907,10 @@ export class SceneBuilder {
           yield* this.pause();
           if (spec.kind !== 'film') stampAll(top, coverOf(spec, 0.5 * ground.cell), knownOf(top));
           const version = hit.version ?? String(hashSeed(key));
-          const material = piece && !spec.decal ? yield* this.inParts(pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0, !this.photo, this.foilGoes)) : filmMaterial(rl, spec);
+          const material = piece && !spec.decal ? yield* this.inParts(pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0, !this.photo, this.foilGoes, this.foilFaces)) : filmMaterial(rl, spec);
           const sheet: Sheet3D = {
             id: spec.id, layerId: rl.layer.id, kind: spec.kind, mesh, meshVersion: version,
-            materialVersion: [piece?.version ?? '', spec.decal ? spec.decal.rect : '', material.faceColor, material.thicknessMm, material.backUp, material.lip ?? 0, ...(material.foil ? [material.foil] : []), material.trace ? Object.values(material.trace) : ''].join('|'), material, piece,
+            materialVersion: [piece?.version ?? '', spec.decal ? spec.decal.rect : '', material.faceColor, material.thicknessMm, material.backUp, material.lip ?? 0, ...(material.foil ? [material.foil] : []), ...(material.faces !== undefined ? [`faces ${material.faces}`] : []), material.trace ? Object.values(material.trace) : ''].join('|'), material, piece,
             castsShadow: spec.kind !== 'film', ...(photo && !crease && spec.kind === 'paper' && hit.creases ? { creases: hit.creases } : {}), ...(folds?.cracks && spec.kind !== 'film' && crease!.creased(rl.layer) ? { cracked: true } : {}),
           };
           return {
@@ -1155,7 +1156,7 @@ export class SceneBuilder {
         this.meshes.set(id, hit);
       }
       if (!hit.value.mesh.index.length) continue;
-      const material = finish(pieceMaterial(rl, piece, spec, F, input.project.finish.handling ?? 0, false, this.foilGoes));
+      const material = finish(pieceMaterial(rl, piece, spec, F, input.project.finish.handling ?? 0, false, this.foilGoes, this.foilFaces));
       out.push({ id, layerId: rl.layer.id, kind: 'paper', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)), materialVersion: [piece.version, material.faceColor, material.thicknessMm, ...(material.folds ? [material.folds.slope, !!material.folds.marked] : [])].join('|'), material, piece, castsShadow: true });
       yield* this.pause();
     }
@@ -1314,11 +1315,11 @@ export class SceneBuilder {
     // (what has functions in it that a worker cannot be given: creases on a card that has other heights as well, a bit of foil folded over)
     const { crease, folds } = this;
     if (!beside?.lay || !photo || !trims || (crease && !folds?.piece) || this.dented || spec.foil?.bare || !photo.key.startsWith(LIFE.key)) return null;
-    const { strips, rimmed, foiled, foilGoes, handling, cardMm, size, rim } = this, key = this.triKey(spec), had = this.tris.get(spec.id), tri = had?.key === key ? { value: had.value } : null;
+    const { strips, rimmed, foiled, foilGoes, foilFaces, handling, cardMm, size, rim } = this, key = this.triKey(spec), had = this.tris.get(spec.id), tri = had?.key === key ? { value: had.value } : null;
     const bytes = piece.fields.byteLength + (piece.glue?.byteLength ?? 0) + (piece.worn?.byteLength ?? 0);
     const ask = beside.lay(() => ({
       id: spec.id, piece: bareOf(piece), layer: rl.layer, elevationMm: rl.elevationMm, frame: spec.frame, size, out, rings: spec.rings, outlineKey: spec.outlineKey, raise, box, land: cutOut(land.ground, land.z, box),
-      hand: { photoKey: photo.key, strips, rimmed, foiled, foilGoes, handling, cardMm, overStrand: this.overStrand.has(piece) }, rim: rim && packRim(rim), trims, tri,
+      hand: { photoKey: photo.key, strips, rimmed, foiled, foilGoes, foilFaces, handling, cardMm, overStrand: this.overStrand.has(piece) }, rim: rim && packRim(rim), trims, tri,
       crease: crease && { key: crease.key, creased: crease.creased(rl.layer), ...folds!.piece!(box.x0 - 1, -box.y1 - 1, box.x1 + 1, -box.y0 + 1) },
     }), spec.id, bytes);
     while (!ask.done) { beside.waits = ask; yield; }
@@ -1330,7 +1331,7 @@ export class SceneBuilder {
   /** For a worker: one sheet, from what apart() tells of it. `beside`: what was settled before, and takes what settles now. */
   *layApart(a: LayAsk, beside: Beside): Generator<void, Omit<LayGot, 'settled'>> {
     const { hand, piece } = a;
-    Object.assign(this, { photo: { ...LIFE, key: hand.photoKey }, beside, strips: hand.strips, rimmed: hand.rimmed, foiled: hand.foiled, foilGoes: hand.foilGoes, handling: hand.handling, cardMm: hand.cardMm, overStrand: new Set(hand.overStrand ? [piece] : []), size: a.size, rim: a.rim && unpackRim(a.rim), trimmed: a.trims.slice(), papers: true });
+    Object.assign(this, { photo: { ...LIFE, key: hand.photoKey }, beside, strips: hand.strips, rimmed: hand.rimmed, foiled: hand.foiled, foilGoes: hand.foilGoes, foilFaces: hand.foilFaces, handling: hand.handling, cardMm: hand.cardMm, overStrand: new Set(hand.overStrand ? [piece] : []), size: a.size, rim: a.rim && unpackRim(a.rim), trimmed: a.trims.slice(), papers: true });
     if (a.crease) {
       const { key, creased, heights, folds } = a.crease, at = heightIn(heights), fold = foldIn(folds);
       this.crease = { key, at, creased: () => creased };
@@ -1653,6 +1654,8 @@ export class SceneBuilder {
   private foiled: number | null = null;
   /** ... and its 2: the creases go with the piece, and both views have the same at its edge. */
   private foilGoes = false;
+  /** 3: in a photo it has few large faces (raytrace/matter/body.ts foilFaces). */
+  private foilFaces = false;
 
   /** The sheets of a piece: itself, then its folded-over flaps. */
   private *specs(rl: RenderLayer, piece: BuiltPiece, F: Frame, W: number, H: number, over0 = false): Generator<void, SheetSpec[]> {
@@ -1806,6 +1809,11 @@ export class SceneBuilder {
     if (!this.photo && !this.foilGoes) {
       const c = Math.cos(grain), s = Math.sin(grain), h = facetFoil(seed, FACET_CELLS * p.crumpleMm, p.crumpleSlope);
       return { key: `facets ${seed} ${grain} ${p.crumpleSlope}`, height: (u, v) => FACET_SHARE * h(u * c + v * s, -u * s + v * c), slow: () => 0.25 };
+    }
+    if (this.foilFaces) {
+      // (as below, with the large faces it has in a photo)
+      const much = look.paper.wrinkle, faces = faceFoil(fleckOf(seed), p.crumpleSlope * FOIL_CRUMPLE, much);
+      return { key: `large faces ${seed} ${p.crumpleSlope} ${much}`, height: (u, v) => faces.height(u, -v), slow: (u, v) => faces.slow(u, -v) };
     }
     const scene = this.foilGoes ? 0 : this.foiled!, made = photoFoil(scene, fleckOf(seed), p.crumpleSlope * FOIL_CRUMPLE);
     // (the same creases in both views, where they are on the piece, y down: SheetMaterial.lain takes those of a photo's face there too)
@@ -2182,7 +2190,7 @@ export const lainAs = (F: Pick<Frame, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>): [numb
   const turn = Math.atan2(-F.b, F.a);
   return [(F.a * F.d - F.b * F.c < 0 ? 20 : 10) + (turn < 0 ? turn + 2 * Math.PI : turn), F.e, -F.f];
 };
-function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame, handling: number, paint = false, goes = false): Generator<void, SheetMaterial> {
+function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: Frame, handling: number, paint = false, goes = false, faces = false): Generator<void, SheetMaterial> {
   const { look, paper } = piece;
   const lay = rl.layer;
   const print = resolvePrintMode(look.paper, paper);
@@ -2228,6 +2236,7 @@ function* pieceMaterial(rl: RenderLayer, piece: BuiltPiece, spec: SheetSpec, F: 
     ...burnt,
     ...foil,
     ...(goes && !paint && paper.id === 'foil' ? { lain: lainAs(F) } : {}),
+    ...(faces && paper.id === 'foil' ? { faces: look.paper.wrinkle } : {}),
     ...(burnt && look.cut.eaten ? { freshEdge: true } : {}),
   };
   if (piece.byFire && spec.kind === 'paper') {

@@ -231,6 +231,7 @@ const SAY = {
   strays: () => 'Coloured paper that is not blue has no stray orange fibres in photos.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
   foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
+  foilFaces: () => 'Foil has a few large creased faces with long soft glints, and no longer sparkles like glitter.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
   woodWorn: () => 'The wooden table in photos of the card shows that it has been used for years.',
   sheen: () => 'Dark paper in photos of the card shows the grey sheen of its surface.',
@@ -522,7 +523,8 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       }
     }
     if (d.foiledAs !== NEW_CARD_MARKS.foiledAs) {
-      if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) note(d.foiledAs ? 'foilGoes' : 'foilEdge', 'card');
+      if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) d.foiledAs !== 2 && note(d.foiledAs ? 'foilGoes' : 'foilEdge', 'card');
+      if (lists(d as Project).some(({ layer }) => isPiece(layer) && resolveLook(d as Project, layer).paper.type === 'foil')) note('foilFaces', 'card');
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
     }
     const w = d.advent && (d.advent.written ??= {});

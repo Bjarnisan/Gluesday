@@ -9,6 +9,7 @@
  * The surface is a mat of fibres with a height (fibres.ts). Light on its way in or out can be stopped by a higher fibre; what is stopped is
  * scattered there, not lost.
  */
+import { FACES } from '../../sheet/foilRelief';
 import { CLEAR_OUT, CLEAR_WGSL } from './clear';
 import { PALE_FUR } from '../shape/pipe';
 import { WOOL_FIBRE, WOOL_WGSL } from './wool';
@@ -67,9 +68,39 @@ fn creases(p: vec2f, seed: f32) -> vec2f {
 }
 // (a slope there is turned back to the card)
 fn foilBack(m: Mat, s: vec2f) -> vec2f { foilLain = false; if (m.fleck.x > 9.0) { return foilOwn(m) * s; } return s; }
+/*!*//*?faces*//**
+ * The same of a piece since Project.foiledAs 3: few large faces, a little bent, with sharp folds between them, in every light. Before, its creases were 8.5, 3.1 and 1.3 mm
+ * apart and it bowed every 1.7 mm, on a star of 25 mm as on a whole sheet, and by lamp each of these small turns flashed by itself: 9 to 22 bright spots on a cm2, each of
+ * half a mm2, which reads as glitter. The size of a face is that of the sheet, not of the piece: a small piece has fewer. old.w: -1 smooth .. -2 crumpled hard.
+ */
+fn foilFaces(m: Mat, p: vec2f, px: f32) -> vec2f {
+  let much = clamp(-1.0 - m.old.w, 0.0, 1.0); let wide = mix(FACE_WIDE, FACE_TIGHT, much);
+  let q = p / wide + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0;
+  let wander = 3.2 * vec2f(vnoise(q * 0.11 + 3.0), vnoise(q * 0.11 + 51.0)) + 0.9 * vec2f(vnoise(q * 0.45 + 7.0), vnoise(q * 0.45 + 77.0));
+  let k = foilPatch((q + wander) / ${FOIL_PATCH_MM.toFixed(1)}); let fM = mat2x2f(k.x, k.y, -k.y, k.x);
+  let bent = q + 0.55 * vec2f(vnoise(q * 0.5 + 31.0), vnoise(q * 0.5 + 87.0));
+  var c = FACE_TURN * pSlope(pTap(fM * q + k.zw * m.incl.w * 4.0, m.incl.w, 4, max(px / wide, FACE_ROUND))) * fM;
+  for (var i = 0; i < 2; i++) {
+    let f = creases(select(MAT_TURN * bent / 3.1, bent / vec2f(8.5, 6.0), i == 0), select(57.0, 3.0, i == 0));
+    c += select(mix(FACE_FEW, FACE_MORE, much) * f * MAT_TURN, FACE_FOLD * f, i == 0);
+  }
+  let e = 0.05; var h = vec3f(0.0); for (var i = 0; i < 3; i++) { h[i] = faceBow(q + vec2f(select(0.0, e, i == 1), select(0.0, e, i == 2))); }
+  return (c * m.relief.w + (h.yz - h.x) / e) * mix(FACE_SHALLOW, FACE_DEEP, much);
+}
+const FACE_WIDE = ${FACES.wide[0].toFixed(2)};      // how much larger than before the pattern of the creases lies: on foil nobody crumpled,
+const FACE_TIGHT = ${FACES.wide[1].toFixed(2)};    // and on foil crumpled hard
+const FACE_TURN = 0.62;     // how far the large faces are turned against each other,
+const FACE_ROUND = 1.1;     // mm of the pattern: how round they go over into each other
+const FACE_FOLD = ${FACES.fold.toFixed(2)};     // the long sharp folds
+const FACE_FEW = ${FACES.few[0].toFixed(2)};       // and the short ones between them, smooth and crumpled hard
+const FACE_MORE = ${FACES.few[1].toFixed(2)};
+const FACE_SHALLOW = ${FACES.deep[0].toFixed(2)};
+const FACE_DEEP = ${FACES.deep[1].toFixed(2)};
+fn faceBow(q: vec2f) -> f32 { return 0.5 * vnoise(q * 0.21) + 1.4 * vnoise(MAT_TURN * q * 0.07 + 23.0); }
 /*!*/fn foilSlope(m: Mat, p/*?lain*/At/*!*/: vec2f, px: f32) -> vec2f {
 /*?lain*/  // (its creases go with the piece: looked up where they are on it, and the same on any card)
   var p = pAt; if (m.fleck.x > 9.0) { foilLain = true; p = (pAt - m.fleck.yz) * foilOwn(m); }
+/*!*//*?faces*/  if (m.old.w < 0.0) { return foilBack(m, foilFaces(m, p, px)); }
 /*!*/  let q = p + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0; // (the squares the field is laid in: their borders wander like creases do, and are round)
   let wander = 3.2 * vec2f(vnoise(q * 0.11 + 3.0), vnoise(q * 0.11 + 51.0)) + 0.9 * vec2f(vnoise(q * 0.45 + 7.0), vnoise(q * 0.45 + 77.0)) + 0.3 * (vec2f(walkRand(), walkRand()) - 0.5);
   let k = foilPatch((q + wander) / ${FOIL_PATCH_MM.toFixed(1)}); let fM = mat2x2f(k.x, k.y, -k.y, k.x);

@@ -259,6 +259,46 @@ export function facetData(n = 1024, foil = true): Uint8Array<ArrayBuffer> {
 }
 const FOIL_KNEE = 1.3, FOIL_MAX = 1.8;
 
+/** Large faces across one tile of facesData. */
+const FACES_ACROSS = 3;
+/**
+ * The relief of a piece of foil since Project.foiledAs 3, in Standard and 3D paper, packed as facetData and laid by the same shaders: few large faces, a little bent, with long sharp
+ * folds between them, as photos draw them (raytrace/matter/body.ts foilFaces). The flat facets of facetData, three sizes of them down to 1 mm, each mirrored one spot of the room:
+ * a small piece of foil flashed all over like glitter.
+ */
+export function facesData(n = 512): Uint8Array<ArrayBuffer> {
+  const rnd = mulberry32(71), c = FACES_ACROSS, cell = n / c, h = new Float32Array(n * n), steep = (f: Float32Array): number => {
+    let s = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) s += (f[y * n + ((x + 1) % n)] - f[y * n + x]) ** 2 + (f[((y + 1) % n) * n + x] - f[y * n + x]) ** 2;
+    return Math.sqrt(s / (n * n)) || 1;
+  };
+  const add = (f: Float32Array, much: number): void => { const k = much / steep(f); for (let i = 0; i < h.length; i++) h[i] += k * f[i]; };
+  // how the large faces are turned against each other: a jittered grid of heights, gone over softly
+  const turned = new Float32Array(n * n);
+  addNoise(turned, n, c, c, 1, rnd); addNoise(turned, n, 2 * c, 2 * c, 0.3, rnd);
+  add(turned, 0.62);
+  // and the folds: from scattered points three run out, each a ridge or a groove, pinched at the point, wider and flatter further out (body.ts creases)
+  const folds = new Float32Array(n * n);
+  for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) {
+    const px = (i + rnd()) * cell, py = (j + rnd()) * cell, first = rnd();
+    for (let k = 0; k < 3; k++) {
+      const g = 6.2831853 * (first + (k + 0.7 * rnd()) / 3), ux = Math.cos(g), uy = Math.sin(g), long = (0.8 + 1.1 * rnd()) * cell, wide = 0.45 + 0.9 * rnd(), wave = 6 * rnd(), up = (rnd() > 0.45 ? 1 : -1) * (0.4 + 0.6 * rnd());
+      const room = 1.2 * cell, x0 = Math.floor(Math.min(px, px + ux * long) - room), x1 = Math.max(px, px + ux * long) + room, y0 = Math.floor(Math.min(py, py + uy * long) - room), y1 = Math.max(py, py + uy * long) + room;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const rx = x - px, ry = y - py, t = (rx * ux + ry * uy) / long;
+        if (t <= 0 || t >= 1) continue;
+        const w = (0.03 + 0.3 * t * wide) * cell, across = Math.abs(ry * ux - rx * uy + 0.1 * cell * Math.sin(6 * t + wave) * t);
+        if (across > 6 * w) continue;
+        const o = Math.min(1, t / 0.06);
+        folds[(((y % n) + n) % n) * n + (((x % n) + n) % n)] -= up * o * o * (3 - 2 * o) * (1 - t) * w * Math.exp(-across / w);
+      }
+    }
+  }
+  add(folds, 0.78);
+  // (a fold is round over some tenths of a mm: as sharp as a texel it was drawn as a row of dots)
+  return packRelief(blur(h, n, Math.max(1, Math.round(n / 256))), n, [FOIL_KNEE, FOIL_MAX]);
+}
+
 /**
  * GLSL (Standard and 3D paper): the facet field is one small tile, so foil takes it in irregular patches, each turned and shifted
  * its own way; nothing comes twice, and the edge of a patch is one more crease. p is in patches. Returns cos, sin, shift.

@@ -15,7 +15,7 @@ import type { PaperTypeId } from '../../model/types';
 import { flocField } from '../../sheet/flocs';
 import { getPaperSurface } from '../../model/papers';
 import { formTile, paperTile, reliefTile, standardTile, type PaperTile } from './paperTiles';
-import { FACET_CELLS, addNoise, blur, crumpleHeight, facetData, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
+import { FACET_CELLS, addNoise, blur, crumpleHeight, facesData, facetData, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
 
 export const FIBRE_TILE_MM = 12.288;
 export const TOOTH_CELLS = 32;
@@ -121,7 +121,7 @@ export function ownTextures(id: PaperTypeId, flocMm: number): OwnTextures | null
   return o;
 }
 let facets: Texture | null = null;
-let foilFacets: Texture | null = null;
+let foilFacets: Texture | null = null, foilFaces: Texture | null = null;
 
 let folds: DataTexture | null = null;
 /** The large crumpled sheet that wrinkles with the mark are cut from (sheet/folds.ts): flat until it has come. */
@@ -143,6 +143,9 @@ export function foldsTexture(): Texture {
 export function facetTexture(foil = false): Texture {
   return foil ? (foilFacets ??= tex(facetData(), 1024, 'paper-foil')) : (facets ??= tex(facetData(1024, false), 1024, 'paper-facets'));
 }
+
+/** ... and of a piece of foil with few large faces (Project.foiledAs 3). */
+export const facesTexture = (): Texture => (foilFaces ??= tex(facesData(), 512, 'paper-foil-faces'));
 
 /** The pixels of the shared set (also worked out off the page, texturesWorker.ts). */
 export function paperData() {
@@ -181,7 +184,8 @@ export function disposePaperTextures(): void {
   folds = null;
   facets?.dispose();
   foilFacets?.dispose();
-  facets = foilFacets = null;
+  foilFaces?.dispose();
+  facets = foilFacets = foilFaces = null;
   for (const o of own.values()) for (const t of [o.tooth, o.form]) t.dispose();
   own.clear();
   if (!shared) return;

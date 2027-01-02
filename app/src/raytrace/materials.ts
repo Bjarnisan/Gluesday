@@ -197,13 +197,13 @@ export function* sheetMaterialsSteps(s: Sheet3D, o: LookOf, onPads = false): Gen
   const much = s.kind === 'card' ? o.aged : s.piece?.look.paper.aging;
   // (stains run the way the sheet ran through the machine: the same in both, though only a photo shows the pulp itself)
   const age = much ? ageOf(much, boxOf(s), o.card !== undefined && !o.perfect ? (nature ?? natureOf(o.card, m.paper.id, sheet))?.turn : 0) : undefined;
-  const old = s.kind === 'card' ? o.wrinkled : s.piece?.look.paper.wrinkle, smoothed = m.folds ? smoothedFolds(m.folds) : old && !stiff ? smoothedOf(old, boxOf(s), m.seed) : undefined;
+  const old = s.kind === 'card' ? o.wrinkled : s.piece?.look.paper.wrinkle, smoothed = m.folds ? smoothedFolds(m.folds) : old && !stiff && !(m.faces !== undefined && o.quality === 'photo') ? smoothedOf(old, boxOf(s), m.seed) : undefined;
   const surface = (side: 'front' | 'back' | 'wall'): Omit<RtMaterial, 'color'> => {
     const p = paperPbr(m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss }, side, { thicknessMm: m.thicknessMm, print, lpi, ...(side === 'front' ? { pale, lum } : {}) });
     const coated = p.coatSigmaUm > 0;
     const paper = side === 'wall' ? undefined : withOwn(paperDetailOf(p, m.seed), m.paper.id, p, side === 'back' ? v3(m.backColor) : own ?? v3(m.faceColor), () => grainOf(s.mesh));
     if (paper && p.metalness > 0) paper.crumple.slope *= FOIL_CRUMPLE;
-    if (paper && p.metalness > 0 && m.lain && o.quality === 'photo') (paper.lain = m.lain), (paper.darkFlecks = 0);
+    if (paper && p.metalness > 0 && m.lain && o.quality === 'photo') (paper.lain = m.lain), (paper.darkFlecks = 0), m.faces !== undefined && (paper.faces = m.faces);
     if (paper && stiff && side === 'front') paper.crumple.slope *= STIFF_CRUMPLE;
     if (paper && nature) (paper.nature = o.fibred ? { ...nature, loose: looseOf(o.card!, m.paper.id, sheet) } : nature), (paper.white = white && { ...white, dabs: side === 'front' ? dabs : 0 }), side === 'front' && (paper.marks = marks);
     // (measured coloured paper: a fine even grain in place of the streaked, uneven one, and its flecks by its colour)

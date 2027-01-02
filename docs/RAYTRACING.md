@@ -778,6 +778,7 @@ Standard: wide on one side of a tear, nearly gone on the other. No coating there
 
 **Foil** (`foilSlope()`; on cards with `foiledAs` 2 its creases are looked up where they are on the piece, `foilOwn()`): the facet field of the live picture, blurred, for the large turns, and over it folds in three sizes
 (`creases()`) that are pinched where they start and run out smoothly. Slow bows, and a clear lacquer that mirrors 4 % white.
+On a piece since `foiledAs` 3 (`foilFaces()`, RND-235) all of this lies 1.2 to 1.9 times as large, without the smallest folds, the same in every light: few large faces, as many as fit on the piece.
 
 **Glitter** (`glitter.ts`): six-sided chips that lie as they fell, each a small mirror. No glint is painted. Glitter card has them all over,
 poured glitter (`glitter`) where the app's picture has some, glitter glue (`glue-glitter`) in tinted gel. A chip is the same chip at any size.

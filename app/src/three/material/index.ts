@@ -24,7 +24,8 @@ import { patchShader, tiles } from './glsl';
 export { CHAR_FACE_MM, CHAR_SIDE, charredSide } from './charSide';
 import { mulberry32 } from './noise';
 import { paperPbr, undyedPulp, type PaperPbr, type PaperPrint, type PaperSide } from './params';
-import { disposePaperTextures as disposeTextures, facetTexture, foldsTexture, ownTextures, paperTextures } from './textures';
+import { FACES } from '../../sheet/foilRelief';
+import { disposePaperTextures as disposeTextures, facesTexture, facetTexture, foldsTexture, ownTextures, paperTextures } from './textures';
 import { drawnOnce, feltTone, paler3d, tileTone, warmSpecks } from './paperTiles';
 import { FLOC_SUM, flocAmounts, flocTileMm } from '../../sheet/flocs';
 import type { SheetNature } from '../../sheet/nature';
@@ -77,6 +78,8 @@ export interface PaperMaterialOptions {
   lpi?: number;
   /** 0..1: crumpled and flattened again; yellowed and faded (PaperParams). */
   wrinkle?: number;
+  /** Foil with few large faces: how hard it was crumpled, 0..1 (SheetMaterial.faces). */
+  faces?: number;
   /** Wrinkles that are folds (sheet/folds.ts); `wrinkle` is then 0. */
   folds?: SheetFolds;
   aging?: number;
@@ -124,6 +127,9 @@ const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 
 
 /** How a sticker that is stuck down leans on the whole, and the grain of the paper that comes through its film: how wide, mm, and how steep. By eye, beside our photos. */
 const STUCK_LEAN = [85, 0.03] as const, STUCK_GRAIN = [0.32, 0.007] as const;
+
+/** One tile of the large faces of foil, mm: smooth, and crumpled hard. */
+const FACES_MM = [46, 32] as const;
 
 function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
@@ -200,7 +206,12 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
     defines.P_CRUMPLE = '';
     uniforms.pCrumpleTex = { value: p.facets ? facetTexture(p.metalness > 0) : t.crumple };
     if (p.facets && p.metalness > 0) defines.P_FOIL = '';
-    uniforms.pCrumple = { value: new Vector2(p.facets ? tiles.facets(p.crumpleMm) : tiles.crumple(p.crumpleMm), p.crumpleSlope) };
+    if (o.faces !== undefined && p.facets && p.metalness > 0) {
+      // (the same program with another relief: few large faces, more and steeper ones where it was crumpled hard)
+      const much = Math.min(1, Math.max(0, o.faces)), slope = paperPbr(o.paper, side).crumpleSlope;
+      uniforms.pCrumpleTex = { value: facesTexture() };
+      uniforms.pCrumple = { value: new Vector2(FACES_MM[0] + (FACES_MM[1] - FACES_MM[0]) * much, slope * (FACES.deep[0] + (FACES.deep[1] - FACES.deep[0]) * much)) };
+    } else uniforms.pCrumple = { value: new Vector2(p.facets ? tiles.facets(p.crumpleMm) : tiles.crumple(p.crumpleMm), p.crumpleSlope) };
   }
   if (o.folds && side !== 'wall') {
     const f = o.folds;

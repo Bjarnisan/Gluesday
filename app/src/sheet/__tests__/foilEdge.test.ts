@@ -134,8 +134,8 @@ describe('a card with foil', { timeout: 120000 }, () => {
   };
   it('a new card has the mark, it is saved and opened, and an old card stays without it', () => {
     const p = createProject();
-    for (const mark of [p.foiledAs, 1] as const) expect(unpackProject(packProject({ ...p, foiledAs: mark }, [])).project.foiledAs).toBe(mark);
-    expect(p.foiledAs).toBe(2);
+    for (const mark of [p.foiledAs, 2, 1] as const) expect(unpackProject(packProject({ ...p, foiledAs: mark }, [])).project.foiledAs).toBe(mark);
+    expect(p.foiledAs).toBe(3);
     delete p.foiledAs;
     expect('foiledAs' in unpackProject(packProject(p, [])).project).toBe(false);
   });
@@ -181,7 +181,7 @@ describe('a card with foil', { timeout: 120000 }, () => {
         return Math.hypot(x0 + t * dx - x, y0 + t * dy - y);
       }))));
     };
-    const lay = (foiledAs: 1 | 2, x: number, y: number, rotation: number, id = 'foil-edge-test'): Project => {
+    const lay = (foiledAs: 1 | 2 | 3, x: number, y: number, rotation: number, id = 'foil-edge-test'): Project => {
       const p = card(true); p.id = id; p.foiledAs = foiledAs;
       Object.assign(p.layers[0].transform, { x, y, rotation });
       return p;
@@ -192,6 +192,12 @@ describe('a card with foil', { timeout: 120000 }, () => {
     expect(apart(first, await onPiece(here, false))).toBeLessThan(0.12);
     expect(apart(first, await onPiece(there, true))).toBeLessThan(0.12);
     expect(apart(first, await onPiece(there, false))).toBeLessThan(0.12);
+    // (with few large faces, mark 3: the same, asked from the other side. A photo has more points, and at a deep nick two of them lie at one angle from the middle, which `apart` joins up the wrong way round)
+    const faces = await onPiece(lay(3, 200, 260, 0), true);
+    expect(apart(await onPiece(lay(3, 200, 260, 0), false), faces)).toBeLessThan(0.01);
+    expect(apart(await onPiece(lay(3, 300, 330, 0.7, 'another card'), false), faces)).toBeLessThan(0.01);
+    expect(apart(await onPiece(lay(3, 300, 330, 0.7, 'another card'), true), faces)).toBeLessThan(0.01);
+    expect(apart(faces, first)).toBeGreaterThan(0.1);
     const old = await onPiece(lay(1, 200, 260, 0), true);
     expect(apart(old, await onPiece(lay(1, 300, 330, 0.7), true))).toBeGreaterThan(0.2);
     expect(apart(old, await onPiece(lay(1, 200, 260, 0), false))).toBeGreaterThan(0.2);
