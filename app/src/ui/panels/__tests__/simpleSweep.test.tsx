@@ -43,6 +43,7 @@ vi.mock('../../../state/store', async (importOriginal) => {
 import { useStore } from '../../../state/store';
 import { LevelOverride } from '../../level/useInterfaceLevel';
 import type { InterfaceLevel } from '../../level/levels';
+import { USED_PRINTS } from '../../../model/usedPrint';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../../model/factory';
 import type { Layer } from '../../../model/types';
 import { PropertiesPanel } from '../PropertiesPanel';
@@ -134,6 +135,24 @@ describe('Properties: a photo (UI-85)', () => {
 });
 
 describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
+  it('a shape of gift wrap has no more at Simple than one of any other paper; what it is printed with is behind the chip, plain first', () => {
+    const L = setup(), rows = (h: string): number => (h.match(/class="lv-setting"/g) ?? []).length;
+    const on = (type: 'construction' | 'wrapping') => {
+      const q = useStore.getState().project;
+      useStore.getState().setProject({ ...q, layers: q.layers.map((l) => (l.id === L.shp.id ? { ...l, look: { paper: { type } } } : l)) } as typeof q, { resetHistory: true });
+      return { simple: props('simple', L.shp.id), all: props('all', L.shp.id) };
+    };
+    const other = on('construction'), wrap = on('wrapping');
+    expect(rows(wrap.simple)).toBe(rows(other.simple));
+    expect(has(wrap.simple, 'Printed with')).toBe(false);
+    expect(has(other.all, 'Printed with')).toBe(false);
+    expect(has(wrap.all, 'Printed with')).toBe(true);
+    expect(moreByScope(wrap.all).paper).toBe(moreByScope(other.all).paper + 1);
+    useStore.getState().select([L.shp.id]);
+    expect(has(unescape(renderToStaticMarkup(<LevelOverride level="simple" peeked={['paper']}><PropertiesPanel /></LevelOverride>)), 'Printed with')).toBe(true);
+    expect(USED_PRINTS[0]).toBe('plain');
+  });
+
   it('lettering: text, font and letter height at Simple; Letter spacing, Wonkiness and the Backing rows only behind a chip or All', () => {
     const L = setup();
     const s = props('simple', L.txt.id);

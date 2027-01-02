@@ -1,5 +1,5 @@
 /**
- * Paper that was something else before: gift wrap with large words, stars or stripes. Owner, 1 Jan, about a real card: "the paper used to make the tree has writing
+ * Paper that was something else before: gift wrap with words, stars or stripes. Owner, 1 Jan, about a real card: "the paper used to make the tree has writing
  * on it ... an excellent example of the details that make a card look like it really is hand made". A piece is cut from somewhere on a larger sheet, any way round, so its outline
  * cuts the words off where it likes; and as the sheet is thin and printed on both sides, the print of its back shows through, mirrored, soft, a little paler than the ground.
  *
@@ -13,15 +13,15 @@ import type { UsedPrint } from '../model/usedPrint';
 import { hashSeed, Rng } from '../util/random';
 
 type Words = readonly (readonly [text: string, high: number])[];
-/** The lines of a sheet and how high their letters are, mm. Each line is repeated until it fills the sheet. */
+/** The lines of a sheet and how high their letters are, mm, on a roll of the usual size. Each line is repeated until it fills the sheet. Gift wrap repeats small things: several on one piece. */
 const WORDS: Partial<Record<UsedPrint, Words>> = {
-  words: [['HAPPY DAY ♥ ', 25], ['FOR YOU ★ ', 12], ['HURRAY ♥ ', 19], ['WITH LOVE ★ ', 12]],
-  christmas: [['MERRY CHRISTMAS ★ ', 25], ['HO HO HO ♥ ', 12], ['JOY ★ PEACE ★ ', 19], ['LET IT SNOW ♥ ', 12]],
+  words: [['HAPPY DAY ♥ ', 10.5], ['FOR YOU ★ ', 7], ['HURRAY ♥ ', 9], ['WITH LOVE ★ ', 7]],
+  christmas: [['MERRY CHRISTMAS ★ ', 10.5], ['HO HO HO ♥ ', 7], ['JOY ★ PEACE ★ ', 9], ['LET IT SNOW ♥ ', 7]],
 };
 /** Of the height of a letter: its stroke, the gap to the next, a space, the gap to the next line. */
-const STROKE = 0.2, GAP = 0.17, SPACE = 0.42, LEADING = 0.42;
+const STROKE = 0.2, GAP = 0.23, SPACE = 0.42, LEADING = 0.42;
 /** Cells of the sheet, and how far from the ink its edge is still known. */
-const CELL = 0.4, FAR = 2;
+const CELL = 0.2, FAR = 1.2;
 
 /** A sheet that repeats: how far each cell is from the edge of the ink, below 0 inside it. */
 interface Sheet { w: number; h: number; d: Float32Array }
@@ -84,17 +84,17 @@ function wordsSheet(lines: Words): Sheet {
 }
 
 function starsSheet(): Sheet {
-  const s = blank(160, 144), rng = new Rng(hashSeed('gift wrap', 'stars')), across = 5, down = 6;
+  const s = blank(90, 81), rng = new Rng(hashSeed('gift wrap', 'stars')), across = 5, down = 6;
   for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
-    const x = ((i + (j % 2) / 2 + rng.range(-0.14, 0.14)) * 160) / across, y = ((j + rng.range(-0.14, 0.14)) * 144) / down, r = rng.chance(0.4) ? rng.range(8, 10.5) : rng.range(3.5, 6);
+    const x = ((i + (j % 2) / 2 + rng.range(-0.14, 0.14)) * 90) / across, y = ((j + rng.range(-0.14, 0.14)) * 81) / down, r = rng.chance(0.4) ? rng.range(4.5, 6) : rng.range(2, 3.4);
     layShape(s, star(x, y, r, rng.range(0, Math.PI)));
   }
   return s;
 }
 /** A broad stripe and a narrow one. */
 function stripesSheet(): Sheet {
-  const s = blank(26, 8);
-  for (const [x, half] of [[6, 4], [17, 1.1]]) layLine(s, [x, -20], [x, 28], half);
+  const s = blank(13, 4);
+  for (const [x, half] of [[3, 1.9], [8.6, 0.55]]) layLine(s, [x, -20], [x, 28], half);
   return s;
 }
 
@@ -137,22 +137,29 @@ export interface UsedOptions {
   kind: UsedPrint;
   /** One number for every piece: where on its sheet it was cut, and which way round. */
   seed: number;
+  /** One number for every roll (PaperParams.usedRoll): how large its print is and in which ink. */
+  roll: number;
   /** 0..1: how much of the back shows through (PaperType.showThrough). */
   through: number;
 }
-/** What is printed on coloured paper is white; on pale paper one of these. */
-const WHITE = [248, 245, 236], INKS = [[190, 42, 44], [38, 112, 70], [44, 84, 150], [176, 128, 40]];
+/** How large the print of a roll is against the usual (letters of 6 to 14 mm), and how often it is one of the large ones, and then how large. */
+const SIZES = [0.86, 1.32] as const, LARGE_P = 0.12, LARGE = [1.9, 2.4] as const;
+/**
+ * What is pale on coloured wrap is mostly the paper itself, which is cheap and a little grey, or a thin ink that the colour comes through: never as white as a card beside it, or the
+ * strokes read as holes in the piece. So much of the ground is in it. On pale paper the print has one of these colours, thin too.
+ */
+const PALE = [229, 223, 207], THIN = 0.13, INKS = [[190, 42, 44], [38, 112, 70], [44, 84, 150], [176, 128, 40]];
 /** Of the back through the sheet: how soft it is (mm), and how much of it there is at least. */
-const SOFT = 0.9, GHOST = 0.13;
+const SOFT = 0.9, GHOST = 0.15;
 
 /** Prints the sheet over the plain colour that is there. w x h pixels from ox, oy; mm: pixels to a mm. */
 export function paintUsedSheet(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, mm: number, o: UsedOptions): void {
   if (o.kind === 'plain' || !(w > 0) || !(h > 0)) return;
-  const rng = new Rng(hashSeed(o.seed, 'used sheet')), turn = rng.range(0, 2 * Math.PI), step = 1 / (mm * CELL), du = Math.cos(turn) * step, dv = Math.sin(turn) * step, at = (): number => rng.range(0, 400) / CELL;
-  const fu = at(), fv = at(), bu = at(), bv = at(), which = rng.int(0, INKS.length - 1), s = sheetOf(o.kind), edge = Math.max(0.14, 1 / mm);
-  const m = 4 * ((h >> 1) * w + (w >> 1)), light = (0.2126 * data[m] + 0.7152 * data[m + 1] + 0.0722 * data[m + 2]) / 255, ink = light > 0.78 ? INKS[which] : WHITE;
-  // (the place goes by the piece, not by the picture's corner: a preview and a print of it are cut from the same spot)
-  const u = ox * du - oy * dv, v = ox * dv + oy * du, front = inkOver(s, w, h, fu + u, fv + v, du, dv, edge, false), back = inkOver(s, w, h, bu + u, bv + v, du, dv, SOFT, true), ghost = Math.min(0.4, GHOST + 0.9 * Math.max(0, o.through)) / 255;
+  const rng = new Rng(hashSeed(o.seed, 'used sheet')), turn = rng.range(0, 2 * Math.PI), roll = new Rng(hashSeed(o.roll, 'roll')), large = roll.chance(LARGE_P), size = large ? roll.range(...LARGE) : roll.range(...SIZES), step = 1 / (mm * CELL * size), du = Math.cos(turn) * step, dv = Math.sin(turn) * step, at = (): number => rng.range(0, 400) / CELL;
+  const fu = at(), fv = at(), bu = at(), bv = at(), which = roll.int(0, INKS.length - 1), s = sheetOf(o.kind), edge = Math.max(0.14, 1 / mm) / size;
+  const m = 4 * ((h >> 1) * w + (w >> 1)), light = (0.2126 * data[m] + 0.7152 * data[m + 1] + 0.0722 * data[m + 2]) / 255, pure = light > 0.78 ? INKS[which] : PALE, ink = pure.map((v, k) => v + (data[m + k] - v) * THIN);
+  // (the place goes by the piece, not by the picture's corner: a preview and a print of it are cut from the same spot, each pixel asked for at its middle)
+  const X = ox + 0.5, Y = oy + 0.5, u = X * du - Y * dv, v = X * dv + Y * du, front = inkOver(s, w, h, fu + u, fv + v, du, dv, edge, false), back = inkOver(s, w, h, bu + u, bv + v, du, dv, SOFT / size, true), ghost = Math.min(0.4, GHOST + 0.9 * Math.max(0, o.through)) / 255;
   for (let k = 0, q = 0; k < front.length; k++, q += 4) {
     const a = front[k] / 255, t = a + (1 - a) * ghost * back[k];
     if (t > 0) { data[q] += (ink[0] - data[q]) * t; data[q + 1] += (ink[1] - data[q + 1]) * t; data[q + 2] += (ink[2] - data[q + 2]) * t; }

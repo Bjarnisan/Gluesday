@@ -147,6 +147,8 @@ export interface PaperParams {
   folds?: 1 | 2;
   /** Gift wrap: what was printed on the sheet before. Absent = nothing, as before there was this (a new shape of gift wrap has words: ShapeLayer.usedV). */
   used?: import('./usedPrint').UsedPrint;
+  /** Never stored: which roll it was cut from, put here when the look is resolved (model/look.ts): all of a card's gift wrap of one colour and print is from one. */
+  usedRoll?: number;
   /** 0..1 yellowing, fading and wear. */
   aging: number;
   /** Overrides of the paper type's physical constants (undefined = use paper type). */

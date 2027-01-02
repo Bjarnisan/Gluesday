@@ -5,6 +5,7 @@ import { MEASURED_GREY_BOARD } from './measuredPaper';
 import { getStyle } from './styles';
 import { applyPieceDefaults, followsPieceDefaults } from './pieceDefaults';
 import { applyTaskLevels, handSkill } from './tasks';
+import { hashSeed } from '../util/random';
 
 function mergeLook(base: PieceLook, o: LookOverrides | undefined): PieceLook {
   if (!o) return base;
@@ -25,7 +26,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs' | 'measuredAs'>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs' | 'measuredAs'> & Partial<Pick<Project, 'id'>>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -41,7 +42,7 @@ export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'shee
  * then the seed rule. Lettering takes a font suggestion between 3 and 4 in the builder and in the panel
  * (fonts/common.ts withDefaults, ui/panels/layerOps.ts effectiveLook), never over a field step 3 set.
  */
-export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt' | 'drawV'> & { sticker?: unknown; usedV?: 1 }, style?: ProjectStyle): PieceLook {
+export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt' | 'drawV'> & { sticker?: unknown; usedV?: 1; fill?: unknown }, style?: ProjectStyle): PieceLook {
   const s = style ?? getStyle(project.styleId);
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
   const styleSkill = look.cut.skill;
@@ -67,6 +68,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   // (gift wrap was round something before this: words, and a few creases, where nothing else was chosen)
   if (layer.usedV && hasUsedPrint(look.paper.type) && look.paper.used === undefined) look = { ...look, paper: { ...look.paper, used: USUAL_PRINT, ...(layer.look.paper?.wrinkle === undefined ? { wrinkle: Math.max(USED_WRINKLE, look.paper.wrinkle) } : {}) } };
   if (look.paper.used === 'plain' || (look.paper.used && !hasUsedPrint(look.paper.type))) { const { used: _none, ...paper } = look.paper; look = { ...look, paper }; }
+  if (look.paper.used) look = { ...look, paper: { ...look.paper, usedRoll: hashSeed(project.id ?? '', look.paper.used, JSON.stringify(layer.fill ?? null), 'roll') } };
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.tracedAs) look = { ...look, paper: { ...look.paper, remains: true } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };
