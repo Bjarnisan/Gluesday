@@ -2194,7 +2194,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: `crumple/__tests__/feel.test.ts`, `corner.test.ts`; by eye beside real crumpled sheets of thick coloured paper.
 - Evidence: `crumple/feel.ts`, `crumple/facets.ts`; the sheet file keeps what it was told (byte 29). Twelve 60 x 84 mm cards of thick paper stand on their creases 3.09 mm on average (before, at the same thickness, 1.09).
 
-**CUT-241 · A clumsy cut is one that scissors can make** — *Partly met* (waiting for the owner: before and after in the report of `cloud/child-cuts`) · user
+**CUT-241 · A clumsy cut is one that scissors can make** — *Partly met* (waiting for the owner: before and after in `docs/mockups/child-cuts`) · user
 
 - On a piece made from now on (drawV 12), scissors up to Kindergarten leave no saw steps and no tabs: one snip begins where the last one ended, and the edge only turns there. What a clumsy hand leaves is made by a movement: a snip that runs on past the turn (a blunt corner), a wedge of waste where the hand ran off the line and cut back in aslant, a shallow dent where the blades were set in the paper and backed out, and slits where the blades went on into the paper. A step that was drawn (stairs, a parcel) stays. Every slit begins on the edge. Above Kindergarten (`cut/steered.ts`) and for lettering nothing changes: they had no such steps.
 - Source: the owner, 1 Jan, about six arcs of construction paper at ladder 0.24: "The jagged cutting has some shapes that doesn't make sense for someone cutting badly. You would have to try on purpose for it to be possible to make some of those cuts".
