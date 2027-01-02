@@ -121,6 +121,8 @@ export interface CutParams {
   lips?: true;
   /** Never stored: from drawV 7. From Weekend crafter up scissors follow a curve in long arcs, with few and pointed marks of a new grip (cut/steered.ts). */
   steered?: true;
+  /** Never stored: from drawV 12. Up to Kindergarten two snips of scissors meet as a hand can make them meet: no steps and tabs (cut/clumsyJoins.ts). */
+  clumsyJoins?: true;
   /** Never stored: from drawV 7. The pale cut side is wide here and gone there (model/rimWander.ts), and a light letter cut out of dark print is cut at the letter. */
   unevenRim?: true;
   /** Never stored: from drawV 9. From Weekend crafter up a round piece of a few mm is a round, not a polygon (cut/smallRound.ts). */
@@ -269,7 +271,7 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). 3: a knocked one of them is pressed blunt, not broken off. */
   handV?: 1 | 2 | 3;
-  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
   kind: LayerKind;
