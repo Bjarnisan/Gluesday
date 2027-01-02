@@ -71,6 +71,13 @@ export function addFringe(m: Mesh3D, tri: Tri2D, q: Fringe, seed: number, streng
     }
     due -= (len - at) * q.perMm * strength;
   }
+  const up = new Float32Array(pos.length);
+  for (let i = 2; i < up.length; i += 3) up[i] = 1;
+  return withFront(m, pos, up, uv, mm, index);
+}
+
+/** `m` with more on its front: positions, normals, uv, paper mm, and triangles that count on from its own vertices. */
+export function withFront(m: Mesh3D, pos: readonly number[], up: ArrayLike<number>, uv: readonly number[], mm: readonly number[], index: readonly number[]): Mesh3D {
   if (!index.length) return m;
   const nv = pos.length / 3, front = m.groups[0];
   const join = (x: Float32Array, y: ArrayLike<number>): Float32Array => {
@@ -79,15 +86,13 @@ export function addFringe(m: Mesh3D, tri: Tri2D, q: Fringe, seed: number, streng
     o.set(y, x.length);
     return o;
   };
-  const up = new Float32Array(3 * nv);
-  for (let i = 2; i < up.length; i += 3) up[i] = 1;
   const all = new Uint32Array(m.index.length + index.length), cut = front.start + front.count;
   all.set(m.index.subarray(0, cut));
   all.set(index, cut);
   all.set(m.index.subarray(cut), cut + index.length);
   return {
     ...m,
-    position: join(P, pos), normal: join(m.normal, up), uv: join(m.uv, uv), paperMm: join(m.paperMm, mm), edgeMm: join(m.edgeMm, new Float32Array(nv)),
+    position: join(m.position, pos), normal: join(m.normal, up), uv: join(m.uv, uv), paperMm: join(m.paperMm, mm), edgeMm: join(m.edgeMm, new Float32Array(nv)),
     index: all,
     groups: m.groups.map((g) => (g === front ? { ...g, count: g.count + index.length } : { ...g, start: g.start + index.length })),
   };

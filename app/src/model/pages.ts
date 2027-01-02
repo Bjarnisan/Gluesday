@@ -11,12 +11,14 @@ import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerClone
 import { getPaperType } from './papers';
 import { colouredThrough, hasSkin } from './paperSides';
 import { creaseView } from '../crumple/record';
-import { asCut, withLeaf } from './cardShapes';
+import { asCut, pastFoldPx, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
 import type { GroupSet } from './groups';
 import { mirrorBurn, type BurnMap } from './burn';
 import type { SpillMap } from './spill';
 import { mirrorPokes, type Pokes } from './pokes';
+import { throughTheCard } from './foldCreases';
+import { foldedAt } from './foldShape';
 import type { Pinches } from './pinches';
 import type { Background, ID, Layer, PeelMark, Project, RGB } from './types';
 
@@ -46,7 +48,7 @@ const WHOSE = {
   sewnBack: 'card', format: 'card', version: 'card', id: 'card', name: 'card', createdAt: 'card', updatedAt: 'card', styleId: 'card', canvas: 'card',
   lighting: 'card', finish: 'card', candle: 'card', opening: 'card', sheets: 'card', popup: 'card', show: 'card', puppet: 'card', advent: 'card',
   pieceDefaults: 'card', crease: 'card', dryFitMoves: 'card', editMode: 'card', desk: 'card', quick: 'card', burnedAs: 'card', edgeSeen: 'card',
-  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', leggedAs: 'card', creasedAs: 'card', snippedAs: 'card', measuredAs: 'card', woodAs: 'card', backedAs: 'card', sheenAs: 'card', assets: 'card', referenceAssetIds: 'card',
+  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', leggedAs: 'card', creasedAs: 'card', crossedAs: 'card', snippedAs: 'card', measuredAs: 'card', woodAs: 'card', backedAs: 'card', sheenAs: 'card', assets: 'card', referenceAssetIds: 'card',
 } as const satisfies Record<keyof Project, 'page' | 'mark' | 'card' | 'named'>;
 type Whose<W> = { [K in keyof typeof WHOSE]: (typeof WHOSE)[K] extends W ? K : never }[keyof typeof WHOSE];
 export type PagePart = Whose<'page' | 'mark'>;
@@ -156,6 +158,27 @@ export function withFace(bg: Background, face: PageFace): Background {
 
 const isInside = (page: PageId): boolean => page === 'inside-left' || page === 'inside-right';
 
+const through = new WeakMap<object, { of: (Pinches | undefined)[]; page: string; list: Pinches | undefined }[]>(), withAll = new WeakMap<object, object>();
+/** The creases of the open page as they are drawn, with those that came through from the other pages (foldCreases.ts). For drawing only. The same card gives the same object. */
+export function creasesDrawn<P extends Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'opening' | 'pinches' | 'canvas'>>(p: P): P {
+  const o = p.opening;
+  if (!o) return p;
+  const had = withAll.get(p);
+  if (had) return had as P;
+  const { widthPx: W, heightPx: H, dpi } = p.canvas, px = dpi / 25.4, of = PAGE_IDS.map((id) => (id === o.open ? p.pinches : o.parked[id]?.pinches)), key = of.find((q) => q?.list.some((c) => c.across));
+  if (!key) return p;
+  const { off, slope } = foldedAt(p), page = `${o.fold} ${o.open} ${W} ${H} ${dpi} ${off} ${slope}`, known = through.get(key) ?? [];
+  let hit = known.find((k) => k.page === page && k.of.every((q, i) => q === of[i]));
+  if (!hit) {
+    const over = (id: PageId, x: number, y: number): [number, number] => (otherFaceAxis(o.fold, id) === 'x' ? [W - x, y] : [x, H - y]);
+    hit = { of, page, list: throughTheCard(Object.fromEntries(PAGE_IDS.map((id, i) => [id, of[i]])) as Record<PageId, Pinches | undefined>, o.open, { top: o.fold === 'top', W, H, off: off * px, slope, over }, px) };
+    through.set(key, [hit, ...known].slice(0, 8));
+  }
+  const made = hit.list === p.pinches ? p : { ...p, pinches: hit.list };
+  withAll.set(p, made);
+  return made;
+}
+
 const plain = new WeakMap<Background, Background>(), drawn = new WeakMap<object, object>();
 /**
  * A page that shows the back of a sheet with a skin (gold card, glitter card, gift wrap) as it is drawn: plain pale card, no mirror and no
@@ -226,7 +249,7 @@ export function switchPage(p: Project, page: PageId): Project {
 /** One page as an ordinary single card: what export, the spread and the 3D view render. */
 export function pageProject(p: Project, page: PageId): Project {
   if (!p.opening) return p;
-  const next = { ...switchPage(p, page) };
+  const next = { ...creasesDrawn(switchPage(p, page)) };
   if (p.backedAs && isInside(page) && hasSkin(getPaperType(next.background.paper.type))) next.background = { ...next.background, behind: true };
   if (p.crease) next.crease = { ...p.crease, view: creaseView(p.crease, page, p.opening.fold) };
   delete next.opening;
@@ -238,8 +261,13 @@ export function pageProject(p: Project, page: PageId): Project {
   const shape = next.background.shape;
   if (shape) next.background = { ...next.background, shape: withLeaf(shape, { fold: p.opening.fold, page }) };
   else if (next.background.edge === 'torn' || next.background.edge === 'burned') next.background = { ...next.background, leaf: { fold: p.opening.fold, page } };
+  // (over the fold the sheet goes on: what lies there is not cut off)
+  else if (p.crossedAs && next.background.edge === 'clean' && pastFoldPx(next, { fold: p.opening.fold, page }) > 0) next.background = { ...next.background, past: { fold: p.opening.fold, page } };
   return asCut(next);
 }
+
+/** Does anything lie over the fold of this card, on any page? */
+export const overTheFold = (p: Project): boolean => !!p.opening && PAGE_IDS.some((page) => pastFoldPx(switchPage(p, page), { fold: p.opening!.fold, page }) > (0.5 * p.canvas.dpi) / 25.4);
 
 /** The pieces of every page. */
 export function allLayers(p: Pick<Project, 'layers' | 'opening'>): Layer[] {
@@ -278,7 +306,7 @@ export function flattenCard(p: Project): Project {
   if (!p.opening) return p;
   // (a single card keeps its shape and what may stick out of it)
   const front = pageProject(p, 'front'), page = switchPage(p, 'front'), { shape } = page.background;
-  return { ...front, layers: page.layers, background: shape ? { ...page.background, shape: withLeaf(shape, null) } : page.background };
+  return { ...front, ...(front.pinches === page.pinches ? {} : { pinches: page.pinches }), layers: page.layers, background: shape ? { ...page.background, shape: withLeaf(shape, null) } : page.background };
 }
 
 /**

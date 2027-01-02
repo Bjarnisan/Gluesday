@@ -19,7 +19,7 @@
  *
  * Pure. mm; x to the right, y DOWN from the card's top left corner; heights upwards from where the sheet touches the table (>= 0).
  */
-import { fbm2D } from '../geometry/noise';
+import { fbm2D, fbmAt } from '../geometry/noise';
 import { hashSeed } from '../util/random';
 
 /** What a kind of paper does when it lies there. Heights in mm for a card of about 127 x 178 mm. */
@@ -146,6 +146,8 @@ export function sheetAtRest(s: SheetSpec): SheetAtRest {
 
   // ---- waves: ridges that follow each other along the sheet
   const run = across + Math.PI / 2 + 0.5 * (unit(seed, 'waves') - 0.5), tc = Math.cos(run), ts = Math.sin(run), phase = 6.283 * unit(seed, 'phase');
+  // (asked for at hundreds of thousands of places, one after the other)
+  const wave = fbmAt(n + 11, f.waveMm / 2, 1), cockle = fbmAt(n + 29, f.cockleMm, 2, 0.4), patch = fbmAt(n + 31, 50, 1);
   const raw = (x: number, y: number): number => {
     const p = ((x - w / 2) * c + (y - h / 2) * q) / reach;
     let z: number;
@@ -166,8 +168,8 @@ export function sheetAtRest(s: SheetSpec): SheetAtRest {
     }
     const a = x * tc + y * ts, g = y * tc - x * ts;
     const edge = Math.max(0, Math.min(x, y, w - x, h - y)), rim = 0.45 + 0.55 * Math.exp((-5 * edge) / Math.min(w, h));
-    if (f.waves > 0) z += bend * f.waves * rim * (1.3 * fbm2D(a, g / 5, n + 11, f.waveMm / 2, 1) + 0.5 * Math.sin((6.283 * a) / (1.7 * f.waveMm) + phase));
-    if (f.cockle > 0) z += bend * f.cockle * 1.6 * fbm2D(a, g * 0.4, n + 29, f.cockleMm, 2, 0.4) * (0.7 + 0.6 * fbm2D(x, y, n + 31, 50, 1));
+    if (f.waves > 0) z += bend * f.waves * rim * (1.3 * wave(a, g / 5) + 0.5 * Math.sin((6.283 * a) / (1.7 * f.waveMm) + phase));
+    if (f.cockle > 0) z += bend * f.cockle * 1.6 * cockle(a, g * 0.4) * (0.7 + 0.6 * patch(x, y));
     return z;
   };
   const [low0, tx0, ty0] = rest(raw, w, h);

@@ -22,6 +22,7 @@ import type { MaskCrop } from '../maskResample';
 import type { CraftSpec } from '../../craftbox/model';
 import type { Sprite } from '../../craftbox/canvas';
 import type { KeptOpts } from '../keptPiece';
+import type { EdgeCard, EdgeMade } from '../cardEdgeMade';
 import type { WornParts } from '../cornerPiece';
 import type { PackedMap } from '../../render/shadowMap';
 import type { FireAsk, FireMade } from '../../burn/work';
@@ -172,6 +173,8 @@ export type ToWorker =
   | { type: 'relief'; id: number; ask: ReliefAsk }
   /** Tear pieces along a map, as build/keptPiece.ts keptPieces (a piece across the card's torn edge, build/ownTear.ts). Reply 'kept'. */
   | { type: 'kept'; id: number; pieces: KeptWire[]; opts: KeptOpts }
+  /** The torn edge of the card itself (build/cardEdgeMade.ts). Reply 'edge'. */
+  | { type: 'edge'; id: number; card: EdgeCard }
   /** What fire did to a piece, a craft thing or the card (burn/work.ts). The arrays in it are the worker's to keep. Reply 'burnt'. */
   | { type: 'burn'; id: number; ask: FireAsk }
   /** Forget a kept cut (the build was cancelled between the phases). No reply. */
@@ -185,6 +188,7 @@ export type FromWorker =
   | { type: 'fill'; id: number; albedo: Uint8ClampedArray; ms: number }
   | { type: 'craft'; id: number; sprite: Sprite; ms: number }
   | { type: 'kept'; id: number; pieces: WirePiece[]; ms: number }
+  | { type: 'edge'; id: number; made: EdgeMade; ms: number }
   | { type: 'burnt'; id: number; made: FireMade[FireAsk['what']]; ms: number }
   | { type: 'relief'; id: number; made: ReliefMade; ms: number }
   | { type: 'error'; id: number; message: string };

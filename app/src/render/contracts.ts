@@ -217,6 +217,8 @@ export interface PassContext {
   tents?: TentShelf;
   /** True: the tape draws no shadow of its own (the 3D renderer: the strip in the scene casts the real one). */
   noTapeShadow?: boolean;
+  /** A film for a photo: clear tape is painted without what shows it past the card's edge (TAP-006; the tracer makes its own). */
+  noTapeEdge?: boolean;
   /**
    * For a renderer that mirrors lamps and room in tape and glue itself. 'none': they are painted without any mirror image. 'map': instead of
    * the colour, how they mirror (three/render/decals.ts Decal3D.skin). Absent: as the eye sees them.
@@ -258,6 +260,8 @@ export interface GluePassApi {
   drawPieceOverlay(ctx: PassContext, piece: BuiltPiece, gpu: PieceGpu, layer: RenderLayer): void;
   /** `pressedTop`: no paper under the strip stands above this height (mm; tapePress.ts). */
   drawTapeLayer(ctx: PassContext, layer: TapeLayer, rl: RenderLayer, pressedTop?: number): void;
+  /** Before a strip is drawn that has to be whole at once: until what fire left on it has been made beside the page. Null: nothing to wait for. */
+  tapeReady?(layer: TapeLayer, pxPerMm: number): Promise<unknown> | null;
   drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer): void;
   /** Layers of hot glue that show another shape than they should now that no hand holds anything. */
   hotHeldBack?(ctx: Pick<PassContext, 'project' | 'layers' | 'pxPerMm'>): string[];

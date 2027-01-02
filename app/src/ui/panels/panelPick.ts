@@ -8,12 +8,18 @@
  * While a hand holds something on the card (`handOnCard`) they wait until it rests or lets go: the browser paints the page on the same
  * thread that shows the card's pictures, so a panel painted at the press and at every move holds up the drag itself. The mark in the
  * list of pieces waits with them (`useListPick`); else it comes at once.
+ *
+ * So with a hand in the panel itself: a key in the text of a lettering piece and every step of a knob changed the card and then had all of
+ * the panel made anew in the same breath, a swatch for each letter with it. On a slow computer that took longer than the time to the next
+ * key, and nothing else got its turn, not even the letters on the card, until the hand rested. Now the card has the change at once, the field
+ * or the knob shows it itself (ui/kit/ownValue.ts), and the rest of the panel comes after the picture, for what is there by then.
  */
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { ID, Project } from '../../model/types';
 import { useStore } from '../../state/store';
 import { afterPaint } from '../../util/afterPaint';
+import { setBehind, tellingControl } from '../kit/ownValue';
 import { useToolPrefs } from './toolPrefs';
 
 export interface PanelView {
@@ -33,6 +39,9 @@ let held = false;
 /** A hand that has changed nothing for so long rests (ms). */
 const REST_MS = 200;
 const listeners = new Set<() => void>();
+/** The field or knob in the panel that the panel is behind for. */
+let own: Element | null = null;
+setBehind(() => own !== null);
 
 /** Those that only wait under a hand. */
 const listListeners = new Set<() => void>();
@@ -46,8 +55,45 @@ function show(): void {
   tellAll();
 }
 
+/**
+ * What the panel took the last time it followed a hand in it, its picture too, and when that was done. After a key or a click Chrome holds every
+ * other task of the page back for 50 ms; on a slow computer a few milliseconds are then left until the next key, and the first in line gets
+ * them: that was the panel, and the letters that came back cut waited behind it until the hand rested. So where it takes long it is the panel
+ * that waits for the hand to rest, or for a good while. Where it is quick it follows picture by picture.
+ */
+let took = 0, done = -Infinity;
+const LONG_MS = 40, SHARE = 8;
+/** Follows a hand in the panel; told again at each of its changes. */
+function followOwn(): void {
+  const begin = (): void => {
+    const from = performance.now();
+    catchUpPanel();
+    afterPaint(() => ((done = performance.now()), (took = done - from)));
+  };
+  if (took < LONG_MS) return void (wait ??= afterPaint(begin));
+  wait?.();
+  let off = (): void => {};
+  const timer = setTimeout(() => (off = whenNothingWaits(begin)), Math.max(0, Math.min(REST_MS, done + SHARE * took - performance.now())));
+  wait = () => (clearTimeout(timer), off());
+}
+/** In a task behind all others of the page, but within a second; where there is no such thing, now. Returns how to call it off. */
+function whenNothingWaits(fn: () => void): () => void {
+  const post = (globalThis as { scheduler?: { postTask?(fn: () => void, o: { priority: string; signal: AbortSignal }): Promise<unknown> } }).scheduler?.postTask;
+  if (!post) return fn(), () => {};
+  const stop = new AbortController(), timer = setTimeout(() => go(), 1000);
+  const go = (): void => {
+    if (stop.signal.aborted) return;
+    clearTimeout(timer);
+    stop.abort();
+    fn();
+  };
+  post.call((globalThis as { scheduler?: unknown }).scheduler, go, { priority: 'background', signal: stop.signal }).catch(() => {});
+  return () => (clearTimeout(timer), stop.abort());
+}
+
 /** Follows after the next frame; under a hand on the card once that rests. */
 function follow(): void {
+  if (own && !held) return followOwn();
   wait?.();
   if (!held) return void (wait = afterPaint(catchUpPanel));
   const timer = setTimeout(catchUpPanel, REST_MS);
@@ -58,16 +104,20 @@ function follow(): void {
 export function catchUpPanel(): void {
   if (!wait) return;
   wait();
-  wait = null;
+  wait = own = null;
   listen(false);
   show();
 }
 
 useStore.subscribe((s) => {
   if (s.project === view.project && s.selection === view.selection) return catchUpPanel(); // (picked back before the panel had followed)
-  if (s.selection === view.selection && !wait && !held) return show();
+  if (s.selection === view.selection && !wait && !held) {
+    const by = tellingControl();
+    if (!by?.closest?.('.rp-props') || !listeners.size) return show();
+    own = by;
+  }
   if (!listeners.size || view.selection.some((id) => !s.project.layers.some((l) => l.id === id))) return wait ? catchUpPanel() : show();
-  if (wait && !held) return;
+  if (wait && !held && !own) return;
   if (!wait) listen(true);
   follow();
 });
@@ -129,6 +179,8 @@ function onEvent(e: Event): void {
   // (Tab from anywhere: it may lead into the panel)
   const tab = e.type === 'keydown' && (e as KeyboardEvent).key === 'Tab';
   if (!tab && !at?.closest?.('.rp-props')) return;
+  // (the hand goes on with the very field or knob it is waiting for: that one is not behind)
+  if (own && at === own && !tab) return;
   const was = about(view.selection);
   flushSync(catchUpPanel);
   // (much of the panel stays for the next piece, but what was done to it was done with the piece before in sight)

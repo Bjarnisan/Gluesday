@@ -45,4 +45,29 @@ describe('the desk in steps', () => {
     it_.next();
     expect(out.log.length).toBeGreaterThan(n);
   });
+
+  it('of many scraps that land at once a picture draws a few, the next ones the rest; what lies there is always drawn, and at rest all', () => {
+    vi.stubGlobal('Path2D', class { moveTo(): void {} lineTo(): void {} closePath(): void {} arc(): void {} });
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    vi.stubGlobal('OffscreenCanvas', class {
+      constructor(public width: number, public height: number) {}
+      getContext() { return canvas().el.getContext('2d'); }
+      transferToImageBitmap() { clock += 1; return { width: this.width, height: this.height, close() {} }; } // (each takes 1 ms)
+    });
+    const bit = (key: string, alpha?: number): PlacedScrap => ({ key, event: key, kind: 'snip', seed: 7, x: 150, y: 40, rot: 0, rings: [[[0, 0], [4, 0], [2, 3]]], edge: { span: 'none' }, paper: { t: 'cardstock', c: '#c02020' }, off: [0, 0], ...(alpha === undefined ? {} : { alpha }) }) as unknown as PlacedScrap;
+    const lies = Array.from({ length: 4 }, (_, i) => bit(`lies${i}`)), lands = Array.from({ length: 20 }, (_, i) => bit(`lands${i}`)), at = canvas(), painter = new DeskPaint2D(at.el, () => null);
+    const drawn = (alpha: number | undefined, more: Partial<DeskView>): number => {
+      at.log.length = 0;
+      painter.paint({ ...scene, scraps: [...lies, ...lands.map((s) => (alpha === undefined ? s : { ...s, alpha }))] }, { ...view, ...more });
+      return at.log.filter((l) => l.startsWith('drawImage')).length;
+    };
+    const fading = { draft: true, comingMs: 4 };
+    // (the four that lie there cost their time too, and are drawn whatever it is)
+    expect(drawn(0.2, fading)).toBe(5);
+    expect(drawn(0.4, fading)).toBe(10);
+    expect(drawn(0.6, fading)).toBe(15);
+    expect(drawn(undefined, {})).toBe(24);
+    vi.restoreAllMocks();
+  });
 });

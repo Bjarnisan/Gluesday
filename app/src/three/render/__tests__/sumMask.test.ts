@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Mesh3D } from '../../scene3d';
-import { changedParts, shadowOf, sumFor, type Box } from '../sumMask';
+import type { Mesh3D, Scene3D } from '../../scene3d';
+import { changedAhead, changedBoxes, changedParts, seenOf, shadowOf, sumFor, type Box } from '../sumMask';
 
 const inside = (q: [number, number][], [x, y]: [number, number]) => {
   // (counter-clockwise: left of every edge, to a hair)
@@ -50,6 +50,31 @@ describe('the part of a mesh that changed', () => {
     expect(parts.length).toBe(2);
     for (const b of parts) expect(b[0]).toBe(1);
     expect(parts[1][5]).toBe(2);
+  });
+  it('looked for ahead, mesh by mesh, it is the same, and is found again only between the same two', () => {
+    const a = mesh(), b = mesh(2), c = mesh(3), scene = (m: Mesh3D, meshVersion: string): Scene3D => ({ sheets: [{ id: 's', mesh: m, meshVersion }, { id: 'still', mesh: a, meshVersion: 'x' }], solids: [] }) as unknown as Scene3D;
+    expect([...changedAhead(scene(a, '1'), scene(b, '2'))]).toHaveLength(1);
+    const found = changedParts(a, b);
+    expect(changedParts(a, b)).toBe(found);
+    expect(found).toEqual(changedParts(mesh(), mesh(2)));
+    expect(changedParts(c, b)).toEqual(changedParts(mesh(3), mesh(2)));
+    expect(changedParts(a, b)).toEqual(found);
+  });
+  it('what a sum keeps of its card tells the same, and holds none of its pieces', () => {
+    const scene = (k: number, ink: string): Scene3D =>
+      ({
+        widthMm: 100, heightMm: 80, lights: [], ambientSh: [1], solids: [], camera: {}, rig: {},
+        sheets: [{ id: 's', mesh: mesh(k), meshVersion: `${k}`, materialVersion: 'm', castsShadow: true, piece: { version: 'p' }, material: {} }, { id: 't', mesh: mesh(k), meshVersion: '1', materialVersion: `${k}`, castsShadow: true, piece: {} }],
+        inks: [{ id: 'i', sheet: 's', above: 1, opacity: 1, toUv: [1], piece: { version: ink, fields: {} } }],
+      }) as unknown as Scene3D;
+    for (const [a, b] of [[scene(2, 'v'), scene(2, 'v')], [scene(2, 'v'), scene(3, 'v')], [scene(2, 'v'), scene(3, 'w')]]) {
+      const kept = seenOf(a);
+      expect(changedBoxes(kept, b)).toEqual(changedBoxes(a, b));
+      for (const _ of changedAhead(kept, b));
+      expect(changedBoxes(kept, b)).toEqual(changedBoxes(a, b));
+      for (const s of kept.sheets) expect(Object.keys(s)).not.toContain('piece');
+      expect(kept.inks[0].piece).toEqual({ version: 'v' });
+    }
   });
   it('the same mesh made again is no change at all', () => expect(changedParts(mesh(), mesh())).toEqual([]));
   it('other triangles: all of both', () => {

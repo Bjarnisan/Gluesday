@@ -91,6 +91,7 @@ export function* pomMeshesSteps(s: Solid3D, positions: Float32Array, normals: Fl
       if (j === undefined) { at.set(v, (j = at.size)); p.push(positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]); }
       ix[i] = j;
     });
+    yield;
     out.push({ ...bothSides(Float32Array.from(p), ix, HALF[part]), material: add(looks(part, color, toneIn(k))) });
   }
   return out;

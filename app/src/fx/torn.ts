@@ -44,14 +44,44 @@ export function soundBites(rings: readonly (readonly Pt[])[]): (path: readonly P
     const w = Math.ceil(wMm / cell), h = Math.ceil(hMm / cell);
     const local = (r: readonly Pt[]): Pt[] => r.map(([x, y]) => [(x - x0) / cell, (y - y0) / cell]);
     const r = Math.max(1, Math.round(THIN_MM / 2 / cell));
-    const disc: number[] = [];
-    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + 0.5 * r) disc.push(y * w + x);
+    /** How far the disc reaches to either side in the row `y` from its middle; it stands on all of them or is cut by the edge in one. */
+    const side = Array.from({ length: 2 * r + 1 }, (_, k) => { let x = 0; while ((x + 1) ** 2 + (k - r) ** 2 <= r * r + 0.5 * r && x < r) x++; return x; });
+    /** For each spot how many of the row up to it are on (one more a row, for the start). */
+    const sums = (on: Uint8Array): Int32Array => {
+      const s = new Int32Array((w + 1) * h);
+      for (let y = 0, k = 0, i = 0; y < h; y++) {
+        let n = 0;
+        s[k++] = 0;
+        for (let x = 0; x < w; x++) s[k++] = n += on[i++];
+      }
+      return s;
+    };
     /** 1 where the paper is narrower than the disc. */
     const thin = (on: Uint8Array): Uint8Array => {
-      const reached = new Uint8Array(on.length);
+      // (row by row, by counting: the disc is laid on tens of thousands of spots)
+      const stands = new Uint8Array(on.length), paper = sums(on);
       for (let y = r; y < h - r; y++)
-        for (let i = y * w + r; i < y * w + w - r; i++) if (on[i] && disc.every((d) => on[i + d])) for (const d of disc) reached[i + d] = 1;
-      return on.map((v, i) => (v && !reached[i] ? 1 : 0));
+        for (let x = r; x < w - r; x++) {
+          if (!on[y * w + x]) continue;
+          let k = 0;
+          for (; k <= 2 * r; k++) {
+            const row = (y + k - r) * (w + 1) + x, a = side[k];
+            if (paper[row + a + 1] - paper[row - a] !== 2 * a + 1) break;
+          }
+          if (k > 2 * r) stands[y * w + x] = 1;
+        }
+      const at = sums(stands), left = new Uint8Array(on.length);
+      for (let y = 0, i = 0; y < h; y++)
+        for (let x = 0; x < w; x++, i++) {
+          if (!on[i]) continue;
+          let near = false;
+          for (let k = Math.max(0, r - y); k <= 2 * r && y + k - r < h && !near; k++) {
+            const row = (y + k - r) * (w + 1), a = side[k];
+            near = at[row + Math.min(w, x + a + 1)] > at[row + Math.max(0, x - a)];
+          }
+          if (!near) left[i] = 1;
+        }
+      return left;
     };
     const paper = rasterizeCoverage(rings.map(local), w, h);
     const bite = rasterizeCoverage([local(path)], w, h);

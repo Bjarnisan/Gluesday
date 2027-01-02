@@ -1,10 +1,9 @@
-/** The other tabs of the right panel: Layers, Style, Render, Assets, Refs, and the row of tabs itself. */
+/** The other tabs of the right panel: Layers, Style, Render, Assets, and the row of tabs itself. */
 import { AssetsPanel } from '../../../ai/AssetsPanel';
 import { LayersPanel } from '../../../panels/LayersPanel';
 import { RightPanel } from '../../../panels/RightPanel';
 import { ScenePanel } from '../../../panels/scene/ScenePanel';
 import { StylePanel } from '../../../panels/StylePanel';
-import { ReferencesPanel } from '../../../references/ReferencesPanel';
 import { useStore } from '../../../../state/store';
 import type { SurfaceFixture } from '../coverageKit';
 import { setCard } from './_project';
@@ -59,14 +58,6 @@ export const surfaces: SurfaceFixture[] = [
     render: () => {
       setCard();
       return <AssetsPanel />;
-    },
-  },
-  {
-    id: 'refs',
-    title: 'Refs',
-    render: () => {
-      setCard();
-      return <ReferencesPanel />;
     },
   },
 ];

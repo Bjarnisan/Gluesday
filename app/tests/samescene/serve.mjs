@@ -66,6 +66,7 @@ export const CARDS = {
   sheer: { dress: ['sheer', 'tape'] },
   over: { dress: ['over'], move: 'u2' },
   strands: { dress: ['strands'], move: 'p1' },
+  heart: { dress: ['strands'], shape: 'heart', move: 'p1' },
   packed: { dress: ['packed'], move: 'q52', large: true },
 };
 
@@ -79,6 +80,7 @@ export async function makeCard(page, name) {
   await page.evaluate((u) => K.open(u), `${SAMPLES}1.0.0-demo.gluesday`);
   await page.evaluate(() => K.seeded(11));
   for (const d of c.dress) await page.evaluate(dress, d);
+  if (c.shape) await page.evaluate((id) => window.__store.getState().updateProject((d) => { d.background.shape = { v: 1, kind: id }; }), c.shape);
   await page.evaluate(() => K.seeded(null));
   if (c.craft) await page.evaluate(() => K.craft());
   await page.evaluate(() => K.made());

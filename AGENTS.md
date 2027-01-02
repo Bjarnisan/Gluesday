@@ -20,6 +20,8 @@ out in a worker: cut, print, relief) > one of three views, `engine/renderModes.t
 `three/mode.ts` (3D paper), `raytrace/RayRenderer.ts` (photos). 3D paper and photos share one scene: `three/scene3d/build.ts`,
 `raytrace/fromScene3d.ts`. What a card is made of: `model/types.ts`. Saving and opening: `project/zip.ts`.
 
+The setup program and releases: `scripts/installer` (its README; the check for updates is `backend/updates.py`, `app/src/ui/update`).
+
 ## Folders of `app/src`
 Card and program
 - `model` what a card is: types, papers, glues, skill, defaults; pure, no screen. `state` the store and the actions on it.
@@ -55,9 +57,12 @@ The type check names every table that lacks a row. These are the places it does 
   exact list is in `ui/menus/__tests__/menuBarItems.test.tsx`.
 - **A setting of a piece:** `ui/panels/KindProps.tsx` or `ui/panels/LookSections.tsx`, with a level (`ui/level/Setting.tsx`).
 - **A control in the properties of a piece:** the panel stays when another piece is picked. What it edits is asked when it is used
-  (`ui/panels/who.ts`); a control with a state of its own begins anew by `ui/kit/anew.ts`. `ui/panels/__tests__/panelStays.test.tsx` asks.
+  (`ui/panels/who.ts`); what it SHOWS may be a picture old while a hand is at work in the panel (`ui/panels/panelPick.ts`), so read the
+  store where a value of before counts; a control with a state of its own begins anew by `ui/kit/anew.ts`. `ui/panels/__tests__/panelStays.test.tsx` asks.
 - **Something a row of the Layers list shows:** `ui/panels/listView.ts` (the rows ask the store nothing themselves; what it leaves out of
-  `sameForRow` and the facts is not drawn when it changes). `ui/panels/__tests__/pageWork.test.tsx` holds how much is drawn.
+  `sameForRow` and the facts is not drawn when it changes). `ui/panels/__tests__/pageWork.test.tsx` holds how much is drawn. Rows far
+  from sight are only their names and small pictures (`ui/panels/listWindow.ts`, `farThumbs.ts`, which counts on 53 px a row), and many new pieces come into the list one picture later than on the card
+  (`ui/panels/listLater.ts`, by `util/oneLater.ts`, as the desk does); `app/tests/ui/longlist.mjs` asks.
 - **Something that shows on the card:** all three views, or say which are left out. `three/scene3d/__tests__/everyKind.test.ts` and
   `raytrace/__tests__/everyKind.test.ts` ask.
 
@@ -79,7 +84,7 @@ The type check names every table that lacks a row. These are the places it does 
   (`--since main`, or file names; prints only what failed). All: `npx vitest run` (12 to 40 minutes).
 - `npm run dev`, then in the browser, all taking `--base <address>`: zoom and pan `app/tests/zoom` (see its README), speed `app/tests/perf`
   (`zoomdraws.mjs` drawings in a zoom, `behind.mjs` lag behind the pointer, `zoomstops.mjs` what stops the page in a zoom or a drag, `frames.mjs` a drag, `firstmoves.mjs` after loading,
-  `firstparts.mjs` what a first start is made of, `start.mjs` start-up, `close.mjs` closing soon after it, `wholeskill.mjs` a slider that cuts every piece anew and what its stops are made of, `programs.mjs` shaders, `stops.mjs` how long saving, opening and undo hold the page up, `gluestops.mjs` hot glue on cards that stand and in photos, `pagework.mjs` what React and the store do, no graphics card needed), stops of the page while something burns `app/tests/burn/stops.mjs`, where burnt tape ends in Standard `app/tests/burn/tapeEnds.mjs`, windows and tools `app/tests/ui`, memory and size `app/tests/budget` (`heap.mjs` who holds the page's memory).
+  `firstparts.mjs` what a first start is made of, `start.mjs` start-up, `close.mjs` closing soon after it, `changes3d.mjs` large changes in 3D paper (`--what piece`: one piece; `--when yes`: what the time until it is seen is made of; `--memory yes`, `--heap <change>`: what the page holds after each, and who), `wholeskill.mjs` a slider that cuts every piece anew and what its stops are made of, `programs.mjs` shaders, `stops.mjs` how long saving, opening and undo hold the page up, `onepiece.mjs` typing, sliders and handles on one piece: stops and the time to the first picture, `gluestops.mjs` hot glue on cards that stand and in photos, `pagework.mjs` what React and the store do, `listroll.mjs` a list that is rolled: smoothness, empty rows, gaps; these two and `stops.mjs` need no graphics card), stops of the page while something burns `app/tests/burn/stops.mjs`, where burnt tape ends in Standard `app/tests/burn/tapeEnds.mjs`, windows and tools `app/tests/ui`, how light white fur is in a photo and what makes it grey `app/tests/photo/whitefur.mjs`, memory and size `app/tests/budget` (`heap.mjs` who holds the page's memory).
 - Helper: `backend/dev.ps1`; its tests are plain scripts in `backend/tests`.
 
 ## Before you say it is done

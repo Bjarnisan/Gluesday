@@ -9,7 +9,7 @@
  * LIMITS: docs/RAYTRACING.md.
  */
 import { craftSpec } from '../craftbox/model';
-import { yarnLines } from '../craftbox/sprites';
+import { strandOf, type StrandOf } from '../craftbox/strandOf';
 import { SEAM_ID } from '../craftbox/seamLayer';
 import { seamSpec } from '../craftbox/sewn';
 import { holesOf, threadRuns } from './shape/stitches';
@@ -28,6 +28,7 @@ import { tapeReal } from '../glue/tapeSkill';
 import type { OpenDoor } from '../mech/left';
 import { reachOf } from '../model/cardShapes';
 import { getPaperType } from '../model/papers';
+import { resolveLook } from '../model/look';
 import { paperPbr } from '../three/material/params';
 import { openPage, PAGE_IDS, type PageId } from '../model/pages';
 import { getStyle } from '../model/styles';
@@ -86,7 +87,9 @@ import { holesIn, wholeInput } from '../holes/whole';
 import { shadeSheet } from '../holes/shadeSheet';
 import { punched, punchedNow, withShade } from './shape/poked';
 import { withLaced } from './shape/laced';
-import { settleBeside, type Workers } from './shape/beside';
+import { sceneBeside, type Workers } from './shape/sceneBeside';
+import { getPiecePool } from '../build/worker/pool';
+import { sheetsBeside, type SheetsBeside } from './shape/sheetsBeside';
 import { LIFE, lies } from './shape/life';
 import { cornerOf, placeRiser, raise, riserInputs, riserScenes, type RiserScene } from './shape/popup';
 import type { CalendarScene, CalendarShot } from './shape/calendar';
@@ -508,11 +511,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   }
 
   /** `where`: which sheet of the card it is, a page (else the one that is open) or one that stands on it. */
-  private adapt(scene: Scene3D, input: RenderInput, where: string = openPage(input.project)): Pick<AdapterOptions, 'seed' | 'dustSeed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeBurnt' | 'tapeTurn' | 'tapeFlakes' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors' | 'sheen'> {
+  private adapt(scene: Scene3D, input: RenderInput, where: string = openPage(input.project)): Pick<AdapterOptions, 'seed' | 'dustSeed' | 'card' | 'wear' | 'perfect' | 'bent' | 'tape' | 'tapeReal' | 'tapeBurnt' | 'tapeTurn' | 'tapeFlakes' | 'felt' | 'glitter' | 'yarn' | 'stick' | 'cardPicture' | 'cardInk' | 'dust' | 'mirrors' | 'sheen'> {
     const seed = hashSeed(input.project.id, 'raytrace');
     return { seed, dustSeed: dustSeed(input.project, seed, where), dust: dustStrength(input.project), mirrors: input.project.mirroredAs, sheen: input.project.sheenAs === 1, ...handled(input.project), tapeTurn: new Map(input.layers.map(({ layer: l, layerMatrix: m }) => [l.id, Math.atan2(m[1], m[0])])),
-      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), tapeBurnt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.burn && l.tape === 'masking' && burnsAsPaper(l) ? [l.id] : []))), tapeFlakes: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.flakeV === 2 ? [l.id] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
-      yarn: new Map(input.layers.flatMap(({ layer: l, layerMatrix: m, built }) => {
+      tape: new Map(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' ? [[l.id, l.tape] as const] : []))), tapeReal: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && tapeReal(l.laid) ? [l.id] : []))), tapeBurnt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.burn && l.tape === 'masking' && burnsAsPaper(l) ? [l.id] : []))), tapeFlakes: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'tape' && l.flakeV === 2 ? [l.id] : []))), felt: new Set(input.layers.flatMap(({ layer: l }) => (l.kind !== 'tape' && l.kind !== 'glue' && resolveLook(input.project, l).paper.type === 'felt' ? [l.id] : []))), glitter: new Set(input.layers.flatMap(({ layer: l }) => (l.kind === 'glitter' ? [l.id] : []))),
+      yarn: new Map(input.layers.flatMap((rl): [string, StrandOf & { holes?: () => ReturnType<typeof holesOf> }][] => {
+        const { layer: l, layerMatrix: m, built } = rl;
         const px = input.project.canvas.dpi / 25.4, by = built?.buildScale ?? 1, big = Math.abs(l.transform.scale);
         // (sewn words and seams, by the very spec the other views draw. Burnt ones stay the picture: what the fire took is only in there; but a tinsel stem knows it itself, craftbox/tinsel.ts. So does the back, with its knots and tape)
         // (a seam is a layer of its own here, craftbox/seamLayer.ts: its stitches go by the pieces it holds)
@@ -520,9 +524,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const sewn = l.burn || l.reverse || of?.layer.burn || l.kind !== 'craft' || l.craft !== 'thread' ? null : !of ? craftSpec(input.project, l, by) : held?.glue.type === 'stitched' ? seamSpec(held, of.layer.seed, of.built!.pieces, px * by, false) : null;
         // (thread sewn before version 2 stays the picture it was)
         const thread = sewn?.v === 2 ? sewn : null;
-        if (!thread && (l.kind !== 'craft' || l.craft !== 'yarn' || l.handle || (l.burn && !(l.yarn === 'tinsel' && l.bodyV === 1)))) return [];
-        const spec = thread ?? craftSpec(input.project, l as CraftLayer, by);
-        return [[l.id, { lines: () => (thread ? threadRuns(thread, px * by) : yarnLines(spec, px * by)).map((q) => ({ ...q, lift: q.lift.map((v) => v * big), ...(q.burnt ? { burnt: { char: q.burnt.char, rest: q.burnt.rest.map((v) => v * big), was: q.burnt.was.map((v) => v * big) } } : {}) })), look: { sizeMm: spec.sizeMm * big, soft: !thread && spec.yarn !== 'cord', seed: spec.seed, ...(!thread && spec.cord && { cotton: true as const }), ...(thread && { thread: hexLinear(spec.color) }), ...(thread?.fitV === 1 && { fit: true as const }), ...(!thread && (l as CraftLayer).sewV === 2 && { v: 2 as const }), ...(!thread && (spec.yarn === 'pipe' || spec.yarn === 'tinsel') && { pipe: 1 - spec.skill }), ...(!thread && spec.yarn === 'tinsel' && { tinsel: true as const }), ...(!thread && spec.pipeV === 2 && { crisp: true as const }), ...(!thread && spec.furV === 1 && { dense: true as const }), ...((thread || (l as CraftLayer).sewV === 2) && { poor: Math.max(0, 1 - 2 * spec.skill) }) }, ...(thread && { holes: () => holesOf(thread, px * by) }), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px] }] as const];
+        if (!thread) { const yarn = strandOf(input, rl); return yarn ? [[l.id, yarn]] : []; }
+        return [[l.id, {
+          lines: () => threadRuns(thread, px * by).map((q) => ({ ...q, lift: q.lift.map((v) => v * big) })),
+          look: { sizeMm: thread.sizeMm * big, soft: false, seed: thread.seed, thread: hexLinear(thread.color), ...(thread.fitV === 1 && { fit: true as const }), poor: Math.max(0, 1 - 2 * thread.skill) },
+          holes: () => holesOf(thread, px * by), to: (x: number, y: number): [number, number] => [(m[0] * x + m[3] * y) * by + m[6] / px, (m[1] * x + m[4] * y) * by + m[7] / px],
+        }]];
       })),
       stick: new Set(input.layers.flatMap(({ layer: l, built }) => ((l.kind === 'glue' ? l.glue === 'glue-stick' && !l.laid?.film : built?.pieces.some((q) => q.look.glue.type === 'glue-stick')) ? [l.id] : []))), cardPicture: this.cardPicture(scene.sheets[0].material.picture?.image ?? null), ...cardInkOf(input) };
   }
@@ -708,7 +715,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       t.setScene({ ...rt, materials, meshes, ...lit, shade, room: undefined, camera: shown }, first.width, first.height, { bounces: 16 }, { sheets, pictures });
     };
     if (!this.staged || !same(this.staged.key, key)) {
-      const rt = await lay(pxPerMm, view), sheetsSeen = await this.gently(sheetTriangles(rt.meshes), rest);
+      const rt = await this.withCrew(() => lay(pxPerMm, view)), sheetsSeen = await this.gently(sheetTriangles(rt.meshes), rest);
       const room = bare ?? roomOf();
       // (how light the card is from each angle, held straight: the same for every shot)
       const card = new Map<string, number>();
@@ -812,10 +819,10 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       w, h, top, rig: scene.rig, lamps: placeLamps(scene.rig, [w / 2, h / 2, top], light), angles: ANGLES, gain: () => 1, beside: [0, 0],
       lay: async (pxPerMm, view) => {
         const films = await this.photoFilms(scene, input, pxPerMm, rest);
-        const rt = await this.gently(this.laidOut(input, scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+        const rt = await this.sheetsLaid(rest, input, scene, { quality: 'photo', ...this.adapt(scene, input), view, films, ground: { color: [0.5, 0.5, 0.5] } });
         if (cal) {
           const { input: its, scene: sheet } = cal.back, papers = await this.photoFilms(sheet, its, pxPerMm, rest);
-          const under = await this.gently(this.laidOut(its, sheet, { quality: 'photo', ...this.adapt(sheet, its), view, films: papers, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const under = await this.sheetsLaid(rest, its, sheet, { quality: 'photo', ...this.adapt(sheet, its), view, films: papers, ground: { color: [0.5, 0.5, 0.5] } });
           return join(rt, [under, ...(await this.gently(made!.openUp(rt, under, cal), rest))]);
         }
         return doors.length ? join(rt, [rt, ...(await this.photoAjar(doors, pxPerMm, view, rest))]) : rt;
@@ -857,7 +864,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         const parts: RtScene[] = [];
         for (const page of PAGE_IDS) {
           const scene = card.scenes[page], input = card.inputs[page], films = await this.photoFilms(scene, input, pxPerMm, rest);
-          const rt = await this.gently(this.laidOut(input, scene, { quality: 'photo', ...this.adapt(scene, input, page), cardPicture: picture(page), otherSide: otherSide(card, page, picture), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const rt = await this.sheetsLaid(rest, input, scene, { quality: 'photo', ...this.adapt(scene, input, page), cardPicture: picture(page), otherSide: otherSide(card, page, picture), view, films, ground: { color: [0.5, 0.5, 0.5] } });
           addFold(rt, f.project, card, page);
           await this.gently(bend(rt, card, at, page), rest);
           parts.push(rt);
@@ -865,7 +872,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
         }
         for (const [i, { r, at: to }] of (risers ?? []).entries()) {
           const films = await this.photoFilms(r.scene, r.input, pxPerMm, rest);
-          const rt = await this.gently(this.laidOut(r.input, r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input, `standing ${i}`), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+          const rt = await this.sheetsLaid(rest, r.input, r.scene, { quality: 'photo', ...this.adapt(r.scene, r.input, `standing ${i}`), view, films, ground: { color: [0.5, 0.5, 0.5] } });
           await this.gently(raise(rt, r, to), rest);
           parts.push(rt);
         }
@@ -885,7 +892,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const out: RtScene[] = [];
     for (const d of doors) {
       const films = await this.photoFilms(d.scene, d.input, pxPerMm, rest);
-      const rt = await this.gently(this.laidOut(d.input, d.scene, { quality: 'photo', ...this.adapt(d.scene, d.input), view, films, ground: { color: [0.5, 0.5, 0.5] } }), rest);
+      const rt = await this.sheetsLaid(rest, d.input, d.scene, { quality: 'photo', ...this.adapt(d.scene, d.input), view, films, ground: { color: [0.5, 0.5, 0.5] } });
       await this.gently(swing(rt, d, page), rest);
       out.push(rt);
     }
@@ -898,8 +905,26 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     return holes ? yield* punched(rt, holes) : rt;
   }
 
+  /** The workers that make sheets for a photo (shape/sheetsBeside.ts): they load while its films are painted, serve all of its pages, and end with it. */
+  private sheetCrew: SheetsBeside | null = null;
+  private async withCrew<T>(lay: () => Promise<T>): Promise<T> {
+    const mine = (this.sheetCrew = sheetsBeside());
+    mine.warm();
+    try {
+      return await lay();
+    } finally {
+      mine.close();
+      if (this.sheetCrew === mine) this.sheetCrew = null;
+    }
+  }
+  /** laidOut() for a photo: whoever is free makes the next sheet, a worker or the page. */
+  private sheetsLaid(rest: () => Promise<void>, input: RenderInput, scene: Scene3D, o: Parameters<typeof fromScene3DSteps>[1]): Promise<RtScene> {
+    const beside = this.sheetCrew ?? undefined;
+    return this.gently(this.laidOut(input, scene, { ...o, beside }), rest, beside);
+  }
+
   /** Work that stops now and then, so that the page can answer. */
-  private async gently<T>(steps: Generator<void, T>, rest: () => Promise<void>, beside?: Workers): Promise<T> {
+  private async gently<T>(steps: Generator<void, T>, rest: () => Promise<void>, beside?: { there(): Promise<void> }): Promise<T> {
     for (;;) {
       const r = steps.next();
       if (r.done) return r.value;
@@ -907,9 +932,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       await rest();
     }
   }
-  /** gently() for the scenes of a photo: their sheets settle in workers (shape/beside.ts), which end with it or when the photo is given up. */
+  /** gently() for the scenes of a photo: their sheets are laid in workers (shape/sceneBeside.ts), which end with it or when the photo is given up. */
   private async besidePage<T>(scenes: (beside: Workers) => Generator<void, T>, rest: () => Promise<void>): Promise<T> {
-    const beside = settleBeside();
+    // (the workers that made its pieces are done, and hold more than these need)
+    getPiecePool()?.goHome();
+    const beside = sceneBeside();
     try {
       const made = await this.gently(scenes(beside), rest, beside);
       await tilesSoon(papersIn(made));
@@ -1004,7 +1031,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const light = quality === 'photo' ? { ...real, dir: [0, 0, 1] as [number, number, number], intensity: real.intensity * real.dir[2] } : real;
     const room = light.rig!.envOn > 0.5 ? this.envFrame : null;
     return {
-      input, light, camera: cam, noise: this.noise, fibreK: this.fibreStrength(project),
+      input, light, camera: cam, noise: this.noise, noTapeEdge: true, fibreK: this.fibreStrength(project),
       env: room ? { tex: room.tex, floor: room.floor, m: light.rig!.envM } : undefined,
       gpu: (rl, piece) => {
         const t = this.cache.bare(piece, Math.min(320, Math.ceil((12 * project.canvas.dpi) / 25.4)));

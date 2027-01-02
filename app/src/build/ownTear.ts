@@ -15,6 +15,7 @@ import { marchingSquares } from '../geometry/contour';
 import { fbm2D } from '../geometry/noise';
 import { mat3Apply, mat3Mul, mat3Scale, type Mat3 } from '../render/glkit';
 import { hashSeed } from '../util/random';
+import { finish } from '../util/steps';
 import { buildScaleFor } from './builder';
 import { keptPieces, type KeptOpts } from './keptPiece';
 import type { Layer, Project, TapeKind, TapeLayer } from '../model/types';
@@ -79,7 +80,9 @@ export function ownBuilt(line: OwnLine, built: BuiltLayer, torn: readonly BuiltP
   return { built: { ...built, pieces: out, version: `${built.version}:${line.opts.tag}` }, runs: line.runs, key: line.key };
 }
 
-export function ownLine(project: Project, layer: Layer, built: BuiltLayer, m: Mat3): OwnLine | null {
+export const ownLine = (project: Project, layer: Layer, built: BuiltLayer, m: Mat3): OwnLine | null => finish(ownLineSteps(project, layer, built, m));
+/** The same in steps: a large piece takes a tenth of a second. */
+export function* ownLineSteps(project: Project, layer: Layer, built: BuiltLayer, m: Mat3): Generator<void, OwnLine | null> {
   if (!KINDS.has(layer.kind) || sticksOut(project, layer)) return null;
   const o = cardOutline(project);
   if (!o || !o.torn) return null;
@@ -97,7 +100,9 @@ export function ownLine(project: Project, layer: Layer, built: BuiltLayer, m: Ma
   const skill = pieces[0].look.cut.skill, A = strayMm(skill), seed = hashSeed(layer.seed, 'own tear');
   const f = new Float32Array(w * h);
   let lo = Infinity, hi = -Infinity;
-  for (let j = 0; j < h; j++)
+  yield;
+  for (let j = 0; j < h; j++) {
+    if (j % 8 === 7) yield;
     for (let i = 0; i < w; i++) {
       const [X, Y] = mat3Apply(m, x0 + i * c, y0 + j * c);
       const n = Math.max(-1, Math.min(1, 1.6 * fbm2D(X / ppm, Y / ppm, seed, WAVE_MM, 3)));
@@ -105,9 +110,12 @@ export function ownLine(project: Project, layer: Layer, built: BuiltLayer, m: Ma
       f[j * w + i] = v;
       lo = Math.min(lo, v), hi = Math.max(hi, v);
     }
+  }
   // (all of it well inside: untouched; all of it off the card: the card's own trim takes it, as before)
   if (lo > 3 || hi < 0) return null;
+  yield;
   const rings = marchingSquares(f, w, h, 0, { ox: x0, oy: y0, cell: c, minVertices: 4 });
+  yield;
   if (!rings.length) return null;
   // the torn runs: the line, not where the grid closes it; the paper's outside lies to the right of a run (y down)
   const rim = 1.5 * c, edge = (q: readonly number[]) => q[0] < x0 + rim || q[1] < y0 + rim || q[0] > x0 + (w - 1) * c - rim || q[1] > y0 + (h - 1) * c - rim;
@@ -147,7 +155,11 @@ export function ownLine(project: Project, layer: Layer, built: BuiltLayer, m: Ma
       }
     return false;
   };
-  const near = pieces.filter(reaches);
+  const near: BuiltPiece[] = [];
+  for (const p of pieces) {
+    yield;
+    if (reaches(p)) near.push(p);
+  }
   if (!near.length) return null;
   return { near, opts: { map: { v: 1, keep, torn: runs }, buildScale: bs, pxPerMm: kpmm, tag: `o${hashSeed(key)}` }, runs, key };
 }

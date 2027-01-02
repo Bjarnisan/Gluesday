@@ -270,7 +270,7 @@ brief lists; many files name their owning role in an `OWNER:` note.
 finish and the table it lies on), `lighting` (main light, plus
 the optional light rig `lighting.rig`), `finish` (the capture `finish.capture`, paper texture and handling marks),
 `layers` (bottom to top), `assets` (metadata only; the bytes live in `app/src/assets/assetStore.ts` and in the saved
-zip) and `referenceAssetIds` (the card's mood board).
+zip) and `referenceAssetIds` (pictures kept from the reference library).
 
 **Layers** have seven kinds: `image` (a photo or generated picture plus its mask), `text` (cut-out lettering, or
 writing and drawing), `shape` (paper shapes), `tape`, `glue` (brush strokes), `glitter` and `craft`. Every layer has a transform, an elevation, a seed and `look` overrides.
@@ -959,7 +959,7 @@ conditional lane W9 for displays above the budget at dpr 2.
 
 ### 7.5 The Render tab
 
-The right panel has five tabs: Layers, Style, **Render**, Assets and Refs (`app/src/ui/panels/RightPanel.tsx`). The
+The right panel has five tabs: Layers, Style, **Render** (it says Light), Assets and History (`app/src/ui/panels/RightPanel.tsx`). The
 Render tab (`app/src/ui/panels/scene/ScenePanel.tsx`) is where the card is photographed. Its sections:
 
 - **Presets**, and "Style's scene" to reset everything to the style;
@@ -1038,8 +1038,28 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
   marks (`burn/result.ts`), each burnt piece (`build/burnPiece.ts`), the card's own colours (`render/burnCard.ts`), what is left beyond a burnt edge
   (`render/burntShape.ts`). Each is one generator, which a worker runs to its end and a page without workers runs in steps, so the bits are the same
   (`burn/__tests__/worker.test.ts`). Large arrays are copied in steps and then handed over. A draw that lacks one of them says so (`Renderer.lack`).
-- **3D paper after a burn** is built in steps while the card from before stays in the picture (`ThreeRenderer.rebuilt`, `three/render/held.ts` `burntSince`), and not before the
-  burnt pieces are there. It is thrown away when the card changes meanwhile. The live view of the fire leaves when the new card is in the picture.
+- **Large changes in 3D paper** (a burn among them): the Engine asks the renderer once for every picture on screen what it shows (`EngineRenderer.shownFor`). While a card of which
+  much changed (`three/render/held.ts` `muchChanged`) is built in steps and made ready (`ThreeRenderer.dress`), that is all of the card from before, never a mix; a file never asks. It is
+  not begun before all pieces are cut, and thrown away when the card changes meanwhile. `Engine.whenShown` waits for the new card: before something over the card is taken away.
+  A card that stands open is made ready the same way (`poseSoon`, `ScenePose.late`).
+- **One changed thing in 3D paper** goes the same way (`anew.one`), with two differences: what is on its way is finished and shown before the next is begun (typing, a slider), and a
+  hand that takes hold of a piece has it finished at once. `SceneBuilder` lays only those sheets anew whose ground differs (`Cached.rest`, `on`: all else in the key, and the cells under
+  the sheet by name, as `layDown` noted them); a burnt edge is cut up by the plan kept from the last time (`burntSheet.ts` `CutPlan`).
+- **Made ready before a card is shown** (`ThreeRenderer.dressNow`, in slices): the films of tape and glue (`DecalPainter.ahead`, `FlatPainter.ahead`), what fire left on tape and the programs only
+  such a card needs (`filmsReady`), the looks and shapes of sheets, films and glue (`SheetSet.ahead`), and where each kept sum differs (`changedAhead`). three deletes a program with its last material:
+  `programShelf.ts` keeps one emptied material of each, up to 96. Hot glue that comes while an open card is made ready does not throw it away: it is shown, and built again with that in steps.
+- **Nothing keeps an earlier card**: a key that is kept names its objects and does not hold them (`Renderer.ts` `named`), a sum keeps of its card only what it compares (`sumMask.ts` `seenOf`), a
+  finished job is let go. The small pictures of the pages and of the history use the builds of the card on screen and it uses theirs (`LayerBuilder.borrowFrom`): same key, same build.
+  `tests/perf/changes3d.mjs --memory yes` tells what the page holds after each change, `--heap <change>` who holds it.
+- **What the time until a change is seen is made of** tells `tests/perf/changes3d.mjs --when yes` (`whenBook.mjs`): the pieces (by the workers), then the scene, then what is made ready. To keep it short:
+  the cut of a piece that is as it was cut stays with its build (`build/builder.ts` `own`), so that it only burns; burnt pieces are browned by the workers while others are still being cut
+  (`ThreeRenderer.layerBuilt`, `singeAsk`); outlines are cut by each other along their rims only (`geometry/coverRuns.ts`); a builder puts the other pages of a folded card aside (`SceneBuilder.turnTo`) and can
+  begin with what another has made (`startFrom`); the table in the look from the side is not painted while pieces are still coming (`useTiltedDesk.ts`). An engine off screen that is done for now keeps
+  nothing of the card (`Engine.putAway`).
+- **A strip picture in 3D** has its scene built in steps when nothing else waits (`ThreeRenderer.readyFile`), its hot glue awaited from the workers (`follow.ts`), which is what a file
+  presses itself. **The table in the look from the side** (`desk/ui/useTiltedDesk.ts`) is painted in steps, one painting at a time; `desk/ready.ts` has it made before the look begins.
+- **The torn edge of a card** is made beside the page for every view: `build/cardEdgeSoon.ts` asks a piece worker for the outline and its distances, and what calls `cardOutline` or `cardEdgeField`
+  afterwards finds them. `Engine.edgeAway` keeps the last picture until then (not under a hand), `Engine.ownSoon` tears what lies across the edge, and `Engine.edgesReady` has all of it ready before a file is drawn.
 - **Meanwhile the edit counts as made** (`state/unfinished.ts`): the store has it worked out on the page at once and written before any other edit,
   undo, redo or another card, and so does every press of the hand or a key except on what is marked `data-unfinished-ok` (picking a piece, the match).
   Burns are written in the order they were made, with what was picked then (`updateProject` `asOf`). Tests: `burn/__tests__/meanwhile.test.ts`.
@@ -1049,6 +1069,8 @@ it that ships at start-up). `burn/BurnLayer.tsx` lies over the viewport while th
 - The fire goes out by itself when 42 % of the card shows as a hole (counted where the picture cuts it, `HOLE_F`);
   "Burn the edges" keeps to the same limit. In a development build `window.gluesdayBurnSpeed` runs the fire that many
   times faster (to try the stop).
+- **"Burn the edges" of a folded card** burns its three open sides on all four pages, as if it was held shut (`burn/edges.ts` OpenSides): one job beside the page
+  (`burn/result.ts` openSteps), the outer face of each sheet first, whose holes the inner face then has (`MarksAsk.through`), and one undo step.
 - **With other things**: creases are left out where the card is gone (`render/shaders/crease.ts`), and the ball of
   "Crumple the card" is see-through there (`crumple/show/holes.ts`). By candlelight a hole is as open as a window
   without tissue and brown paper lets less through (`candle/pass.ts`). A moving part takes its holes with it
@@ -1288,10 +1310,10 @@ lazily and parked in RAM when idle, so the browser's WebGL keeps room. In the ap
 - **Research notes**: `references/research/RENDERING.md`, `RENDER_REALISM.md`, `PAPER_MECHANICS.md`, `LOCAL_AI.md`.
 - **Backend**: `backend/references.py` lists the folders (folders starting with `_` or `.` are skipped), caches and
   gzips the listing, and makes resized previews on demand under `references/_thumbs/` (git-ignored, safe to delete).
-- **In the app**: the Refs tab (`app/src/ui/references/ReferencesPanel.tsx`) and the full-screen Reference library
-  (`ReferenceLibrary.tsx`, data in `library.ts`, notes rendered by `Markdown.tsx`), with capture badges
-  (`CaptureBadge.tsx`) and a remembered "Real photos only" switch (`RealOnlyToggle.tsx`). Pictures can be added to
-  the card's mood board (`app/src/project/moodboard.ts`: saved in the card as `reference` assets, long side at most
+- **In the app**: the full-screen Reference library, from Help and About
+  (`app/src/ui/references/ReferenceLibrary.tsx`, data in `library.ts`, notes rendered by `Markdown.tsx`), with capture badges
+  (`CaptureBadge.tsx`) and a remembered "Real photos only" switch (`RealOnlyToggle.tsx`). Pictures can be kept
+  with the card (`app/src/project/moodboard.ts`; they lie in the Assets tab: saved in the card as `reference` assets, long side at most
   2400 px).
 - **Static gallery**: `references/index.html`, built by `scripts/build-reference-gallery.mjs` (badges, filters such as
   "Real photos and scans only" and "Calibration set"), for review without running the app.

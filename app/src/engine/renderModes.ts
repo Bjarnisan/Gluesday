@@ -76,6 +76,10 @@ export interface ScenePose {
   /** Each page as drawn on its own: what its own marks (burn, peels, spills) are painted from. */
   readonly pages?: Partial<Record<PageId, RenderInput>>;
   apply(scene: Scene3D, input: RenderInput, light: LightInfo): Scene3D;
+  /** What `apply` will have to make of a scene that is not in the picture yet, in steps. The picture goes on being of the one before. */
+  ready?(scene: Scene3D, input: RenderInput, light: LightInfo): Generator<void, void>;
+  /** The card has changed and its pages are still being made ready: the picture stays of the card from before. */
+  readonly late?: boolean;
   /** The picture is put together from scenes of its own (the pop-up card): `scene` is the bare card, no piece of it is built for nothing. */
   readonly apart?: boolean;
   /** Where the corner of the card that is edited lies in the posed scene (world x, y): the desk goes with it. Absent = (0, 0). */
@@ -130,6 +134,8 @@ export interface EngineRenderer {
   renderToPixels(input: RenderInput, scale: number, quality?: ExportQuality): PixelImage;
   /** When present, exports use this instead: for slow renders and for pictures made by the local backend. */
   renderToPixelsAsync?(input: RenderInput, scale: number, quality: ExportQuality): Promise<PixelImage>;
+  /** Before a file or a small picture of this card is drawn by a renderer that nobody looks at: what it needs, without holding the page. */
+  readyFile?(input: RenderInput): Promise<void>;
   settle(): boolean;
   /** Was the picture mended in parts that can be a last digit off, and: draw it whole with the next frame. */
   loose?(): boolean;
@@ -141,8 +147,12 @@ export interface EngineRenderer {
   /** Is something that a picture did without still on its way (Renderer.lack)? Such a whole drawing waits for it: it would be drawn once more when it has come. */
   awaits?(): boolean;
   gc(keep: Set<string>): void;
+  /** Nothing is drawn for a while: what only the last picture needed goes. */
+  putAway?(): void;
   /** Uploads the pieces of a layer that is not on the card yet, in steps (Engine.readyAhead). Absent: they upload when they are drawn. */
   piecesAhead?(built: BuiltLayer, pxPerMm: number): Generator<void, void>;
+  /** A layer was built (whole, not a quick look): what this view will have to work out for it can be begun beside the page. */
+  layerBuilt?(rl: Pick<RenderLayer, 'layer' | 'built' | 'layerMatrix'>, pxPerMm: number): void;
   prefetchCapturePrograms(ahead?: boolean): void;
   primeGlitter(): Promise<void>;
   lookAnimates?(input: RenderInput): boolean;
@@ -163,6 +173,11 @@ export interface EngineRenderer {
   /** Progressive modes: true = draw another frame of the same scene (asked after every present). A mode whose picture arrives
    *  later (backend) returns false and calls host.requestRender() when it does. */
   wantsFrame?(): boolean;
+  /** What the next picture on screen is drawn from: what is asked for, or for a while all of the card from before (large changes in 3D paper). Asked once
+   *  for every picture on screen, never for a file. */
+  shownFor?(input: RenderInput): RenderInput;
+  /** What a card that is shown standing open is made of, in steps beside the picture (ThreeRenderer). Undefined: given up for something newer. */
+  poseSoon?<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>, shown?: boolean): Promise<T | undefined>;
   /** Modes whose picture comes later: the one on screen shows what was asked for last. Absent: always. */
   current?(): boolean;
   /** Progressive modes: how far the picture is; null = nothing to report. host.progressChanged() re-reads it between frames. */
@@ -184,6 +199,8 @@ export interface RenderModeHost {
   progressChanged(): void;
   /** A hand holds something right now (Engine.setInteracting). */
   interacting?(): boolean;
+  /** A hand is at anything: it holds something, or a pointer is down (on a slider too). */
+  handled?(): boolean;
   /** Pieces of the card are still being cut and printed (LayerBuilder.isBusy). */
   building?(): boolean;
   /** Only photos are taken with it (raytrace/photo): nothing for a view has to be made. */

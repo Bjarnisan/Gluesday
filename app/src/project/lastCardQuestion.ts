@@ -12,7 +12,7 @@ import { log } from '../diag/log';
 import { aliveSessionIds, listSessions } from '../diag/session';
 import { useStore, type AppState } from '../state/store';
 import { cardForBuilding, fetchSavedCardBytes, listBackendProjectsDetailed, loadProjectFromBackend, pickAndOpenProjectFile, projectThumbnailUrl } from './io';
-import { forgetCard, lastCard, sameName, type LastCard } from './lastCard';
+import { forgetCard, lastCard, REOPEN_KEY, sameName, type LastCard } from './lastCard';
 import { letGo, openingNow, workAhead } from './openAhead';
 
 /** Not known by then whether it may be asked: not asked at this start. Long, because a page that starts can stand still for seconds. */
@@ -101,6 +101,18 @@ export async function askAboutLastCard(): Promise<void> {
     return end(false);
   }
   useLastCard.setState({ waiting: false, ask: { card, picture: null, opening: false, helper: null } });
+  if (updatedAway(card)) void openLastCard();
+}
+
+/** The page was loaded again by "Update" (ui/update/updates.ts), with this card open: it is opened as if "Open it" were pressed. Once. */
+function updatedAway(card: LastCard): boolean {
+  try {
+    const name = sessionStorage.getItem(REOPEN_KEY);
+    sessionStorage.removeItem(REOPEN_KEY);
+    return card.kind === 'saved' && !!name && sameName(name, card.name);
+  } catch {
+    return false;
+  }
 }
 
 /** Once the question is on the screen: is the card still there, when did it last change, and what does it look like? */

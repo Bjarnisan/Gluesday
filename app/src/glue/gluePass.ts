@@ -50,7 +50,7 @@ import { tapeParts, tapePose } from './tapePose';
 import { TapeLight } from '../holes/tapeLight';
 import { seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
 import type { Tent } from './tentShelf';
-import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
+import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_OFF_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
 const TENT_TEX = 512;
@@ -773,6 +773,28 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     if (fire) p.tex('u_fireMul', fire.on.mul).tex('u_fireAdd', fire.on.add).mat3('u_fireUv', fire.uv).f('u_fireOwn', ...fire.on.own);
     setLight(p, ctx);
     kit.drawQuad();
+    // clear tape shows where it leaves the card (TAP-006): only on a card whose surroundings are seen
+    const around = layoutOf(ctx.project).surround;
+    if (spec.edge && spec.kind === 'clear' && !ctx.noTapeEdge && ctx.mirror !== 'map' && (around === 'cut' || around === 'table')) {
+      const q = kit.program('glue-tape-off', TAPE_VS, TAPE_OFF_FS).use()
+        .mat3('u_view', ctx.view)
+        .mat3('u_mat', m)
+        .f('u_quad', x0, y0, x1, y1)
+        .tex('u_prof', prof.tex)
+        .f('u_profH', prof.halfH)
+        .f('u_len', spec.lengthMm)
+        .f('u_wid', spec.widthMm)
+        .f('u_seed', spec.seed)
+        .f('u_tpmm', tpmm)
+        .f('u_pxPerMm', ctx.pxPerMm)
+        .f('u_card', ctx.project.canvas.widthPx, ctx.project.canvas.heightPx)
+        .f('u_fold', spec.fold?.[0] ?? 0, spec.fold?.[1] ?? 0, spec.fold?.[2] ?? 0, spec.fold ? 1 : 0)
+        .f('u_part', part[0], part[1], part[2])
+        .f('u_opacity', opacity);
+      setMat2(q, 'u_rot', normRot(m2));
+      setLight(q, ctx);
+      kit.drawQuad();
+    }
   }
 
   let tapeFire: TapeFire | null = null;
@@ -1215,6 +1237,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       try {
         const lift = layer.look.glue?.lift ?? 0.3;
         const spec = tapeSpec(layer.tape, Math.max(1, layer.lengthMm), Math.max(1, layer.widthMm), layer.color, layer.pattern, layer.seed, lift, tapeHand(layer.laid ? layer.laid.skill : effectiveDefault(ctx.project, 'skill')));
+        if (layer.edgeV) spec.edge = true;
         spec.loose = tapeLoose(layer.laid); // strips laid before have none
         spec.real = tapeReal(layer.laid);
         const flat = mat3Mul(rl.layerMatrix, mat3Scale(ctx.pxPerMm, ctx.pxPerMm));
@@ -1239,6 +1262,10 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       } finally {
         leave(ctx);
       }
+    },
+
+    tapeReady(layer: TapeLayer, pxPerMm: number) {
+      return layer.burn && burnsAsPaper(layer) ? (tapeFire ??= new TapeFire(kit, hotAnew)).ready(layer.id, layer.burn, hexToRgb(layer.color), pxPerMm) : null;
     },
 
     drawGlueLayer(ctx: PassContext, layer: GlueLayer, rl: RenderLayer) {

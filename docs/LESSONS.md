@@ -54,6 +54,7 @@ next. If two of the same thing can be laid on top of each other, it is wrong.
 | "There's a white edge inside along the burn path. It should be burned as well" and "Burnt paper is really thin at the edge of the burn" | Fire takes the cut side and the thickness too |
 | "Glue makes paper a bit wet, especially when done by someone not skilled" and "foam pads can be seen through some papers" | How a thing is stuck down shows on the thing |
 | "The White Line through the crease is the same color as the way. I think it looks unrealistic" | Bright lines are light on a shape, not white paint |
+| "When running over the fold it should go all the way to the edge of the back side ... or mirror the crease in the front showing that the card [got] the crease while folded. The second version is more realistic" (1 Jan) | Ask when it happened: a card is creased shut, so both leaves carry it, and the back has the mirror image |
 
 **Rule.** Before drawing, write one sentence: "this looks like this because ...". If the sentence is missing, the picture will be wrong.
 
@@ -390,6 +391,20 @@ From generated photos and one sample of a tree, counted by eye, no other real ph
 ### 3.10 Wood under the card
 
 - From photos of a glued birch top and an acacia board (31 Dec, one of each; sure of these two). Birch: staves about 47 mm wide, each a tone of its own, the wood itself nearly even with soft arches and broad flames; most long seams have no line. Acacia: many short dark dashes along the grain, wide bands of colour, matt. Dashes that do not follow the grain are what gives a drawn table away.
+- **Wear is a surface, not lines.** Owner, 1 Jan, to drawn scratches: "Those scratches look artificial. It’s more about where and tear." Duller uneven shine, opened grain, rounded board edges. A crumb, a speck of glue or a pencil line on the table was the first thing one saw: out.
+
+### 3.11 What the real cards of the game carry (2 Jan)
+
+Seven free photos, so trends only. What the owner named as the sign of a real card, and what is there:
+
+- **Every card tells what was done to it**: paper that was something else before (large print cut off anywhere, the back showing through), colour worn off
+  at the card's corners, ink from a dark rim rubbed 3 to 8 mm into what sticks out, dirt in the valleys of a crumpled sheet.
+- **Creases and print share their damage**: pale lines of 0.3 to 0.8 mm, worn patches of 2 to 5 mm where creases meet, letters broken at the same places.
+- **Each sheet has its own surface**: fine ribs, canvas, smooth. Layers of one colour still read as different papers.
+- **Strong colours are duller than ours**: median saturation 0.59 against 0.74; red card 152/33/40 against 183/29/32, yellow 213/179/53 against 250/212/46.
+  Black by lamplight is a warm dark grey (44/30/30), not 23/23/22.
+- **Light falls off over a dark red card** by 8 of 255 in its calm spots, on ours by 1.
+- **A lap shows softly in the sheet above it.** Without that step a real card was taken for ours.
 
 ## 4. How to compare
 
@@ -546,6 +561,31 @@ the relatives in the same round.
 - **When two versions differ, compare the old one with itself first, and start everything anew each time** (1 Jan). A card "differed" in the new version in two runs of three. It differed from itself as well: a page seen through a hole is drawn in its own time, and the comparison did not wait for it.
 - **Light and shade belong to a point in the room, not to a distance along a ray** (1 Jan). Behind clear glue a ray begins anew, and the glue went grey in the shade of a hand that was nowhere near it. Keep the place.
 - **Two small bright crumbs on a table are two eyes** (1 Jan, our own eye). What lies about beside the card is duller than the card, and never a pair.
+- **What is quicker in software can be slower on a graphics card, and the other way round** (1 Jan, measured). Making the drawing programs before the page is built gained 0.15 s without one; on the PC the page then stood still up to 4 s at a first start. Time both before it goes in, and with two scripts: one showed it, the other did not.
+- **A window that closes asks first when something in it would be lost** (1 Jan). The cutting mat had the question, but the window took it away with itself.
+- **Look at the time of a result file before reading it** (1 Jan). Yesterday’s looked like a pass of tonight’s.
+- **Two finished pieces of work can undo each other without a clash** (1 Jan). Foil got a new rule while another branch moved the laying of sheets to workers. Git joined them without a word there; the workers were never told of the rule. After a merge ask of every new setting: who else makes this thing, and does it know?
+- **Waiting for the next picture is only free when the next picture is near** (1 Jan). The layer list waited one before it rolled. On a small card nobody sees that; on a card of 150 pieces the row was not there when one looked. Wait only after something large, such as a paste.
+- **A test asks only what it names** (1 Jan). The tests of paper over cord asked of the strands, and single hairs came through in a photo. Look at a photo of every cure, and close up.
+- **Time the second start too** (1 Jan). A quicker first start made every later one slower, twice. The one that happens every day counts more.
+- **Keep every line of a check** (1 Jan). Only the last twelve were kept, and the one that had failed was above them: an hour lost.
+- **A test card must be made as a person would make it** (1 Jan, the game with pairs: 8 of 10 told apart). In four of the eight the reason was that pieces hover or look disconnected. Beaks, leaves and wings of our cards stood on foam pads with almost nothing under them, which nobody does: small parts are glued flat and lie over, or under, what they belong to. Also seen by the owner: a bow without a knot, writing that leaves no dent in the paper, and pupils that do not fall on a card that stands. Cards made by amateurs are one of the main uses: test cards are mostly of that kind.
+- **"It hovers" twice means the program, not the card** (2 Jan, the game with single pictures: five of our six seen through). The day before, hovering
+  pieces were put down to the design of the test cards. The next cards were glued flat, and the sixth band of a rainbow hovered all the same: every
+  narrow lap lifted the whole piece above it. Measure a height before blaming the card.
+- **Clumsy cutting beside spotless paper does not fit together** (same round). A hand that cuts badly also leaves glue, rubs colour off and bends what it
+  holds. All the traces of one hand go by the same skill, or the picture contradicts itself.
+- **A mistake needs a movement that makes it.** "You would have to try on purpose": for every random fault, name what the hand did.
+- **What the owner says about the real ones is the other half of the answer** (2 Jan: "You should look at my comments for the real cards as well").
+  Reasons against ours name faults; reasons for the real ones name what is missing. Make jobs of both, the same day.
+- **Paper that is glued down hugs what is under it** (2 Jan, paper over a thread: "It still looks like a blanket laying over the thread, but it's better").
+  Look at how wide the ridge is beside the thing that makes it, not only at whether it is uneven.
+- **Let people point at the place.** A comment on a whole picture leaves guessing ("the flecks in 1"); every picture that asks for an opinion takes spots.
+- **The right numbers can make the wrong picture** (1 Jan, felt). The grain of our felt was measured and right, and it looked like artificial grass in a photo and like plastic in 3D paper. Owner: "The felt looks off in 3d and ray tracing. You should find more examples online as reference". A new material is looked at beside photos of the real thing, in more than one colour and in every view, before it is shown. After two rounds of small mends without success: begin again from new photos.
+- **A fault that another computer cannot repeat may sit in the card, not in the computer** (1 Jan, the grey pipe cleaner). The cloud saw white fur and we saw grey, and both suspected the graphics card. The same small card was white here too; only the crowded one was grey. Add the other things of the card one by one before the machine is blamed. It was foil, at the other end of the card.
+- **Look in which folder a check ran** (1 Jan). A full test run was of another version than the one to be released; only a test that version does not have gave it away. A check says itself which commit and which folder it ran in, and is told the folder each time.
+- **Follow a red test to its end** (1 Jan). A burnt pipe cleaner was drawn unburnt after two pieces of work were joined; the test had said so an hour before, and it was left for later and forgotten.
+- **Right numbers, wrong picture** (1 Jan, our own eye). Crumpled paper matched the real sheet in crossings, face size and tone, and looked like a low-poly model. The photo judges, the numbers only say where to look. And "different" is not "better": then the old one stays.
 
 ### 5.3 From a note to a fix
 

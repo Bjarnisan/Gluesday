@@ -9,7 +9,7 @@ import { createProject } from '../../model/factory';
 import { resolveLook } from '../../model/look';
 import { SKILL_LADDER } from '../../model/skill';
 import { getStyle } from '../../model/styles';
-import type { Layer, Project, ShapeLayer, Vec2 } from '../../model/types';
+import type { Layer, MechKind, Project, ShapeLayer, Vec2 } from '../../model/types';
 import { setSeededRandom } from '../../util/random';
 import { apply, inv, layerToCard, mul, scaling, type Mat } from '../frames';
 import { makeMechanism } from '../make';
@@ -79,46 +79,61 @@ function played(p: Project, skill: number, edges: ReadonlyMap<string, Vec2[]>): 
       pl.step(1 / 60);
       for (const { id, part, pts } of riding) {
         const s = sheet(part);
-        for (const [x, y] of pts) add(id, apply(s.m, s.axis === 'x' ? [s.profile(x).at, y] : [x, s.profile(y).at]));
+        // (as add(), with the least kept in one place meanwhile: these are millions of points)
+        let room = least.get(id) ?? Infinity;
+        for (const [x, y] of pts) {
+          const q = apply(s.m, s.axis === 'x' ? [s.profile(x).at, y] : [x, s.profile(y).at]), u = q[0], v = q[1];
+          if (u < room) room = u;
+          if (v < room) room = v;
+          if (W - u < room) room = W - u;
+          if (H - v < room) room = H - v;
+        }
+        least.set(id, room);
       }
     }
   }
   return least;
 }
 
-/** The pieces of every mechanism that reach into the strip, and how many cut pieces there are. */
-async function inStrip(skill: number): Promise<{ cut: number; pieces: number; found: string[] }> {
+/** The pieces of one kind of mechanism, at some of the places, that reach into the strip, and how many cut pieces there are. */
+async function inStrip(kind: MechKind, skill: number, from: number, to: number): Promise<{ cut: number; pieces: number; found: string[] }> {
   const found: string[] = [];
   let cut = 0;
   let pieces = 0;
-  for (const [n, { w, h, at }] of PLACES.entries())
-    for (const kind of MECH_KINDS) {
-      setSeededRandom(4000 + 17 * n + MECH_KINDS.indexOf(kind));
-      const c = sized(w, h, skill);
-      const p = put(c, kind, { skill, ...(at ? { at: [at[0] * c.canvas.widthPx, at[1] * c.canvas.heightPx] as Vec2 } : {}) });
-      const k = p.canvas.dpi / 25.4;
-      const edges = new Map<string, Vec2[]>();
-      for (const l of p.layers) edges.set(l.id, await cutEdge(p, l));
-      const play = played(p, skill, edges);
-      const id = p.layers.find((l) => l.moves && !l.moves.on)!.moves!.id;
-      for (const l of p.layers) {
-        pieces++;
-        if (l.kind === 'shape') cut++;
-        const b = sweptBox(p.layers, id, k, (q) => (q.id === l.id ? edges.get(l.id)! : []), skill);
-        const swept = Math.min(b.x0, b.y0, p.canvas.widthPx - b.x1, p.canvas.heightPx - b.y1) / k;
-        const room = Math.min(swept, play.get(l.id) ?? Infinity);
-        if (room < EDGE_MM) found.push(`${kind} ${l.moves?.part ?? l.name} on ${w} x ${h}${at ? ` at ${at}` : ''}: ${room.toFixed(2)} mm from the edge`);
-      }
+  for (const [n, { w, h, at }] of PLACES.entries()) {
+    if (n < from || n >= to) continue;
+    setSeededRandom(4000 + 17 * n + MECH_KINDS.indexOf(kind));
+    const c = sized(w, h, skill);
+    const p = put(c, kind, { skill, ...(at ? { at: [at[0] * c.canvas.widthPx, at[1] * c.canvas.heightPx] as Vec2 } : {}) });
+    const k = p.canvas.dpi / 25.4;
+    const edges = new Map<string, Vec2[]>();
+    for (const l of p.layers) edges.set(l.id, await cutEdge(p, l));
+    const play = played(p, skill, edges);
+    const id = p.layers.find((l) => l.moves && !l.moves.on)!.moves!.id;
+    for (const l of p.layers) {
+      pieces++;
+      if (l.kind === 'shape') cut++;
+      const b = sweptBox(p.layers, id, k, (q) => (q.id === l.id ? edges.get(l.id)! : []), skill);
+      const swept = Math.min(b.x0, b.y0, p.canvas.widthPx - b.x1, p.canvas.heightPx - b.y1) / k;
+      const room = Math.min(swept, play.get(l.id) ?? Infinity);
+      if (room < EDGE_MM) found.push(`${kind} ${l.moves?.part ?? l.name} on ${w} x ${h}${at ? ` at ${at}` : ''}: ${room.toFixed(2)} mm from the edge`);
     }
+  }
   return { cut, pieces, found };
 }
+
+/** How many pieces of each kind are cut. */
+const CUT: Record<MechKind, number> = { flap: 1, pullup: 3, jack: 5, wheel: 7 };
+/** The places in four lots (each kind at each level and lot is a test with a time limit of its own). */
+const LOTS = [['at the left', 0, 3], ['halfway across', 3, 6], ['at the right', 6, 9], ['in the middle of six cards', 9, PLACES.length]] as const;
 
 describe('the strip along the edge of the card', () => {
   afterEach(() => setSeededRandom(null));
 
-  it.each(SKILL_LADDER.map((s) => [s.name, s.value] as const))('%s: no piece of a mechanism reaches into it', async (_, skill) => {
-    const { cut, found } = await inStrip(skill);
-    expect(cut).toBe(240);
+  it('are 240 cut pieces at every level', () => expect(MECH_KINDS.reduce((a, kind) => a + CUT[kind] * PLACES.length, 0)).toBe(240));
+  it.each(SKILL_LADDER.flatMap((s) => MECH_KINDS.flatMap((kind) => LOTS.map(([lot, from, to]) => [s.name, kind, lot, s.value, from, to] as const))))('%s: no piece of a mechanism reaches into it: %s, %s', async (_, kind, _lot, skill, from, to) => {
+    const { cut, found } = await inStrip(kind, skill, from, to);
+    expect(cut).toBe(CUT[kind] * (to - from));
     expect(found).toEqual([]);
   });
 

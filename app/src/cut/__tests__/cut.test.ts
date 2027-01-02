@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { counted } from '../../util/__tests__/workOf';
 import { cutPiece } from '..';
 import { area, hasSelfIntersections, perimeter, pointInRing, signedArea } from '../../geometry/polygon';
 import { circleRing, lookFor, maskFromRings, MM, source, starRing, TOOLS, treeRing, treeSource } from './fixtures';
@@ -247,17 +248,28 @@ describe('cutPiece', () => {
       const mask = maskFromRings([treeRing(S, pad, pad)], W, W);
       for (const tool of TOOLS)
         for (const skill of [0.05, 0.6]) {
-          const t0 = performance.now();
           const cut = cutPiece(source(mask, lookFor(tool, skill)), ppm);
-          const ms = performance.now() - t0;
           expect(cut.rings.length, `${tool}@${skill} ppm ${ppm}`).toBeGreaterThan(0);
           for (const r of cut.rings) expect(r.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))).toBe(true);
           const outer = cut.rings.reduce((m, r) => (area(r) > area(m) ? r : m));
           // the outline still encloses roughly the subject (60 mm tree, ~1/3 of its box)
           expect(area(outer) / (S * S), `${tool}@${skill} ppm ${ppm}`).toBeGreaterThan(0.25);
-          expect(ms, `${tool}@${skill} ppm ${ppm}`).toBeLessThan(400);
         }
     }
+  }, 60000);
+
+  it('is no long work at the low resolutions of the AI cut preview', async () => {
+    // (the rounds of its loops for each place of the picture, not milliseconds: util/__tests__/workOf.ts; 30 to 121 when written)
+    await counted(() => import('..'), (m, workOf) => {
+      for (const ppm of [1.2, 3]) {
+        const S = Math.round(60 * ppm), pad = Math.round(S * 0.25), W = S + 2 * pad, mask = maskFromRings([treeRing(S, pad, pad)], W, W);
+        for (const tool of TOOLS)
+          for (const skill of [0.05, 0.6]) {
+            const src = source(mask, lookFor(tool, skill)), work = workOf(() => m.cutPiece(src, ppm));
+            expect(work / (W * W), `${tool}@${skill} ppm ${ppm}`).toBeLessThan(240);
+          }
+      }
+    });
   }, 60000);
 
   it('pinking teeth have a ~4-5 mm period', () => {

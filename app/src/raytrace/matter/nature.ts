@@ -9,9 +9,11 @@ import { effectiveDefault } from '../../state/pieceDefaults';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { wearOf } from '../shape/outline';
 
+export { pencilAt } from './pencil';
+
 /** What a card says about its sheets. perfect: made by the best hands there are, from paper without a flaw. bent: the corner that shape/outline.ts bends (x + 2 y, y up), no second fold there. aged, wrinkled: the card's own sheet, 0..1. */
-export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number; fibred: boolean; measured: boolean; flecksFull: boolean; dyed: boolean; drawnRemains: boolean } {
-  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle, fibred: p.fibredAs === 1, measured: !!p.measuredAs, flecksFull: (p.measuredAs ?? 0) >= 3, dyed: p.measuredAs === 4, drawnRemains: p.tracedAs === 1 };
+export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number; fibred: boolean; measured?: 1 | 2 | 3 | 4; flecksFull: boolean; dyed: boolean; drawnRemains: boolean } {
+  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle, fibred: p.fibredAs === 1, measured: p.measuredAs, flecksFull: (p.measuredAs ?? 0) >= 3, dyed: p.measuredAs === 4, drawnRemains: p.tracedAs === 1 };
 }
 export function bentCorner(id: string): number { const k = Math.floor(4 * mulberry32(hashSeed(id, 'tip'))()); return (k & 1) + 2 * (1 - (k >> 1)); }
 
@@ -52,12 +54,6 @@ export function marksOf(seed: number, box: readonly [number, number, number, num
 
 /** A pencil line that was cut along, and not quite: is there one on this piece? */
 export const traced = (seed: number, wear: number): boolean => wear > 0 && mulberry32(hashSeed(seed, 'traced'))() < 0.25 * Math.min(1.5, wear);
-/** How dark it is at a point: e = mm in from the cut. It comes and goes, as the scissors ran nearer or further. */
-export function pencilAt(x: number, y: number, e: number, seed: number): number {
-  if (e > 2) return 0;
-  const there = Math.min(1, Math.max(0, (fbm2D(x, y, seed, 13, 1) - 0.22) * 5)), at = 0.4 + 0.6 * fbm2D(x, y, seed + 7, 14, 1), off = Math.abs(e - at) / 0.16;
-  return there * Math.exp(-off * off) * (0.75 + 0.5 * fbm2D(x, y, seed + 13, 0.4, 1));
-}
 
 /** Glue under thin paper fills the air between fibres and lets the darker thing below through: how much at most. ESTIMATE. */
 const DABS = 0.032;

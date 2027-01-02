@@ -172,7 +172,8 @@ export async function mountCounted(el: () => Promise<ReactElement>): Promise<Cou
       zero();
       await act(async () => {
         fn();
-        await new Promise((ok) => setTimeout(ok, 40));
+        // (in a test with a clock of its own, that goes on instead)
+        await (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(40) : new Promise((ok) => setTimeout(ok, 40)));
       });
     },
     container: dom.container,

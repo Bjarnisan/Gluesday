@@ -35,6 +35,7 @@ describe('what a card needs of the shader', () => {
     expect([...needsOf([sheet, { ...sheet, paper, matter: 'card' }])]).toEqual([]);
     expect(needsOf([{ ...sheet, paper, metal: 0.9 }])).toEqual(set('foil'));
     expect(needsOf([{ ...sheet, paper, metal: 0.9, mirrors: 1 }])).toEqual(set('foil', 'mirror'));
+    expect(needsOf([{ ...sheet, paper, metal: 0.9, mirrors: 3 }])).toEqual(set('foil', 'mirror', 'lone'));
     expect(needsOf([{ ...sheet, paper, metal: 0.65, flakeMm: 0.2 }])).toEqual(set('chips'));
     expect(needsOf([{ ...sheet, matter: 'glue-dry', opacity: 0.5 }])).toEqual(set('clear'));
     expect(needsOf([{ ...sheet, matter: 'glue-smear', opacity: 0.5 }])).toEqual(set('clear'));
@@ -49,8 +50,8 @@ describe('what a card needs of the shader', () => {
   it('whatever the guess leaves out is there before a picture is drawn', async () => {
     const every: Record<Need, RtMaterial> = {
       clear: { ...sheet, matter: 'glue-dry' }, crepe: { ...sheet, matter: 'tape-masking' }, marks: { ...sheet, matter: 'ink-wax' }, grip: { ...sheet, matter: 'ink-wax', grip: { on: 0, tool: 'crayon', rough: 0.5 } }, chips: { ...sheet, matter: 'glitter' },
-      foil: { ...sheet, paper, metal: 0.9 }, mirror: { ...sheet, paper, metal: 0.9, mirrors: 1 }, lain: { ...sheet, metal: 0.9, paper: { ...paper!, lain: [10, 0, 0] } }, coat: { ...sheet, paper, coat: { sigmaUm: 0.2, alpha: 0.1, peelSlope: 0, peelTileMm: 1 } },
-      dots: { ...sheet, paper, print: { kind: 'screen' } as RtMaterial['print'] }, solid: { ...sheet, opacity: 0.5 }, wool: { ...sheet, matter: 'wool' },
+      foil: { ...sheet, paper, metal: 0.9 }, mirror: { ...sheet, paper, metal: 0.9, mirrors: 1 }, lone: { ...sheet, paper, metal: 0.9, mirrors: 3 }, lain: { ...sheet, metal: 0.9, paper: { ...paper!, lain: [10, 0, 0] } }, coat: { ...sheet, paper, coat: { sigmaUm: 0.2, alpha: 0.1, peelSlope: 0, peelTileMm: 1 } },
+      dots: { ...sheet, paper, print: { kind: 'screen' } as RtMaterial['print'] }, solid: { ...sheet, opacity: 0.5 }, wool: { ...sheet, matter: 'wool' }, pile: { ...sheet, paper, matter: 'felted' },
       leaf: { ...sheet, leaf: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] },
     };
     // every guess there can be, against every single thing on the card and all of them at once
@@ -58,11 +59,12 @@ describe('what a card needs of the shader', () => {
       const guess = new Set(NEEDS.filter((_, i) => bits & (1 << i))), put = { away: 0 };
       const make = (needs: ReadonlySet<Need>) => ({ needs, tracer: Promise.resolve({ dispose: () => void put.away++ }) });
       const first = make(guess), held = tracerFor(first, needsOf(on), make);
-      expect(missing(held.needs, on)).toEqual([]);
-      for (const n of guess) expect(held.needs.has(n)).toBe(true);
-      expect(held === first).toBe(missing(guess, on).length === 0); // (built once more only if it must be)
+      // (a hundred thousand of them: `expect` only where it would fail)
+      if (missing(held.needs, on).length) expect(missing(held.needs, on)).toEqual([]);
+      for (const n of guess) if (!held.needs.has(n)) expect(held.needs.has(n), n).toBe(true);
+      if ((held === first) !== (missing(guess, on).length === 0)) expect(held === first).toBe(missing(guess, on).length === 0); // (built once more only if it must be)
       await held.tracer;
-      expect(put.away).toBe(held === first ? 0 : 1);
+      if (put.away !== (held === first ? 0 : 1)) expect(put.away).toBe(held === first ? 0 : 1);
     }
     expect(missing(set('foil'), [every.clear])).toEqual(['clear']); // (the tracer itself refuses such a scene)
   });
@@ -76,8 +78,10 @@ describe('what a card needs of the shader', () => {
     expect(needsOfCard({ ...p, layers: [gold], foiledAs: 1 }).has('lain')).toBe(false);
     p.background.paper = { ...p.background.paper, type: 'foil' };
     p.layers = [{ kind: 'tape', tape: 'masking', visible: true }, { kind: 'glitter', visible: true }, { kind: 'glue', glue: 'pva', visible: false }] as unknown as Layer[];
+    expect(needsOfCard(p)).toEqual(set('foil', 'mirror', 'lone', 'clear', 'crepe', 'chips'));
+    expect(needsOfCard(p, true)).toEqual(set('foil', 'mirror', 'lone', 'clear', 'crepe', 'chips', 'leaf'));
+    p.mirroredAs = 2; // (a card made before foil left the light between other things alone)
     expect(needsOfCard(p)).toEqual(set('foil', 'mirror', 'clear', 'crepe', 'chips'));
-    expect(needsOfCard(p, true)).toEqual(set('foil', 'mirror', 'clear', 'crepe', 'chips', 'leaf'));
     delete p.mirroredAs; // (a card made before foil mirrored the room)
     expect(needsOfCard(p)).toEqual(set('foil', 'clear', 'crepe', 'chips'));
   });

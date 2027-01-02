@@ -35,6 +35,18 @@ describe('yarn and thread of their own kinds (version 2)', () => {
     expect(print(make({ sizeMm: 3, soft: true, seed: 5, v: 2, poor: 1 }))).not.toBe(print(now));
   });
 
+  it('a cut end of wool is a full tuft, and one of 1.1.0 stays as it was', () => {
+    const look: YarnLook = { sizeMm: 3, soft: true, seed: 5, v: 2 }, was = make(look), now = make({ ...look, tuft: true });
+    // (the number was compared with the code of 1.1.0)
+    expect(print(was)).toMatchInlineSnapshot(`3848205502`);
+    // points of its fibres beyond the cut, and those of its plies: these run together there
+    const beyond = (m: RtMesh): number => { let n = 0; for (let k = 0; k < m.positions.length; k += 3) if (m.positions[k] < -0.1) n++; return n; };
+    expect(beyond(now.hairs)).toBeGreaterThan(4 * beyond(was.hairs));
+    const broad = (m: RtMesh): number => { let y0 = Infinity, y1 = -Infinity; for (let k = 0; k < m.positions.length; k += 3) if (m.positions[k] < 0.3) { y0 = Math.min(y0, m.positions[k + 1]); y1 = Math.max(y1, m.positions[k + 1]); } return y1 - y0; };
+    expect(broad(now.body)).toBeLessThan(0.9 * broad(was.body));
+    for (const v of now.hairs.positions) expect(Number.isFinite(v)).toBe(true);
+  });
+
   it('a small child laces with furry wool, a good hand keeps its smooth sewing thread', () => {
     const sewn = (sizeMm: number) => yarnMeshes([line], { sizeMm, soft: false, seed: 5, thread: [0.1, 0.1, 0.4] }, to, () => 0, 3);
     expect(sewn(2).hairs.indices.length).toBeGreaterThan(5 * sewn(1).hairs.indices.length);

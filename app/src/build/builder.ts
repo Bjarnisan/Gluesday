@@ -26,7 +26,7 @@
 import { AssetMissing } from '../assets/assetStore';
 import { handSkill } from '../model/tasks';
 import type { BuiltLayer, BuiltPiece, FillSpec, PieceSource, SourceContext } from './types';
-import type { Layer, Project } from '../model/types';
+import type { Layer, Project, TextLayer } from '../model/types';
 import { resolveLook } from '../model/look';
 import { makerOf } from '../model/maker';
 import { sheetColour } from '../model/pulp';
@@ -37,7 +37,8 @@ import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources'
 import { joinGrain } from './oneGrain';
 import { buildDrawn } from './drawn';
 import { buildWritten, writtenKey } from './written';
-import { letteringSources } from '../fonts/lettering';
+import { layWord, type LaidWord } from '../fonts/lettering';
+import { cutWord, lettersGoAlone, newLetters, sameHand, wordMoved, type CutWord } from './movedLetters';
 import { shapeSources } from './shapes';
 import { applySticker } from './stickerSource';
 import { craftSpec } from '../craftbox/model';
@@ -48,7 +49,7 @@ import { finish } from '../util/steps';
 import { PastBuilds } from './pastBuilds';
 import { sourceSign } from './sourceSign';
 import { keptBeside } from './beside';
-import { getPiecePool, registerImageBlob } from './worker/pool';
+import { getPiecePool, registerImageBlob, type PieceWorkerPool } from './worker/pool';
 import type { WornParts } from './cornerPiece';
 import { getAssetBitmap, getAssetBlob } from '../assets/assetStore';
 
@@ -95,6 +96,32 @@ function onItsSheet(project: Project, { fill, look }: PieceSource): FillSpec {
   const of = (colour: string): string => sheetColour(project.id, look.paper.type, colour, handSkill(look, 'materials'));
   if (fill.kind === 'color') return { ...fill, color: of(fill.color) };
   return fill.kind === 'printed' ? { ...fill, paperColor: of(fill.paperColor) } : fill;
+}
+
+/** The last key of a layer, and the card (its layers apart) it was made with. */
+const keyed = new WeakMap<Layer, { card: object; key: string }>();
+let cardOf: { project: Project; card: object } | null = null;
+/** The same object as long as nothing of the card but its layers (and when it was changed last) is another. */
+function cardApart(project: Project): object {
+  const was = cardOf?.project;
+  if (was !== project) {
+    const a = was as unknown as Record<string, unknown> | undefined, b = project as unknown as Record<string, unknown>;
+    const same = !!a && Object.keys(b).length === Object.keys(a).length && Object.keys(b).every((k) => k === 'layers' || k === 'updatedAt' || a[k] === b[k]);
+    cardOf = { project, card: same ? cardOf!.card : {} };
+  }
+  return cardOf!.card;
+}
+/**
+ * buildKey, remembered: at every key and every step of a slider one piece of the card is another, and all of them were asked. Not for what goes by
+ * the other layers of the card: handwriting (the paper under it) and craft things (what holds them).
+ */
+export function keyOf(project: Project, layer: Layer): string {
+  if (layer.kind === 'craft' || (layer.kind === 'text' && layer.written)) return buildKey(project, layer);
+  const card = cardApart(project), had = keyed.get(layer);
+  if (had?.card === card) return had.key;
+  const key = buildKey(project, layer);
+  keyed.set(layer, { card, key });
+  return key;
 }
 
 /** Everything that changes pixels of the built pieces. */
@@ -255,6 +282,16 @@ interface Given {
   cut: BuiltLayer | null;
 }
 
+/**
+ * The cut of a build whose pieces are as they were cut, or nearly: it is the build's own pictures and costs nothing to keep with it. (Kept beside it and counted
+ * like the others, those of a full card did not fit: nearly every piece was cut again when it burnt.)
+ */
+const own = new WeakMap<BuiltLayer, { key: string; cut: BuiltLayer }>();
+const holds = (built: BuiltLayer, cut: BuiltLayer): boolean => {
+  const has = new Set<unknown>(built.pieces.flatMap((p) => [p.fields, p.albedo.data]));
+  return cut.pieces.every((p) => has.has(p.fields) && has.has(p.albedo.data));
+};
+
 export class LayerBuilder {
   private done = new Map<string, Done>();
   private past: PastBuilds;
@@ -262,6 +299,8 @@ export class LayerBuilder {
   private cuts: PastBuilds;
   /** The letters of every text layer's last full build: a change to one of them does not cut the others again. */
   private letters = new Map<string, Letters>();
+  /** The same letters as they lie on the card, for a first look at a word that only moved apart (movedLetters.ts). */
+  private words = new Map<string, CutWord>();
   private states = new Map<string, LayerState>();
   private listeners = new Set<Listener>();
   private statusListeners = new Set<(s: BuilderStatus) => void>();
@@ -329,6 +368,12 @@ export class LayerBuilder {
     });
   }
 
+  /** The pieces of this layer as cut, where they are still there. */
+  private cutFor(id: string, cutKey: string): BuiltLayer | null {
+    const d = this.done.get(id), mine = d && own.get(d.built);
+    return mine?.key === cutKey ? mine.cut : this.cuts.get(id, cutKey);
+  }
+
   /** The finished full build of exactly this state, once: it belongs to who takes it. */
   private give(id: string, key: string, cutKey: string): Given | null {
     const d = this.done.get(id);
@@ -343,6 +388,49 @@ export class LayerBuilder {
   private giveSoon(id: string, key: string, cutKey: string): Promise<Given | null> | null {
     const want = this.states.get(id)?.running?.want;
     return want?.key === key ? want.promise.then(() => this.give(id, key, cutKey)) : null;
+  }
+
+  /**
+   * Another builder whose builds are used here too, where the key is the same (so it is the same build): the small pictures of the pages and of the
+   * history cut and held every piece of the card on screen a second time. It uses what is finished here in turn, and never waits for it.
+   */
+  private lender: LayerBuilder | null = null;
+  private readonly borrowers = new Set<LayerBuilder>();
+  /** null: no more. */
+  borrowFrom(lender: LayerBuilder | null): void {
+    this.lender?.borrowers.delete(this);
+    this.lender = lender;
+    lender?.borrowers.add(this);
+  }
+  /** The finished build of exactly this state that another builder has, and how long it took. */
+  private twin(id: string, key: string): { built: BuiltLayer; ms: number } | null {
+    for (const o of this.lender ? [this.lender] : this.borrowers) {
+      const d = o.done.get(id), built = d && d.key === key && !d.preview ? d.built : o === this.lender ? o.past.get(id, key) : null;
+      if (built) return { built, ms: o.states.get(id)?.fullMs ?? 0 };
+    }
+    return null;
+  }
+  private borrow(id: string, key: string): void {
+    if (!this.lender && !this.borrowers.size) return;
+    const had = this.done.get(id);
+    if (had && had.key === key && !had.preview) return;
+    const t = this.twin(id, key);
+    if (!t) return;
+    this.retire(id, had);
+    this.done.set(id, { key, built: t.built, gen: ++this.generation, preview: false });
+    // (what it took: a layer slow to build gets quick looks while it is dragged)
+    if (t.ms) this.stateOf(id).fullMs = t.ms;
+    queueMicrotask(() => {
+      if (this.done.get(id)?.built === t.built) this.listeners.forEach((f) => f(id, t.built));
+    });
+  }
+
+  /** (asked by who borrows) The build of exactly this state once it is there, if it is being made here or waits to be; null: not here. */
+  private async soon(id: string, key: string): Promise<BuiltLayer | null> {
+    const st = this.states.get(id), want = [st?.want, st?.running?.want].find((w) => w?.key === key);
+    await want?.promise;
+    const d = this.done.get(id);
+    return d && d.key === key && !d.preview ? d.built : null;
   }
 
   /** Takes over what was made ahead of exactly this state. */
@@ -367,6 +455,8 @@ export class LayerBuilder {
   /** The build of a state: taken over if it is being made ahead already, else made. */
   private async made(id: string, w: Want, run: Running): Promise<BuiltLayer> {
     const cutKey = cutKeyOf(w.project, w.layer);
+    const lent = await this.lender?.soon(id, w.key);
+    if (lent) return lent;
     const g = await (ahead && ahead !== this ? ahead.giveSoon(id, w.key, cutKey) : null);
     if (!g) return this.build(id, w.project, w.layer, w.key, false, run.ctl.signal);
     this.keepGiven(id, cutKey, g);
@@ -477,7 +567,7 @@ export class LayerBuilder {
 
   isUpToDate(project: Project, layer: Layer): boolean {
     const d = this.done.get(layer.id);
-    return !!d && !d.preview && d.key === buildKey(project, layer);
+    return !!d && !d.preview && d.key === keyOf(project, layer);
   }
 
   /** Did the last try to make this layer go wrong (a picture that is not there)? Then nothing of it is on its way. */
@@ -502,7 +592,7 @@ export class LayerBuilder {
    */
   ensure(project: Project, layer: Layer): Promise<BuiltLayer | null> {
     if (!isBuiltLayer(layer)) return Promise.resolve(null);
-    const key = buildKey(project, layer);
+    const key = keyOf(project, layer);
     const st = this.stateOf(layer.id);
     if (st.target !== key) {
       const t = nowMs();
@@ -516,6 +606,7 @@ export class LayerBuilder {
       }
     }
     this.recall(layer.id, key);
+    this.borrow(layer.id, key);
     this.takeAhead(layer.id, project, layer, key);
     const d = this.done.get(layer.id);
     if (d && d.key === key && !d.preview) {
@@ -563,6 +654,7 @@ export class LayerBuilder {
       this.done.delete(id);
     }
     for (const id of [...this.letters.keys()]) if (!layerIds.has(id)) this.letters.delete(id);
+    for (const id of [...this.words.keys()]) if (!layerIds.has(id)) this.words.delete(id);
     for (const id of [...this.line]) if (!layerIds.has(id)) this.line.delete(id);
     for (const [id, st] of [...this.states]) {
       if (layerIds.has(id)) continue;
@@ -593,6 +685,7 @@ export class LayerBuilder {
     this.past.clear();
     this.cuts.clear();
     this.letters.clear();
+    this.words.clear();
     this.emitStatus();
   }
 
@@ -691,7 +784,7 @@ export class LayerBuilder {
     const fresh = !d && w.layer.kind === 'craft';
     if (!this.quickLooks) return;
     // (no quick look where the cut is kept: it would cut anew, and do the steps on this thread twice)
-    if ((fresh || (d && heavy && !d.preview && !(isPieceLayer(w.layer) && this.cuts.get(id, cutKeyOf(w.project, w.layer))))) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
+    if ((fresh || (d && (heavy || this.words.has(id)) && !d.preview && !(isPieceLayer(w.layer) && this.cutFor(id, cutKeyOf(w.project, w.layer))))) && !st.side && this.useWorkers && (getPiecePool()?.size ?? 0) >= 2) {
       const run = st.running;
       queueMicrotask(() => {
         if (this.states.get(id) !== st || st.running !== run || st.side || this.pendingCount() > (fresh ? 4 : 1)) return;
@@ -706,7 +799,7 @@ export class LayerBuilder {
     const run: Running = { key: w.key, preview, gen, ctl, want: preview ? null : w, started: nowMs() };
     if (side) st.side = run;
     else st.running = run;
-    (preview || !ahead ? this.build(id, w.project, w.layer, w.key, preview, ctl.signal) : this.made(id, w, run)).then(
+    (preview || (!ahead && !this.lender) ? this.build(id, w.project, w.layer, w.key, preview, ctl.signal) : this.made(id, w, run)).then(
       (built) => this.finish(id, st, run, built, null),
       (err) => this.finish(id, st, run, null, err),
     );
@@ -717,6 +810,8 @@ export class LayerBuilder {
     const current = this.states.get(id) === st && st.running === run;
     if (current) st.running = null;
     const cancelled = err instanceof BuildCancelledError || run.ctl.signal.aborted;
+    // (both made it at the same time: one of the two is kept)
+    if (built && !run.preview && !cancelled) built = this.twin(id, run.key)?.built ?? built;
     if (built && !cancelled && this.states.get(id) === st) {
       const d = this.done.get(id);
       const isTarget = run.key === st.target;
@@ -776,11 +871,13 @@ export class LayerBuilder {
     this.timings.push(timing);
     if (this.timings.length > 64) this.timings.shift();
     // one layer per task: source generation (fonts, masks) of many layers must not add up to one long task
+    // (a first look is for a hand that is at work now: its keys would hold this back otherwise)
     await yieldToMain();
     if (signal.aborted) throw new BuildCancelledError();
     const t1 = nowMs();
     const style = getStyle(project.styleId);
     const look = resolveLook(project, layer, style);
+    const mat = this.useWorkers && look.paper.type === 'felt' ? feltSoon() : null;
     const full = buildScaleFor(layer);
     const post = layer.kind === 'craft' && layer.craft === 'post';
     const factor = !preview ? (post ? POST_FACTOR : layer.kind === 'craft' && layer.mend ? mendFactor(project.canvas.widthPx * full, project.canvas.heightPx * full, pxPerMm(project.canvas.dpi) * full) : 1) : layer.kind === 'craft' ? CRAFT_PREVIEW_FACTOR : PREVIEW_FACTOR;
@@ -810,12 +907,17 @@ export class LayerBuilder {
     const ctx: SourceContext = { project, style, pxPerMm: canvasPxPerMm, buildScale, look };
     // with only what is put on the pieces changed (burn, spill, holes, creases), the kept cut is used
     const cutKey = cutKeyOf(project, layer);
-    const cut = preview ? null : this.cuts.get(id, cutKey);
+    const cut = preview ? null : this.cutFor(id, cutKey);
     const worn = layerWornChance(project, layer, look);
     /** What the workers made of the last step (below) already. */
     const corners = new Map<BuiltPiece, WornParts | null>();
-    let pieces: BuiltPiece[];
+    let pieces: BuiltPiece[], fresh = cut;
+    let laid: LaidWord | null = null;
     const { pool } = byWorkers;
+    if (preview && lettersGoAlone(layer, look)) {
+      const moved = await this.movedWord(id, project, layer, key, { ...ctx, buildScale: full }, worn, byWorkers, timing);
+      if (moved) return Object.assign(timing, { totalMs: nowMs() - t0 }), moved;
+    }
     let t2 = nowMs();
     const stats: BuildPiecesStats = { path: 'kept', workerMs: 0 };
     if (cut) {
@@ -824,7 +926,10 @@ export class LayerBuilder {
     } else {
       let sources: PieceSource[] = [];
       if (layer.kind === 'image') sources = await imageSources(layer, ctx);
-      else if (layer.kind === 'text' && !layer.written) sources = await letteringSources(layer, ctx);
+      else if (layer.kind === 'text' && !layer.written) {
+        laid = await layWord(layer, ctx);
+        sources = await sliced(laid.sources(), signal, SOON);
+      }
       else if (layer.kind === 'shape') sources = await shapeSources(layer, ctx);
       // the colour of the sheet each piece was cut from (a die-cut sticker is printed in a factory: it keeps its own)
       if (!('sticker' in layer && layer.sticker)) for (const s of sources) s.fill = onItsSheet(project, s);
@@ -884,7 +989,9 @@ export class LayerBuilder {
       if (setGrain !== undefined) for (const p of pieces) p.grainAngle = setGrain;
       else if (grains) for (const p of pieces) p.grainAngle = grains.get(p.key);
       // (copies: the steps below put others in their places, they never write into these)
-      if (!preview) this.cuts.put(id, cutKey, { layerId: id, buildScale, version: '', pieces: pieces.map((p) => ({ ...p })) });
+      if (!preview) fresh = { layerId: id, buildScale, version: '', pieces: pieces.map((p) => ({ ...p })) };
+      // (the steps below take long then, and may be given up)
+      if (fresh && (layer.burn || layer.spill || layer.fromDesk || layer.pokes || layer.pinches)) this.cuts.put(id, cutKey, fresh);
     }
     // a sticker pressed on: its rim, and air under it where the hand was clumsy (build/stickerPiece.ts)
     if (pieces.some((p) => p.look.paper.vinyl !== undefined)) {
@@ -941,13 +1048,61 @@ export class LayerBuilder {
     if (seam && poked) seam = (await import('./pokePiece')).pokeSprite(seam, poked);
     }
     const t3 = nowMs();
+    await mat;
     Object.assign(timing, { path: stats.path, piecesMs: t3 - t2, workerMs: stats.workerMs, totalMs: t3 - t0, pieces: pieces.length });
     const of = this.states.get(id);
     if (of && !preview && stats.workerMs) of.work = stats.workerMs;
+    // (the map of a shadow is good only for the fields it was made from; kept past that, it held those too: 400 MB on a full card that burnt)
+    pieces = pieces.map((p) => { if (!p.shade || p.shade.of === p.fields) return p; const { shade: _, ...rest } = p; return rest; });
+    if (!preview && !signal.aborted) {
+      const word = laid && lettersGoAlone(layer, look) ? cutWord(buildKey(project, sameHand(layer)), laid.places, laid.cap, pieces) : null;
+      if (word) this.words.set(id, word);
+      // (the same cut with something else put on it: its letters are as they were)
+      else if (!cut) this.words.delete(id);
+    }
     // (seen from behind there is no piece, only its thread)
-    return { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+    const made: BuiltLayer = { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+    if (fresh && holds(made, fresh)) own.set(made, { key: cutKey, cut: fresh }), this.cuts.take(id, cutKey);
+    else if (fresh && !signal.aborted) this.cuts.put(id, cutKey, fresh);
+    return made;
+  }
+
+  /** A first look at a word whose letters were all cut before, or nearly all: those where they stand now, and the few new ones cut. null: it needs more than that. */
+  private async movedWord(id: string, project: Project, layer: TextLayer, key: string, ctx: SourceContext, worn: number, by: { signal: AbortSignal; pool: PieceWorkerPool | null; priority: number }, timing: BuildTiming): Promise<BuiltLayer | null> {
+    const word = this.words.get(id);
+    if (!word || word.of !== buildKey(project, sameHand(layer))) return null;
+    const { places, cap, sources } = await layWord(layer, ctx), fresh = newLetters(word, places, cap);
+    if (by.signal.aborted) throw new BuildCancelledError();
+    if (!fresh) return null;
+    const t = nowMs(), corners = new Map<BuiltPiece, WornParts | null>(), stats: BuildPiecesStats = { path: 'kept', workerMs: 0 }, pxmm = ctx.pxPerMm;
+    if (fresh.length) {
+      const grain = layerCutGrain(layer), src = finish(sources(new Set(fresh.map((p) => p.index))));
+      for (const s of src) Object.assign(s, { fill: onItsSheet(project, s), layerId: layer.id, ...(grain !== undefined ? { grainAngle: grain } : {}) });
+      const grains = grain === undefined && resolveLook(project, layer).paper.oneGrain ? joinGrain(src) : null;
+      const made = await buildPieces(src, { pxPerMm: pxmm, group: false, ...by, last: { worn, pxPerMm: pxmm, shade: { pxPerMm: pxmm, buildScale: ctx.buildScale }, corners } }, stats);
+      const { withCorners } = await import('./cornerPiece');
+      const cut = cutWord(word.of, fresh, cap, made.map((p) => {
+        const c = corners.get(p), q = c === undefined ? p : withCorners(p, c);
+        if (grain !== undefined || grains) q.grainAngle = grain ?? grains!.get(p.key);
+        return q;
+      }));
+      if (by.signal.aborted) throw new BuildCancelledError();
+      if (!cut) return null;
+      // (the next key finds them there; the whole word takes their place when it is cut)
+      for (const [sign, l] of cut.letters) word.letters.set(sign, l);
+    }
+    Object.assign(timing, { path: stats.path, piecesMs: nowMs() - t, workerMs: stats.workerMs, pieces: fresh.length });
+    return { layerId: layer.id, ...wordMoved(word, places, cap, ctx.buildScale), version: `${layer.id}:${hashString(key)}:mv`, preview: true };
   }
 }
+
+/** The mat of felt (three/material/feltTile.ts) takes a second or two to work out, once: beside the page, and no piece of it is shown before. */
+let felted: Promise<void> | null = null;
+const feltSoon = (): Promise<void> =>
+  (felted ??= import('../raytrace/photo/heavy').then((m) => m.tilesSoon(['felt'])).catch((e: unknown) => {
+    // (the page then makes it itself, when it is first drawn)
+    console.warn('[builder] the mat of felt', e);
+  }));
 
 /**
  * Picture fills come from asset bitmaps (getAssetBitmap is cached per asset, so the fill's image

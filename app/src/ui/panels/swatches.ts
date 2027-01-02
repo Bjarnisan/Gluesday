@@ -53,6 +53,8 @@ export function paperSwatch(id: PaperTypeId): string {
       return `radial-gradient(circle at 30% 35%, #4b443b 0 1px, transparent 1.6px) 0 0 / 11px 9px, radial-gradient(circle at 70% 65%, #f5f1e6 0 1px, transparent 1.7px) 0 0 / 9px 11px, radial-gradient(circle at 55% 20%, rgba(75,68,59,.6) 0 .6px, transparent 1.2px) 0 0 / 7px 8px, ${base}`;
     case 'crepe':
       return `repeating-linear-gradient(3deg, rgba(120,40,0,.42) 0 1px, transparent 1px 3px, rgba(255,235,200,.3) 3px 4px), ${base}`;
+    case 'felt':
+      return `radial-gradient(circle at 30% 40%, rgba(255,255,255,.16) 0 .7px, transparent 1.4px) 0 0 / 5px 4px, radial-gradient(circle at 70% 65%, rgba(0,0,0,.18) 0 .8px, transparent 1.5px) 0 0 / 4px 5px, ${base}`;
     case 'washi': {
       // long loose fibres
       const hairs = "<svg xmlns='http://www.w3.org/2000/svg' width='44' height='26' fill='none' stroke='#a88452' stroke-width='.8'><path d='M1 6Q14 1 27 9T43 7M3 20Q16 24 24 16T42 21M12 13Q20 8 31 14' opacity='.75'/><path d='M0 14Q12 9 22 20' stroke='#fff' stroke-width='1.2'/></svg>";

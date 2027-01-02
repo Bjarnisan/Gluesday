@@ -256,6 +256,7 @@ function placedDots(g: PlacedGlyph): { centres: Vec2[]; rPx: number } {
 export function makePunchFont(): FontImpl {
   return {
     id: 'punch-dots',
+    apart: true,
     spaceWidth: 0.42,
     opticalGap: 0.11,
     jitter: { rot: 0.6 },

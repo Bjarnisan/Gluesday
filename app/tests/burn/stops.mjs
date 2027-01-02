@@ -2,7 +2,7 @@
 /**
  * How long the page stands still while something burns: the edges of a whole card, the edges of a card with ten large pieces, a hole burnt with the
  * match through a piece and the card under it, and the edges of a heart with two pieces that lies on a table, at each skill level. From the click (or from letting go of the match) until the picture is whole.
- *   node tests/burn/stops.mjs --base <url> [--only card,ten,hole,heart] [--skills 0,0.25,0.5,0.75,1] [--parts 12] [--chrome <path of a browser>] [--mode standard] [--draw no] [--size 1300x1000]
+ *   node tests/burn/stops.mjs --base <url> [--only card,ten,hole,heart,folded] [--skills 0,0.25,0.5,0.75,1] [--parts 12] [--chrome <path of a browser>] [--mode standard] [--draw no] [--size 1300x1000]
  * A stop is the time the page takes to answer what is as urgent as a press of the hand. --parts n: also the n functions that took longest in each stretch over 50 ms (the
  * profiler makes everything a little slower: read the stops without it). --draw no: nothing is drawn, for a computer without a graphics card, where the
  * drawing would hide everything else: then only the page's own work and what it hands to the graphics driver is counted. (There a small window too: every
@@ -35,7 +35,15 @@ const lay = (kind, skill) => page.evaluate(async ({ kind, skill, mode }) => {
   // (ten: large ones that reach the card's edge all round, partly over one another)
   p.layers = kind === 'ten' ? Array.from({ length: 10 }, (_, n) => put(n, 0.46, 0.3, n % 2 ? 0.76 : 0.24, 0.13 + 0.185 * (n >> 1))) : kind === 'hole' ? [put(0, 0.7, 0.7, 0.5, 0.5)] : kind === 'heart' ? [put(0, 0.6, 0.4, 0.25, 0.25), put(1, 0.5, 0.4, 0.75, 0.6)] : [];
   if (kind === 'heart') (p.background.shape = { v: 1, kind: 'heart' }), (p.finish = { ...p.finish, showSurface: true });
-  window.__store.getState().setProject(p);
+  let card = p;
+  // (folded: every page has two large pieces that reach its edge; one is on the front, all four burn)
+  if (kind === 'folded') {
+    const { foldCard, pageContent, PAGE_IDS } = await import('/src/model/pages.ts');
+    p.layers = [put(0, 0.6, 0.5, 0.7, 0.25), put(1, 0.6, 0.5, 0.7, 0.75)];
+    card = foldCard(p, 'side');
+    PAGE_IDS.slice(1).forEach((page, k) => { card.opening.parked[page] = { ...pageContent(card, page), layers: [put(10 + 2 * k, 0.6, 0.5, 0.5, 0.25), put(11 + 2 * k, 0.6, 0.5, 0.5, 0.75)] }; });
+  }
+  window.__store.getState().setProject(card);
   if (window.__engine.getRenderMode() !== mode) await window.__engine.setRenderMode(mode);
   await window.__engine.whenIdle();
   return [W, H];
@@ -57,9 +65,10 @@ const watch = () => page.evaluate(() => {
 });
 const stops = () => page.evaluate(() => { window.__stops.on = false; return window.__stops.all.map((s) => s[1]).sort((a, b) => b - a); });
 
-async function burnEdges() {
+async function burnEdges(kind) {
   await page.evaluate(async () => { const { burnEdges } = await import('/src/burn/session.ts'); window.__go = burnEdges; });
-  await page.waitForTimeout(500);
+  // (a folded card's small pictures of its pages come a while after it is laid: not the fire's)
+  await page.waitForTimeout(kind === 'folded' ? 9000 : 500);
   await watch();
   await page.evaluate(async () => {
     await window.__go();
@@ -91,7 +100,7 @@ for (const kind of only)
     await lay(kind, skill);
     if (parts) (await cdp.send('Performance.enable'), await cdp.send('Profiler.enable'), await cdp.send('Profiler.setSamplingInterval', { interval: 250 }), await cdp.send('Profiler.start'));
     const t = Date.now();
-    await (kind === 'hole' ? burnHole : burnEdges)();
+    await (kind === 'hole' ? burnHole : burnEdges)(kind);
     const s = await stops(), n = await page.evaluate(() => { const p = window.__store.getState().project; return `${p.burn ? 'the card' : 'no card'} and ${p.layers.filter((l) => l.burn).length} pieces burnt`; });
     console.log(`${kind.padEnd(5)} skill ${skill}: longest ${s[0] ?? 0} ms, next ${s.slice(1, 5).join(', ')}, longest single task ${await page.evaluate(() => Math.max(0, ...window.__long)) || 'under 50'}; over 50 ms ${s.filter((v) => v > 50).length}, together ${s.filter((v) => v > 50).reduce((a, v) => a + v, 0)} ms; ${Date.now() - t} ms in all; ${n}`);
     if (parts) {

@@ -77,6 +77,15 @@ describe('the desk of the tilted view', () => {
     expect(Math.max(...half.bodies.flatMap((b) => Array.from(b.position).filter((_, i) => i % 3 === 2)))).toBeLessThanOrEqual(top.feet[0].h / 2 + 0.1);
   });
 
+  it('asks no triangle of a sheet that lies nowhere near a ball', () => {
+    let asked = 0;
+    const far = { position: Float32Array.from([300, 0, 0, 400, 0, 0, 400, 90, 0]), index: new Proxy([0, 1, 2] as number[], { get: (t, k) => (k !== 'length' && asked++, Reflect.get(t, k)) }) };
+    const foot = { x: 50, y: 50, r: 8, h: 12 } as DeskTop['feet'][number];
+    expect([roomUnder([foot], [far], [0, 0]), asked]).toEqual([[1], 0]);
+    expect(roomUnder([{ ...foot, x: 380, y: -30 }], [far], [0, 0])).toEqual([0]);
+    expect(asked).toBeGreaterThan(0);
+  });
+
   it('finds the sheet at a point, the topmost first, turned as it lies', () => {
     const a: Lying = { id: 'a', x: 0, y: 0, w: 80, h: 58, turn: 0 }, b: Lying = { ...a, id: 'b', x: 40, turn: Math.PI / 2 };
     expect(sheetUnder([a, b], [5, 5])).toBe('a');

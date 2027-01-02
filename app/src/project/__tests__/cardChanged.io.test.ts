@@ -32,7 +32,7 @@ import { createProject, startLoose } from '../../model/factory';
 import { clearAssets, registerAsset } from '../../assets/assetStore';
 import { MAX_FILES } from '../limits';
 import { downloadProjectFile, importPhotos, saveProject, saveProjectAs, saveProjectAsInteractive } from '../io';
-import { addFilesToMoodBoard, addLibraryImageToMoodBoard } from '../moodboard';
+import { addLibraryImageToMoodBoard } from '../moodboard';
 
 const st = () => useStore.getState();
 const cards = new Map<string, Uint8Array>();
@@ -232,19 +232,6 @@ describe('another card opened while photos are imported', () => {
     expect(await importing).toEqual([]);
     expect(st().project).toBe(garden);
     expect(st().past).toHaveLength(steps);
-    expect(ui.toasts.join(' ')).toMatch(/another card was opened/);
-  });
-
-  it('the same for pictures pinned to the mood board', async () => {
-    const held = gate();
-    photos.gate = held.wait;
-    const pinning = addFilesToMoodBoard(files());
-    await until(() => photos.started === 1);
-    openGarden();
-    const garden = st().project;
-    held.open();
-    expect(await pinning).toEqual([]);
-    expect(st().project).toBe(garden);
     expect(ui.toasts.join(' ')).toMatch(/another card was opened/);
   });
 

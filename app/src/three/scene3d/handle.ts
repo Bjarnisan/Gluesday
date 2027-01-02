@@ -6,10 +6,11 @@
 import { handleForm, placeOn, settled, STEP, type HandleForm, type HandleLook, type Strand } from '../../craftbox/handle';
 import { PITCH_CRISP, squashed, tufted } from '../../craftbox/pipe';
 import { add, cross, unit, type V3 } from '../../craftbox/pompom';
-import { tinselStrips } from '../../craftbox/tinsel';
-import { bareEnd, furOn, furParts, trimmed, type Buf } from '../../raytrace/shape/pipe';
+import { tinselStripsSteps } from '../../craftbox/tinsel';
+import { bareEnd, furOn, furParts, trimmed, type Buf, type FurWire } from '../../raytrace/shape/pipe';
 import { filmOn } from '../../raytrace/shape/tinsel';
 import { mulberry32 } from '../../util/random';
+import { finish } from '../../util/steps';
 import type { CraftSite } from './craft';
 import { inWorld, linear } from './pom';
 import type { Solid3D } from './types';
@@ -22,8 +23,8 @@ const LIVE = { fur: 30, film: 11, wide: 0.66, core: 0.5, ring: 1.5, sides: 7 } a
 type Part = { position: Float32Array; normal: Float32Array; index: Uint32Array; shade: Float32Array };
 interface Parts { inside?: Part; fur?: Part; film?: Part; body?: Part; hairs?: Part; wire: Part }
 
-const part = (b: Buf, shade: number[] = []): Part => ({ position: Float32Array.from(b.p), normal: Float32Array.from(b.n), index: Uint32Array.from(b.i), shade: Float32Array.from(shade) });
-const empty = (): Buf => ({ p: [], n: [], i: [] });
+export const part = (b: Buf, shade: number[] = []): Part => ({ position: Float32Array.from(b.p), normal: Float32Array.from(b.n), index: Uint32Array.from(b.i), shade: Float32Array.from(shade) });
+export const empty = (): Buf => ({ p: [], n: [], i: [] });
 
 /** How the furs of its strands are told apart. */
 const seedOf = (look: HandleLook, i: number): number => (look.seed + 7919 * i) >>> 0;
@@ -46,41 +47,69 @@ function forPhoto(form: HandleForm, tinsel: boolean, crisp: boolean): Parts {
   return { body: part(b.body), hairs: part(b.fur), wire: part(b.wire) };
 }
 
-function forLive(form: HandleForm, tinsel: boolean): Parts {
-  const { slop, sizeMm } = form.look, R = sizeMm / 2, inside = empty(), fur = empty(), film = empty(), wire = empty(), deep: number[] = [], tones: number[] = [], shine: number[] = [], core = LIVE.core * R * (tinsel ? 0.35 : 1);
-  form.strands.forEach((s, i) => {
-    const seed = seedOf(form.look, i), rnd = mulberry32(seed), w = wireOf(form, s), rings = Math.max(2, Math.round(w.total / LIVE.ring));
-    for (let j = 0; j <= rings; j++) {
-      const { from, side, up } = w.place((w.total * j) / rings), first = inside.p.length / 3, r = j && j < rings ? core : 0.4 * core;
-      for (let q = 0; q < LIVE.sides; q++) {
-        const a = (2 * Math.PI * q) / LIVE.sides, n = add([side[0] * Math.cos(a), side[1] * Math.cos(a), side[2] * Math.cos(a)], up, Math.sin(a));
-        inside.p.push(...w.settle(add(from, n, r), from, (w.total * j) / rings));
-        inside.n.push(...n);
-        deep.push(0.8, 0.1);
-        if (j) { const v = first + q, o = first + ((q + 1) % LIVE.sides); inside.i.push(v - LIVE.sides, o - LIVE.sides, o, v - LIVE.sides, o, v); }
+/** What is made for a view that is drawn many times a second, and how light it is where. */
+export interface LiveParts { inside: Buf; fur: Buf; film: Buf; deep: number[]; tones: number[]; shine: number[]; /** Per point of the fur of one that lies: across its blade, -1..1, and out from where that starts, 0..1. */ blade: number[] }
+export const liveParts = (): LiveParts => ({ inside: empty(), fur: empty(), film: empty(), deep: [], tones: [], shine: [], blade: [] });
+/** One that lies on the card is looked at from close by: more blades (each of which is seen as single hairs, render/pomLook.ts) and strips, and less broad. */
+const FLAT = { fur: 64, film: 17, wide: 0.7, strip: 1.1, core: 0.34, aside: 2.4 } as const;
+/** One wire's fur or film, whether it stands (here) or lies on the card (stem.ts). `share`: of the usual number of them, each so much broader. */
+export function* liveOnSteps(w: FurWire, o: { sizeMm: number; seed: number; slop: number; tinsel: boolean; cut: readonly [boolean, boolean]; share?: number; flat?: boolean }, b: LiveParts): Generator<void, void> {
+  const { sizeMm, seed, slop, tinsel, cut, share = 1, flat: lies } = o, per = lies ? FLAT : { ...LIVE, strip: 1.45, aside: 1.3 }, own = mulberry32(seed ^ 0x77a1), R = sizeMm / 2, core = per.core * R * (tinsel ? 0.35 : 1), broad = share === 1 ? 1 : 1 / Math.sqrt(share);
+  const rnd = mulberry32(seed), rings = Math.max(2, Math.round(w.total / LIVE.ring));
+  // (tinsel that lies has no dull inside: its wires are seen)
+  if (!lies || !tinsel) for (let j = 0; j <= rings; j++) {
+    const { from, side, up } = w.place((w.total * j) / rings), first = b.inside.p.length / 3, r = j && j < rings ? core : 0.4 * core;
+    for (let q = 0; q < LIVE.sides; q++) {
+      const a = (2 * Math.PI * q) / LIVE.sides, n = add([side[0] * Math.cos(a), side[1] * Math.cos(a), side[2] * Math.cos(a)], up, Math.sin(a));
+      b.inside.p.push(...w.settle(add(from, n, r), from, (w.total * j) / rings));
+      b.inside.n.push(...n);
+      b.deep.push(0.8, 0.1);
+      if (j) { const v = first + q, o = first + ((q + 1) % LIVE.sides); b.inside.i.push(v - LIVE.sides, o - LIVE.sides, o, v - LIVE.sides, o, v); }
+    }
+  }
+  if (tinsel) for (const [k, q] of (yield* tinselStripsSteps(w.total, sizeMm, seed, slop)).entries()) {
+    if (k % 400 === 0) yield;
+    if (rnd() > (per.film / 26) * share) continue;
+    const f = w.place(q.d), world = (v: readonly number[]): V3 => add(add([f.along[0] * v[0], f.along[1] * v[0], f.along[2] * v[0]], f.side, v[1]), f.up, v[2]);
+    const at = (k: number): V3 => w.settle(add(f.from, world([q.line[k][0] - q.d, q.line[k][1], q.line[k][2]])), f.from, q.d), a = at(0), z = at(3), across = world(q.across[1]), wide = per.strip * broad * q.wide, n = unit(cross(across, add(z, a, -1))), first = b.film.p.length / 3;
+    if (lies) {
+      // (bent where it is kinked, and curled: each half mirrors another part of the room)
+      const line = [a, at(2), z], flash = [0.7, 1.15, 2.4][q.lot] * q.tone;
+      for (let h = 0; h < 2; h++) {
+        const run = unit(add(line[h + 1], line[h], -1)), c = world(q.across[h ? 2 : 1]), m = unit(cross(c, run)), v = b.film.p.length / 3;
+        for (const e of [0, 1]) for (const o of [-0.5, 0.5]) {
+          const lean = unit(add(add(m, run, 0.5 * (own() - 0.5)), c, 0.9 * o + 0.3 * (own() - 0.5)));
+          b.film.p.push(...w.settle(add(line[h + e], c, o * wide), f.from, q.d)); b.film.n.push(...lean); b.shine.push(flash, h + e ? 1 : 0.3);
+        }
+        b.film.i.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
       }
+      continue;
     }
-    if (tinsel) for (const q of tinselStrips(w.total, sizeMm, seed, slop)) {
-      if (rnd() > LIVE.film / 26) continue;
-      const f = w.place(q.d), world = (v: readonly number[]): V3 => add(add([f.along[0] * v[0], f.along[1] * v[0], f.along[2] * v[0]], f.side, v[1]), f.up, v[2]);
-      const at = (k: number): V3 => w.settle(add(f.from, world([q.line[k][0] - q.d, q.line[k][1], q.line[k][2]])), f.from, q.d), a = at(0), z = at(3), across = world(q.across[1]), wide = 1.45 * q.wide, n = unit(cross(across, add(z, a, -1))), first = film.p.length / 3;
-      for (const [p, u] of [[a, 0.3], [z, 1]] as const) for (const o of [-0.5, 0.5]) { film.p.push(...add(p, across, o * wide)); film.n.push(...n); shine.push([0.75, 1, 1.2][q.lot] * q.tone, u); }
-      film.i.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
-    } else for (let k = 0, all = Math.round(w.total * LIVE.fur); k < all; k++) {
-      const t = tufted(w.total * rnd(), 2 * Math.PI * rnd(), PITCH_CRISP * sizeMm, seed, true), aside = (rnd() - 0.5) * 1.3, d = Math.min(w.total, Math.max(0, t.d)), { from, along, side, up } = w.place(d), end = Math.max(0, 1 - Math.min(d, w.total - d) / 0.9);
-      const flat = 1 - squashed(d, seed, slop), way = add(add([side[0] * Math.cos(t.turn), side[1] * Math.cos(t.turn), side[2] * Math.cos(t.turn)], up, Math.sin(t.turn) * flat), along, (rnd() - 0.5) * 0.9 + (d < w.total / 2 ? -0.4 : 0.4) * end * end);
-      const a = w.settle(add(from, way, 0.42 * R), from, d), z = w.settle(add(from, unit(add(way, cross(along, way), aside)), R * (0.94 + 0.1 * rnd()) * trimmed(s.cut, d, w.total, R)), from, d), twist = Math.PI * rnd(), u = unit(cross(way, along)), v = unit(cross(way, u)), n = unit(way), first = fur.p.length / 3, tone = 0.85 + 0.3 * rnd();
-      const across = add([u[0] * Math.cos(twist), u[1] * Math.cos(twist), u[2] * Math.cos(twist)], v, Math.sin(twist));
-      // (each leans to a side: looked straight down on, blades that stand upright would show the bare inside between them)
-      // (broad where it stands and at its end: a point would leave the rim bare)
-      fur.p.push(...add(a, across, -0.2 * LIVE.wide), ...add(z, across, -0.5 * LIVE.wide), ...add(z, across, 0.5 * LIVE.wide));
-      fur.n.push(...n, ...n, ...n);
-      tones.push(tone, 0.35, tone, 1, tone, 1);
-      fur.i.push(first, first + 1, first + 2);
-    }
+    for (const [p, u] of [[a, 0.3], [z, 1]] as const) for (const o of [-0.5, 0.5]) { b.film.p.push(...add(p, across, o * wide)); b.film.n.push(...n); b.shine.push([0.75, 1, 1.2][q.lot] * q.tone, u); }
+    b.film.i.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+  } else for (let k = 0, all = Math.round(w.total * per.fur * share); k < all; k++) {
+    if (k % 400 === 399) yield;
+    const t = tufted(w.total * rnd(), 2 * Math.PI * rnd(), PITCH_CRISP * sizeMm, seed, true), aside = (rnd() - 0.5) * per.aside, d = Math.min(w.total, Math.max(0, t.d)), { from, along, side, up } = w.place(d), end = Math.max(0, 1 - Math.min(d, w.total - d) / 0.9);
+    const flat = 1 - squashed(d, seed, slop), way = add(add([side[0] * Math.cos(t.turn), side[1] * Math.cos(t.turn), side[2] * Math.cos(t.turn)], up, Math.sin(t.turn) * flat), along, (rnd() - 0.5) * 0.9 + (d < w.total / 2 ? -0.4 : 0.4) * end * end);
+    const a = w.settle(add(from, way, (lies ? 0.25 : 0.42) * R), from, d), z = w.settle(add(from, unit(add(way, cross(along, way), aside)), R * (0.94 + 0.1 * rnd()) * trimmed(cut, d, w.total, R)), from, d), twist = Math.PI * rnd(), u = unit(cross(way, along)), v = unit(cross(way, u)), n = unit(way), first = b.fur.p.length / 3, tone = 0.85 + 0.3 * rnd();
+    const across = add([u[0] * Math.cos(twist), u[1] * Math.cos(twist), u[2] * Math.cos(twist)], v, Math.sin(twist));
+    // (each leans to a side: looked straight down on, blades that stand upright would show the bare inside between them)
+    // (broad where it stands and at its end: a point would leave the rim bare)
+    b.fur.p.push(...add(a, across, -0.2 * per.wide * broad), ...add(z, across, -0.5 * per.wide * broad), ...add(z, across, 0.5 * per.wide * broad));
+    b.fur.n.push(...n, ...n, ...n);
+    b.tones.push(tone, 0.35, tone, 1, tone, 1);
+    if (lies) b.blade.push(0, 0, -1, 1, 1, 1);
+    b.fur.i.push(first, first + 1, first + 2);
+  }
+}
+
+function forLive(form: HandleForm, tinsel: boolean): Parts {
+  const { slop, sizeMm } = form.look, b = liveParts(), wire = empty();
+  form.strands.forEach((s, i) => {
+    finish(liveOnSteps(wireOf(form, s), { sizeMm, seed: seedOf(form.look, i), slop, tinsel, cut: s.cut }, b));
     ends(form, s, i, wire);
   });
-  return { inside: part(inside, deep), ...(tinsel ? { film: part(film, shine) } : { fur: part(fur, tones) }), wire: part(wire) };
+  return { inside: part(b.inside, b.deep), ...(tinsel ? { film: part(b.film, b.shine) } : { fur: part(b.fur, b.tones) }), wire: part(wire) };
 }
 
 /** Made once for a line and a look; the last few are kept (moving one moves it, and moves it only). */

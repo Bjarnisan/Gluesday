@@ -120,6 +120,14 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
         post({ type: 'kept', id: m.id, pieces, ms: now() - t0 }, pieces.flatMap(pieceTransfer));
         return;
       }
+      case 'edge': {
+        const t0 = now();
+        // (loaded with the first torn card)
+        const { makeEdge } = await import('../cardEdgeMade');
+        const made = makeEdge(m.card);
+        post({ type: 'edge', id: m.id, made, ms: now() - t0 }, [made.field.data.buffer as ArrayBuffer]);
+        return;
+      }
       case 'burn': {
         const t0 = now();
         // (loaded with the first thing that burns: most cards never do)
@@ -203,7 +211,7 @@ export function createPieceHandler(post: PostFn): (m: ToWorker) => void {
   return (m: ToWorker) => {
     chain = chain.then(() =>
       handle(m).catch((e) => {
-        const id = m.type === 'kept' || m.type === 'burn' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' || m.type === 'relief' ? m.id : -1;
+        const id = m.type === 'kept' || m.type === 'edge' || m.type === 'burn' || m.type === 'build' || m.type === 'cut' || m.type === 'raster' || m.type === 'pre' || m.type === 'fill' || m.type === 'craft' || m.type === 'relief' ? m.id : -1;
         post({ type: 'error', id, message: e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e) });
       }),
     );

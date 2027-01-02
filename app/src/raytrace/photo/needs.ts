@@ -19,10 +19,12 @@ export const NEEDS = [
   'chips', // glitter: card, poured, in glue
   'foil',
   'mirror', // foil that mirrors the room (cards with the mark mirroredAs)
+  'lone', // foil that leaves the light between other things alone (cards with the mark mirroredAs 3)
   'lain', // foil whose creases go with the piece (cards with the mark foiledAs 2)
   'coat', // glossy papers
   'dots', // printed as dots
   'wool', // cotton wool
+  'pile', // felt
   'solid', // see-through bodies no matter is known for: threads of hot glue
   'leaf', // a card that does not lie flat: its pages have axes of their own
 ] as const;
@@ -52,9 +54,11 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
     if (m.paper && m.flakeMm) out.add('chips');
     else if (m.paper && (m.metal ?? 0) > 0) out.add('foil');
     if (m.mirrors) out.add('mirror');
+    if (m.mirrors === 3) out.add('lone');
     if (m.paper?.lain) out.add('lain');
     if (m.coat) out.add('coat');
     if (m.print?.kind === 'screen') out.add('dots');
+    if (m.matter === 'felted') out.add('pile');
     if (m.leaf) out.add('leaf');
   }
   return out;
@@ -66,6 +70,7 @@ export const missing = (has: ReadonlySet<Need>, materials: readonly RtMaterial[]
 /** By paper, print, glue layer and tape, as the project file calls them. */
 const WORDS: Partial<Record<string, Need[]>> = {
   foil: ['foil'], glitter: ['chips'], 'glossy-photo': ['coat'], 'matte-photo': ['coat'], magazine: ['coat', 'dots'], newspaper: ['dots'], wrapping: ['coat', 'dots'], vellum: ['coat'],
+  felt: ['pile'],
   halftone: ['dots'], newsprint: ['dots'], riso: ['dots'],
   pva: ['clear'], 'hot-glue': ['clear'], 'glitter-glue': ['clear', 'chips'],
   masking: ['clear', 'crepe'], washi: ['clear', 'crepe'],
@@ -98,6 +103,7 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
     }
   }
   if (p.mirroredAs && out.has('foil')) out.add('mirror');
+  if (p.mirroredAs === 3 && out.has('foil')) out.add('lone');
   if (foil && p.foiledAs === 2) out.add('lain');
   return out;
 }

@@ -918,6 +918,44 @@ describe('autosave keeps the undo history too (DOC-057) and restores it (DOC-024
     expect(st().project.name).toBe('Three');
   });
 
+  it('restoring reads with pauses: the card on the screen and its pictures stay until the other is there, all at once', async () => {
+    await crashedWithSteps();
+    const b = await newSession('s-b', { crashed: 's-a' });
+    setCard(b, 'On the screen', ['mine'], { dirty: false });
+    const st = () => b.store.useStore.getState(), mine = st().project, seen: string[] = [];
+    let over = false, looked = 0;
+    const off = b.store.useStore.subscribe((s, was) => {
+      if (s.project !== was.project) seen.push(`${s.project.name}: ${b.assets.allAssetIds().join()}`);
+    });
+    const going = b.as.restoreRecoveryNow('recovery').then((ok) => ((over = true), ok));
+    while (!over) {
+      if (st().project === mine) expect(b.assets.allAssetIds()).toEqual(['mine']), looked++;
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    off();
+    expect(await going).toBe(true);
+    expect(looked).toBeGreaterThan(2);
+    expect(seen).toEqual(['One: p1']);
+    expect(st().past.map((e) => e.label)).toEqual(['Rename one', 'Remove photo']);
+  });
+
+  it('what is done on the card on the screen while the other is read becomes the earlier copy', async () => {
+    await crashedWithSteps();
+    const b = await newSession('s-b', { crashed: 's-a' });
+    setCard(b, 'Begun meanwhile', ['mine']);
+    const st = () => b.store.useStore.getState();
+    expect(await b.as.autosaveNow()).toBe(true);
+    const going = b.as.restoreRecoveryNow('recovery');
+    st().updateProject((d) => void (d.name = 'Begun, and gone on with'), { label: 'Rename' });
+    expect(await going).toBe(true);
+    expect(st().project.name).toBe('One');
+    expect(main('s-b')!.project.name).toBe('One');
+    const earlier = fake.state.records.get('autosave-prev:s-b') as Rec;
+    expect(earlier.project.name).toBe('Begun, and gone on with');
+    // (and the pictures of both are kept)
+    expect(blobKeys()).toEqual(expect.arrayContaining(['mine', 'p1']));
+  });
+
   it('edit and undo between two writes: the record takes the new redo step although the card is the same', async () => {
     const a = await newSession('s-a');
     setCard(a, 'Card', ['p1']);

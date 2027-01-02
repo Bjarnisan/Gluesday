@@ -13,22 +13,31 @@ export const RAG_PARTS = 4;
 /** Each thing in the stack has its own piece of the tile, or all their edges would be ragged in the same places. */
 export const ragShift = (level: number): [number, number] => [level * 37.3, level * 21.1];
 
-/** Smooth noise 0..1 that repeats after `n` cells. */
-function wrapped(x: number, y: number, n: number, seed: number): number {
-  const ix = Math.floor(x), iy = Math.floor(y), a = ix % n, b = iy % n, c = (a + 1) % n, d = (b + 1) % n;
-  let fx = x - ix, fy = y - iy;
-  fx = fx * fx * (3 - 2 * fx);
-  fy = fy * fy * (3 - 2 * fy);
-  const p = hash(a, b, seed), q = hash(c, b, seed), r = hash(a, d, seed), s = hash(c, d, seed);
-  return p + (q - p) * fx + (r - p) * fy + (p - q - r + s) * fx * fy;
-}
-
 const SIZE = RAG_N * RAG_MM;
-/** -1..1, waves of about `mm`. */
-const wave = (x: number, y: number, mm: number, seed: number): number => {
-  const n = Math.max(2, Math.round(SIZE / mm));
-  return 2 * wrapped((x / SIZE) * n, (y / SIZE) * n, n, seed) - 1;
-};
+/**
+ * Smooth noise -1..1 that repeats with the tile, waves of about `mm`, a row of texels at a time: a whole row lies in the same row of cells, and some texels
+ * one after the other in the same cell, whose corners are asked for once.
+ */
+function waves(mm: number, seed: number): (j: number) => Float64Array {
+  const n = Math.max(2, Math.round(SIZE / mm)), row = new Float64Array(RAG_N);
+  return (j) => {
+    const y = (((j + 0.5) * RAG_MM) / SIZE) * n, iy = Math.floor(y), b = iy % n, d = (b + 1) % n;
+    let fy = y - iy, was = -1, p = 0, q = 0, r = 0, s = 0;
+    fy = fy * fy * (3 - 2 * fy);
+    for (let i = 0; i < RAG_N; i++) {
+      const x = (((i + 0.5) * RAG_MM) / SIZE) * n, ix = Math.floor(x);
+      if (ix !== was) {
+        const a = ix % n, c = (a + 1) % n;
+        was = ix;
+        p = hash(a, b, seed); q = hash(c, b, seed); r = hash(a, d, seed); s = hash(c, d, seed);
+      }
+      let fx = x - ix;
+      fx = fx * fx * (3 - 2 * fx);
+      row[i] = 2 * (p + (q - p) * fx + (r - p) * fy + (p - q - r + s) * fx * fy) - 1;
+    }
+    return row;
+  };
+}
 const smooth = (a: number, b: number, v: number): number => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -41,16 +50,18 @@ export const ragTile = (): Float32Array => tile ?? finish(ragTileSteps());
 export function* ragTileSteps(): Generator<void, Float32Array> {
   if (tile) return tile;
   const out = new Float32Array(RAG_N * RAG_N * RAG_PARTS);
+  const calm = waves(32, 5), rough1 = waves(11, 3), rough2 = waves(4, 4), teeth = [waves(1.7, 11), waves(1.7, 12)], fine = [waves(0.8, 13), waves(0.8, 14)], wide1 = waves(14, 21), wide2 = waves(6, 22), bend1 = waves(13, 31), bend2 = waves(5.5, 32);
   for (let j = 0; j < RAG_N; j++) {
-    if (j % 64 === 63) yield;
+    if (j % 32 === 31) yield;
+    const A = calm(j), B = rough1(j), C = rough2(j), D = teeth.map((w) => w(j)), E = fine.map((w) => w(j)), F = wide1(j), G = wide2(j), H = bend1(j), I = bend2(j);
     for (let i = 0; i < RAG_N; i++) {
-      const x = (i + 0.5) * RAG_MM, y = (j + 0.5) * RAG_MM, o = (j * RAG_N + i) * RAG_PARTS;
+      const o = (j * RAG_N + i) * RAG_PARTS;
       // one side of a hole is nearly smooth, another ragged; and one hole is calmer all round than the next
-      const rough = (0.5 + 0.75 * smooth(-0.6, 0.6, wave(x, y, 32, 5))) * (0.25 + 1.6 * smooth(-0.15, 0.85, wave(x, y, 11, 3) + 0.4 * wave(x, y, 4, 4)));
-      for (let c = 0; c < 2; c++) out[o + c] = rough * (0.6 * wave(x, y, 1.7, 11 + c) + 0.62 * wave(x, y, 0.8, 13 + c));
-      out[o + 2] = smooth(-0.35, 1, wave(x, y, 14, 21) + 0.4 * wave(x, y, 6, 22));
+      const rough = (0.5 + 0.75 * smooth(-0.6, 0.6, A[i])) * (0.25 + 1.6 * smooth(-0.15, 0.85, B[i] + 0.4 * C[i]));
+      for (let c = 0; c < 2; c++) out[o + c] = rough * (0.6 * D[c][i] + 0.62 * E[c][i]);
+      out[o + 2] = smooth(-0.35, 1, F[i] + 0.4 * G[i]);
       // (a card lies on something: its rim comes up more than it goes down)
-      out[o + 3] = Math.max(-0.5, Math.min(1, 0.3 + 1.3 * wave(x, y, 13, 31) + 0.5 * wave(x, y, 5.5, 32)));
+      out[o + 3] = Math.max(-0.5, Math.min(1, 0.3 + 1.3 * H[i] + 0.5 * I[i]));
     }
   }
   return (tile = out);

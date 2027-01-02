@@ -11,12 +11,24 @@ const mark = (o: Partial<PeelMark> = {}): PeelMark => ({
   x: W * rnd(), y: H * rnd(), rotation: 6 * rnd(), w: 6 + 20 * rnd(), h: 5 + 15 * rnd(), kind: KINDS[Math.floor(3 * rnd())], strength: rnd() < 0.1 ? 0 : 0.2 + 0.8 * rnd(),
   seed: Math.floor(1e6 * rnd()), glue: GLUES[Math.floor(4 * rnd())], layerId: `L${Math.floor(3 * rnd())}`, skill: rnd(), ...o,
 });
-const unlike = (a: Uint8Array, b: Uint8Array): number => (a.length === b.length ? a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0) : -1);
+function unlike(a: Uint8Array, b: Uint8Array): number {
+  if (a.length !== b.length) return -1;
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+  return n;
+}
 const NEUTRAL = [0, 0, 128, 0];
+
+/** The map of these marks made from nothing: once for each list of them, however often undo and redo come back to it. */
+const known = new WeakMap<readonly PeelMark[], ReturnType<typeof bakePeelMarks>>();
+function fromNothing(marks: readonly PeelMark[]): ReturnType<typeof bakePeelMarks> {
+  if (!known.has(marks)) known.set(marks, bakePeelMarks(marks, W, H));
+  return known.get(marks)!;
+}
 
 /** The kept map after one more step is the one made from nothing, and what changed lies inside the box it names. */
 function step(book: PeelBook, shown: { data: Uint8Array | null }, marks: readonly PeelMark[]): 'all' | 'part' | 'same' {
-  const { bake, changed } = book.to(marks, W, H), fresh = bakePeelMarks(marks, W, H);
+  const { bake, changed } = book.to(marks, W, H), fresh = fromNothing(marks);
   expect(bake === null).toBe(fresh === null);
   if (!bake || !fresh) return (shown.data = null), 'same';
   expect(unlike(bake.data, fresh.data)).toBe(0);

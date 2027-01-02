@@ -61,8 +61,8 @@ const nearTo = (at: Rgb, colour: Rgb): number => 1 / (at.reduce((n, v, i) => n +
 /** The same by hue first and only then by how light it is: a dark green sheet is uneven as green ones are, not as black ones. */
 const hued = (c: Rgb): Rgb => { const top = Math.max(1e-4, ...c), grey = Math.min(1, Math.max(0, (top - Math.min(...c)) / top) * 2); return c.map((v) => grey * (v / top) * 0.6 + (1 - grey) * v) as unknown as Rgb; };
 const weights = (colour: Rgb): number[] => { const w = SHEETS.map((s) => nearTo(hued(s.at), hued(colour))), sum = w.reduce((a, b) => a + b, 0); return w.map((v) => v / sum); };
-/** The flecks of a sheet of this colour: the measured sheets, each by how near its colour is (nearest counts by far the most). */
-export function flecksOf(colour: Rgb): Flecks {
+/** The flecks of a sheet of this colour: the measured sheets, each by how near its colour is (nearest counts by far the most). `strays`: the orange fibres as cards with measuredAs 1 have them. */
+export function flecksOf(colour: Rgb, strays = false): Flecks {
   const out: Flecks = { perCm2: 0, paler: 0, darker: 0, share: 0, orange: 0, rough: 0 };
   let sum = 0, other = 0;
   for (const s of SHEETS) {
@@ -72,6 +72,7 @@ export function flecksOf(colour: Rgb): Flecks {
     for (const k of NUMBERS) out[k] += w * s.f[k];
   }
   for (const k of NUMBERS) out[k] /= sum;
+  if (strays) return out;
   const t = Math.min(1, Math.max(0, (other / sum - OTHER_FIBRE[0]) / (OTHER_FIBRE[1] - OTHER_FIBRE[0])));
   out.orange *= t * t * (3 - 2 * t);
   return out;

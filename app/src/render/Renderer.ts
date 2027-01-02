@@ -1699,6 +1699,13 @@ export class Renderer {
   /** Such a picture is being drawn: on the sheet that is on screen, which is there (sheetOf), not worked out again. */
   private heldDrawn = false;
   private heldInput: RenderInput | null = null;
+  /** (3D paper from the side) The straight pictures show an earlier card than this one: what they were made of is let go, and they are drawn anew on the way back. */
+  protected dropEarlier({ layers }: RenderInput): void {
+    const had = this.heldInput?.layers;
+    if (!had || (had.length === layers.length && had.every((rl, i) => rl.built === layers[i].built))) return;
+    this.heldInput = null;
+    for (const f of [...this.frames, ...(this.viewFrame ? [this.viewFrame] : [])]) f.sceneKey = f.held = null;
+  }
   private heldTimer: { stop(): void } | null = null;
   /** Tried once in this press (heldSoon). */
   private heldTried = false;
@@ -2160,7 +2167,7 @@ export class Renderer {
         if (raster) this.settlePending = true;
         else this.freeNative();
         // [A3] [RV5] the scene is re-rendered only when its key changes; a capture-only edit re-runs the capture passes
-        const sk = [...this.sceneKey(input, sq), tileX, tileY, padW, padH];
+        const sk = named([...this.sceneKey(input, sq), tileX, tileY, padW, padH]);
         let sceneRan = false;
         if (!f.info || !f.sceneKey || !sameKey(sk, f.sceneKey)) {
           this.standInDrawn = false;
@@ -2582,7 +2589,7 @@ export class Renderer {
 
   /** [W2] Scene key of a view region: the scene at the region's scale plus where the region lies (design 3.2). */
   protected viewSceneKey(input: RenderInput, r: ViewRegion): unknown[] {
-    return [...this.sceneKey(input, r.scale), r.tileX, r.tileY, r.w, r.h, r.scale.toFixed(6)];
+    return named([...this.sceneKey(input, r.scale), r.tileX, r.tileY, r.w, r.h, r.scale.toFixed(6)]);
   }
 
   /**
@@ -2627,7 +2634,7 @@ export class Renderer {
     if (!plan.globalGlow) return null;
     const gScale = plan.globalGlow.scale;
     const d = glowPrepassDims(fr, gScale);
-    return { gScale, d, key: [...this.sceneKey(input, -gScale), captureUniformsKey(this.uniformsFor(input, glowRegion(fr, d), info)), captureSeed(project, renderedCapture(project))] };
+    return { gScale, d, key: named([...this.sceneKey(input, -gScale), captureUniformsKey(this.uniformsFor(input, glowRegion(fr, d), info)), captureSeed(project, renderedCapture(project))]) };
   }
 
   /**
@@ -3518,7 +3525,8 @@ export class Renderer {
       .f('u_regScale', printRegistrationScale(regLadder)) // plate misregistration by skill (full piece program only; the lean one has no such uniform)
       .f('u_wrinkle', setFolds(p, this.kit, paper.id, pp))
       .f('u_aging', clamp(pp.aging, 0, 1))
-      .i('u_tool', TOOL_ID[cut.tool] ?? 0)
+      // (the cut of felt leaves no squeezed lip: it springs back soft, drawn as what a machine cut)
+      .i('u_tool', paper.id === 'felt' && [0, 1, 5].includes(TOOL_ID[cut.tool] ?? 0) ? 8 : TOOL_ID[cut.tool] ?? 0)
       .f('u_lip', cut.lip ?? 0)
       .f('u_rimWander', rimWander(cut))
       // cut.skill is a LADDER value (model/skill.ts); the edge shader is calibrated on the research index
@@ -4206,7 +4214,7 @@ export class Renderer {
     const ns = this.native();
     const project = input.project;
     const rc = renderedCapture(project);
-    const nk = [...this.sceneKey(input, 0), raster.nativeW, raster.nativeH, raster.rect.join(',')];
+    const nk = named([...this.sceneKey(input, 0), raster.nativeW, raster.nativeH, raster.rect.join(',')]);
     const sceneChanged = !this.nativeInfo || !ns.sceneKey || !sameKey(nk, ns.sceneKey);
     if (sceneChanged && !exporting) this.nativeWantFull = false;
     const keepFull = !sceneChanged && ns.sceneSs === raster.supersample;
@@ -4871,6 +4879,21 @@ function marksMap(reg: Region): [number, number, number, number] {
   const sy = reg.h / (reg.cy1 - reg.cy0);
   return [sx, sy, -reg.cx0 * sx, -reg.cy0 * sy];
 }
+
+/**
+ * A key that is kept, with a name for each object in it: two are the same where the objects are. (Kept with the objects themselves, the key of a glare
+ * that is not wanted just now held all the pieces of an earlier card, up to a gigabyte on a full one.)
+ */
+export function named(key: unknown[]): unknown[] {
+  return key.map((v) => {
+    if ((typeof v !== 'object' || v === null) && typeof v !== 'function') return v;
+    let n = names.get(v);
+    if (!n) names.set(v, (n = `\u0000${++lastName}`));
+    return n;
+  });
+}
+const names = new WeakMap<object, string>();
+let lastName = 0;
 
 function sameKey(a: unknown[], b: unknown[]): boolean {
   if (a.length !== b.length) return false;

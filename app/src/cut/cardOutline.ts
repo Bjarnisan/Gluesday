@@ -63,6 +63,8 @@ const ownKey = (s: CardShape): string => {
   return `${k}`;
 };
 
+/** Front and back of a card that opens, as it was and as it is now. */
+const KEPT = 4;
 const last: CardOutline[] = [];
 /** The outline of this card (the last few are kept: views that take turns ask for the same). Null = the plain rectangle. */
 export function cardOutline(p: Card): CardOutline | null {
@@ -78,8 +80,17 @@ export function cardOutline(p: Card): CardOutline | null {
     made = { ...t, ...turnedOver(t, turned(p), t.widthPx, t.heightPx), key, shaped: false, torn: true };
   }
   last.unshift(made);
-  last.length = Math.min(last.length, 3);
+  last.length = Math.min(last.length, KEPT);
   return made;
+}
+
+/** The outline of this name, if it is among the last few. */
+export const outlineMade = (key: string): CardOutline | null => last.find((o) => o.key === key) ?? null;
+/** One that was made elsewhere (build/cardEdgeSoon.ts). */
+export function giveOutline(o: CardOutline): void {
+  if (outlineMade(o.key)) return;
+  last.unshift(o);
+  last.length = Math.min(last.length, KEPT);
 }
 
 type Lines = Pick<CardTear, 'rings' | 'front' | 'thin' | 'behind'>;

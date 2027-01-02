@@ -92,6 +92,34 @@ describe('the heavy work of a photo', () => {
     const a = new Float32Array(4), b = new Uint8Array(a.buffer, 4, 4), c = new ArrayBuffer(8);
     expect(memoryOf({ x: a, y: [b, c], n: 3, s: 'text', z: null })).toEqual([a.buffer, c]);
   });
+  it('a pause waits for a frame only when none was drawn for a while', async () => {
+    const g = globalThis as { document?: unknown; requestAnimationFrame?: unknown }, was = { d: g.document, r: g.requestAnimationFrame };
+    const frames: (() => void)[] = [], work = (ms: number): void => { for (const end = performance.now() + ms; performance.now() < end; ); };
+    g.document = { hidden: false };
+    g.requestAnimationFrame = (f: () => void) => frames.push(f);
+    try {
+      const pause = async (): Promise<number> => { const t = performance.now(); await breathe(); return performance.now() - t; };
+      await pause();
+      frames.splice(0).forEach((f) => f());
+      work(17);
+      expect(await pause()).toBeLessThan(15);
+      // (no frame has come since: 50 ms at the most it is waited for)
+      work(35);
+      expect(await pause()).toBeGreaterThan(30);
+      // (one came just now: work goes on)
+      frames.splice(0).forEach((f) => f());
+      work(17);
+      expect(await pause()).toBeLessThan(15);
+      work(40);
+      const t = performance.now(), next = breathe();
+      frames.splice(0).forEach((f) => f());
+      await next;
+      expect(performance.now() - t).toBeLessThan(30);
+    } finally {
+      Object.assign(g, { document: was.d, requestAnimationFrame: was.r });
+      if (was.d === undefined) delete g.document;
+    }
+  });
   it('a pause lets other work through', async () => {
     let other = false;
     setTimeout(() => (other = true), 0);

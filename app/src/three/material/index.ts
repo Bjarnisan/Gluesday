@@ -37,6 +37,19 @@ export function disposePaperTextures(): void {
   disposeTextures();
   disposeBehind();
 }
+let users = 0;
+/**
+ * A renderer that draws paper is there: the shared textures stay until the last of them is gone. (The one that makes the small pictures of the pages comes and
+ * goes, and the card on screen had them made again each time, 1.4 s on the page.) Call what it returns when it goes.
+ */
+export function usePaperTextures(): () => void {
+  let on = true;
+  users++;
+  return () => {
+    if (on && !--users) disposePaperTextures();
+    on = false;
+  };
+}
 export type { PaperPbr, PaperPrint, PaperSide };
 
 export interface PaperMaterialOptions {
@@ -120,7 +133,8 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   const dyed = pale === undefined ? 0 : 1 - whiteness(pale);
   const t = paperTextures();
   // washi, crepe and recycled paper: their own strands, ridges and flecks
-  const ownTex = side === 'wall' ? null : ownTextures(o.paper.id, p.formMm);
+  // (the cut side of felt is the same mat as its face)
+  const mat = o.paper.id === 'felt', ownTex = side === 'wall' && !mat ? null : ownTextures(o.paper.id, p.formMm);
   const color = (side === 'front' ? o.sheetColor : side === 'back' ? o.backColor : o.coreColor) ?? p.colorHex;
   const albedo = side === 'front' && o.print !== 'silhouette' ? o.albedo : side === 'back' ? o.backAlbedo : null;
   const other = side === 'front' ? o.backAlbedo : side === 'back' ? o.albedo : null;
@@ -149,6 +163,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   };
   if (ownTex) {
     defines.P_OWN = (STRAND_BLOCKS[o.paper.id] ?? 0).toFixed(2);
+    if (mat) defines.P_MAT = (1.4 * felt).toFixed(3);
     if (warmSpecks(o.paper.id)) defines.P_WARM = '';
     if (drawnOnce(o.paper.id)) defines.P_ONCE = '';
     const c = new Color(color);

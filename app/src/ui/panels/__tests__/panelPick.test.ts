@@ -1,6 +1,8 @@
 /** The properties follow a pick one frame behind the outline, and never keep anybody from the piece that is picked now. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// (a clock that goes on only when the test says so: on a busy computer a hand that moved rested as well)
+vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
 const frames: (() => void)[] = [];
 const win = new EventTarget();
 vi.stubGlobal('window', win);
@@ -20,11 +22,15 @@ const { useStore } = await import('../../../state/store');
 const { mk } = await import('../../../model/__tests__/groupsKit');
 const { handOnCard, listPick, onPanelView, panelView, warmPanel } = await import('../panelPick');
 const { requestTextFocus } = await import('../toolPrefs');
+const { asTold } = await import('../../kit/ownValue');
 
 const st = () => useStore.getState();
+/** Every message that is on its way has come: they are told in order, so one sent now comes last. */
+const said = (): Promise<void> => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 const painted = async (): Promise<void> => {
   for (const f of frames.splice(0)) f();
-  await new Promise((r) => setTimeout(r, 20)); // (the message after the frame)
+  await vi.advanceTimersByTimeAsync(20); // (the message after the frame)
+  await said();
 };
 /** An event at something in the panel (`there`: it is still there once the panel has followed). */
 const at = (type: string, there: boolean, inPanel = true, key?: string): Event => {
@@ -153,7 +159,7 @@ describe('the properties after a pick', () => {
   describe('under a hand that holds something on the card', () => {
     const move = (x: number) => st().updateLayer('b', (l) => void (l.transform.x = x));
     const x = () => panelView().project.layers.find((l) => l.id === 'b')?.transform.x;
-    const rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const rest = async (ms: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
     afterEach(() => void win.dispatchEvent(new Event('pointerup')));
 
     it('wait for the whole drag, and are right soon after it', async () => {
@@ -224,5 +230,73 @@ describe('the properties after a pick', () => {
     off();
     st().select(['b']);
     expect(panelView().selection).toEqual(['b']);
+  });
+});
+
+describe('the properties under a hand of their own', () => {
+  /** A field or a knob in the panel (or elsewhere), and one change of it. */
+  const control = (inPanel = true) => ({ closest: (sel: string) => (inPanel && sel === '.rp-props' ? {} : null), isConnected: true }) as unknown as Element;
+  const change = (el: Element | null, name: string): void => asTold(el, () => st().updateLayer('a', (l) => void (l.name = name)));
+  const event = (type: string, target: Element): void => {
+    const e = new Event(type, { cancelable: true });
+    Object.defineProperty(e, 'target', { value: target });
+    win.dispatchEvent(e);
+  };
+  const name = (): string => panelView().project.layers.find((l) => l.id === 'a')!.name;
+  const clock = (ms: number) => vi.spyOn(performance, 'now').mockReturnValue(ms);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('come after the picture of a key, once for all that was typed by then; the card has it at once', async () => {
+    const field = control();
+    change(field, 'H');
+    change(field, 'Ho');
+    expect(st().project.layers.find((l) => l.id === 'a')!.name).toBe('Ho');
+    expect(told).toBe(0);
+    await painted();
+    expect([told, name()]).toEqual([1, 'Ho']);
+    await painted();
+  });
+
+  it('the field itself goes on meanwhile, every other control brings them up to date first', () => {
+    const field = control();
+    change(field, 'H');
+    for (const type of ['keydown', 'pointermove', 'wheel']) event(type, field);
+    expect(told).toBe(0);
+    event('pointerdown', control());
+    expect([told, name()]).toEqual([1, 'H']);
+  });
+
+  it('a change from anywhere else is there at once, as ever', () => {
+    change(control(false), 'x');
+    expect(told).toBe(1);
+    st().updateLayer('a', (l) => void (l.name = 'y'));
+    expect([told, name()]).toEqual([2, 'y']);
+  });
+
+  it('where they take long they wait until the hand rests, or for a good while; then they have all of it', async () => {
+    const field = control(), now = clock(1000);
+    change(field, '1');
+    // (this time it takes 90 ms with its picture)
+    now.mockReturnValue(1000);
+    frames.splice(0).forEach((f) => f());
+    await vi.advanceTimersByTimeAsync(20);
+    await said();
+    expect(told).toBe(1);
+    now.mockReturnValue(1090);
+    await painted();
+    for (let i = 2; i < 8; i++) {
+      now.mockReturnValue(1000 + 100 * i);
+      change(field, `${i}`);
+      await vi.advanceTimersByTimeAsync(60); // (the next key before the hand has rested)
+    }
+    expect(told).toBe(1);
+    await vi.advanceTimersByTimeAsync(260);
+    expect([told, name()]).toEqual([2, '7']);
+    // (quick again: picture by picture)
+    now.mockReturnValue(5000);
+    await painted();
+    change(field, '8');
+    expect(told).toBe(2);
+    await painted();
   });
 });

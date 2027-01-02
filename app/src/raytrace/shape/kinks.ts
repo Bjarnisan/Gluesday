@@ -7,6 +7,7 @@
  * shorter than 2.5 mm, a tenth longer than 7.8, the longest 61; more than half of all squares of 10 mm have none. HOW MANY a card made with care
  * has is an ESTIMATE: far fewer (there 62 to 100 cm2), and the smallest left out: those were pieces of longer lines.
  */
+import { finish } from '../../util/steps';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { YIELD } from './yields';
 
@@ -133,15 +134,29 @@ export function cutKinks(seed: number, folds: readonly CutFold[], o: Omit<Handle
   return out;
 }
 
-/** Nearest place on a line: how far off (+ to its left) and how far along, mm. */
-function near(k: Kink, x: number, y: number): [number, number] {
-  let best = 1e9, d = 0, along = 0, run = 0;
-  for (let i = 1; i < k.at.length; i++) {
-    const [ax, ay] = k.at[i - 1], dx = k.at[i][0] - ax, dy = k.at[i][1] - ay, l = Math.hypot(dx, dy) || 1e-6, t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (l * l))), px = x - ax - t * dx, py = y - ay - t * dy, m = px * px + py * py;
+/** The line of a kink as plain numbers: of each part where it begins, which way it goes and how long it is. */
+const lines = new WeakMap<Kink, Float64Array>();
+function lineOf(k: Kink): Float64Array {
+  let L = lines.get(k);
+  if (!L) {
+    L = new Float64Array(5 * (k.at.length - 1));
+    for (let i = 1, o = 0; i < k.at.length; i++, o += 5) { const [ax, ay] = k.at[i - 1], dx = k.at[i][0] - ax, dy = k.at[i][1] - ay; L[o] = ax; L[o + 1] = ay; L[o + 2] = dx; L[o + 3] = dy; L[o + 4] = Math.hypot(dx, dy) || 1e-6; }
+    lines.set(k, L);
+  }
+  return L;
+}
+/** Nearest place on a line: how far off (+ to its left), and in `along` how far along, mm. (Asked some millions of times for a card: no pair is made for it.) */
+let along = 0;
+function near(k: Kink, x: number, y: number): number {
+  const L = lineOf(k);
+  let best = 1e9, d = 0, run = 0;
+  along = 0;
+  for (let o = 0; o < L.length; o += 5) {
+    const ax = L[o], ay = L[o + 1], dx = L[o + 2], dy = L[o + 3], l = L[o + 4], t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (l * l))), px = x - ax - t * dx, py = y - ay - t * dy, m = px * px + py * py;
     if (m < best) { best = m; d = Math.sqrt(m) * (dx * py - dy * px >= 0 ? 1 : -1); along = run + t * l; }
     run += l;
   }
-  return [d, along];
+  return d;
 }
 const inBox = (k: Kink, x: number, y: number): boolean => x > k.box[0] && x < k.box[2] && y > k.box[1] && y < k.box[3];
 /** How much of its height it has here: from nothing at its ends straight up to its peak, and level there for a while, so that the faces beside it are flat. */
@@ -153,7 +168,7 @@ export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => nu
     let z = 0;
     for (const k of kinks) {
       if (!inBox(k, u, v)) continue;
-      const [d, s] = near(k, u, v), e = k.rest ? 0.6 + 0.4 * share(k, s) : share(k, s), run = (d > 0 ? k.left : k.right) * (0.25 + 0.75 * e), a = Math.sqrt(d * d + 0.25 * k.wide * k.wide) - 0.5 * k.wide;
+      const d = near(k, u, v), s = along, e = k.rest ? 0.6 + 0.4 * share(k, s) : share(k, s), run = (d > 0 ? k.left : k.right) * (0.25 + 0.75 * e), a = Math.sqrt(d * d + 0.25 * k.wide * k.wide) - 0.5 * k.wide;
       if (a < run) { const f = 1 - a / run; z += k.high * e * f * (d > 0 === k.left < k.right ? Math.sqrt(f) : f); }
       if (k.rest && d > 0) z += k.rest * (d - 0.5 * k.wide * (1 - Math.exp(-d / (0.5 * k.wide))));
     }
@@ -162,7 +177,7 @@ export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => nu
 }
 /** Where a mesh has to be fine to show them. */
 export function kinkNear(kinks: readonly Kink[], mm: number): (u: number, v: number) => boolean {
-  return (u, v) => kinks.some((k) => inBox(k, u, v) && Math.abs(near(k, u, v)[0]) < mm);
+  return (u, v) => kinks.some((k) => inBox(k, u, v) && Math.abs(near(k, u, v)) < mm);
 }
 
 export interface Creases { width: number; height: number; data: Uint8Array }
@@ -172,13 +187,16 @@ export const TEXEL_MM = 0.4, FAR_MM = 2, RED_MM = [0.7, 1.1] as const;
  * Where the fibres broke, over a sheet W x H mm that lies flat with its top left corner at 0, 0 (v up): red how broken, green 1 where the front is
  * the outside of the bend, alpha the distance to the line, -2..2 mm as 0..255, + on the steep side. Plain numbers, no colours. Null: no crease.
  */
-export function creasesOf(kinks: readonly Kink[], W: number, H: number): Creases | null {
+export const creasesOf = (...a: Parameters<typeof creasesOfSteps>): Creases | null => finish(creasesOfSteps(...a));
+/** creasesOf() in small parts. */
+export function* creasesOfSteps(kinks: readonly Kink[], W: number, H: number): Generator<void, Creases | null> {
   if (!kinks.length) return null;
   const width = Math.max(2, Math.ceil(W / TEXEL_MM)), height = Math.max(2, Math.ceil(H / TEXEL_MM)), data = new Uint8Array(4 * width * height), best = new Float32Array(width * height).fill(FAR_MM);
   for (const k of kinks) {
+    yield;
     const [x0, y0, x1, y1] = k.box, steep = k.left <= k.right ? 1 : -1;
     for (let j = Math.max(0, Math.floor((-y1 / H) * height)); j < Math.min(height, Math.ceil((-y0 / H) * height)); j++) for (let i = Math.max(0, Math.floor((x0 / W) * width)); i < Math.min(width, Math.ceil((x1 / W) * width)); i++) {
-      const [d, s] = near(k, ((i + 0.5) * W) / width, (-(j + 0.5) * H) / height), o = j * width + i;
+      const d = near(k, ((i + 0.5) * W) / width, (-(j + 0.5) * H) / height), s = along, o = j * width + i;
       if (Math.abs(d) >= best[o]) continue;
       best[o] = Math.abs(d);
       data.set([Math.round(255 * k.broken * (k.rest ? 1 : Math.sqrt(share(k, s))) * Math.min(1, Math.max(0, (RED_MM[1] - Math.abs(d)) / (RED_MM[1] - RED_MM[0])))), k.high >= 0 ? 255 : 0, 0, Math.min(255, Math.max(0, Math.round(127.5 + (127.5 * d * steep) / FAR_MM)))], 4 * o);
