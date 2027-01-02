@@ -293,7 +293,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (hot glue: clear where it runs out thin, milky and a little yellow where it is thick. Its milk is lit from all sides, also from the paper below)
     if (!gel && M.wall > 0.0) { milk = 1.0 - exp(-M.free * max(0.0, deep - select(HOT_CLEAR, HOT_SET_CLEAR, M.sd > 0.5))); own = mix(own, select(vec3f(0.97, 0.95, 0.88), vec3f(0.98, 0.94, 0.82), M.sd > 0.5), 0.85); if (uv.y > 50.0) {
       // (a light line along the side of the lamp, wide enough to be seen of a thread as thin as a hair: the lamp in a polished rod is far narrower)
-      let p = *o + *d * h.t; var l = vec3f(-0.4, -0.4, 0.8); if (P.lightCount > 0u && scn.lights[0].kind < 0.5) { l = normalize(scn.lights[0].center - p); }
+      let p = *o + *d * h.t; var l = vec3f(-0.4, -0.4, 0.8); if (P.lightCount > 0u && lead().kind < 0.5) { l = normalize(lead().center - p); }
       milk = (THREAD_MILK + max(0.0, uv.y - 99.0) * 0.01 + THREAD_LINE * smoothstep(0.8, 0.97, dot(nOut, normalize(l - *d)))) * mix(0.6, 1.3, ramp(0.25, 0.75, vnoise(p.xy * 0.22 + 31.0))); own = vec3f(0.95, 0.95, 0.93); touch_ = 0.0; } }
     cockled = 0.0; let at = (*o + *d * h.t).xy;
     if (!gel && M.seed > 0.0) {
@@ -408,7 +408,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       }
       // where none is in the way, the light comes down to the paper: what the top flakes keep off it is their faint shadow
       if (!k.on) {
-        var lamp = vec3f(-0.4, -0.4, 0.8); if (P.lightCount > 0u && scn.lights[0].kind < 0.5) { lamp = normalize(scn.lights[0].center - p); }
+        var lamp = vec3f(-0.4, -0.4, 0.8); if (P.lightCount > 0u && lead().kind < 0.5) { lamp = normalize(lead().center - p); }
         let found = strewFlake((p.xy - (*m).fibre.xy + along * thick + lamp.xy / max(lamp.z, 0.45) * thick * 0.7) / cell + 2048.0 + (*m).fibre.z, 0, ${GG.few}, 0.6);
         *thr *= 1.0 - 0.25 * found.w * strewThere(1, thick);
       }

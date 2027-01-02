@@ -44,6 +44,8 @@ export interface ShotSize {
   shadow?: number;
   softness?: number;
   strength?: number;
+  /** With the flash of the phone (flash.ts). Not said: as the camera look of the card has it. */
+  flash?: boolean;
 }
 
 export interface PhotoStudio {

@@ -329,7 +329,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
     col = withStrands(m, weaveOf(m), col, q.light, q.dark, q.h.y, bigBitsAt(m, weaveOf(m), p.xy + fract(m.fleck.w * vec2f(7.13, 13.7)) * 97.0));
     ns = normalize(nOut - vec3f(q.slope.xy, 0.0)); nd = normalize(nOut - vec3f(q.slope.zw, 0.0));
     if (m.old.z > 0.0 && m.bent.z >= 24.0 && P.lightCount > 0u) {
-      let lamp = /*?leaf*/lampIn(/*!*/scn.lights[0]/*?leaf*/)/*!*/;
+      let lamp = /*?leaf*/lampIn(/*!*/lead()/*?leaf*/)/*!*/;
       col = foldMarked(col, m, p.xy, px, select(lamp.dir, normalize(lamp.center - p), lamp.kind < 1.5));
     }
     alpha = min(1.0, sqrt(alpha * alpha * q.gloss * q.gloss + q.rest));
@@ -353,7 +353,7 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
       // (no greying: in a bright window a greyed red chip mirrors pink)
       col = min(col * (0.75 + 0.5 * f.bright) * (1.0 - 0.55 * f.dark), vec3f(0.97));
       if (f.glint > 0.0 && P.lightCount > 0u) {
-        let lamp = /*?leaf*/lampIn(/*!*/scn.lights[0]/*?leaf*/)/*!*/;
+        let lamp = /*?leaf*/lampIn(/*!*/lead()/*?leaf*/)/*!*/;
         let to = select(lamp.dir, normalize(lamp.center - p), lamp.kind < 1.5);
         ns = normalize(mix(ns, normalize(to + wo + vec3f(0.15 * f.tilt, 0.0)), f.glint));
         nd = normalize(mix(nd, nOut, f.glint));

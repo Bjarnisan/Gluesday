@@ -14,7 +14,7 @@ import { Setting } from '../../../ui/level/Setting';
 import type { CardPose } from '../../../ui/pages/card3d/cardView';
 import { anglesOf } from '../camera';
 import { deviceOf } from '../device';
-import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseSoftness, chooseStrength, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
+import { aboutTime, another, anotherShot, chooseAngle, chooseCalendar, chooseFlash, chooseFraming, choosePerson, choosePose, chooseQuality, chooseShadow, chooseShape, chooseSoftness, chooseStrength, chooseThings, chooseWall, giveUp, guessMs, leavePhoto, openPhoto, putAway, QUALITIES, stopAndKeep, takePhoto, tryAgain, unframe, usePhoto, type QualityId, type Shape } from '../job';
 import { CloseLook } from './CloseLook';
 import { Frame, Picture } from './Frame';
 import { RealPanel } from '../redraw/RealPanel';
@@ -265,10 +265,14 @@ export default function PhotoDialog() {
                     </div>
                   )}
                 </Setting>
+                <Setting level="simple">
+                  <Toggle label="Flash" checked={job.flash} onChange={chooseFlash} />
+                  {job.flash && <p className="pk-dlg-hint">The small light beside the lens of a phone: bright near you and darker further off, with narrow, sharp shadows and a glint on all that shines. {angle.clean ? '' : 'The hand that holds the phone leaves no shadow then. '}It works with every camera you choose for the look.</p>}
+                </Setting>
                 {!angle.clean && (
                   <Setting level="simple">
-                    <Toggle label="Shadow of a hand with a phone" checked={job.person !== 'none'} onChange={(on) => choosePerson(on ? 'phone' : 'none')} />
-                    {job.person !== 'none' && (
+                    <Toggle label="Shadow of a hand with a phone" checked={job.person !== 'none'} disabled={job.flash} hint={job.flash ? 'Not with the flash: it shines from beside the lens, so the hand shades nothing' : undefined} onChange={(on) => choosePerson(on ? 'phone' : 'none')} />
+                    {job.person !== 'none' && !job.flash && (
                       <>
                         <p className="pk-dlg-hint">As if somebody took it with a phone in one hand. It works with every camera you choose for the look.</p>
                         <details className="photo-fine">

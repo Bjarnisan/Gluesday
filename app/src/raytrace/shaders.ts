@@ -139,7 +139,7 @@ struct Mat { color: vec3f, transmit: f32, uv: vec4f, layer: i32, thickness: f32,
  * from the card centre, u = (radius, D^2 + a^2, a^2), v = (tau, dir.z, 0), rad = what a white flat sheet at the card centre
  * shows (render/light.ts falloff, tempered by tau). kind 2: the same at infinity, u.x = sine of its half-angle.
  */
-struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };   // (p1: shape of a lamp of a photo)
+struct Light { center: vec3f, power: f32, u: vec3f, area: f32, v: vec3f, kind: f32, dir: vec3f, p1: f32, rad: vec3f, p2: f32 };   // (p1: shape of a lamp of a photo; p2: beam of a flash, or in the first lamp which one that is: lead)
 struct Scene { lights: array<Light, ${MAX_LIGHTS}>, sh: array<vec4f, 9>, hand: array<vec4f, ${HAND_VEC4S}>, mats: array<Mat> };
 
 @group(0) @binding(1) var<storage, read> nodes: array<vec4u>;   // 4 a node, wide.ts (the old way: bvh.ts)
@@ -231,6 +231,10 @@ fn pickLight(r: f32) -> vec2f { // index, probability
   for (var i = 0u; i < P.lightCount; i++) { let p = scn.lights[i].power; if (x < p || i + 1u == P.lightCount) { return vec2f(f32(i), p / P.lightPowerSum); } x -= p; }
   return vec2f(0.0, 0.0);
 }
+/** The lamp that gives most of the light: the first one, or the flash of the camera (photo/flash.ts). What a light shows on the side it comes from goes by this. */
+fn lead() -> Light { return scn.lights[u32(max(0.0, -scn.lights[0].p2))]; }
+/** What is more or less of a lamp's light so far off its axis (c: the cosine), against a flat matt one: a flash has a beam (scene.ts RtLight). */
+fn beamed(beam: f32, c: f32) -> f32 { return select(1.0, pow(max(c, 1e-3), beam - 1.0), beam > 0.0); }
 /** Lamp a ray meets before tmax: radiance, and the density with which lamp sampling would have picked it. */
 fn lampHit(o: vec3f, d: vec3f, tmax: f32${photo(', much: f32')}) -> vec4f {
   var best = tmax; var r = vec4f(0.0);
@@ -242,7 +246,7 @@ fn lampHit(o: vec3f, d: vec3f, tmax: f32${photo(', much: f32')}) -> vec4f {
     if (t <= 0.0 || t >= best) { continue; }
     let q = o + d * t - L.center;
     if (abs(dot(q, L.u)) > dot(L.u, L.u) || abs(dot(q, L.v)) > dot(L.v, L.v)) { continue; }
-    var rad = L.rad;${photo(` let g = glowSeen(L.p1, dot(q, L.u) / dot(L.u, L.u), dot(q, L.v) / dot(L.v, L.v), much); if (g.x < 0.0) { continue; } rad *= g;`)}
+    var rad = L.rad;${photo(` let g = glowSeen(L.p1, dot(q, L.u) / dot(L.u, L.u), dot(q, L.v) / dot(L.v, L.v), much); if (g.x < 0.0) { continue; } rad *= g * beamed(L.p2, -c);`)}
     best = t; r = vec4f(rad, (L.power / P.lightPowerSum) * t * t / (L.area * -c));
   }
   return r;
@@ -374,10 +378,10 @@ ${photo(PHOTO_SHADES)}      if (P.lightCount > 0u) {
         var f = evalSurf(s, wo, wi, &pb);
         // (the room picture has the lamps in it: a sharp reflection finds them by itself. A glossy print in a photo, told by its all-coat mirror,
         // shows only the one soft shape drawn for it in matter/: the lamp itself in it, hundreds of times as bright as the card, was a hard patch)
-        if (((P.flags & F_ROOM) != 0u && !area) || (m.extra.w > 0.0 && m.coat.x < 0.01)) { f = max(vec3f(0.0), f - gMirror); }
+        if (((P.flags & F_ROOM) != 0u && !area) || (m.extra.w > 0.0 && m.coat.x < 0.01${photo(' && Lt.p1 >= 0.0')})) { f = max(vec3f(0.0), f - gMirror); }
         if (area) {
           let cl = -dot(wi, Lt.dir);
-          if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb))${photo(' * max(vec3f(0.0), glow(Lt.p1, 2.0 * u.x - 1.0, 2.0 * u.y - 1.0))')}; }
+          if (cl > 0.0) { let pl = pick.y * r2 / (Lt.area * cl); gain = Lt.rad * (pl / (pl * pl + pb * pb))${photo(' * max(vec3f(0.0), glow(Lt.p1, 2.0 * u.x - 1.0, 2.0 * u.y - 1.0)) * beamed(Lt.p2, cl)')}; }
         }
         if (max(f.x, max(f.y, f.z)) > 0.0 && gain.x + gain.y + gain.z > 0.0) {
           ${quality === 'photo' ? PHOTO_LAMP : 'if (traceRay(org, wi, 0.0, r * 0.99999, true, NONE).tri == NONE) { L += min(thr * f * gain * open, vec3f(P.clampL)); }'}

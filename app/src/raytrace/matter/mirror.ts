@@ -15,6 +15,7 @@ export const MIRROR_WGSL = /* wgsl */ `/*?mirror*/
 var<private> gleamFoil: bool;
 const MIRROR_ROUGH = 0.07;   // GGX alpha of metallised paper: the edges of what it mirrors are soft, but they are there
 const MIRROR_GLINT = 0.11;   // the same by lamp, and of coloured foil, whose dye is not quite level: the few glints of a dark sheet are drawn a little larger
+const MIRROR_FLASH = 0.025;  // and by the flash of a phone: a light so small and strong shows how sharp the metal is. (With 0.07 every facet within 10 degrees of it was burnt out: half of a sheet.) By eye
 const MIRROR_DYE = 0.25;     // coloured foil is bright metal under a clear dye. Its colour is saved as the sheet looks on the whole, dark folds and all; the metal
                              // itself mirrors more, in the same hue: its strongest colour to this power. Silver stays as it is
 const MIRROR_CALM = 0.35;    // how much of the small unrest between the creases is left: a sheet mirrors one thing over some mm, then the next
@@ -35,6 +36,7 @@ fn litAt(q: vec3f, n: vec3f) -> vec3f {
   var e = vec3f(0.0);
   for (var i = 0u; i < P.lightCount; i++) {
     let Q = scn.lights[i];
+    if (Q.p1 < 0.0) { continue; }   // (the flash of a phone shines on the card, not on the room: that stays as dark as it is, and so does whoever holds it)
     if (Q.kind > 0.5) { e += 0.3 * Q.rad; continue; }   // (the sun lights no walls, but what it leaves on the floor does)
     let w = Q.center - q; let r2 = dot(w, w); let t = w / sqrt(max(r2, 1.0));
     // (a window shines only into the room; a lamp to all sides, though its shade keeps most of that back)

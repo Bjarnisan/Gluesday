@@ -29,7 +29,7 @@ export const WINDOW_TINT = windowTint(1), ROOM_TINT = roomTint(1);
 export const WALLS: V3 = [1.12, 1, 0.74];
 const BY_LAMP: readonly string[] = ['lamp', 'candle', 'fire', 'fairy'];
 /** How a lamp's rectangle glows (RtLight.shape, glow()). */
-export const SHAPE = { plain: 0, window: 1, round: 2, tree: 3 } as const;
+export const SHAPE = { plain: 0, window: 1, round: 2, tree: 3, /** (flash.ts) */ flash: -1 } as const;
 
 /**
  * The most light that may be lost over 150 mm of table, going away from the window (0.4 = the far side gets 40 % less). The one number
@@ -254,6 +254,10 @@ export function placeLamps(rig: RigGpu, mid: V3, asked: ShotLight = { high: 1, l
   // they lose: the sheet stays as light as it was. (Three soft lamps overhead shine under every piece: of the edges on a real card 40 % are darker than half,
   // with them 6 %, without 27 %)
   const flats = seen.map((l, i) => { const k = i > 0 && l.kind === 'window' ? 0.35 : 1; return [0, 1, 2].map((c) => rig.col[4 * i + c] * k) as V3; });
+  // the flash of a camera look is for the other views: a photo has its own (flash.ts). The others give what it gave
+  const own = flats.reduce((a, f, i) => a + (seen[i].kind === 'flash' ? luminance(f) : 0), 0), others = flats.reduce((a, f) => a + luminance(f), 0) - own;
+  if (own) flats.forEach((f, i) => (flats[i] = f.map((x) => (seen[i].kind === 'flash' ? 0 : others > 1e-4 ? (x * (own + others)) / others : x)) as V3));
+  if (own && others <= 1e-4) white = own; // (the only light: the room stays as light as it was with it)
   let lost = 0;
   if (shot.hard !== undefined && seen[0]?.kind !== 'flash') seen.forEach((l, i) => {
     // (a lamp that is on by day is weak beside the sky: by snow light an orange one gave a fifth of all light, and the table was brown)
@@ -308,13 +312,13 @@ export function placeLamps(rig: RigGpu, mid: V3, asked: ShotLight = { high: 1, l
 /** How much of a lamp's own colour a camera leaves in the picture when it balances the white by itself: candlelight stays warm. */
 const KEPT = 0.3;
 
-/** rgb to multiply the picture with (its brightness stays): 1, 1, 1 when the camera took no colour away. */
-export function keptWarmth(rig: Pick<RigGpu, 'col' | 'emit' | 'classic'>): V3 {
+/** rgb to multiply the picture with (its brightness stays): 1, 1, 1 when the camera took no colour away. `kept`: more of it beside a flash, for the camera goes by that. */
+export function keptWarmth(rig: Pick<RigGpu, 'col' | 'emit' | 'classic'>, kept = KEPT): V3 {
   if (rig.classic) return [1, 1, 1];
   const own = [rig.emit[0], rig.emit[1], rig.emit[2]] as V3, seen = [rig.col[0], rig.col[1], rig.col[2]] as V3;
   const a = luminance(own), b = luminance(seen);
   if (a < 1e-5 || b < 1e-5) return [1, 1, 1];
-  const t = own.map((x, c) => clamp(((x / a) * b) / Math.max(1e-5, seen[c]), 0.1, 4) ** KEPT) as V3, l = luminance(t);
+  const t = own.map((x, c) => clamp(((x / a) * b) / Math.max(1e-5, seen[c]), 0.1, 4) ** kept) as V3, l = luminance(t);
   return t.map((x) => x / l) as V3;
 }
 

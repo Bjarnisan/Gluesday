@@ -1,7 +1,7 @@
 /** The photo window's work: what is shown is of the card as it stands now, and nothing waits for ever. A studio made of promises stands in for the tracer. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Shot = { angle: string; pose: string | undefined; signal?: AbortSignal; end: (error?: Error) => void };
+type Shot = { angle: string; pose: string | undefined; signal?: AbortSignal; flash?: boolean; end: (error?: Error) => void };
 const h = vi.hoisted(() => ({ shots: [] as unknown[], opened: 0, gone: false }));
 vi.mock('../session', () => ({
   openStudio: async (_p: unknown, _n: unknown, _d: unknown, shot: { pose: string } | null) => {
@@ -10,9 +10,9 @@ vi.mock('../session', () => ({
     h.gone = false;
     return {
       pose: (s: { pose: string }) => void (pose = s.pose), close: () => undefined, lost: () => h.gone,
-      take: (a: { id: string }, size: { width: number; height: number }, on?: { signal?: AbortSignal }) => new Promise((ok, no) => {
+      take: (a: { id: string }, size: { width: number; height: number; flash?: boolean }, on?: { signal?: AbortSignal }) => new Promise((ok, no) => {
         const of = pose;
-        h.shots.push({ angle: a.id, pose: of, signal: on?.signal, end: (e?: Error) => (e ? no(e) : ok({ width: size.width, height: size.height, data: new Uint8Array(4), of })) });
+        h.shots.push({ angle: a.id, pose: of, signal: on?.signal, flash: size.flash, end: (e?: Error) => (e ? no(e) : ok({ width: size.width, height: size.height, data: new Uint8Array(4), of })) });
       }),
     };
   },
@@ -20,11 +20,12 @@ vi.mock('../session', () => ({
 vi.mock('../sketch', () => ({ flatCard: async () => ({ width: 1, height: 1, data: new Uint8Array(4), rect: [0, 0, 1, 1] }), sketch: () => ({ width: 1, height: 1, data: new Uint8Array(4) }), lightFrom: () => [-0.6, -0.4, 0.7] }));
 
 import { LOST_TEXT } from '../../../gpu/loss';
+import { resolveCapture } from '../../../model/capture';
 import { createProject } from '../../../model/factory';
 import type { Project } from '../../../model/types';
 import { anglesOf } from '../camera';
 import { UNFRAMED } from '../framing';
-import { another, chooseFraming, choosePerson, chooseShadow, chooseShape, chooseSoftness, chooseStrength, choosePose, giveUp, leavePhoto, openPhoto, putAway, takePhoto, usePhoto } from '../job';
+import { another, chooseFlash, chooseFraming, choosePerson, chooseQuality, chooseShadow, chooseShape, chooseSoftness, chooseStrength, choosePose, giveUp, leavePhoto, openPhoto, putAway, takePhoto, usePhoto } from '../job';
 import { RESTARTED } from '../take';
 
 const shots = h.shots as Shot[], get = usePhoto.getState, last = (): Shot => shots[shots.length - 1];
@@ -129,6 +130,39 @@ describe('what the photo window remembers', () => {
   it('from before there was framing or anybody to take it: as it was then', async () => {
     await opened(JSON.stringify({ angle: 'above', quality: 'quick', things: true, wall: false }));
     expect(get()).toMatchObject({ angle: 'above', things: true, framing: UNFRAMED, person: 'none', shape: 'auto', shadow: 0.5 });
+  });
+
+  it('the flash, off at first; a card whose camera look has one begins with it on, and what is chosen there is for there', async () => {
+    const look = (on: boolean) => { const p = createProject(); p.finish = { ...p.finish, capture: { ...resolveCapture(p.finish), mode: 'phone', phone: { ...resolveCapture(p.finish).phone, flash: on } } }; return p; };
+    const begin = async (store: string | null, p = createProject()): Promise<() => { flash?: boolean }> => {
+      const kept: Record<string, string> = store ? { 'gluesday:photo': store } : {};
+      vi.stubGlobal('localStorage', { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v), removeItem: () => undefined });
+      usePhoto.setState({ phase: 'closed', person: 'none' });
+      await openPhoto(p);
+      await tick();
+      return () => JSON.parse(kept['gluesday:photo'] ?? '{}') as { flash?: boolean };
+    };
+    await begin(null);
+    expect(get().flash).toBe(false);
+    choosePerson('phone');
+    const now = await begin(null);
+    choosePerson('phone');
+    chooseFlash(true);
+    // (the hand stays chosen: with the flash off again it is there as before)
+    expect(get()).toMatchObject({ flash: true, person: 'phone' });
+    expect(now()).toMatchObject({ flash: true, person: 'phone' });
+    await begin(JSON.stringify({ flash: true }));
+    expect(get().flash).toBe(true);
+    expect(last().flash).toBe(true);
+    for (const kept of ['{"flash":"yes"}', '{"angle":"above"}']) { await begin(kept); expect(get().flash).toBe(false); }
+    const there = await begin(null, look(true));
+    expect(get().flash).toBe(true);
+    chooseQuality('quick');
+    expect(there().flash).toBe(false);
+    chooseFlash(false);
+    expect(get().flash).toBe(false);
+    await begin(null, look(false));
+    expect(get().flash).toBe(false);
   });
 
   it('keeps the framing, the shape, who takes it and their shadow, and reads nonsense as nothing', async () => {

@@ -584,6 +584,16 @@ Not done yet: adaptive sampling, a hidden-tab measurement, remembering the angle
 - Where less than 0.4 of the outline can be had (a card that stands) no shape is tried for: a little soft shade is all.
 - With nobody and nothing framed the picture is made by the same steps as before.
 
+### With the flash (`photo/flash.ts`)
+
+- The room is worked out as for any photo, with its evening-out and its second light. Then the LED is added: a lamp 4 mm wide beside the lens, with a beam of its own (`RtLight.beam`).
+  The place on the card where it is brightest sets the exposure, so the room stays at its share (`roomShare`) there. The lamps and the room's picture are not made weaker for it:
+  the exposure is lowered instead, and with it goes all that things mirror (`matter/gleam.ts` is in fixed numbers).
+- In the shader the first lamp is still the window or the lamp: what a room looks like in a mirror goes by that. What must go by the strongest light asks `lead()`: folds, glints of
+  flakes, threads of glue. Foil does not count the flash for its walls (`matter/mirror.ts`), or it would show a bright room.
+- A glossy print mirrors no lamp of a photo (one soft shape is drawn for it), but it does mirror the flash.
+- With the flash off the shader multiplies by 1 and asks the first lamp: the same dots.
+
 ### A card that folds (`raytrace/shape/standing.ts`)
 
 A folding card is photographed standing, lying open or shut. The photo window asks "How is the card?" for such a card only. It starts with

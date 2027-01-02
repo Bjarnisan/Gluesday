@@ -55,7 +55,8 @@ import { dustSeed, dustStrength } from './matter/dust';
 import { aim, ANGLES, anglesOf, partOf, type Body, type PhotoAngle } from './photo/camera';
 import { boxOf, FINER, HALO, handyBy, OPENING, partsOf, SOFT, takeInParts, twoParts } from './photo/fine';
 import { casual, lensTint, lightOf, nightOf, warmLean, warmLit, whiteOf, type Take } from './photo/casual';
-import { deviceOf, flashAt } from './photo/device';
+import { deviceOf } from './photo/device';
+import { addFlash, brightest, FLASH, hasFlash, ofLamps, roomShare, spotsOn } from './photo/flash';
 import { finished, finishingOf } from './photo/finish';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
@@ -67,7 +68,7 @@ import { needsOf, needsOfCard, type Need } from './photo/needs';
 import { covers, dropAhead, refused, takeTracer, tracerFor } from './photo/ready';
 import { RESTARTED } from './photo/take';
 import { aimByLamp, aimOf, evened, onPages, PAPER, WHITE_LAMP, whiteOnPages } from './photo/standingWhite';
-import { aliasTable, exposureOf, flatOf, intoTurn, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
+import { aliasTable, exposureOf, intoTurn, keptWarmth, makeSky, placeLamps, ROOM_SHARE, roomYaw, shareOut, skyFlat, turned, turnOf, usualRoomLight, whiteAt, withRoomLight, type ShotLight } from './photo/light';
 import { addSecond, byDay, hazeIn, hazeOf, mainWay } from './photo/places/second';
 import { darker, leftOf, mostDarker, paperOf, takenIn, within } from './photo/places/limit';
 import { masksOf, sheetTriangles } from './photo/redraw/keepMask';
@@ -599,7 +600,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     input = wholeInput(input);
     // (the light of this shot, of the first one with the camera held still, or (null) just as it was set; `light` says it outright, to copy the light of a real photo. dark: something takes light from the
     // card, places/shadow.ts, and then the light falls off less by itself)
-    const { width, height, samples, things } = size, take: Take | null = size.take === undefined && !size.light ? { n: 0, words: [], still: true } : size.take ?? null, id = (this.photoFolded?.project ?? input.project).id, framing = angle.clean ? UNFRAMED : size.framing ?? UNFRAMED, who = take && !angle.clean && size.person && size.person !== 'none' ? size.person : null, measured = size.measured, dark = !!take && !angle.clean && !measured && shaded(id, take.n), lit0 = (this.photoFolded?.project ?? input.project).lighting, shot = take ? withRoomLight(lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), lit0.ambient, usualRoomLight(lit0, getStyle((this.photoFolded?.project ?? input.project).styleId).lighting)) : undefined, light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: SHADED * shot.loss, dusk: shot.dusk && { ...shot.dusk, loss: SHADED * (shot.dusk.loss ?? shot.loss) } }), ...size.light, ...(size.light && { dusk: undefined }) }, rest = async (): Promise<void> => {
+    const { width, height, samples, things } = size, take: Take | null = size.take === undefined && !size.light ? { n: 0, words: [], still: true } : size.take ?? null, id = (this.photoFolded?.project ?? input.project).id, framing = angle.clean ? UNFRAMED : size.framing ?? UNFRAMED, measured = size.measured, flash = !measured && (size.flash ?? hasFlash(this.photoFolded?.project ?? input.project)), who = take && !flash && !angle.clean && size.person && size.person !== 'none' ? size.person : null, dark = !!take && !flash && !angle.clean && !measured && shaded(id, take.n), lit0 = (this.photoFolded?.project ?? input.project).lighting, shot = take ? withRoomLight(lightOf(id, take.n, Math.hypot(input.project.canvas.widthPx, input.project.canvas.heightPx) * (25.4 / input.project.canvas.dpi), this.photoFolded?.shot.pose === 'standing'), lit0.ambient, usualRoomLight(lit0, getStyle((this.photoFolded?.project ?? input.project).styleId).lighting)) : undefined, light: ShotLight = { high: 1, loss: 1, ...shot, ...(dark && shot && { loss: SHADED * shot.loss, dusk: shot.dusk && { ...shot.dusk, loss: SHADED * (shot.dusk.loss ?? shot.loss) } }), ...size.light, ...(size.light && { dusk: undefined }) }, rest = async (): Promise<void> => {
       await breathe();
       if (on?.signal?.aborted) throw givenUp();
     };
@@ -636,11 +637,9 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const limit = mostDarker(byDay(lamps), hash01(id, 'uneven', take?.n ?? 0));
     const paper = paperOf(input.project), bow = folded ? null : lies(input.project)?.z, takes = takenIn(paper, nightOf(lamps.key?.kind), exposureOf(lamps.key, input.project)), even = (warm: V3) => take && !angle.clean && within(lamps, sheet, hazeOf(lamps, sheet.mid, warm), bow, paper, takes, dark, sheet.stands ? (angle.lit ? sides!.slice(2) : sides!.slice(0, 2)) : undefined, sheet.stands ? [body!.wide, input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi)] : undefined, limit);
     if (who) someone = sized(pose({ camera: own.camera, upright: height > width, card: { mid: sheet.mid, reach: Math.hypot(w, h) / 2 }, id }), own.camera.eye, sizeFor(size.shadow ?? 0.5));
-    const taken = gain(own.camera.eye), warm = keptWarmth(rig);
+    const taken = gain(own.camera.eye), warm = keptWarmth(rig, flash ? FLASH.roomColour : undefined);
     for (const l of lamps.lamps) l.radiance = l.radiance.map((x, c) => x * warm[c]) as V3;
     for (const l of lamps.suns) l.color = l.color.map((x, c) => x * warm[c]) as V3;
-    const flash = lamps.lamps.find((l) => l.flash);
-    if (flash) flashAt(flash, own.camera, body?.face ?? [w / 2, h / 2, top], someone?.flash ?? 45, flatOf);
     // the second light of a shot, from one side and of another colour; in about half of them something takes light from the card, and less colour comes with it
     const keyColour = [0, 1, 2].map((c) => rig.col[c] * warm[c]) as V3;
     if (take) addSecond(lamps, sheet, warm, (k) => hash01(id, 'light', take.n, k), take.n, dark ? Math.max(lamps.hard ?? 0, 0.8) : lamps.hard, light.second ?? 1 - 0.8 * aimOf(keyColour, [0, 0]).cool);
@@ -656,7 +655,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       for (let i = 0; i < room.data.length; i++) if (i % 4 < 3) room.data[i] *= warm[i % 4] * lamps.roomTint[i % 4];
       if (take) colourWalls(room.data, room.size, mainWay(lamps), (k) => hash01(id, 'walls', k));
       return room;
-    }, bare = day || evening ? roomOf() : null;
+    }, bare = day || evening || flash ? roomOf() : null;
     const sky = (n: V3): V3 => { const c = skyFlat(bare!.data, bare!.size, n).map((x, i) => x / (warm[i] * lamps.roomTint[i])) as V3, y = luminance(c); return c.map((x) => x / Math.max(1e-9, y)) as V3; };
     const up = bare ? sky([0, 0, 1]) : null, above = up ? (warm.map((x, c) => x * up[c]) as V3) : warm, asked: [number, number] = angle.white ?? [0, 0];
     // (in the evening at nine places of a card that lies: its lamps have colours further apart than those of the day, and all of the sheet is to look white)
@@ -665,8 +664,16 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const low = upright && night >= 0.5, goal = evening ? aimByLamp(keyColour, asked, low, night < 0.5) : aimOf(keyColour, asked, upright), onPage = !pages.length ? null : evening ? whiteOnPages(pages, goal.missed, goal.aim, undefined, WHITE_LAMP, low ? PAPER.UP_BY_LAMP : upright ? PAPER.STANDING : PAPER.BY_LAMP) : whiteOnPages(pages, goal.missed, goal.aim);
     if (onPage) evened(lamps, onPage, above);
     const white = onPage?.away ?? whiteAt(lamps, middle, warm), missed = onPage?.white ?? (day ? whiteOnPages([whiteAt(lamps, middle, above)], goal.missed, goal.aim, white).white : null), more = shareOut(lamps);
+    // the flash, last of all, so that nothing evens it out: the camera goes by it, for the exposure and for what is white
+    let dim = 1;
+    if (flash) {
+      const high = input.project.canvas.heightPx * (25.4 / input.project.canvas.dpi), [x0, y0, x1, y1] = reachOf(input.project) ?? [0, 0, w, h];
+      const at = brightest(own.camera, height >= width, sheet.stands && sides ? (angle.lit ? sides.slice(2) : sides.slice(0, 2)).flatMap(([m, n]) => spotsOn(m, n, body!.wide, high)) : spotsOn([(x0 + x1) / 2, (y0 + y1) / 2, top], [0, 0, 1], x1 - x0, y1 - y0));
+      const k = ((ROOM_SHARE / (1 - ROOM_SHARE)) * lamps.white) / Math.max(1e-6, luminance(skyFlat(bare!.data, bare!.size))), haze = skyFlat(bare!.data, bare!.size, at[1]), seen = ofLamps(lamps, ...at).map((x, c) => x + k * haze[c]) as V3;
+      dim = lamps.white / (1 - ROOM_SHARE) / addFlash(lamps, own.camera, height >= width, at, seen, more, roomShare(night));
+    }
     // (the camera takes away the colour that all light together has on the card; what it leaves of a warm lamp is in `missed`. Without a shot a lamp keeps its colour)
-    const mixed = (night < 0.5 || take ? more.map((x, c) => x / white[c]) : more) as V3, level = luminance(mixed) / luminance(more);
+    const mixed = (flash ? more : night < 0.5 || take ? more.map((x, c) => x / white[c]) : more) as V3, level = luminance(mixed) / luminance(more);
     // (the small pictures of all the angles are taken of one and the same scene, sharp enough for each of them)
     const small = long <= 700, all = small ? angles.map((a) => from(a, a.id === angle.id ? width / height : width > height ? 4 / 3 : 3 / 4)) : [own];
     // (and in steps, so that "Another shot" is of that same scene too)
@@ -694,12 +701,12 @@ export class RayRenderer extends Renderer implements EngineRenderer {
       return t;
     };
     // (their shade goes with the scene: sent anew when it is another)
-    const inIt = shade ? shade.join() : '';
+    const inIt = flash ? `flash ${dim}` : shade ? shade.join() : '';
     const upload = async (rt: RtScene): Promise<void> => {
       await rest();
       const room = bare ?? roomOf(), sky = makeSky(room.data, room.size, lamps.white);
       // (exposure 1 = a white card under the lamps and the room shows as white; the camera gives it a little less, or white paper would have no light and dark)
-      const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(lamps.key, input.project);
+      const white = lamps.white / (1 - ROOM_SHARE) / exposureOf(flash ? null : lamps.key, input.project) / dim;
       const { materials, meshes } = rt;
       const sheets = await heavy('sheets', { meshes, flags: sheetFlags(materials) }, on?.signal);
       // (what fits is known from the sizes and the graphics card, before a tracer is chosen)
@@ -761,7 +768,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     if (!part) on?.mask?.(masksOf(this.staged!.sheetsSeen, input.project, own.camera, Math.floor(width / by), Math.floor(height / by)));
     const t = await tracer();
     // (never more than white paper can take: what the shot lets in on top of the meter burns nothing out)
-    t.bright = (take && !angle.clean ? Math.min(0.97, angle.bright * metered(this.staged!.card.get(angle.id) ?? 0, night)) : angle.bright) * this.staged!.gain / taken;
+    t.bright = ((take && !angle.clean ? Math.min(0.97, angle.bright * metered(this.staged!.card.get(angle.id) ?? 0, flash ? 0 : night)) : angle.bright) * this.staged!.gain) / (flash ? 1 : taken);
     t.whole = part ? [width, height, part.x, part.y] : null;
     t.fine = !!size.fine && !!part;
     t.night = flash ? 0 : night;
@@ -776,8 +783,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const how = take && !angle.clean ? finishingOf(folded?.project ?? input.project) : null;
     t.finish = [device.edge, device.halo * (t.fine ? HALO : 1), device.colour, angle.clean ? 0 : device.full];
     t.soft = small || angle.clean ? 0 : t.fine ? SOFT : (device.soft * (part ? long : Math.max(first.width, first.height))) / 1200;
-    t.balance = (missed ?? whiteOf(angle, t.night)).map((x, c) => (x * mixed[c]) / level) as V3;
-    t.lamp = ofWhite.map((x) => x / most) as V3;
+    t.balance = (flash ? [1, 1, 1] : missed ?? whiteOf(angle, t.night)).map((x, c) => (x * mixed[c]) / level) as V3;
+    t.lamp = flash ? [1, 1, 1] : (ofWhite.map((x) => x / most) as V3);
     t.sensor = small || angle.clean ? 0 : 1; // (made smaller, the grain of a photo is gone)
     // (a measured camera: nothing that stands in for one; its light is in its own colours)
     if (measured) { t.bright = 1; t.night = 0; t.drift = [0, 0, 0]; t.lean = [0, 0, 0, 0]; t.balance = [1, 1, 1]; }

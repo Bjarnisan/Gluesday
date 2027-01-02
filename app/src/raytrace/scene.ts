@@ -188,8 +188,10 @@ export interface RtLight {
   radiance: V3;
   /** Photo quality: how the rectangle glows (photo/light.ts SHAPE). */
   shape?: number;
-  /** The camera's own flash (photo/device.ts). */
+  /** The camera's own flash (photo/flash.ts). */
   flash?: boolean;
+  /** What it gives falls with this power of the cosine off its axis (not said: 1, as of any flat lamp). Only a flash has one. */
+  beam?: number;
 }
 
 /** A lamp of the card's light rig (three/scene3d AreaLight3D, in canvas axes): the app's own even falloff, soft by its size. */

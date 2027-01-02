@@ -365,7 +365,8 @@ export class RayTracer {
       const area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v);
       const w = Math.max(1e-9, luminance(flatWhite({ lights: [l], env: { zenith: [0, 0, 0], horizon: [0, 0, 0] } }, [scene.view.x + scene.view.width / 2, scene.view.y + scene.view.height / 2, 0])));
       power += w;
-      scn.set([...l.center, w, ...l.u, area, ...l.v, 0, ...l.dir, l.shape ?? 0, ...l.radiance, 0], o);
+      // (last: the beam of a flash, and in the first lamp where that flash is, as -1, -2...: shaders.ts lead)
+      scn.set([...l.center, w, ...l.u, area, ...l.v, 0, ...l.dir, l.shape ?? 0, ...l.radiance, l.beam ?? (k ? 0 : -Math.max(0, scene.lights.findIndex((x) => x.beam)))], o);
     });
     this.lightPower = power;
   }
