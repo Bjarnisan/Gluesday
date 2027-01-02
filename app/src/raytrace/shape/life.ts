@@ -400,11 +400,11 @@ export const LIFE: PhotoShape = {
     const much = foam || up.size ? 0 : Math.min(1.8, Math.max(byLevel([1.15, 0.95, 0.7, 0.25, 0], skill), asked)) * Math.sqrt(SLACK[look.glue.type] ?? 0);
     // (card stock is stiffer than school paper of the same thickness)
     // (its box without the padding round it, which is so many pixels: a preview and a photo are to have the same bend)
-    const rim = p.pad * mm, own = bendOf({ roof, ...(gripped ? { crisp: crispOf(skill) } : {}), seed: hashSeed(p.seed, p.key), W: W - 2 * rim, H: H - 2 * rim, thicknessMm: thick * Math.max(1, paper.stiffness / 0.5) ** 0.7, much, grain, deep: deepOf(p, mm), on: (u, v) => (at(c.deep, c, u + rim, rim - v) > 0.4 ? 1 : 0), bond: (u, v) => at(c.bond, c, u + rim, rim - v) });
+    const rim = p.pad * mm, own = gripped && !roof && unit(p.seed, p.key, 'no broad bend') < crispOf(skill) ? null : bendOf({ roof, seed: hashSeed(p.seed, p.key), W: W - 2 * rim, H: H - 2 * rim, thicknessMm: thick * Math.max(1, paper.stiffness / 0.5) ** 0.7, much, grain, deep: deepOf(p, mm), on: (u, v) => (at(c.deep, c, u + rim, rim - v) > 0.4 ? 1 : 0), bond: (u, v) => at(c.bond, c, u + rim, rim - v) });
     const bend = own && { ...own, z: (u: number, v: number) => own.z(u - rim, v + rim), near: (u: number, v: number) => own.near(u - rim, v + rim) };
     // (then it is flat between its folds: soft swells and curled tips on top of them were smudges, where a real triangle has one clear border)
     // (a torn sheet keeps all of it: that lift was measured on real ones)
-    const calm = look.cut.tool === 'torn' ? 1 : bend ? CALM : SOFT, rimmed = look.cut.tool === 'torn' ? 1 : tips || roof ? RIM_TIPS : RIM;
+    const calm = look.cut.tool === 'torn' ? 1 : bend || gripped ? CALM : SOFT, rimmed = look.cut.tool === 'torn' ? 1 : tips || roof ? RIM_TIPS : RIM;
     if (bend && look.cut.tool !== 'torn') folded.add(p); else folded.delete(p);
     // how far it is to where the glue holds
     const from = (u: number, v: number): number => (foam ? 0 : Math.max(0, at(c.free, c, u, -v) - 0.4));
