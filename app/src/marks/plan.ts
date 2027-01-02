@@ -91,7 +91,7 @@ export function* planInSteps(project: Project, layers: readonly RenderLayer[], p
         if (!e) return false;
         const p = beside(e, 1.5), on = g.at(p[0], p[1])!.color, much = shows(on);
         if (much < 0.4 && rng.chance(0.6)) return false;
-        yield* add('rubbed', q, 'under', rubbed(q, e, wayTo(facing(q, e.at), rng), k * much * rng.range(0.6, 1), rng), on);
+        yield* add('rubbed', q, 'under', rubbed(q, e, wayTo(facing(q, e.at), rng), k * much * rng.range(0.6, 1), (X, Y) => g.toothAt(X, Y, q.n), rng), on);
         return much >= 0.4;
       },
     });
@@ -110,7 +110,7 @@ export function* planInSteps(project: Project, layers: readonly RenderLayer[], p
         });
         if (!e || !from) return false;
         const [x, y] = facing(q, e.at);
-        yield* add('soiled', q, 'on', soiled(q, e, wayTo([-x, -y], rng), from, Math.min(1, k) * shows(q.color) * rng.range(0.55, 0.95), rng), q.color);
+        yield* add('soiled', q, 'on', soiled(q, e, wayTo([-x, -y], rng), from, Math.min(1, k) * shows(q.color) * rng.range(0.55, 0.95), (X, Y) => g.toothAt(X, Y, q.n + 1), rng), q.color);
         return shows(q.color) >= 0.4;
       },
     });

@@ -86,7 +86,7 @@ export interface RtMaterial {
     metal?: number;
   };
   /** Writing that catches on the bumps of its sheet (matter/grip.ts, photo): the material of that sheet's face, the tool, and how rough the sheet is to it. */
-  grip?: { on: number; tool: 'crayon' | 'pencil' | 'felt'; rough: number };
+  grip?: { on: number; tool: 'crayon' | 'pencil' | 'felt' | 'rub'; rough: number };
   print?: RtPrint;
   coat?: RtCoat;
   /** Size of the glitter flakes, mm; 0 or none = no glitter. */

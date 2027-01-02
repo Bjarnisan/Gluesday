@@ -1,5 +1,5 @@
 // The marks of hands (src/marks): a photo's programs are asked for before anyone knows whether this card has any, so the guess must cover them wherever they may be.
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { engine } from '../../../engine/Engine';
 import { markCard, MARK_CARDS } from '../../../harness/scenes/makingMarks';
 import { LIFE } from '../../shape/life';
@@ -7,6 +7,7 @@ import { SceneBuilder } from '../../../three/scene3d';
 import { inkFilm } from '../../films';
 import { needsOfCard } from '../needs';
 
+vi.mock('../../../build/marks/tooth', () => import('../../../marks/__tests__/paperStandIn'));
 (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame ??= () => 0;
 
 it.each(MARK_CARDS)('%s: dried glue and rubbed-off colour are films a photo can draw, and it was told so', async (which) => {

@@ -4,6 +4,10 @@ import { getPaperType } from '../model/papers';
 import type { Project } from '../model/types';
 import type { BuiltPiece } from '../build/types';
 import type { RenderLayer } from '../render/contracts';
+import { clamp01, noise2 } from '../glue/noise';
+import { roughOf } from '../build/marks/bite';
+import { reliefOf, type SheetSpot } from '../build/marks/relief';
+import { cardSheet, sheetOf } from '../build/marks/sheets';
 
 export type V3 = [number, number, number];
 export type P = [number, number];
@@ -36,6 +40,16 @@ export interface Lying {
   mm: number;
 }
 export interface Edge { at: P; /** Out of the paper. */ out: P; /** 0 a straight edge, 1 a sharp corner that sticks out. */ sticks: number }
+/** A sheet at a place: how rough it is to what goes over it, and how high it stands there (0 its deepest pit, 1 its highest bump). */
+export interface Tooth { rough: number; high: number }
+/** The bumps of a sheet; where the graphics card that bakes the paper is not to be had (gpu/loss.ts), ones of our own: no mark is worth a picture that fails. */
+function bumpsOf(s: SheetSpot): (x: number, y: number) => number {
+  try {
+    return reliefOf(s);
+  } catch {
+    return (x, y) => clamp01(0.5 + 1.6 * (0.6 * noise2(1.7 * (x + s.spot[0]), 1.7 * (y + s.spot[1]), 5) + 0.4 * noise2(3.9 * x, 3.9 * y, 6) - 0.5));
+  }
+}
 /** What is seen at a place: a piece, or the card itself (null); `color` of it. */
 export interface Seen { on: Lying | null; color: V3 }
 
@@ -103,6 +117,19 @@ export class Ground {
       return { on: q, color: q.color };
     }
     return x > 0 && y > 0 && x < this.w && y < this.h && this.plain ? { on: null, color: this.card } : null;
+  }
+
+  private readonly teeth = new Map<Lying | null, { rough: number; high: (x: number, y: number) => number }>();
+  /** The tooth of whatever lies on top up to layer `below` at a place: the bumps that Standard draws there (build/marks/relief.ts). */
+  toothAt(x: number, y: number, below = Infinity): Tooth {
+    const q = this.at(x, y, below)?.on ?? null;
+    let t = this.teeth.get(q);
+    if (!t) {
+      const s = q ? sheetOf(q.rl, q.piece) : cardSheet(this.project);
+      this.teeth.set(q, (t = { rough: roughOf(s.paper), high: bumpsOf(s) }));
+    }
+    const [u, v] = q ? put(q.from, x, y) : [x, y], k = q ? q.mm : 1;
+    return { rough: t.rough, high: t.high(u * k, v * k) };
   }
 
   /** Is the card's own sheet one plain rectangle of soft paper? (A card with a shape, a torn or burnt one has no four corners.) */

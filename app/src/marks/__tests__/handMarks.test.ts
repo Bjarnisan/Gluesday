@@ -1,5 +1,5 @@
 // What hands leave on a card (src/marks, RND-240): how much at which level, where, and what it must never do.
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { LayerBuilder } from '../../build/builder';
 import type { BuiltLayer } from '../../build/types';
 import { layerMatrix } from '../../engine/Engine';
@@ -18,9 +18,11 @@ import { HandMarks } from '../layers';
 import { inkFilm } from '../../raytrace/films';
 import { toSrgb } from '../../three/render/mixing';
 import { srgbToLinear } from '../../three/scene3d/linear';
-import { lightOf, offEdge } from '../ground';
+import { Ground, lightOf, offEdge } from '../ground';
 import { planMarks, type Mark } from '../plan';
 import { seen } from './seen';
+
+vi.mock('../../build/marks/tooth', () => import('./paperStandIn'));
 
 const LEVELS = { daycare: 0, kindergarten: 0.25, weekend: 0.5, master: 0.75, god: 1 } as const;
 const made = new Map<string, { p: Project; layers: RenderLayer[]; ppm: number }>();
@@ -135,21 +137,94 @@ describe('where', () => {
     }
   });
 
-  it('a rub is soft on all sides: nowhere does it change by more than 6 % from one dot to the third beside it, but where the piece ends it', () => {
+  /** A rub without its grain: the mean of a mm round every dot; -1 where the piece it came off covers it. */
+  const evened = (m: Mark, r = 5): { at: Float32Array; w: number; h: number } => {
+    const { rgba, w, h, x, y } = m.picture, sum = new Float64Array((w + 1) * (h + 1)), n = new Float64Array((w + 1) * (h + 1)), at = new Float32Array(w * h).fill(-1);
+    const free = (i: number, j: number): boolean => offEdge(m.host!, x + i / 10, y + j / 10) < -0.2;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const k = (j + 1) * (w + 1) + i + 1, ok = free(i, j);
+      sum[k] = sum[k - 1] + sum[k - w - 1] - sum[k - w - 2] + (ok ? rgba[4 * (j * w + i)] / 255 : 0);
+      n[k] = n[k - 1] + n[k - w - 1] - n[k - w - 2] + (ok ? 1 : 0);
+    }
+    for (let j = r; j < h - r; j++) for (let i = r; i < w - r; i++) {
+      const a = (j - r) * (w + 1) + i - r, b = a + 2 * r + 1, c = (j + r + 1) * (w + 1) + i - r, d = c + 2 * r + 1, all = n[d] - n[b] - n[c] + n[a];
+      if (free(i, j) && all > 0) at[j * w + i] = (sum[d] - sum[b] - sum[c] + sum[a]) / all;
+    }
+    return { at, w, h };
+  };
+
+  // (the limit is the one the soft cloud of the third round had; the grain of the paper, which was missing there, is evened out first)
+  it('a rub is soft on all sides and has no strokes: but for the grain of the paper it nowhere changes by more than 6 % from one dot to the third beside it', () => {
     for (const m of all('daycare')) {
       if (m.what !== 'rubbed') continue;
-      const { rgba, w, h, x, y } = m.picture;
+      const { at, w, h } = evened(m);
       let most = 0;
       for (let j = 0; j < h - 3; j++) for (let i = 0; i < w - 3; i++) {
-        if (offEdge(m.host!, x + i / 10, y + j / 10) > -0.2) continue;
-        const a = rgba[4 * (j * w + i)], b = Math.abs(a - rgba[4 * (j * w + i + 3)]), c = Math.abs(a - rgba[4 * ((j + 3) * w + i)]);
-        if (offEdge(m.host!, x + (i + 3) / 10, y + j / 10) < -0.2) most = Math.max(most, b);
-        if (offEdge(m.host!, x + i / 10, y + (j + 3) / 10) < -0.2) most = Math.max(most, c);
+        const a = at[j * w + i], b = at[j * w + i + 3], c = at[(j + 3) * w + i];
+        if (a >= 0 && b >= 0) most = Math.max(most, Math.abs(a - b));
+        if (a >= 0 && c >= 0) most = Math.max(most, Math.abs(a - c));
       }
-      expect(most / 255).toBeLessThan(0.06);
+      expect(most).toBeLessThan(0.06);
     }
   });
 
+  /** All dots of the rubs of the three cards: how dark, next to what is round it; how high its sheet stands there; how much of the sheet is reached. */
+  const dotsOfRubs = (what: Mark['what'][]): { dark: number; near: number; high: number; press: number }[] => MARK_CARDS.flatMap((c) => {
+    const { p, layers, ppm } = made.get(`${c}0`)!, g = new Ground(p, layers, ppm), out: { dark: number; near: number; high: number; press: number }[] = [];
+    for (const m of plans.get(`${c} daycare`)!) {
+      if (!what.includes(m.what)) continue;
+      const { x, y, w, rgba, grip } = m.picture, { at } = evened({ ...m, host: m.what === 'rubbed' ? m.host : ({ ...m.host!, piece: { ...m.host!.piece, fields: m.host!.piece.fields.map((v) => -v) } } as Mark['host']) });
+      for (let i = 0; i < at.length; i += 3) if (at[i] >= 0 && grip!.press[i] > 12) out.push({ dark: 1 - rgba[4 * i] / 255, near: 1 - at[i], high: g.toothAt(x + ((i % w) + 0.5) / 10, y + (Math.floor(i / w) + 0.5) / 10, m.host!.n + (m.what === 'rubbed' ? 0 : 1)).high, press: grip!.press[i] / 255 });
+    }
+    return out;
+  });
+  const goTogether = (v: readonly (readonly [number, number])[]): number => {
+    const mean = (k: 0 | 1): number => v.reduce((a, b) => a + b[k], 0) / v.length, a = mean(0), b = mean(1);
+    let ab = 0, aa = 0, bb = 0;
+    for (const [p, q] of v) (ab += (p - a) * (q - b)), (aa += (p - a) ** 2), (bb += (q - b) ** 2);
+    return ab / Math.sqrt(aa * bb);
+  };
+
+  // (photo of the third round: two soft grey clouds, as of an airbrush)
+  it('rubbed-off colour lies on the bumps of its paper: inside a rub it is dark where the sheet stands high', () => {
+    for (const what of ['rubbed', 'soiled'] as const) {
+      const v = dotsOfRubs([what]);
+      expect(v.length, what).toBeGreaterThan(5000);
+      expect(goTogether(v.map((d) => [d.dark - d.near, d.high])), what).toBeGreaterThan(0.4);
+    }
+  });
+
+  it('it gets less by fewer bumps, not by a paler grey', () => {
+    const v = dotsOfRubs(['rubbed', 'soiled']), part = (a: number, b: number) => {
+      const d = v.filter((k) => k.press > a && k.press <= b), on = d.filter((k) => k.dark > 0.12);
+      return { touched: on.length / d.length, dark: on.reduce((s, k) => s + k.dark, 0) / on.length };
+    };
+    const near = part(0.42, 1), far = part(0.12, 0.25);
+    expect(far.touched).toBeLessThan(0.5 * near.touched);
+    expect(far.dark).toBeGreaterThan(0.75 * near.dark);
+  });
+
+  it('it is most beside the piece it came off', () => {
+    for (const m of all('daycare')) {
+      if (m.what !== 'rubbed') continue;
+      const { x, y, w, grip } = m.picture, sum = [0, 0], n = [0, 0];
+      grip!.press.forEach((v, i) => { const d = -offEdge(m.host!, x + (i % w) / 10, y + Math.floor(i / w) / 10), k = d < 0.3 ? -1 : d < 2.5 ? 0 : d > 7 ? 1 : -1; if (v && k >= 0) (sum[k] += v), n[k]++; });
+      if (n[1] > 200) expect(sum[0] / n[0]).toBeGreaterThan(1.4 * (sum[1] / n[1]));
+    }
+  });
+
+  it('a photo is told how hard it was pressed on, and asks its own bumps: matt, and never darker than the same 40 %', () => {
+    for (const m of all('daycare')) {
+      if (m.what !== 'rubbed' && m.what !== 'soiled') continue;
+      const { rgba, map, w, h, grip } = m.picture, film = inkFilm({ piece: { key: 'm', width: w, height: h, albedo: { width: w, height: h, data: rgba }, ink: { multiply: true, map, grip } }, opacity: 1, under: [1, 1, 1], toUv: [10 / w, 0, 0, 10 / h, 0, 0] } as never, true)!;
+      expect(film.grip).toBe('rub');
+      let most = 0;
+      for (let i = 3; i < film.tex.data.length; i += 4) most = Math.max(most, film.tex.data[i]);
+      // (in light: 0.6 of its brightness in sRGB is this much of it. The bumps never take more than all of it: bite.ts held)
+      expect(most / 255).toBeLessThan(1 - 0.6 ** 2.2);
+      expect(grip!.press.some((v) => v > 40)).toBe(true);
+    }
+  });
 
   it('colour comes off dark paper, never off light, and it only takes light away', () => {
     const rubbed = all('daycare').filter((m) => m.what === 'rubbed');

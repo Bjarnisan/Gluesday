@@ -13,8 +13,8 @@ import type { MarkStroke, MarkTool } from './types';
 
 /** What the tip would leave, before any paper is asked. */
 export interface Grip {
-  tool: 'crayon' | 'pencil' | 'felt';
-  /** RGBA8: the medium's own colour (sRGB, straight), and how much of it lies where it touches (a felt pen: 255 = twice its full depth). */
+  tool: 'crayon' | 'pencil' | 'felt' | 'rub';
+  /** RGBA8: the medium's own colour (sRGB, straight), and how much of it lies where it touches (a felt pen, a rub: 255 = twice its full depth). */
   rgba: Uint8ClampedArray;
   /** How hard the tip bears down, 0..255. */
   press: Uint8ClampedArray;
@@ -40,6 +40,11 @@ export const GRIP = {
   inkFilm: 0.2,
   /** Ink that did get there: how much more of it stands in a hollow than on a bump. */
   pooled: 0.3,
+  /** Dry colour that a hand or another sheet left (src/marks): share it reaches, how soft it ends, how much more the highest bumps take, and the breath of it over the hollows. */
+  rub: [1.5, 0.5],
+  rubSoft: 0.46,
+  rubHeap: 0.5,
+  rubFilm: 0.42,
 } as const;
 
 /** How rough a sheet is to a pen: 0 glass, 1 watercolour paper. */
@@ -47,13 +52,18 @@ export const roughOf = (paper: string): number => PAPER_ROUGH[paper] ?? 0.5;
 
 /** Share of the sheet's surface the tip touches. */
 export function reachOf(tool: Grip['tool'], press: number, rough: number): number {
-  const [glass, less] = tool === 'pencil' ? GRIP.graphite : tool === 'felt' ? GRIP.ink : GRIP.wax;
+  const [glass, less] = tool === 'pencil' ? GRIP.graphite : tool === 'felt' ? GRIP.ink : tool === 'rub' ? GRIP.rub : GRIP.wax;
   return clamp01(press * (glass - less * Math.min(1.3, rough)));
 }
 /** How much stays on a bump that stands this high (0..1, relief.ts), of what a full touch leaves. */
 export function held(tool: Grip['tool'], press: number, rough: number, high: number): number {
   const q = reachOf(tool, press, rough);
   if (q <= 0) return 0;
+  if (tool === 'rub') {
+    // (where little is left, it is a few bumps that have all of it, not all of them a little)
+    const soft = GRIP.rubSoft * Math.min(1, 0.15 + 1.6 * q);
+    return Math.max(smooth(1 - q - soft, 1 - q + soft, high) * Math.min(1, q * 8) * (1 - GRIP.rubHeap + GRIP.rubHeap * clamp01((high - (1 - q)) / Math.min(0.45, 0.8 * q))), GRIP.rubFilm * q);
+  }
   const soft = tool === 'pencil' ? GRIP.greySoft : GRIP.soft, touch = smooth(1 - q - soft, 1 - q + soft, high) * Math.min(1, q * 5);
   if (tool === 'felt') return Math.max(touch * (1 + GRIP.pooled * rough * (0.5 - high)), GRIP.inkFilm * q);
   const most = 1 - GRIP.heap + GRIP.heap * clamp01((high - (1 - q)) / 0.45);
