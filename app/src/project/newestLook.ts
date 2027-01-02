@@ -7,6 +7,7 @@
  * Opening a card never runs this.
  */
 import { CHILD_TO } from '../fonts/handwriting/child';
+import { ladderToResearch } from '../model/skill';
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
@@ -394,7 +395,7 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
     if (!l.written.strokes && l.written.flow !== N.WRITTEN_FLOW) {
       // (from 2 to 3 only a child writes another way)
-      if (l.written.flow !== 2 || resolveLook(d as Project, l as Layer).cut.skill < CHILD_TO) newer = true;
+      if (l.written.flow !== 2 || ladderToResearch(resolveLook(d as Project, l as Layer).cut.skill) < ladderToResearch(CHILD_TO)) newer = true;
       l.written.flow = N.WRITTEN_FLOW;
     }
     if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) (l.written.bite = N.WRITTEN_BITE), (newer = true);
