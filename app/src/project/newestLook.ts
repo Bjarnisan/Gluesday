@@ -77,6 +77,7 @@ export const MARKS: Record<string, true | string> = {
   // pieces
   'LayerBase.drawV': true,
   'LayerBase.handV': true,
+  'LayerBase.bentV': true,
   'TextLayer.clipV': true,
   'ShapeLayer.usedV': true,
   'ShapeLayer.pageV': true,
@@ -210,6 +211,7 @@ const s = (n: number, one: string, many: string): string => (n === 1 ? one : man
 
 const SAY = {
   cut: (n: number) => s(n, '1 piece is cut and handled more like a real hand does it.', '# pieces are cut and handled more like a real hand does it.'),
+  felt: (n: number) => s(n, 'In photos 1 piece of felt is shaded all the way round where it bends.', 'In photos # pieces of felt are shaded all the way round where they bend.'),
   clip: (n: number) => s(n, '1 line of clipped letters is cut out of print the way real scraps are.', '# lines of clipped letters are cut out of print the way real scraps are.'),
   paper: (n: number) => s(n, 'The paper of 1 thing wrinkles and creases a little differently.', 'The paper of # things wrinkles and creases a little differently.'),
   ink: (n: number) => s(n, '1 printed picture gets the colours a home printer can really print.', '# printed pictures get the colours a home printer can really print.'),
@@ -327,6 +329,11 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     if (l.handV !== NEW_PIECE_MARKS.handV) {
       l.handV = NEW_PIECE_MARKS.handV;
       if (isPiece(l) && !written(l)) note('cut');
+    }
+    if (NEW_PIECE_MARKS.bentV && l.bentV !== NEW_PIECE_MARKS.bentV) {
+      l.bentV = NEW_PIECE_MARKS.bentV;
+      // (only felt reads it)
+      if (isPiece(l) && !written(l) && resolveLook(d as Project, l as Layer).paper.type === 'felt') note('felt');
     }
   }
   if (isPiece(l) && (l.drawV ?? 0) < NEW_PIECE_MARKS.drawV) {

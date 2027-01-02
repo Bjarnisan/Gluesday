@@ -28,6 +28,8 @@ export const HAND_MARKS: 1 | undefined = 1;
 export const WRITTEN_BITE: 1 | 2 = 2;
 /** Cord and wool are tied in real knots and bows, and so is the thread of a button (CraftLayer.knotV, craftbox/knot.ts). Off: undefined. */
 export const TIED_KNOTS: 1 | undefined = 1;
+/** In photos felt that bends over a high edge is shaded as a bent face (LayerBase.bentV, raytrace/matter/pile.ts). Off: undefined. */
+export const BENT_FELT: 1 | undefined = 1;
 /** Gift wrap with a print on it (ShapeLayer.usedV, PAP-078). Off: undefined. */
 export const USED_PRINT: 1 | undefined = 1;
 /** A shape cut from a newspaper or a magazine has its page on it (ShapeLayer.pageV, PAP-080). Off: undefined. */
