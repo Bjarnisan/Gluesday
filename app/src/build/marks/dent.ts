@@ -21,10 +21,11 @@ export const DENT = { rest: 160, mm: 0.0013 } as const;
 export const LEVEL = 32768;
 const ONE = 12288; // (a groove where many lines meet, 1.2, in the deepest sink, about 0.95, is still within what the number holds)
 
-/** How deep, mm, in the softest paper at full weight, and half the width of the groove, mm. Felt is soft, wax and paint lie on top: none. */
+/** How deep, mm, in the softest paper at full weight, and half the width of the groove, mm. Felt is soft, wax and paint lie on top: none.
+ * (A half more, the owner found it very good, "but make it a bit less deep", 2 Jan.) */
 export const TIPS: Partial<Record<MarkTool, { deep: number; half: number }>> = {
-  ballpoint: { deep: 0.09, half: 0.27 },
-  pencil: { deep: 0.03, half: 0.25 },
+  ballpoint: { deep: 0.06, half: 0.27 },
+  pencil: { deep: 0.02, half: 0.25 },
 };
 /** The lip lies from here to there, in half widths, and the most one stroke weighs more than a full one. */
 const LIP = [0.9, 1.75] as const, MOST = 1.2;

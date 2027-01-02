@@ -38,6 +38,15 @@ describe('the groove of a pen', () => {
     expect(deepest('ballpoint', 'construction')).toBeLessThan(0.16);
     expect(deepest('ballpoint', 'watercolor')).toBeGreaterThan(1.5 * deepest('ballpoint', 'cardstock'));
   });
+  it('a third less deep than the first one shown (owner, 2 Jan: "make it a bit less deep"), by every pen and in every paper alike, and not gone', () => {
+    // (what the same words measured then, mm)
+    const was = { ballpoint: { cardstock: 0.0834, construction: 0.1551, printer: 0.1131 }, pencil: { cardstock: 0.0281, construction: 0.0522, printer: 0.0381 } } as const;
+    for (const tool of ['ballpoint', 'pencil'] as const) for (const paper of ['cardstock', 'construction', 'printer'] as const) {
+      const left = deepest(tool, paper) / was[tool][paper];
+      expect(left, `${tool} ${paper}`).toBeGreaterThan(0.63);
+      expect(left, `${tool} ${paper}`).toBeLessThan(0.71);
+    }
+  });
   it('a pencil a little; felt pen, crayon and paint nothing at all', () => {
     expect(deepest('pencil', 'construction')).toBeGreaterThan(0.015);
     expect(deepest('pencil', 'construction')).toBeLessThan(0.45 * deepest('ballpoint', 'construction'));
