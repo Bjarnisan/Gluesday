@@ -301,6 +301,29 @@ describe('programs made ahead', () => {
     expect(second[0].asked).toHaveLength(n);
   });
 
+  it('a small program does not lie there ready until the long one is made: the card\'s own canvas marks anew all the time, and is at rest all the same', async () => {
+    const log: string[] = [], second: ReturnType<typeof fakeGl>[] = [], own = fakeGl(log, 'own'), at = new Map<object, number>();
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => (second.push(fakeGl(log, 'second')), second.at(-1)!.gl) }) });
+    // (the driver takes 6 ms to answer a mark, and the long program is never ready: our own canvas asks about it, and marks, every 16 ms)
+    const gl = own.gl as unknown as { fenceSync: () => object; getSyncParameter: (x: object) => number; getProgramParameter: (p: object, what: number) => boolean }, { getProgramParameter } = gl;
+    gl.fenceSync = () => { const m = {}; at.set(m, Date.now()); return m; };
+    gl.getSyncParameter = (m) => (Date.now() - at.get(m)! >= 6 ? 7 : 8);
+    gl.getProgramParameter = (p, what) => getProgramParameter(p, what) && (what !== 1 || own.asked.at(-1) !== 'long');
+    const kit = new GLKit(own.gl), first = kit.programAsync('start', 'v', 'start');
+    void kit.programAsync('long', 'v', 'long');
+    own.ready();
+    await vi.advanceTimersByTimeAsync(100);
+    await first;
+    let there = false;
+    void kit.programAsync('sheet', 'v', 'sheet').then(() => (there = true));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(there).toBe(false);
+    second[0].ready();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(at.size).toBeGreaterThan(100);
+    expect(there).toBe(true);
+  });
+
   it('a large program is made ready before the second canvas asks more about it, a small one that is waited for is not held up', async () => {
     for (const [fs, reads] of [['small', 1], ['x'.repeat(200000), 0]] as const) {
       const { kit, log, second } = await started();
