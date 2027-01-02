@@ -954,12 +954,24 @@ function printAtHome(src: PieceSource, paper: PaperType, data: Uint8ClampedArray
   if (kind) applyHomePrint(data, w, h, ox, oy, pxPerMm, src.paperSeed ?? src.seed, hexRgb(look.tint ?? paper.baseColor), look.printFaults, kind);
 }
 
+/**
+ * The four bytes of an opaque colour (#rgb, #rrggbb) as one number of this computer, null for any other way to say a colour. Plain paper is filled with
+ * it and not by a canvas: reading a canvas back is one wait after the other for the browser, a third of a second for the first letter
+ * that is typed after a pause (NFR-208), and what is read is this colour in every pixel.
+ */
+export function plainRgba(color: string): number | null {
+  if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) return null;
+  return new Uint32Array(Uint8Array.of(...hexRgb(color), 255).buffer)[0];
+}
+
 /** The piece's fill (picture / colour / printed) drawn over its texture rect, RGBA, before margin fill + alpha. */
 export function drawFillBase(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number): Uint8ClampedArray {
   const paperColor = src.look.paper.tint ?? paper.baseColor;
   let data: Uint8ClampedArray;
   const f = src.fill;
-  if (typeof OffscreenCanvas !== 'undefined') {
+  const plain = f.kind === 'color' ? plainRgba(f.color) : null;
+  if (plain !== null) data = new Uint8ClampedArray(new Uint32Array(w * h).fill(plain).buffer);
+  else if (typeof OffscreenCanvas !== 'undefined') {
     const cv = new OffscreenCanvas(w, h);
     const ctx = cv.getContext('2d', { willReadFrequently: true })!;
     // clear film: the printed picture is drawn on a transparent canvas, so its alpha is the ink coverage (filled with film colour below)

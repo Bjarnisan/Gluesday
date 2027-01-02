@@ -7,11 +7,14 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { afterPaint } from './afterPaint';
 
-/** The value to show now. `mayWait`: may this change come later? `catchUp`: bring it at once. */
-export function useOneLater<T>(now: T, mayWait: (was: T, now: T) => boolean): { value: T; catchUp: () => void } {
+/** Calls `fn` once it is time; returns how to call it off. The same function for the same wait, every time. */
+export type Wait = (fn: () => void) => () => void;
+
+/** The value to show now. `mayWait`: may this change come later (true: after the next picture; a Wait: when that says so)? `catchUp`: bring it at once. */
+export function useOneLater<T>(now: T, mayWait: (was: T, now: T) => boolean | Wait): { value: T; catchUp: () => void } {
   const shown = useRef<{ value: T } | null>(null), waited = useRef(false);
   const [, come] = useState(0);
-  const late = !waited.current && !!shown.current && mayWait(shown.current.value, now);
+  const may = !waited.current && !!shown.current && mayWait(shown.current.value, now), late = may !== false, wait = may === true ? afterPaint : may;
   const value = late ? shown.current!.value : now;
   useLayoutEffect(() => {
     if (late) return;
@@ -23,6 +26,6 @@ export function useOneLater<T>(now: T, mayWait: (was: T, now: T) => boolean): { 
     waited.current = true;
     come((n) => n + 1);
   };
-  useLayoutEffect(() => (late ? afterPaint(() => bring.current()) : undefined), [late]);
+  useLayoutEffect(() => (wait ? wait(() => bring.current()) : undefined), [wait]);
   return { value, catchUp: () => void (late && flushSync(bring.current)) };
 }

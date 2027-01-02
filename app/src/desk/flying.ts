@@ -34,6 +34,8 @@ onRemoved((e) => {
   else land([...inAir].filter(([, f]) => e.layerIds.includes(f.layer)).map(([id]) => id));
 });
 
+export const anyInAir = (): boolean => inAir.size > 0;
+
 /** Calls `fn` whenever something has landed. */
 export function onLanded(fn: () => void): () => void {
   watchers.add(fn);
