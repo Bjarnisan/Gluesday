@@ -143,7 +143,7 @@ export interface UsedOptions {
 /** What is printed on coloured paper is white; on pale paper one of these. */
 const WHITE = [248, 245, 236], INKS = [[190, 42, 44], [38, 112, 70], [44, 84, 150], [176, 128, 40]];
 /** Of the back through the sheet: how soft it is (mm), and how much of it there is at least. */
-const SOFT = 0.9, GHOST = 0.09;
+const SOFT = 0.9, GHOST = 0.13;
 
 /** Prints the sheet over the plain colour that is there. w x h pixels from ox, oy; mm: pixels to a mm. */
 export function paintUsedSheet(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, mm: number, o: UsedOptions): void {

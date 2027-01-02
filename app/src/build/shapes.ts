@@ -624,15 +624,17 @@ export async function shapeSources(layer: ShapeLayer, ctx: SourceContext): Promi
   const parts = designShape(layer.shape, main, rng);
   const fit = fitter(parts, W, H, layer.shape, hashSeed(layer.seed >>> 0, 'warp'));
   const out: PieceSource[] = [];
+  // (the trunk of a tree, the bow of a bell: of another paper, which was not round anything before)
+  const { used, ...bare } = look.paper, other = used ? { ...look, paper: bare } : look;
   for (const part of parts) {
-    const isMain = part.color === undefined;
+    const isMain = part.color === undefined, own = isMain ? look : other;
     const fill: FillSpec = { kind: 'color', color: part.color ?? main };
     const ringsPx = part.rings.map(fit);
     const opts = { elevationMm: part.lift * thick, marginMm: 0, seed: pieceSeed(part.key) };
     let p: PieceSource | null;
-    if (part.clip) p = intersectPiece(part.key, ringsPx, part.mode, part.clip.map(fit), fill, look, opts);
-    else if (part.mode === 'rings') p = pieceFromRings(part.key, ringsPx, fill, look, opts);
-    else p = pieceFromUnion(part.key, ringsPx, fill, look, opts);
+    if (part.clip) p = intersectPiece(part.key, ringsPx, part.mode, part.clip.map(fit), fill, own, opts);
+    else if (part.mode === 'rings') p = pieceFromRings(part.key, ringsPx, fill, own, opts);
+    else p = pieceFromUnion(part.key, ringsPx, fill, own, opts);
     const done = finish(p, isMain);
     if (done) out.push(done);
   }

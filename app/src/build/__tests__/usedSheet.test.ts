@@ -20,7 +20,7 @@ function painted(kind: UsedPrint, seed: number, o: { wide?: number; mm?: number;
 /** Shares of the sheet: full ink, the ground as it was, and what shines through: paler, but far from ink. */
 function shares({ d }: { d: Uint8ClampedArray }): { ink: number; bare: number; ghost: number } {
   const n = d.length / 4, c = { ink: 0, bare: 0, ghost: 0 };
-  for (let k = 0; k < d.length; k += 4) { const g = d[k + 1]; if (g > 235) c.ink++; else if (g <= RED[1] + 1) c.bare++; else if (g > RED[1] + 12 && g < RED[1] + 45) c.ghost++; }
+  for (let k = 0; k < d.length; k += 4) { const g = d[k + 1]; if (g > 235) c.ink++; else if (g <= RED[1] + 1) c.bare++; else if (g > RED[1] + 12 && g < RED[1] + 50) c.ghost++; }
   return { ink: c.ink / n, bare: c.bare / n, ghost: c.ghost / n };
 }
 
@@ -83,6 +83,15 @@ describe('a piece of gift wrap on a card', () => {
     expect(await colours(of({ id: 'c' }, { type: 'wrapping', used: 'plain' }))).toBeLessThan(3);
     // (chosen on a piece from before, it is drawn)
     expect(await colours(of({ usedV: undefined, id: 'd' }, { type: 'wrapping', used: 'stars' }))).toBeGreaterThan(4);
+  }, 60000);
+
+  it('the trunk of a tree and its star are of another paper: nothing on them', async () => {
+    const q = { ...p, layers: [of({ shape: 'tree', id: 'tree' })] } as Project;
+    await engine.builder.ensure(q, q.layers[0]);
+    const printed = engine.renderInput(q).layers[0].built!.pieces.map((b) => [b.key, b.look.paper.used]);
+    expect(printed.filter(([, used]) => used).length).toBeGreaterThan(2);
+    for (const [key, used] of printed) if (/trunk|star|top/.test(key!)) expect(used, key).toBeUndefined();
+    expect(printed.some(([, used]) => !used)).toBe(true);
   }, 60000);
 
   it('it was crumpled a little when it came off, unless somebody says how much; other papers are left alone', () => {

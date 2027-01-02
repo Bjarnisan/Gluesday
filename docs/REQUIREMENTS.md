@@ -2194,6 +2194,17 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: `crumple/__tests__/feel.test.ts`, `corner.test.ts`; by eye beside real crumpled sheets of thick coloured paper.
 - Evidence: `crumple/feel.ts`, `crumple/facets.ts`; the sheet file keeps what it was told (byte 29). Twelve 60 x 84 mm cards of thick paper stand on their creases 3.09 mm on average (before, at the same thickness, 1.09).
 
+**PAP-078 · Gift wrap tells that it was round something else** — *Partly met* (waiting for the owner: before and after in `docs/mockups/used-paper`) · user
+
+- A shape made from now on and cut from Wrapping paper has that paper's print: large words, white on a coloured sheet and coloured on a white one. Each piece is cut from its own place on a larger sheet, any way round, so the outline cuts the words off where it likes. The print of the back shows through, mirrored, soft, a little paler than the ground. The sheet was crumpled a little before (Wrinkles 16 %) unless somebody says how much. "Printed with", under Paper from the level More up: Glad words (the usual one, for any day), Christmas greeting, Stars, Stripes, Nothing. The other parts of a shape (the trunk of a tree, the bow of a bell) are of other paper and plain. Letters of gift wrap have a print only where one is chosen: they would be hard to read.
+- It is painted into the picture of the piece, so Standard, 3D paper, photos and prints have the same, at any size.
+- Source: the owner, about a real card: "the paper used to make the tree has writing on it and holes that go all the way through ... an excellent example of the details that make a card look like it really is hand made".
+- Before: Wrapping paper was one plain shiny colour. Show-through (`showThrough`) drew a page of small text, for newspaper and magazine only (`raytrace/matter/backPage.ts`, `render/shaders/finish.ts`); those keep it as it is.
+- Older pieces stay plain, also after "Update the card": words would be something nobody chose. The panel offers the prints for them too.
+- Time: 12 ms for a piece of 5 cm, which took 100 ms to build; once 80 ms to lay out a sheet, in a worker.
+- Evidence: `app/src/build/usedSheet.ts`, `model/usedPrint.ts`, `PaperParams.used`, `ShapeLayer.usedV`. Test: `build/__tests__/usedSheet.test.ts`.
+- Open: the white wear at the corners of that real tree and its holes are not made by themselves. Newspaper and magazine pages have no print on their front when a shape is cut from them: the letters drawn for show-through are too rough to be read from the front. A snowflake of gift wrap is plain. Nothing was measured; sizes are by eye.
+
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 
 - On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.
