@@ -11,7 +11,7 @@
 import { signedArea, type Ring } from '../../geometry/polygon';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { givesWay } from './bend';
-import { kinkHeight, type Kink } from './kinks';
+import type { Kink } from './kinks';
 import { byLevel } from './mess';
 import { YIELD } from './yields';
 
@@ -150,9 +150,6 @@ export function gripsOf(o: Gripped): Kink[] {
       return true;
     }
     add(pts, at[c], { high: 0.015, left: 0.9, right: 0.9, rest: Math.min(Math.tan(rest), tipMm / deep), broken, even: true }, [at[c]]);
-    // (and the same by its height: of a star now and then the next point came up, too)
-    const z = kinkHeight(out.slice(-1));
-    if (corners.some((j) => Math.hypot(at[j][0] - at[c][0], at[j][1] - at[c][1]) > 1.6 * deep && z(at[j][0], at[j][1]) > 0.1)) { out.pop(); mids.pop(); return false; }
     return true;
   };
   // (a tip that cannot be bent leaves it to another one, and a piece without any to a line across it)
