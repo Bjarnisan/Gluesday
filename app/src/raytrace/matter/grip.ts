@@ -7,7 +7,7 @@ import { GRIP } from '../../build/marks/bite';
 import { FLAT, GRAPHITE, PRESSED_MOST } from '../skin';
 
 /** Order of RtMaterial.grip.tool in the shader's table. */
-export const GRIP_TOOLS = ['crayon', 'pencil', 'felt'] as const;
+export const GRIP_TOOLS = ['crayon', 'pencil', 'felt', 'rub'] as const;
 const f = (v: number): string => v.toFixed(4);
 
 /** matter row, nature: x the material of the sheet's face + 1 (0: none), y how rough it is to a pen, z the tool. */
@@ -38,9 +38,23 @@ fn sheetHigh(ix: u32, p: vec2f, fine: f32) -> f32 {
   let thread = clamp(matTap(M, p, 0.0).h / max(1e-5, M.sd * M.relief), -3.0, 3.0);
   return (much * bumps + its * own + hair * thread) / sqrt(much * much + its * its + hair * hair);
 }
-fn gripHigh(ix: u32, p: vec2f, tool: f32) -> f32 { return 1.0 / (1.0 + exp(-1.7 * sheetHigh(ix, p, select(1.0, 1.7, tool == 1.0)))); }
+/** Dry colour catches on all that stands up, also on the knots of fibres that are 0.15 to 0.3 mm wide (on the large bumps alone it lay in flat islands, like mould). */
+fn rubHigh(ix: u32, p: vec2f) -> f32 {
+  let M = matter[ix]; let sd = max(1e-5, M.sd * M.relief);
+  let knots = matTap(M, p, 4.8).h / (0.43 * sd); let strands = matTap(M, p, 3.2).h / (0.72 * sd);
+  return 1.0 / (1.0 + exp(-1.7 * (0.24 * sheetHigh(ix, p, 0.5) + 0.3 * clamp(knots, -3.0, 3.0) + 0.64 * clamp(strands, -3.0, 3.0))));
+}
+const RUB_BREATH = 0.34; const RUB_MEAN = vec2f(1.06, 0.22);
+fn gripHigh(ix: u32, p: vec2f, tool: f32) -> f32 { if (tool > 2.5) { return rubHigh(ix, p); } return 1.0 / (1.0 + exp(-1.7 * sheetHigh(ix, p, select(1.0, 1.7, tool == 1.0)))); }
 /** build/marks/bite.ts held */
 fn gripHeld(tool: f32, press: f32, rough: f32, high: f32) -> f32 {
+  if (tool > 2.5) {
+    // (dry colour that a hand left: most on the highest bumps, a breath over the hollows)
+    let q = clamp(press * (${f(GRIP.rub[0])} - ${f(GRIP.rub[1])} * min(1.3, rough)), 0.0, 1.0); if (q <= 0.0) { return 0.0; }
+    // (close up a photo shows more than two greys: the higher, the darker, up to the very top. As dark on average as Standard has it: RUB_MEAN)
+    let breath = RUB_BREATH * q; let rest = max(1e-3, (q * (RUB_MEAN.x - RUB_MEAN.y * q) - breath) / (1.0 - breath)); let reach = min(1.0, 2.6 * rest);
+    return breath + (1.0 - breath) * pow(clamp((high - 1.0 + reach) / reach, 0.0, 1.0), reach / rest - 1.0) * min(1.0, 8.0 * q);
+  }
   let wet = tool > 1.5; let lead = tool > 0.5 && !wet;
   let q = clamp(press * (select(select(${f(GRIP.wax[0])}, ${f(GRIP.graphite[0])}, lead), ${f(GRIP.ink[0])}, wet) - select(select(${f(GRIP.wax[1])}, ${f(GRIP.graphite[1])}, lead), ${f(GRIP.ink[1])}, wet) * min(1.3, rough)), 0.0, 1.0);
   if (q <= 0.0) { return 0.0; }

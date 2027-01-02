@@ -76,6 +76,34 @@ gl_FragColor = vec4(0.5 * mix(vec3(1.0), pow(texture2D(ikInk, vIk).rgb, vec3(2.2
   return m;
 }
 
+/**
+ * Of a sheet, the triangles of its front that the picture of an ink reaches: the same points, a list of triangles of its own. Drawn whole, the card was
+ * laid down once more for every small mark on it, and all but the mark thrown away again, point by point.
+ */
+export function reached(sheet: THREE.BufferGeometry, [a, b, c, d, e, f]: Ink3D['toUv']): THREE.BufferGeometry {
+  const at = sheet.getAttribute('aInkXY') ?? sheet.getAttribute('position'), all = sheet.index!.array, front = sheet.groups[0] ?? { start: 0, count: all.length }, out = new Uint32Array(front.count);
+  let n = 0;
+  for (let i = front.start; i < front.start + front.count; i += 3) {
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (let k = 0; k < 3; k++) {
+      const x = at.getX(all[i + k]), y = at.getY(all[i + k]), u = a * x + c * y + e, v = b * x + d * y + f;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    if (u1 < -0.01 || u0 > 1.01 || v1 < -0.01 || v0 > 1.01) continue;
+    for (let k = 0; k < 3; k++) out[n++] = all[i + k];
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(sheet.attributes)) g.setAttribute(name, attribute);
+  g.setIndex(new THREE.BufferAttribute(out.slice(0, n), 1));
+  g.addGroup(0, n, 0);
+  return g;
+}
+/** (the points are the sheet's: three.js would take them off the graphics card with this list) */
+export function dropReached(g: THREE.BufferGeometry): void {
+  for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);
+  g.dispose();
+}
+
 /** `lit`: the material wants the lamps (litBy). `moved`: the mesh says where its points were (Mesh3D.inkXY). */
 const PLACE = /* glsl */ `uniform mat3 ikUv; varying vec2 vIk;
 #ifdef INK_XY
@@ -103,7 +131,9 @@ void main() {
 }`,
       }),
     };
-  const m = new THREE.MeshPhysicalMaterial({ ...NEARER, roughness: 0.9, specularIntensity: INK.shine });
+  const gloss = !!q.piece.ink!.gloss;
+  // (clear glue shines as much as it does, however little of it there is to see: its colour and its shine are laid on apart)
+  const m = new THREE.MeshPhysicalMaterial({ ...NEARER, roughness: 0.9, specularIntensity: gloss ? 1 : INK.shine, ...(gloss ? { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : {}) });
   // (the app lays ink on the lit card: it is a little lighter than paper of its colour would be)
   m.defines = { ...m.defines, GD_GAIN: INK.gain.toFixed(2), ...(moved ? { INK_XY: '' } : {}) };
   m.onBeforeCompile = (sh) => {
@@ -116,11 +146,13 @@ void main() {
       .replace('#include <color_fragment>', /* glsl */ `
 if (any(lessThan(vIk, vec2(0.0))) || any(greaterThan(vIk, vec2(1.0)))) discard;
 vec4 ikC = texture2D(ikInk, vIk);
-if (ikC.a < 0.004) discard;
-vec3 ikRgb = min(ikC.rgb / ikC.a, vec3(1.0));
+float ikShine = texture2D(ikMap, vIk).g;
+if (ikC.a < 0.004 ${gloss ? '&& ikShine < 0.02' : ''}) discard;
+vec3 ikRgb = min(ikC.rgb / max(ikC.a, 0.004), vec3(1.0));
 diffuseColor = gmOver(ikRgb, ikUnder, ikC.a * ikOp);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(${INK.rough[0]}, ${INK.rough[1]}, texture2D(ikMap, vIk).g);`)
+roughnessFactor = ${gloss ? INK.glossRough.toFixed(2) : `mix(${INK.rough[0]}, ${INK.rough[1]}, texture2D(ikMap, vIk).g)`};`)
+      .replace('#include <opaque_fragment>', gloss ? 'gl_FragColor = vec4(totalDiffuse * diffuseColor.a + totalSpecular * ikShine, diffuseColor.a);' : '#include <opaque_fragment>')
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
 {
   vec2 e = 1.0 / vec2(textureSize(ikMap, 0));
@@ -128,6 +160,6 @@ roughnessFactor = mix(${INK.rough[0]}, ${INK.rough[1]}, texture2D(ikMap, vIk).g)
                       texture2D(ikMap, vIk + vec2(0.0, e.y)).r - texture2D(ikMap, vIk - vec2(0.0, e.y)).r) / e * ${INK.heightMm.toFixed(4)};
 ${dent ? DENT_SLOPE : ''}${BEND}}`);
   };
-  m.customProgramCacheKey = () => (dent ? 'gluesday-ink-3-dent' : 'gluesday-ink-3');
+  m.customProgramCacheKey = () => `gluesday-ink-${gloss ? 'gloss' : '3'}${dent ? '-dent' : ''}`;
   return { material: m, lit: true };
 }

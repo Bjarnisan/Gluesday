@@ -563,6 +563,20 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
   tears (peel marks).
 - **Guard.** `glue/__tests__/stillWet.test.ts` (look and file); `model/__tests__/glueCure.test.ts` guards the curing.
 
+### What hands leave behind (`app/src/marks`, RND-240)
+
+- **What.** On a card made at a low skill: dried glue past an edge, crumbs and wiped smears of it, clear and glossy; colour of dark paper on lighter paper beside it, on the
+  rim of a light piece and under the next finger; fingerprints at the card's edge; the pale core at the corners of a strongly coloured card. A few places a card.
+- **Who rules it** (`amount.ts`). Glue: each piece's glue mess. All else: the skill of keeping tidy times "Handling marks". None from Master paper artist up.
+- **How.** `plan.ts` chooses places from the built pieces, `paint.ts` paints each as a small picture (10 dots a mm), `layers.ts` keeps them as ink
+  (`BuiltPiece.ink`; `gloss`: dried glue, which shines however clear it is and, in photos, covers evenly where wax catches on the fibres: `raytrace/matter/clear.ts`, slick). They travel in `RenderInput.hands`, beside the layers and not among them, or hot
+  glue would be pressed by them and a dragged piece in 3D paper built anew at each step. 3D paper and photos lay them on the finished sheets
+  (`three/scene3d/build.ts`); the Standard view has them among its layers (`marks/among.ts`).
+- **When.** Only `amount.ts` and `among.ts` are there from the start; the rest is loaded after the first picture, and the plan is made in steps once the card
+  has come to rest. Files and photos wait for it. While a piece is in the hand nothing is planned.
+- **Saved.** `Project.markedAs`; the marks themselves are not saved, they come out the same each time.
+- **Guard.** `marks/__tests__/handMarks.test.ts`, `raytrace/photo/__tests__/needsHands.test.ts`. Pictures: harness scene `making-marks`.
+
 ---
 
 ## 5. The skill ladder

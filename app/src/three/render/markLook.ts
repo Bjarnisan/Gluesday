@@ -10,6 +10,9 @@ export const INK = {
   rough: [0.95, 0.45],
   /** Share of an ordinary surface's mirror image. */
   shine: 0.3,
+  /** Dried glue (BuiltPiece.ink.gloss): how rough, and its share of that image in a photo. */
+  glossRough: 0.24,
+  glossShine: 1,
   /** The app lays ink on the lit card: it is a little lighter than paper of its colour would be. */
   gain: 1.15,
   /** mm: the map's 1.0 is 1.5 of a unit about 0.11 mm high, lit as if 0.26 mm (the standard pass works on sRGB values). */

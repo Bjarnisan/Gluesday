@@ -9,13 +9,13 @@ import { olderLook, toNewestLook } from '../newestLook';
 
 vi.mock('../../model/newMarks', async (original) => {
   const now = await original<typeof import('../../model/newMarks')>();
-  return { ...now, STRONG_COLOURS: 3, PEN_DENT: 0, CARD_SURFACES: false, LIES_DOWN: undefined, CLOSE_OVER_STRAND: 2, REST_MARK: { ...now.REST_MARK, underV: 2 }, DRAWN_BITE: false, USED_PRINT: undefined, CLUMSY_CUTS: 11, WRITTEN_FLOW: 2 };
+  return { ...now, STRONG_COLOURS: 3, PEN_DENT: 0, CARD_SURFACES: false, LIES_DOWN: undefined, HAND_MARKS: undefined, CLOSE_OVER_STRAND: 2, REST_MARK: { ...now.REST_MARK, underV: 2 }, DRAWN_BITE: false, USED_PRINT: undefined, CLUMSY_CUTS: 11, WRITTEN_FLOW: 2 };
 });
 
 /** Every mark of a look that can be turned off, where a card has it. */
 const marks = (p: Project) => {
   const [shape, cord, text, drawing] = p.layers as [ShapeLayer, CraftLayer, TextLayer, TextLayer], k = drawing.written!.strokes![0];
-  return { strong: p.measuredAs, lies: p.liesAs, paper: p.background.paper.type, cut: shape.drawV, print: shape.usedV, close: cord.underV, flow: text.written!.flow, dent: text.written!.dent, line: k.dent, bite: k.bite, slip: p.advent?.written };
+  return { strong: p.measuredAs, lies: p.liesAs, hands: p.markedAs, paper: p.background.paper.type, cut: shape.drawV, print: shape.usedV, close: cord.underV, flow: text.written!.flow, dent: text.written!.dent, line: k.dent, bite: k.bite, slip: p.advent?.written };
 };
 const card = (): Project => {
   const p = createProject(), text = createTextLayer(p, 'Hi'), drawing = createTextLayer(p, '');
@@ -24,14 +24,14 @@ const card = (): Project => {
   p.layers = [createShapeLayer(p, 'heart', '#c33'), createCraftLayer('yarn', 0, 0, { yarn: 'cord' }), text, drawing];
   return p;
 };
-const OFF = { strong: 3, lies: undefined, cut: 11, print: undefined, close: 2, flow: 2, dent: undefined, line: undefined, bite: undefined };
-const ON = { strong: 4, lies: 1, paper: 'cardstock-ribbed', cut: 12, print: 1, close: 3, flow: 3, dent: 2, line: 2, bite: 1 };
+const OFF = { strong: 3, lies: undefined, hands: undefined, cut: 11, print: undefined, close: 2, flow: 2, dent: undefined, line: undefined, bite: undefined };
+const ON = { strong: 4, lies: 1, hands: 1, paper: 'cardstock-ribbed', cut: 12, print: 1, close: 3, flow: 3, dent: 2, line: 2, bite: 1 };
 
 describe('looks turned off', () => {
   it('new things have none of them', () => expect(marks(card())).toMatchObject(OFF));
   it('"Update card" leaves them to a card that has them, and has nothing to say about them', () => {
     const p = card(), [shape, cord, text, drawing] = p.layers as [ShapeLayer, CraftLayer, TextLayer, TextLayer];
-    Object.assign(p, { measuredAs: 4, liesAs: 1 });
+    Object.assign(p, { measuredAs: 4, liesAs: 1, markedAs: 1 });
     p.background.paper.type = 'cardstock-ribbed';
     Object.assign(shape, { drawV: 12, usedV: 1 });
     cord.underV = 3;

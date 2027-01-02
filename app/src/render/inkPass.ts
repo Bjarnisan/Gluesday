@@ -21,7 +21,7 @@ uniform sampler2D u_ink;
 uniform sampler2D u_map;
 uniform vec2 u_texSize;
 uniform vec3 u_light;     // towards the lamp, in texel axes
-uniform float u_pxPerMm, u_opacity, u_multiply;
+uniform float u_pxPerMm, u_opacity, u_multiply, u_gloss;
 uniform float u_dent;     // mm of a whole channel: the pen pressed its sheet (build/marks/dent.ts); 0 = it did not
 // What the light does in the groove of a pen: nothing where it falls from above, a dark and a bright side where it comes from the side.
 // (the picture is kept in sRGB; a part of the light is the room's, which comes from everywhere)
@@ -41,8 +41,8 @@ void main() {
     o = vec4(mix(vec3(1.0), ink.rgb, u_opacity) * dent, 1.0);
     return;
   }
-  if (ink.a < 0.004 && abs(dent - 1.0) < 0.002) discard;
   vec4 m = texture(u_map, uv);
+  if (ink.a < 0.004 && abs(dent - 1.0) < 0.002 && u_gloss * m.g < 0.02) discard;
   // map 1.0 = thickness 1.5 of a unit about 0.11 mm high, lit as if 0.26 mm
   vec2 g = vec2(texture(u_map, uv + vec2(e.x, 0.0)).r - texture(u_map, uv - vec2(e.x, 0.0)).r,
                 texture(u_map, uv + vec2(0.0, e.y)).r - texture(u_map, uv - vec2(0.0, e.y)).r) * (1.5 * 0.26 * 0.5 * u_pxPerMm); // (exaggerated: wax this thin would hardly show)
@@ -51,7 +51,7 @@ void main() {
   float shade = clamp(1.0 + (diff - 1.0) * 0.6, 0.66, 1.36);
   vec3 h = normalize(u_light + vec3(0.0, 0.0, 1.0));
   float spec = m.g * pow(max(dot(n, h), 0.0), 22.0) * 0.3;
-  o = vec4(ink.rgb * shade + spec * ink.a, ink.a) * u_opacity;
+  o = vec4(ink.rgb * shade + spec * mix(ink.a, 1.0, u_gloss), ink.a) * u_opacity;
   // (the groove shades the line and the bare paper in and beside it alike)
   if (u_dent > 0.0) o = vec4(o.rgb * dent, 1.0 - (1.0 - o.a) * dent);
 }`;
@@ -107,7 +107,8 @@ export class InkPass {
       .f('u_pxPerMm', pxPerMm / sx)
       .f('u_opacity', opacity)
       .f('u_multiply', multiply ? 1 : 0)
-      .f('u_dent', piece.ink!.dent ? 255 * DENT.mm : 0);
+      .f('u_dent', piece.ink!.dent ? 255 * DENT.mm : 0)
+      .f('u_gloss', piece.ink!.gloss ? 1 : 0);
     this.kit.drawQuad();
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }

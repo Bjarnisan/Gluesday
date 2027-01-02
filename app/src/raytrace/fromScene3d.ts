@@ -352,7 +352,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     return o.tapeBurnt?.has(s.layerId ?? '') ? browned(film, s.material.faceColor) : film;
   };
   /** Felt pen and ballpoint: ink in the paper, with no skin of its own (that of a pen with a bite says how hard it bore down). */
-  const soaks = (film: RtFilm): boolean => !film.skin || film.grip === 'felt';
+  const soaks = (film: RtFilm): boolean => !film.skin || film.grip === 'felt' || film.grip === 'rub';
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
   const addFilm = function* (s: Sheet3D, painted: RtFilm, ink?: Ink3D): Generator<void, void> {
     const film = photo && s.kind === 'tape' && !ink ? tapeFilm(s, painted) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : marked && !ink && s === peels ? marked.film : painted;
@@ -384,6 +384,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (ink && photo) Object.assign(material, !soaks(film) ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     // (crayon and pencil are so thin that the grain of the paper shows through their shine and shade: matter/clear.ts, extra.y)
     if (ink?.piece.ink!.dry && photo) material.grain = 1;
+    // (dried glue is no wax: it flowed over the fibres, covers evenly and has a skin of its own. Taken for wax it broke up into dots, and was never glossy)
+    if (ink?.piece.ink!.gloss && photo) material.grain = 2;
     // (it asks the bumps of the sheet it is on: matter/grip.ts)
     if (film.grip && faces.has(s.id)) material.grip = { on: faces.get(s.id)!, tool: film.grip, rough: roughOf(s.material.paper.id) };
     if (film.dent) material.dent = true;

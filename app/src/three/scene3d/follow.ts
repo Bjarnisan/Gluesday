@@ -4,6 +4,7 @@
  * when it has come, and once more when it has settled onto its slow shape. The end is what a build on the page makes, bit for bit.
  * (The 0.4 s in which glue settles are not shown here step by step: each would build the part anew.)
  */
+import { sameHands } from '../../marks/among';
 import { forgetSettle, hotOwner, hotSettleKey, onHotGlueReady, slowShapePending } from '../../glue/hotSim/cache';
 import type { RenderInput } from '../../render/contracts';
 import { runInSteps, SOON, type StepJob } from '../../util/stepRunner';
@@ -28,7 +29,8 @@ export interface Following {
 function sameCard(a: RenderInput, b: RenderInput): boolean {
   if (a === b) return true;
   const x = a as unknown as Record<string, unknown>, y = b as unknown as Record<string, unknown>;
-  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (k !== 'layers' && x[k] !== y[k]) return false;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (k !== 'layers' && k !== 'hands' && x[k] !== y[k]) return false;
+  if (!sameHands(a.hands, b.hands)) return false;
   return a.layers.length === b.layers.length && a.layers.every((p, i) => {
     const q = b.layers[i];
     return p.layer === q.layer && p.built === q.built && p.baseHeightMm === q.baseHeightMm && p.elevationMm === q.elevationMm && p.layerMatrix.every((v, k) => v === q.layerMatrix[k]);

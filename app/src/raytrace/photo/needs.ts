@@ -5,6 +5,7 @@
  * In the text such a part stands between marks: slash-star ?foil star-slash ... slash-star ! star-slash. A mark names one need.
  */
 import { grips } from '../../build/marks/bite';
+import { handsShow } from '../../marks/amount';
 import { groupIndex } from '../../model/groups';
 import { resolveLook } from '../../model/look';
 import type { Project } from '../../model/types';
@@ -15,7 +16,7 @@ export const NEEDS = [
   'clear', // glue and tape with a body
   'crepe', // masking and washi tape
   'marks', // felt tip, crayon, pencil, paint on the paper
-  'grip', // writing that catches on the bumps of its sheet, and the groove of its pen
+  'grip', // writing that catches on the bumps of its sheet, the groove of its pen, and colour that rubbed off on the bumps
   'chips', // glitter: card, poured, in glue
   'foil',
   'mirror', // foil that mirrors the room (cards with the mark mirroredAs)
@@ -102,6 +103,8 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
       if (l.kind === 'text' && l.written) add(['clear', 'marks'], (l.written.bite && grips(l.written.tool)) || l.written.strokes?.some((s) => s.dent || s.bite) ? ['grip'] : []);
     }
   }
+  // (what hands left on it: dried glue, colour that rubbed off)
+  if (handsShow(p)) add(['clear', 'marks'], ['grip']);
   if (p.mirroredAs && out.has('foil')) out.add('mirror');
   if (p.mirroredAs === 3 && out.has('foil')) out.add('lone');
   if (foil && p.foiledAs === 2) out.add('lain');

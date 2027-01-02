@@ -1370,6 +1370,8 @@ export interface Project {
   backedAs?: 1;
   /** Dark paper has the grey sheen of its own surface in a photo (raytrace/materials.ts). Absent = as before 31 Dec 2026: nearly black. */
   sheenAs?: 1;
+  /** A card made since shows that hands made it, at the low skills: glue past an edge, colour that rubbed off, finger marks, worn corners (src/marks, RND-240). Absent = clean, as before. */
+  markedAs?: 1;
   /** Metadata of binary assets stored in the project (originals, masks, generated, references). */
   assets: Record<ID, AssetMeta>;
   /** Mood-board / reference images kept with the project. */

@@ -122,6 +122,7 @@ import { bendLight, cornerOf, SheetPass, setCorner, setRim, sheetLight } from '.
 import { SHEET_FS, SHEET_VS } from './shaders/sheet';
 import { TentShelf } from '../glue/tentShelf';
 import { besides, throughWindow } from './window';
+import { withTheirs } from '../marks/among';
 import { HeldAbove, onHeldPicked, onHeldPressed, picked, trialOn as heldTrialOn, type Raw, noFurther } from './heldAbove';
 import { changedBoxes, drawnAnew, farLooks, grow, holds, join, layerBoxes, groundCarries, layerSlants, meets, moveOrder, patchRects, shifted, solidBoxes, unsteadyBoxes, type Box, type Held, type Setting, type Slant } from './influence';
 import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UNDER_MAX_BYTES, UNDER_SMALL_BYTES, type Drawn, type Under } from './under';
@@ -1729,7 +1730,7 @@ export class Renderer {
     // (`later`: a picture of the drag that went the earlier way, its scene just drawn (heldAfter): made from it, whether it is shown yet or not)
     if (!heldTrialOn() || !this.holdsPictures() || !f || !r || !input || !ha || this.kit.gl.isContextLost() || (!later && !this.heldShown(f))) return false;
     if (this.kit.pendingCount || (!later && (f.loose || !f.sceneKey))) return (this.heldWaits[later ? 'later' : 'press'] = (this.heldWaits[later ? 'later' : 'press'] ?? 0) + 1), false;
-    if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input) || ha.ready()) return false;
+    if (!ha.ahead(f, this.heldBase(input, r), input.layers, withTheirs(picked(), input.layers), seeThrough, input) || ha.ready()) return false;
     if (this.heldMade || this.heldOut) return (this.heldWaits[this.heldOut ? 'out' : 'again'] = (this.heldWaits[this.heldOut ? 'out' : 'again'] ?? 0) + 1), false;
     // (a piece that reaches past the part of the frame that is drawn grows it at the first move outwards: what would be made for this frame
     // is thrown away then. Made at a later picture, for the frame as it is then. Only drawn at view scale (zoom x dpr above 1), where the
@@ -1777,7 +1778,7 @@ export class Renderer {
       if (wait === 'loose' || wait === 'scene') return;
       if (wait) return this.heldSoon();
       if (this.heldFence) gl.deleteSync(this.heldFence), (this.heldFence = null);
-      if (!ha.ahead(f, this.heldBase(input, r), input.layers, picked(), seeThrough, input)) return;
+      if (!ha.ahead(f, this.heldBase(input, r), input.layers, withTheirs(picked(), input.layers), seeThrough, input)) return;
       const box = ha.nextStrip(f.w, f.h, () => this.pieceBoxOf(f, r, ha.runNow()));
       if (!box) return;
       const t0 = performance.now();
@@ -3235,6 +3236,7 @@ export class Renderer {
       k.push(rl.layer, rl.built, rl.baseHeightMm, rl.elevationMm);
       for (let i = 0; i < 9; i++) k.push(rl.layerMatrix[i]);
     }
+    for (const h of input.hands ?? []) k.push(h.host, h.place, h.rl.built!.version, ...h.rl.layerMatrix);
     const c = input.candle;
     if (c) {
       k.push(c.lit, c.light, c.print, candleCode(), c.windows.length);

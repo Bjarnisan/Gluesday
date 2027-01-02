@@ -182,6 +182,8 @@ export interface BuiltPiece {
     dry?: boolean;
     /** The pen pressed the sheet: the third and fourth channel of map say how deep (build/marks/dent.ts). */
     dent?: true;
+    /** Dried glue (src/marks): it shines as much as the map's second channel says, however clear it is. */
+    gloss?: true;
     /** Drawn on a piece and going with it: its layer, and the 3x3 from this layer's local px to that layer's. */
     on?: { id: string; m: number[] };
     /** What the pen would leave before the paper is asked (build/marks/bite.ts). albedo and map show it on the paper under its middle, until

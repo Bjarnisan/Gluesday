@@ -19,7 +19,7 @@ export const useSketch = create<Record<string, Sketch[]>>(() => ({}));
 const SKETCH_AFTER_MS = 250;
 
 interface Waiting {
-  resolve: (i: InkResult) => void;
+  resolve: (i?: InkResult) => void;
   reject: (e: Error) => void;
   layer?: string;
   timer?: ReturnType<typeof setTimeout>;
@@ -71,8 +71,8 @@ function start(): Worker | null {
         return;
       }
       const w = settle(id);
-      if (data.ink) w?.resolve(data.ink);
-      else w?.reject(new Error(data.error));
+      if (data.error) w?.reject(new Error(data.error));
+      else w?.resolve(data.ink);
     };
     worker.onerror = () => {
       broken = true;
@@ -93,7 +93,7 @@ export async function inkOffThread(job: InkJob, layer?: string): Promise<InkResu
   const id = ++nextId;
   try {
     return await new Promise<InkResult>((resolve, reject) => {
-      waiting.set(id, { resolve, reject, layer });
+      waiting.set(id, { resolve: (i) => resolve(i!), reject, layer });
       w.postMessage({ id, job });
     });
   } catch (e) {
@@ -101,3 +101,12 @@ export async function inkOffThread(job: InkJob, layer?: string): Promise<InkResu
     return runInk(job);
   }
 }
+
+let bumps: Promise<void> | null = null;
+/** The bumps of the papers (marks/relief.ts) are there, made by the worker: made in the page they hold it up. Where there is no worker, whoever asks for them makes them. */
+export const bumpsReady = (): Promise<void> => (bumps ??= new Promise<void>((resolve, reject) => {
+  const w = start();
+  if (!w) return resolve();
+  waiting.set(++nextId, { resolve: () => resolve(), reject });
+  w.postMessage({ id: nextId });
+}).catch((e) => console.warn('ink worker:', e)));

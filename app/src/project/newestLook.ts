@@ -9,6 +9,7 @@
 import { snipsClumsily } from '../cut/steered';
 import { CHILD_TO } from '../fonts/handwriting/child';
 import { ladderToResearch } from '../model/skill';
+import { handsShow } from '../marks/amount';
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
@@ -66,6 +67,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.woodAs': true,
   'Project.backedAs': true,
   'Project.sheenAs': true,
+  'Project.markedAs': true,
   'Background.overEdge': true,
   'CardCrease.lit': true,
   'Pinch.across': true,
@@ -254,6 +256,7 @@ const SAY = {
   foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
   woodWorn: () => 'The wooden table in photos of the card shows that it has been used for years.',
+  hands: () => 'It shows that hands made it: a little dried glue, colour that rubbed off, fingerprints, worn corners.',
   sheen: () => 'Dark paper in photos of the card shows the grey sheen of its surface.',
   crumple: () => 'The creases of the crumpled card catch the light.',
   stamp: () => 'The stamp edge gets larger holes.',
@@ -589,6 +592,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
       if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note(d.woodAs ? 'woodWorn' : 'wood', 'card');
       d.woodAs = NEW_CARD_MARKS.woodAs;
+    }
+    if (NEW_CARD_MARKS.markedAs && d.markedAs !== NEW_CARD_MARKS.markedAs) {
+      d.markedAs = NEW_CARD_MARKS.markedAs;
+      if (handsShow(d as Project)) note('hands', 'card');
     }
     if (d.sheenAs !== NEW_CARD_MARKS.sheenAs) {
       d.sheenAs = NEW_CARD_MARKS.sheenAs;

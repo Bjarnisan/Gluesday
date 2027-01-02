@@ -40,6 +40,15 @@ export interface RenderLayer {
   layerMatrix: Mat3;
   /** Tape across the card's torn edge: where it tore on its own line (build/ownTear.ts tapeTear), in place of the card's. */
   ownEdge?: OwnEdge;
+  /** Only among the layers the Standard view draws: a mark of hands (marks/among.ts), and the layer it goes with (null: none). */
+  rides?: string | null;
+}
+
+/** A mark that hands left (src/marks): ink, and what it belongs to. `under`: on whatever lies under that layer; `on`: on that layer; without one on the bare card, or (`top`) over all. */
+export interface HandMark {
+  host: string | null;
+  place: 'under' | 'on' | 'top';
+  rl: RenderLayer;
 }
 
 export interface RenderInput {
@@ -56,6 +65,8 @@ export interface RenderInput {
   candle?: CandleInput;
   /** The screen only: the part of the frame it has to draw, canvas px (capture/caps.ts screenRect). Missing: all of it (files). */
   shown?: readonly [number, number, number, number];
+  /** Marks of hands. Not in `layers`, but for the Standard view, which has them there in their places (marks/among.ts). */
+  hands?: readonly HandMark[];
 }
 
 /** None of these layers is in RenderInput.layers: every render mode draws the card without them, candle/pass.ts adds them. */

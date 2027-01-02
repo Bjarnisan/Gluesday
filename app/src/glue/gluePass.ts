@@ -1594,7 +1594,8 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'> & { projec
   let key = '';
   ctx.layers!.forEach((other, i) => {
     const built = other.built;
-    if (!built || i === at) return;
+    // (a mark of hands has no thickness)
+    if (!built || i === at || other.rides !== undefined) return;
     const toLocal = mat3Mul(inv, other.layerMatrix);
     built.pieces.forEach((piece, n) => {
       const g = layerFootprints({ ...built, pieces: [piece] }, toLocal)[0];

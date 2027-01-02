@@ -5,7 +5,7 @@
  */
 import type { GlueLayer, GlueTypeId } from './types';
 
-// ---- Looks that wait for the owner's answer: one line each. What the comment of a line calls "off" is what new cards had before; cards that have the look keep it. ----
+// ---- Looks the owner said yes to on 2 Jan, one line each. What the comment of a line calls "off" is what new cards had before; cards that have the look keep it. ----
 /** Strongly coloured card and paper darker, less even and without bright threads in photos (Project.measuredAs, PAP-077). Off: 3. */
 export const STRONG_COLOURS: 3 | 4 = 4;
 /**
@@ -21,6 +21,8 @@ export const LIES_DOWN: 1 | undefined = 1;
 export const CLOSE_OVER_STRAND: 2 | 3 = 3;
 /** Crayon, pencil, felt-tip and ballpoint drawings take hold of the paper as writing does (StoredStroke.bite, build/settle.ts). Off: false. */
 export const DRAWN_BITE: boolean = true;
+/** A card made at a low skill shows that hands made it: a little dried glue, colour that rubbed off, fingerprints, worn corners (Project.markedAs, RND-240). Off: undefined. */
+export const HAND_MARKS: 1 | undefined = 1;
 /** Gift wrap with a print on it (ShapeLayer.usedV, PAP-078). Off: undefined. */
 export const USED_PRINT: 1 | undefined = 1;
 /** Up to Kindergarten scissors leave no saw steps and tabs (drawV 12, CUT-241). Off: 11. */

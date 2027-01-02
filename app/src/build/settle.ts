@@ -19,6 +19,7 @@ import type { Grip } from './marks/bite';
 import { LEVEL } from './marks/dent';
 import { noise2 } from './marks/media';
 import { reliefOf } from './marks/relief';
+import { cardSheet, sheetOf } from './marks/sheets';
 import type { BuiltLayer, BuiltPiece } from './types';
 
 interface Host extends Sheet {
@@ -48,9 +49,9 @@ function hostsOf(below: readonly RenderLayer[], ink: BuiltPiece, m: Mat3, pxPerM
       }));
       if (x1 < 0 || y1 < 0 || x0 > ink.width || y0 > ink.height) continue;
       const texel = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), k = scaleOf(texel) / pxPerMm;
-      const back = mat3Mul(mat3Invert(texel), m), angle = paperGrainAngle(p, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, p.key, 'gw') - 0.5) * 0.07);
+      const back = mat3Mul(mat3Invert(texel), m);
       out.push({
-        paper: p.paper.id, rings, spot: paperSpot(rl.layer.id, p.key), grain: [Math.cos(angle), Math.sin(angle)],
+        ...sheetOf(rl, p), rings,
         toMm: back.map((v, i) => (i % 3 === 2 ? v : v * k)) as unknown as Mat3,
         step: thick + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + p.elevationMm,
       });
@@ -88,7 +89,7 @@ function edges(owner: Uint8Array, w: number, h: number, up: boolean, steps: read
 }
 
 /** How round the end of the tool is, mm: a blunt end stays further from the corner. */
-const TIP_MM: Record<Grip['tool'], number> = { crayon: 1.5, felt: 0.7, pencil: 0.35 };
+const TIP_MM: Record<Grip['tool'], number> = { crayon: 1.5, felt: 0.7, pencil: 0.35, rub: 3 };
 
 /** The writing where it runs over edges of sheets. `owner`: 0 the card, else the higher the later it was laid. */
 function stepped(g: Grip, owner: Uint8Array, w: number, h: number, mm: number, steps: readonly number[], seed: number): Grip {
@@ -129,15 +130,10 @@ let last = 0;
 /** The same number for the same object. */
 const numberOf = (o: object): number => numbers.get(o) ?? (numbers.set(o, ++last), last);
 
-/** The card as a sheet: where on its paper it lies. */
-function cardOf(project: Project): Omit<Sheet, 'toMm'> {
-  const { widthPx: W, heightPx: H } = project.canvas;
-  return { paper: project.background.paper.type, spot: [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300], grain: W >= H ? [1, 0] : [0, 1] };
-}
 /** The card under a layer with this matrix, for the worker; and by what settledInk knows that a stroke lies on it. */
 export function bedOf(project: Project, matrix: Mat3): { bed: Bed; laid: string } {
   const pxPerMm = project.canvas.dpi / 25.4;
-  return { bed: { ...cardOf(project), from: Array.from(matrix, (v, i) => (i % 3 === 2 ? v : v / pxPerMm)) }, laid: laidAs(project, matrix) };
+  return { bed: { ...cardSheet(project), from: Array.from(matrix, (v, i) => (i % 3 === 2 ? v : v / pxPerMm)) }, laid: laidAs(project, matrix) };
 }
 const laidAs = (project: Project, matrix: Mat3): string => [project.id, project.background.paper.type, project.canvas.widthPx >= project.canvas.heightPx, matrix.join()].join('|');
 
@@ -251,7 +247,7 @@ export function riddenInk(project: Project, rl: RenderLayer, all: readonly Rende
 function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string): BuiltPiece {
   const { width: w, height: h } = p, n = w * h, owner = new Uint8Array(n), top = Math.min(hosts.length, 254);
   for (let k = top - 1; k >= 0; k--) fill(owner, w, h, hosts[k].rings, top - k);
-  const sheets: (Sheet & { step?: number })[] = [{ ...cardOf(project), toMm: m.map((v, i) => (i % 3 === 2 ? v : v / pxPerMm)) }, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
+  const sheets: (Sheet & { step?: number })[] = [{ ...cardSheet(project), toMm: m.map((v, i) => (i % 3 === 2 ? v : v / pxPerMm)) }, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
   const own = p.ink!.grip!, grip = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step ?? 0), hashSeed(p.seed, 'edge')) : own;
   const ink = layOn(grip, w, h, sheets, top ? owner : undefined);
   return { ...p, albedo: { width: w, height: h, data: ink.rgba }, version: `${p.version}|on${hashSeed(0, key).toString(36)}`, ink: { ...p.ink, multiply: ink.multiply, map: ink.map, dry: ink.dry, grip, ...(ink.dent ? { dent: true } : {}) } };

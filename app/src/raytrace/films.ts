@@ -125,7 +125,7 @@ function gripFilm(q: Ink3D, g: NonNullable<NonNullable<Ink3D['piece']['ink']>['g
     const o = i * 4;
     if (groove) pressedTexel(skin, o, ...groove.at(i), g.press[i] / 255, lead ? GRAPHITE.rough ** 2 : 1);
     if (!g.press[i]) continue;
-    if (g.tool === 'felt') {
+    if (g.tool === 'felt' || g.tool === 'rub') {
       const T = [0, 1, 2].map((j) => 1 + (Math.pow(g.rgba[o + j] / 255, (2.2 * g.rgba[o + 3]) / 255 / FELT_FULL) - 1) * q.opacity), rest = Math.min(...T);
       if (1 - rest < 0.004) continue;
       for (let j = 0; j < 3; j++) out[o + j] = Math.round(255 * Math.min(1, toSrgb(q.under[j] * (T[j] - rest))));
@@ -186,14 +186,15 @@ export function inkFilm(q: Ink3D, photo = false): RtFilm | null {
       A = overInLight(ink, under, q.under, (data[i + 3] / 255) * q.opacity, lin);
     }
     if (groove) pressedTexel(skin!, i, ...groove.at(i >> 2), 0.5 * INK.shine * A, (INK.rough[0] + ((INK.rough[1] - INK.rough[0]) * map[i + 1]) / 255) ** 2);
-    if (A < 0.004) { if (skin && !groove) skinTexel(skin, i, 0, 0, 0, INK.rough[0] ** 2); continue; }
+    const gloss = piece.ink!.gloss && skin ? map[i + 1] / 255 : 0;
+    if (A < 0.004 && gloss < 0.02) { if (skin && !groove) skinTexel(skin, i, 0, 0, 0, INK.rough[0] ** 2); continue; }
     for (let j = 0; j < 3; j++) out[i + j] = Math.round(255 * Math.min(1, toSrgb(lin[j] * (felt ? 1 : INK.gain))));
     out[i + 3] = Math.round(255 * A);
     if (!skin || groove) continue;
     const x = (i >> 2) % W, u = k * W * (high(x + 1 < W ? i + 4 : i) - high(x > 0 ? i - 4 : i));
     const v = k * H * (high(i + 4 * W < 4 * n ? i + 4 * W : i) - high(i >= 4 * W ? i - 4 * W : i));
     const gx = u * a + v * b, gy = u * c + v * d, l = Math.hypot(gx, gy, 1);
-    skinTexel(skin, i, -gx / l, gy / l, INK.shine * A, (INK.rough[0] + ((INK.rough[1] - INK.rough[0]) * map[i + 1]) / 255) ** 2);
+    skinTexel(skin, i, -gx / l, gy / l, piece.ink!.gloss ? INK.glossShine * gloss : INK.shine * A, piece.ink!.gloss ? INK.glossRough ** 2 : (INK.rough[0] + ((INK.rough[1] - INK.rough[0]) * map[i + 1]) / 255) ** 2);
   }
   const cut = cutFilm(out, W, H, skin, groove?.there), film = cut && groove ? { ...cut, dent: true as const } : cut;
   inkFilms.set(piece, { key, film });
