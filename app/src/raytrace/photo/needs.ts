@@ -99,7 +99,7 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
       add(WORDS[paper.type], WORDS[paper.printMode], glue.type === 'hot-glue' ? ['clear', 'solid'] : []);
       // (a sticker is printed on glossy photo paper, build/stickerSource.ts; a clear one is a film without its coat)
       if ('sticker' in l && l.sticker && l.sticker.backing !== 'clear') add(['coat']);
-      if (l.kind === 'text' && l.written) add(['clear', 'marks'], (l.written.bite && grips(l.written.tool)) || l.written.strokes?.some((s) => s.dent) ? ['grip'] : []);
+      if (l.kind === 'text' && l.written) add(['clear', 'marks'], (l.written.bite && grips(l.written.tool)) || l.written.strokes?.some((s) => s.dent || s.bite) ? ['grip'] : []);
     }
   }
   if (p.mirroredAs && out.has('foil')) out.add('mirror');

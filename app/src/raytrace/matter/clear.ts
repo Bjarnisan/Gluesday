@@ -345,8 +345,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   /*!*/  /*?grip*/if (M.nature.x > 0.5 && film) {
     // (writing that catches on its sheet: the skin says how hard the tip bore down, the sheet below how high it stands here: grip.ts)
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw; let at = (*o + *d * h.t).xy; let on = u32(M.nature.x) - 1u; let its = matter[on];
-    let press = textureSampleLevel(atlas, samp, (*m).behindUv.xy + q * (*m).behindUv.zw, i32((*m).fleck.z), 0.0).r; let high = gripHigh(on, at, M.nature.z);
-    let held = gripHeld(M.nature.z, press, M.nature.y, high);
+    let press = textureSampleLevel(atlas, samp, (*m).behindUv.xy + q * (*m).behindUv.zw, i32((*m).fleck.z), 0.0); let high = gripHigh(on, at, M.nature.z);
+    var held = gripHeld(M.nature.z, press.r, M.nature.y, high);
+    if (M.nature.z > 1.5 && M.nature.w < 0.5 && press.g > 0.0) { held *= gripOnWax(gripHeld(0.0, press.g, M.nature.y, high)); }
     if (M.kind < 4.5) {
       // (ink that soaked in, as below)
       let T = pow(clamp(own * milk / max((*m).color, vec3f(0.02)) + 1.0 - milk, vec3f(0.004), vec3f(1.0)), vec3f(held));

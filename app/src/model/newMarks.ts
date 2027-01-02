@@ -39,6 +39,8 @@ export const WRITTEN_EDGE = 4 as const;
 export const WRITTEN_FLOW = 2 as const;
 /** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
 export const WRITTEN_BITE = 1 as const;
+/** The same of each stroke of a drawing (StoredStroke.bite). Paint covers its sheet and has none. */
+export const bites = (tool: string | undefined): boolean => tool === 'crayon' || tool === 'pencil' || tool === 'felt' || tool === 'ballpoint';
 /** Writing and drawing that presses a groove into its sheet (build/marks/dent.ts). */
 export const PEN_DENT = 1 as const;
 /** The pens that do: a hard small tip. (Felt is soft, wax and paint lie on top.) */

@@ -59,6 +59,7 @@ import { programsLine } from '../render/keptPrograms';
 import { log } from '../diag/log';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
+import { layerMatrix } from './layerMatrix';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { onPlanned, plannedOf, type Planned } from './planned';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
@@ -85,14 +86,7 @@ export function layersToBuild(p: Project): Layer[] {
   return [...p.layers.filter((l) => gi.visible(l)), ...extraLayers(p)];
 }
 
-export function layerMatrix(layer: Layer, built: BuiltLayer | null | undefined): Mat3 {
-  const t = layer.transform;
-  const [kx, ky] = layerScaleXY(t, built ? built.buildScale : 1);
-  let m = mat3Translate(t.x, t.y);
-  m = mat3Mul(m, mat3Rotate(t.rotation));
-  m = mat3Mul(m, mat3Scale(t.flipX ? -kx : kx, ky));
-  return m;
-}
+export { layerMatrix };
 
 /** The card as it is drawn under paper that burnt through with it (burn/layered.ts). Holes from before (no `met`) keep their look. */
 function charredUnder(p: Project): Project {
@@ -1490,7 +1484,11 @@ export class Engine {
       if (built && torn) rl = this.ownEdge(project, rl, onScreen);
       else if (layer.kind === 'tape' && (torn || layer.pokes || layer.burn)) rl = this.ownTape(project, rl, onScreen, torn);
       // (writing takes hold of the very sheets under it: their bumps, their edges)
-      if (layer.kind === 'text' && layer.written?.bite && built) rl = settledInk(project, rl, layers, onScreen && this.interacting);
+      if (layer.kind === 'text' && layer.written && built) rl = settledInk(project, rl, layers, onScreen && this.interacting, {
+        of: (id) => { const q = project.layers.find((l) => l.id === id), made = q && this.builder.latest(id); return made ? { layer: q, built: made } : null; },
+        thick: (l) => effectiveElevationMm(project, l),
+        ...(onScreen ? { more: () => this.requestRender() } : {}),
+      });
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
       if (built?.seam) layers.push(seamLayer(rl));

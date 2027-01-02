@@ -48,4 +48,6 @@ fn gripHeld(tool: f32, press: f32, rough: f32, high: f32) -> f32 {
   if (wet) { return max(on * (1.0 + ${f(GRIP.pooled)} * rough * (0.5 - high)), ${f(GRIP.inkFilm)} * q); }
   return max(on * (${f(1 - GRIP.heap)} + ${f(GRIP.heap)} * clamp((high - 1.0 + q) / 0.45, 0.0, 1.0)), select(${f(GRIP.waxFilm)}, ${f(GRIP.graphiteFilm)}, lead) * q);
 }
+/** bite.ts onWaxStays: what of a felt pen's ink stays where wax is held. */
+fn gripOnWax(wax: f32) -> f32 { return 1.0 - ${f(1 - GRIP.repels[2])} * smoothstep(${f(GRIP.repels[0])}, ${f(GRIP.repels[1])}, wax); }
 `;
