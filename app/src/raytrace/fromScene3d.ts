@@ -345,7 +345,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     return o.tapeBurnt?.has(s.layerId ?? '') ? browned(film, s.material.faceColor) : film;
   };
   /** Felt pen and ballpoint: ink in the paper, with no skin of its own (that of a pen with a bite says how hard it bore down). */
-  const soaks = (film: RtFilm): boolean => !film.skin || film.grip === 'felt';
+  const soaks = (film: RtFilm): boolean => !film.skin || film.grip === 'felt' || film.grip === 'rub';
   /** A painted face, and under one that casts a shadow a second face that dims what comes up through it. */
   const addFilm = function* (s: Sheet3D, painted: RtFilm, ink?: Ink3D): Generator<void, void> {
     const film = photo && s.kind === 'tape' && !ink ? tapeFilm(s, painted) : photo && !ink && s.kind === 'film' && o.stick?.has(s.layerId ?? '') ? driedStick(painted) : marked && !ink && s === peels ? marked.film : painted;

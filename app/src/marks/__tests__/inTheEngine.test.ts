@@ -1,11 +1,12 @@
 // The marks of hands on the card on screen (Engine.handsOn): planned once it has come to rest, each time from its pieces alone, never from the marks of before.
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { engine } from '../../engine/Engine';
 import { markCard } from '../../harness/scenes/makingMarks';
 import type { Project } from '../../model/types';
 import type { RenderInput } from '../../render/contracts';
 import type { HandMarks } from '../layers';
 
+vi.mock('../../build/marks/tooth', () => import('./paperStandIn'));
 (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame ??= () => 0;
 
 it('is planned anew after every change, and a card put back has the very same marks', async () => {

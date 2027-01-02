@@ -16,7 +16,7 @@ export const NEEDS = [
   'clear', // glue and tape with a body
   'crepe', // masking and washi tape
   'marks', // felt tip, crayon, pencil, paint on the paper
-  'grip', // writing that catches on the bumps of its sheet
+  'grip', // writing that catches on the bumps of its sheet, and colour that rubbed off on them
   'chips', // glitter: card, poured, in glue
   'foil',
   'mirror', // foil that mirrors the room (cards with the mark mirroredAs)
@@ -102,7 +102,7 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
     }
   }
   // (what hands left on it: dried glue, colour that rubbed off)
-  if (handsShow(p)) add(['clear', 'marks']);
+  if (handsShow(p)) add(['clear', 'marks'], ['grip']);
   if (p.mirroredAs && out.has('foil')) out.add('mirror');
   if (foil && p.foiledAs === 2) out.add('lain');
   return out;

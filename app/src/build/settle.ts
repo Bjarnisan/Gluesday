@@ -4,24 +4,20 @@
  * down into the corner beside it: a gap as wide as the tip is thick, a jolt that shifts the line a little, and more colour on the edge itself.
  * Runs in the page when the writing or a sheet under it has come to rest; what it made is kept with the ink (settledInk).
  */
-import { paperGrainAngle, paperSpot } from '../render/paperGrainAngle';
 import { mat3Apply, mat3Invert, mat3Mul, mat3Translate, type Mat3 } from '../render/glkit';
 import type { RenderLayer } from '../render/contracts';
-import { hash01 } from '../render/util';
-import type { PaperTypeId, Project } from '../model/types';
+import type { Project } from '../model/types';
 import { hashSeed } from '../util/random';
 import { fill } from './inkMix';
 import { heldInk, roughOf, type Grip } from './marks/bite';
 import { noise2 } from './marks/media';
-import { reliefOf } from './marks/relief';
+import { reliefOf, type SheetSpot } from './marks/relief';
+import { cardSheet, sheetOf } from './marks/sheets';
 import type { BuiltPiece } from './types';
 
-interface Host {
-  paper: PaperTypeId;
+interface Host extends SheetSpot {
   /** Outline in texels of the ink, flat x, y lists. */
   rings: number[][];
-  spot: [number, number];
-  grain: [number, number];
   /** Texel of the ink -> mm on the piece. */
   toMm: Mat3;
   /** How high its face lies over what is round it, mm. */
@@ -48,9 +44,9 @@ function hostsOf(below: readonly RenderLayer[], ink: BuiltPiece, m: Mat3, pxPerM
       }));
       if (x1 < 0 || y1 < 0 || x0 > ink.width || y0 > ink.height) continue;
       const texel = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), k = scaleOf(texel) / pxPerMm;
-      const back = mat3Mul(mat3Invert(texel), m), angle = paperGrainAngle(p, (hash01(rl.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(rl.layer.id, p.key, 'gw') - 0.5) * 0.07);
+      const back = mat3Mul(mat3Invert(texel), m);
       out.push({
-        paper: p.paper.id, rings, spot: paperSpot(rl.layer.id, p.key), grain: [Math.cos(angle), Math.sin(angle)],
+        ...sheetOf(rl, p), rings,
         toMm: back.map((v, i) => (i % 3 === 2 ? v : v * k)) as unknown as Mat3,
         step: thick + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + p.elevationMm,
       });
@@ -88,7 +84,7 @@ function edges(owner: Uint8Array, w: number, h: number, up: boolean, steps: read
 }
 
 /** How round the end of the tool is, mm: a blunt end stays further from the corner. */
-const TIP_MM: Record<Grip['tool'], number> = { crayon: 1.5, felt: 0.7, pencil: 0.35 };
+const TIP_MM: Record<Grip['tool'], number> = { crayon: 1.5, felt: 0.7, pencil: 0.35, rub: 3 };
 
 /** The writing where it runs over edges of sheets. `owner`: 0 the card, else the higher the later it was laid. */
 function stepped(g: Grip, owner: Uint8Array, w: number, h: number, mm: number, steps: readonly number[], seed: number): Grip {
@@ -158,10 +154,8 @@ function withPieces(built: NonNullable<RenderLayer['built']>, pieces: BuiltPiece
 function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string): BuiltPiece {
   const { width: w, height: h } = p, n = w * h, owner = new Uint8Array(n), top = Math.min(hosts.length, 254);
   for (let k = top - 1; k >= 0; k--) fill(owner, w, h, hosts[k].rings, top - k);
-  const W = project.canvas.widthPx, H = project.canvas.heightPx;
   const card: Host = {
-    paper: project.background.paper.type, rings: [], step: 0, toMm: m.map((v, i) => (i % 3 === 2 ? v : v / pxPerMm)) as unknown as Mat3,
-    spot: [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300], grain: W >= H ? [1, 0] : [0, 1],
+    ...cardSheet(project), rings: [], step: 0, toMm: m.map((v, i) => (i % 3 === 2 ? v : v / pxPerMm)) as unknown as Mat3,
   };
   const sheets = [card, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
   const own = p.ink!.grip!, grip = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step), hashSeed(p.seed, 'edge')) : own;

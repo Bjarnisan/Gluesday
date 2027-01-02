@@ -2170,7 +2170,8 @@ export class Engine {
   private handsFor = '';
 
   private loadHands(): Promise<void> {
-    return (this.handsComing ??= import('../marks/layers').then(({ HandMarks }) => {
+    // (what was rubbed off lies on the bumps of the paper)
+    return (this.handsComing ??= Promise.all([import('../marks/layers'), import('../build/inkClient').then((m) => m.bumpsReady())]).then(([{ HandMarks }]) => {
       this.handsOf = HandMarks;
       if (this.renderer) this.requestRender();
     }, () => void (this.handsComing = null)));

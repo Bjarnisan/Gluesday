@@ -1,6 +1,7 @@
 /**
  * The marks themselves: small pictures (10 dots a mm) with a colour, a height and a shine, each made for the place it lies at. Two kinds:
- *   'rub'   colour that came off something else and went into the paper: it takes light away (ink.multiply), from white paper most
+ *   'rub'   colour that came off something else and went into the paper: it takes light away (ink.multiply), from white paper most. What was rubbed off lies
+ *           on the bumps of its sheet (rub(), Picture.grip)
  *   'film'  dried glue, or the bare core of worn card: it lies on top, and glue has a shine of its own (ink.gloss)
  * Measures: references 06 (squeezed glue 0.5 to 2 mm wide in stretches of 3 to 15 mm, crumbs of 0.5 to 3 mm, whitish where smeared thin), 09 (a wiped
  * smear is 5 to 10 mm wide at 5 to 15 %, and fades the way the finger went), and two real cards the owner named: colour rubs off on what stands out
@@ -8,11 +9,14 @@
  */
 import { clamp01, noise2, smoothstep } from '../glue/noise';
 import type { Rng } from '../util/random';
-import { facing, inside, lightOf, offEdge, type Edge, type Lying, type P, type V3 } from './ground';
+import { FELT_FULL, held, reachOf, type Grip } from '../build/marks/bite';
+import { facing, inside, lightOf, offEdge, type Edge, type Lying, type P, type Tooth, type V3 } from './ground';
 
 export const DOTS = 10;
 export interface Dot { /** sRGB 0..1. */ color: V3; /** How much of it: 0..1. */ much: number; high?: number; shine?: number }
-export interface Picture { kind: 'rub' | 'film'; x: number; y: number; w: number; h: number; rgba: Uint8ClampedArray; map: Uint8ClampedArray }
+export interface Picture { kind: 'rub' | 'film'; x: number; y: number; w: number; h: number; rgba: Uint8ClampedArray; map: Uint8ClampedArray; /** Colour that lies on the bumps of its sheet only: for a photo, which asks its own bumps. */ grip?: Grip }
+/** Colour rubbed off on a sheet: `color` is what it makes of white where all of it is touched, `much` how full that touch is, `share` how much of the sheet it reaches, the highest bumps first. */
+export interface Touch { color: V3; much: number; share: number }
 
 /** In steps (util/stepRunner.ts): a row or two at a time. What a mark is made of is drawn by lot when it is asked for, not while it is painted. */
 export type Painting = Generator<void, Picture | null>;
@@ -33,6 +37,26 @@ function* picture(kind: Picture['kind'], [x0, y0, x1, y1]: readonly number[], of
     map[i + 3] = 255;
   }
   return any ? { kind, x: x0, y: y0, w, h, rgba, map } : null;
+}
+/**
+ * A rub: a dry thing goes over the sheet and leaves its colour on what stands up. How far down it reaches is said for every dot; which dots those are, the bumps
+ * of the sheet say, as they do for writing (build/marks/bite.ts): here those Standard draws, in a photo its own. Matt, as dye is: there is no wax in it.
+ */
+function* rub([x0, y0, x1, y1]: readonly number[], on: (x: number, y: number) => Tooth, of: (x: number, y: number) => Touch | null): Painting {
+  const w = Math.ceil((x1 - x0) * DOTS), h = Math.ceil((y1 - y0) * DOTS), rgba = new Uint8ClampedArray(4 * w * h).fill(255), map = new Uint8ClampedArray(4 * w * h), grip: Grip = { tool: 'rub', rgba: new Uint8ClampedArray(4 * w * h), press: new Uint8ClampedArray(w * h) };
+  let any = false;
+  for (let j = 0, k = 0; j < h; j++, j % 4 || (yield)) for (let i = 0; i < w; i++, k++) {
+    const x = x0 + (i + 0.5) / DOTS, y = y0 + (j + 0.5) / DOTS, d = of(x, y);
+    if (!d || d.share < 0.01) continue;
+    const { rough, high } = on(x, y), press = Math.round(255 * clamp01(d.share / reachOf('rub', 0.5, rough) / 2)), deep = d.much * held('rub', press / 255, rough, high);
+    if (!press) continue;
+    any = true;
+    grip.press[k] = press;
+    for (let c = 0; c < 3; c++) (grip.rgba[4 * k + c] = 255 * d.color[c]), (rgba[4 * k + c] = 255 * d.color[c] ** deep);
+    grip.rgba[4 * k + 3] = 255 * FELT_FULL * d.much;
+    map[4 * k + 3] = 255;
+  }
+  return any ? { kind: 'rub', x: x0, y: y0, w, h, rgba, map, grip } : null;
 }
 const round = (x: number, y: number, r: number): number[] => [x - r, y - r, x + r, y + r];
 /** The bumps of a sheet take a little more than its hollows. (Two rows of noise, each turned another way: one alone showed its square grid close up.) */
@@ -120,30 +144,34 @@ export const comesOff = (c: V3): V3 => [0, 1, 2].map((i) => 0.68 * c[i] + 0.32 *
 /** Rubbed-off colour never covers more of a sheet than this, however often a hand goes over it. */
 export const MOST_RUBBED = 0.36;
 /**
- * Colour that a hand took along: a soft grey breath, 5 to 15 mm the way the hand went (`way`), soft on all sides. No strokes one could count: on a photo those
- * were bristles. `from`: where it begins, `much`: 0..1 of the most there is.
+ * Colour that a hand took along, 8 to 15 mm the way the hand went (`way`): most of it where it came from, and then it gets less because fewer and fewer of the
+ * paper's bumps take any, not because it gets paler; so its end is ragged. It has no shape of its own beyond that: even soft grey is a cloud on a photo, and
+ * strokes are bristles. `from`: where it begins, `much`: 0..1 of the most there is, `off`: mm from the edge it came off.
  */
-function smudge(from: P, way: number, much: number, rng: Rng): (x: number, y: number) => number {
-  const c = Math.cos(way), s = Math.sin(way), long = rng.range(8, 15), wide = rng.range(5, 9), seed = rng.int(0, 1 << 30), bow = rng.range(-0.015, 0.015);
+function smudge(from: P, way: number, much: number, rub: V3, off: (x: number, y: number) => number, rng: Rng): (x: number, y: number) => Touch | null {
+  const c = Math.cos(way), s = Math.sin(way), long = rng.range(8, 15), wide = rng.range(5, 9), seed = rng.int(0, 1 << 30), bow = rng.range(-0.015, 0.015), color = rub.map((v) => 1 - MOST_RUBBED * (1 - v)) as V3;
   return (x, y) => {
     const dx = x - from[0], dy = y - from[1], t = dx * c + dy * s, v = -dx * s + dy * c - bow * t * t;
-    // (it comes on over 2 mm, and gets less all along)
-    const along = t < 0 ? Math.exp(-((t / 2.2) ** 2)) : Math.exp(-((t / (0.65 * long)) ** 2)), across = Math.exp(-((v / (0.5 * wide * (1 + 0.03 * Math.max(0, t)))) ** 2)), cloud = 0.55 + 0.65 * noise2(t * 0.16, v * 0.3, seed);
-    return MOST_RUBBED * (1 - Math.exp(-1.9 * much * along * across * cloud * tooth(x, y, seed)));
+    const side = v / (0.5 * wide * (1 + 0.03 * Math.max(0, t))), end = long * (0.75 + 0.6 * noise2(v * 0.55, 3, seed));
+    if (Math.abs(side) > 2.2 || t < -5 || t > 1.5 * end) return null;
+    const along = t < 0 ? Math.exp(-((t / 2.2) ** 2)) : Math.exp(-2.1 * (t / end) ** 1.3), cloud = 0.6 + 0.6 * noise2(t * 0.16, v * 0.3, seed + 1), edge = 0.75 + 0.45 * Math.exp(-Math.max(0, off(x, y)) / 2.5);
+    // (dragged along: in places the hand lay on a little harder, for a millimetre or three, never as a line)
+    const drag = 0.8 + 0.4 * noise2(t * 0.4, v * 1.7, seed + 2);
+    return { color, much: 0.85 + 0.15 * along, share: Math.min(0.92, 1.2 * much * along * Math.exp(-(side ** 2)) * cloud * edge * drag) };
   };
 }
 /** How far a smudge reaches, mm. */
-const REACH = 19;
+const REACH = 21;
 
 /** Colour of a dark piece on the sheet beside it. */
-export function rubbed(q: Lying, e: Edge, way: number, much: number, rng: Rng): Painting {
-  const color = comesOff(q.color), by = smudge(e.at, way, much, rng);
-  return picture('rub', round(e.at[0], e.at[1], REACH), (x, y) => (offEdge(q, x, y) < 0.5 ? { color, much: by(x, y) } : null));
+export function rubbed(q: Lying, e: Edge, way: number, much: number, on: (x: number, y: number) => Tooth, rng: Rng): Painting {
+  const by = smudge(e.at, way, much, comesOff(q.color), (x, y) => -offEdge(q, x, y), rng);
+  return rub(round(e.at[0], e.at[1], REACH), on, (x, y) => (offEdge(q, x, y) < 0.5 ? by(x, y) : null));
 }
 /** The same on a light piece that lay on a dark one, or was held by a hand that had: from its edge inwards. */
-export function soiled(q: Lying, e: Edge, way: number, from: V3, much: number, rng: Rng): Painting {
-  const color = comesOff(from), by = smudge(e.at, way, much, rng);
-  return picture('rub', round(e.at[0], e.at[1], REACH), (x, y) => (inside(q, x, y) > 0 ? { color, much: by(x, y) } : null));
+export function soiled(q: Lying, e: Edge, way: number, from: V3, much: number, on: (x: number, y: number) => Tooth, rng: Rng): Painting {
+  const by = smudge(e.at, way, much, comesOff(from), (x, y) => inside(q, x, y), rng);
+  return rub(round(e.at[0], e.at[1], REACH), on, (x, y) => (inside(q, x, y) > 0 ? by(x, y) : null));
 }
 
 /** The print of a finger: 8 mm wide, its lines half a mm apart, pressed unevenly; `drag`: it slid. */

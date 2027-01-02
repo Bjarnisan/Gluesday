@@ -6,7 +6,7 @@
 import { GRIP } from '../../build/marks/bite';
 
 /** Order of RtMaterial.grip.tool in the shader's table. */
-export const GRIP_TOOLS = ['crayon', 'pencil', 'felt'] as const;
+export const GRIP_TOOLS = ['crayon', 'pencil', 'felt', 'rub'] as const;
 const f = (v: number): string => v.toFixed(4);
 
 /** matter row, nature: x the material of the sheet's face + 1 (0: none), y how rough it is to a pen, z the tool. */
@@ -37,6 +37,12 @@ fn sheetHigh(ix: u32, p: vec2f, fine: f32) -> f32 {
 fn gripHigh(ix: u32, p: vec2f, tool: f32) -> f32 { return 1.0 / (1.0 + exp(-1.7 * sheetHigh(ix, p, select(1.0, 1.7, tool == 1.0)))); }
 /** build/marks/bite.ts held */
 fn gripHeld(tool: f32, press: f32, rough: f32, high: f32) -> f32 {
+  if (tool > 2.5) {
+    // (dry colour that a hand left: softer than any pen, most on the highest bumps, a breath over the hollows)
+    let q = clamp(press * (${f(GRIP.rub[0])} - ${f(GRIP.rub[1])} * min(1.3, rough)), 0.0, 1.0); if (q <= 0.0) { return 0.0; }
+    let soft = ${f(GRIP.rubSoft)} * min(1.0, 0.15 + 1.6 * q);
+    return max(smoothstep(1.0 - q - soft, 1.0 - q + soft, high) * min(1.0, 8.0 * q) * (${f(1 - GRIP.rubHeap)} + ${f(GRIP.rubHeap)} * clamp((high - 1.0 + q) / min(0.45, 0.8 * q), 0.0, 1.0)), ${f(GRIP.rubFilm)} * q);
+  }
   let wet = tool > 1.5; let lead = tool > 0.5 && !wet;
   let q = clamp(press * (select(select(${f(GRIP.wax[0])}, ${f(GRIP.graphite[0])}, lead), ${f(GRIP.ink[0])}, wet) - select(select(${f(GRIP.wax[1])}, ${f(GRIP.graphite[1])}, lead), ${f(GRIP.ink[1])}, wet) * min(1.3, rough)), 0.0, 1.0);
   if (q <= 0.0) { return 0.0; }

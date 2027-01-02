@@ -107,7 +107,7 @@ function gripFilm(q: Ink3D, g: NonNullable<NonNullable<Ink3D['piece']['ink']>['g
   for (let i = 0; i < n; i++) {
     if (!g.press[i]) continue;
     const o = i * 4;
-    if (g.tool === 'felt') {
+    if (g.tool === 'felt' || g.tool === 'rub') {
       const T = [0, 1, 2].map((j) => 1 + (Math.pow(g.rgba[o + j] / 255, (2.2 * g.rgba[o + 3]) / 255 / FELT_FULL) - 1) * q.opacity), rest = Math.min(...T);
       if (1 - rest < 0.004) continue;
       for (let j = 0; j < 3; j++) out[o + j] = Math.round(255 * Math.min(1, toSrgb(q.under[j] * (T[j] - rest))));

@@ -12,7 +12,7 @@ import type { RtMaterial } from '../../scene';
 import { LIFE } from '../../shape/life';
 import { CLEAR, type ClearId } from '../../matter/table';
 
-vi.mock('../../../build/marks/tooth', () => ({ toothSampler: () => (x: number, y: number, o: { tooth: number }) => void (o.tooth = Math.sin(40 * x) * Math.cos(40 * y)) }));
+vi.mock('../../../build/marks/tooth', () => import('../../../marks/__tests__/paperStandIn'));
 (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame ??= () => 0;
 const paint = cutFilm(new Uint8Array(64).fill(200), 4, 4)!;
 

@@ -110,7 +110,7 @@ function make(name: string, p: Picture): { layer: Layer; built: BuiltLayer } {
       layerId: name, buildScale: 1, version: name,
       pieces: [{
         key: 'mark', x: 0, y: 0, width: p.w, height: p.h, pad: 0, albedo: { width: p.w, height: p.h, data: p.rgba }, fields: new Float32Array(4 * p.w * p.h), glue: null, look: LOOK, paper: getPaperType('printer'),
-        elevationMm: 0, rings: [], seed: 1, version: name, ink: { multiply: rub, map: p.map, ...(rub ? {} : { gloss: true as const }) },
+        elevationMm: 0, rings: [], seed: 1, version: name, ink: { multiply: rub, map: p.map, ...(rub ? {} : { gloss: true as const }), ...(p.grip ? { grip: p.grip } : {}) },
       }],
     },
   };
