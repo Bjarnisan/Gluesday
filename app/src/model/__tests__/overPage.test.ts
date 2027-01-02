@@ -53,6 +53,10 @@ describe('on the page beside it', () => {
     const p = switchPage(put(p0, 'inside-right', [strip(p0, 'side', 'inside-right', 'a')]), 'inside-left'), [a] = overLayers(p);
     expect(a.seed).toBe(7);
     expect(overLayers({ ...p, layers: [createShapeLayer(p, 'heart')] })[0]).toBe(a);
+    // (and another piece of its page that moves leaves it as it is)
+    const q = switchPage(put(p, 'inside-right', [...switchPage(p, 'inside-right').layers, strip(p0, 'side', 'inside-right', 'b', 90, 60)]), 'inside-left');
+    expect(overLayers(q)).toHaveLength(1);
+    expect(overLayers(q)[0]).toBe(a);
   });
   it('is not one that ends before the fold or is hidden, nothing that is written, and nothing on a card from before (crossedAs)', () => {
     const a = strip(p0, 'side', 'front', 'a'), near = strip(p0, 'side', 'front', 'b', 50, 40), hidden = { ...strip(p0, 'side', 'front', 'c'), visible: false }, text = { ...createShapeLayer(p0, 'rect'), id: 'd', kind: 'text', text: 'Hello', written: {}, sizeMm: 30, letterSpacing: 0, lineSpacing: 1, transform: a.transform } as unknown as Layer;

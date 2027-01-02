@@ -31,6 +31,13 @@ function past(l: Layer, edge: 'left' | 'right' | 'top' | 'bottom', W: number, H:
 const goesOver = (l: Layer): boolean => canStickOut(l) && !l.behind && !(l.kind === 'text' && l.written) && !(l.kind === 'craft' && (l.craft === 'thread' || l.craft === 'pins' || l.craft === 'gold'));
 
 /** From the page across the fold to this one: its edges on the fold lie on each other; two that both hang from it are head to head (the outside of a card that lifts open). */
+const halves = new WeakMap<Layer, { key: string; half: Layer }>();
+/** ... the same object as long as the piece is the same, whatever else moves on its page: so its page beside it is not pictured anew. */
+function halfOf(l: Layer, key: string, lay: () => Layer): Layer {
+  let h = halves.get(l);
+  if (h?.key !== key) halves.set(l, (h = { key, half: lay() }));
+  return h.half;
+}
 function laidOver(l: Layer, here: 'left' | 'right' | 'top' | 'bottom', there: 'left' | 'right' | 'top' | 'bottom', W: number, H: number): Layer {
   const t = l.transform, at = here === there ? { x: W - t.x, y: (here === 'top' ? 0 : 2 * H) - t.y, rotation: t.rotation + Math.PI }
     : here === 'left' ? { x: t.x - W, y: t.y } : here === 'right' ? { x: t.x + W, y: t.y } : here === 'top' ? { x: t.x, y: t.y - H } : { x: t.x, y: t.y + H };
@@ -59,7 +66,7 @@ function found(p: Project): Layer[] {
   let out = had?.key === key && had.groups === page.groups ? had.out : null;
   if (!out) {
     const gi = groupIndex(page), mm = dpi / 25.4, edge = HINGE_EDGE[o.fold];
-    out = page.layers.filter((l) => gi.visible(l) && goesOver(l) && past(l, edge[far], W, H, mm) > TOUCHES_MM * mm).map((l) => laidOver(l, edge[here], edge[far], W, H));
+    out = page.layers.filter((l) => gi.visible(l) && goesOver(l) && past(l, edge[far], W, H, mm) > TOUCHES_MM * mm).map((l) => halfOf(l, key, () => laidOver(l, edge[here], edge[far], W, H)));
     made.set(page.layers, { key, groups: page.groups, out });
   }
   if (out.some((l) => l.kind === 'craft')) { const home = switchPage(p, far); for (const l of out) if (l.kind === 'craft') homes.set(l, [home, page.layers.find((q) => q.id === l.id)!]); }
