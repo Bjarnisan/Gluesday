@@ -83,7 +83,8 @@ every side, no thickness, no fibres. A new hole (`f: 2` in the saved hole) is on
 |---|---|
 | Photo | laid into the sheet as real paper (`raytrace/shape/poked.ts`, `punched`). Light, shadow and what lies under it come by themselves |
 | Standard, saved picture, PDF | the body lit once from the card's light (`holes/lightForm.ts`), laid on as a small picture |
-| 3D paper, Ray traced while one works | the outline is cut out, the lit rim is on the sheet, and the opening has the shade of the same body (`holes/shadeSheet.ts`): without it the table in the hole was as light as beside the card and read as a film lying on it |
+| 3D paper (cards with `pokedAs`) | the same body laid into the sheets, coarser (`three/scene3d/bentRims.ts`), with the light of the painted rim laid over it; tape and a card that stands open as in the next row |
+| 3D paper of older cards, Ray traced while one works | the outline is cut out, the lit rim is on the sheet, and the opening has the shade of the same body (`holes/shadeSheet.ts`): without it the table in the hole was as light as beside the card and read as a film lying on it |
 
 Tape over a hole (`holes/tapeForm.ts`) has no form of its own: it takes the dent of the sheet right under it, made by the same push. That may be another strip of tape (`Poke.onTape`, holes made from 1 Jan 2027 on): the upper one lies on it, tears by itself, and is not bent down a second time. Before, it took the dent of the paper below both. Masking and washi tape tear there, short and
 crisp, with a few small creases, and a little of the tape is pulled in over the rim. Clear, electrical and duct tape stretch first: a smaller, rounder hole with a smooth lip that catches
@@ -131,13 +132,13 @@ Everything else uses those two.
    glue that ends at the hole, the page behind, candle, ball of paper) therefore looks through these. The map has the
    fire's own map in it (`fire`), and char, thinning and curling ask only that.
 3. **Standard, saved picture, PDF**: `render/holeCard.ts` lays the small pictures on the card in one draw call.
-4. **3D paper, photo**: the outline is cut exactly out of the card's sheet; the rim comes with the marks film.
+4. **3D paper, photo**: the outline is cut exactly out of the card's sheet; the rim comes with the marks film. With `pokedAs`, 3D paper lays the sheets whole (`holes/whole.ts` `wholePaper`) and puts the holes in afterwards, as the photo does.
 5. **A card that opens**: the other face of the leaf gets the same holes mirrored, with `b` turned round. With one page open, the inside page behind it is pictured (`burn/underPage.ts`) and shown in the hole by every view; 3D paper and photos lay it as a sheet under the card (`pageBehind`, three/scene3d/build.ts).
 
 ## Not done
 
 - The dot of the punch does not fall on the desk.
-- In 3D paper and in Ray traced while one works the rim is a lit picture on a flat sheet: seen from low down it has no height. The photo has it.
+- In Ray traced while one works, in 3D paper on tape, on a card that stands open and on cards without `pokedAs`, the rim is a lit picture on a flat sheet: seen from low down it has no height. The photo has it.
 - Paper that is creased, posed or curled is bent only in the photo; 3D paper leaves out the shade in the opening there.
 - Tape glued over a hole that was there before it stays flat, as it should.
 - The graphite of a pencil and the back of an awl's hole have no real close-up of the same paper to compare with.

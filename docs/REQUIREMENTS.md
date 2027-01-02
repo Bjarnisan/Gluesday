@@ -8907,7 +8907,16 @@ Layers, saving, undo history in the file, the history panel, editing modes and m
 - Cards with holes saved before keep them exactly as they were.
 - Source: owner, 25 Dec 2026: "The holes look artificial. They are too smooth and have a CGI look".
 - Check: `app/src/holes/__tests__/{form,patch}.test.ts`, `app/src/project/__tests__/samples.test.ts` (holes-v1 and holes-v2); pictures with `node tests/holes/holePics.mjs` (`--old` for holes of version 1).
-- Evidence: `app/src/holes/{form,lightForm,shadeSheet,sheetOf}.ts`, `app/src/raytrace/shape/poked.ts`, docs/HOLES.md "Version 2". Missing: 3D paper and Ray traced while one works show the rim as a lit picture on a flat sheet, only the photo bends it. Tape follows the dent in every view: paper tape tears short and crisp, plastic tape has a smooth lip that catches light (`app/src/holes/{tapeForm,tapeLight}.ts`, `app/src/raytrace/shape/pokedTape.ts`, tests `holes/__tests__/tape.test.ts`). The thinnest pin holes at Daycare and Kindergarten are a dent with a small dark crescent. Where a hole goes through two strips of tape, the upper one lies on the lower one (`Poke.onTape`, new holes, and old ones after "Update the card"): before, it had the very dent and tear of the lower one and in a photo touched it.
+- Evidence: `app/src/holes/{form,lightForm,shadeSheet,sheetOf}.ts`, `app/src/raytrace/shape/poked.ts`, docs/HOLES.md "Version 2". In 3D paper the rim is the bent paper itself since CUT-243. Missing: Ray traced while one works shows the rim as a lit picture on a flat sheet. Tape follows the dent in every view: paper tape tears short and crisp, plastic tape has a smooth lip that catches light (`app/src/holes/{tapeForm,tapeLight}.ts`, `app/src/raytrace/shape/pokedTape.ts`, tests `holes/__tests__/tape.test.ts`). The thinnest pin holes at Daycare and Kindergarten are a dent with a small dark crescent. Where a hole goes through two strips of tape, the upper one lies on the lower one (`Poke.onTape`, new holes, and old ones after "Update the card"): before, it had the very dent and tear of the lower one and in a photo touched it.
+
+**CUT-243 · The bent rims of poked holes are paper in 3D paper too** - *Partly met* (the reviewing session: "the bent rims of poked holes are seen in photos but not in 3D paper. Show them there too, without making a drag or a turn slower") · user
+
+- In 3D paper a hole of version 2 is the same body as in a photo: the sheet goes down in a dent, its tongues hang into the opening, the torn side shows, a pencil's graphite lies on it. In the card and in pieces on it; seen from the side it has height. Cards with the mark `pokedAs` (new ones, and old ones after "Update the card"); every other card has the painted rim it had.
+- The photo's own code lays it (`raytrace/shape/poked.ts`, coarser, without loose fibres; `three/scene3d/bentRims.ts`). The lamps of 3D paper are too soft for a dent of half a mm, so the light Standard paints is worked out on the bent paper and laid over it (`three/render/holeShade.ts`).
+- Kept by sheet: made again only when the sheet or its holes change; with one hole more only that one is formed anew.
+- Check: `three/scene3d/__tests__/bentRims.test.ts`, `three/render/__tests__/holeShade.test.ts`.
+- Evidence: @@NUMBERS@@
+- Not met yet: not seen by the owner nor on a graphics card. Painted as before: tape with holes, a card that stands open, Ray traced while one works.
 
 **SKL-075 · Skill decides how clean a hole is** — *Met* · user
 

@@ -169,6 +169,12 @@ export interface RtMesh {
   layerId?: string;
   /** The cut or torn side of a sheet, no face of it. */
   part?: 'side';
+  /** (holes in 3D paper, shape/poked.ts) Of its first points: which of the sheet's own they are. Absent: they are those themselves. */
+  was?: Uint32Array;
+  /** (the same) The side of a hole: so many points all round, a row under the other. */
+  round?: number;
+  /** (the same) Of each point, how the light falls on it there: 1 as on the flat sheet. */
+  lit?: Float32Array;
 }
 
 /** One-sided rectangular lamp facing `dir`. */

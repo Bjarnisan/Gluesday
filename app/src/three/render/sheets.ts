@@ -32,6 +32,9 @@ interface Entry {
 export interface Held {
   key: string;
   shapes: Map<string, Shape>;
+  /** Where the hand has taken each layer since (held.ts Move), and how high it holds them. */
+  moved: ReadonlyMap<string, readonly number[]>;
+  lift: number;
 }
 
 /** What is kept ready beside papers: the shape of a film, and a solid. */

@@ -285,6 +285,8 @@ export interface Scene3D {
   ridges?: { key: string; w: number; h: number; cell: number; data: Float32Array };
   /** (final picture) Where print broke in the folds of a crumpled card, over the whole card (RGBA8, colour times coverage). */
   cracks?: { width: number; height: number; data: Uint8Array };
+  /** What is drawn over the bent rims of poked holes (bentRims.ts): how the light falls on them, and graphite. */
+  rims?: import('./bentRims').RimsOn[];
   /** Changes when anything in the scene does. */
   version: string;
   /** Card width, height, mm; thickness of the card sheet. */
