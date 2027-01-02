@@ -12,9 +12,9 @@ Open them with a build of the branch. A build of `main` shows both as "before".
 |---|---|
 | `1-crumpled-card.png` | Before and now, Standard |
 | `2-wrinkled-and-creased-sheets.png` | Before and now, Standard |
-| `3-in-3d-paper.png` | Both cards now, 3D paper |
+| `3-the-net-on-the-folds.png` | The rubbed net of the wrinkled letter in red over the letter as Standard draws it, and by itself |
 | `4-printed-card.png` | A card that is itself a printed picture, crumpled: before, now, and now in 3D paper |
-| `5-photo.png`, `6-photo-wrinkled.png` | The letter on the crumpled card and on a wrinkled sheet in a ray-traced photo: before and now |
+| `5-photo.png` | The letter on the crumpled card in a ray-traced photo: before and now |
 | `7-close.png` | The wrinkled letter and the photo print, close |
 
 All drawn without a graphics card; the photos have 16 samples. **Not photographed: writing** (felt pen, ballpoint, pencil). Its program did not
@@ -23,7 +23,5 @@ fit into the memory of the machine these were made on, so a photo of `print-crea
 On a crumpled card a photo already broke the print before; what is new there is small. Standard, 3D paper, wrinkled sheets, creases made by
 hand, and all writing are where it shows.
 
-## For the owner
-
-1. Is this how your crumpled card looks, or should more or less of the ink be gone?
-2. On a dark photo or a card that is one large dark picture there are many white lines (picture 1 upper right, picture 4). Too many?
+Pictures 2, 3 and 7 are of `cloud/print-creases-3`, where wrinkled sheets are rubbed pale along their folds as measured on a real print; the others are the
+same on all three branches.
