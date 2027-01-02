@@ -1,0 +1,1 @@
+Pieces cut from a newspaper or a magazine (cloud/cut-print). 1: Standard; the first heart is as it is now, all others are new. 2: 3D paper. 3: the two whole pages the pieces are cut from; every word and picture is our own. The .gluesday files are the six cards, to be photographed.
