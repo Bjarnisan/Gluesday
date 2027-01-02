@@ -204,7 +204,8 @@ interface StrokeEntry extends TexEntry {
  * optional one in render/contracts.ts GluePassApi once that hunk lands, docs/GLITTER.md 1.10).
  */
 export type GluePass = GluePassApi & {
-  warmUp(part?: 'first' | 'later', steps?: ProgramSteps): Promise<void>;
+  /** 'small': what every card needs, 'surfaces': the glues that used to go with it, each for itself, 'later': the rest. 'first': the first two together. */
+  warmUp(part?: 'first' | 'small' | 'surfaces' | 'later', steps?: ProgramSteps): Promise<void>;
   /** Compiles and primes the glitter program once (glitter-startup-cost); the same promise on every later call. */
   primeGlitter(): Promise<void>;
   /** Compiles beside the page what hot glue over other things needs; compiling() is true until it is there. */
@@ -1142,12 +1143,13 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
      * a tiny draw each. Errors are logged; the draw-time kit.program() calls report them again.
      */
     programs: glueProgramList,
-    async warmUp(part?: 'first' | 'later', steps?: ProgramSteps): Promise<void> {
+    async warmUp(part?: 'first' | 'small' | 'surfaces' | 'later', steps?: ProgramSteps): Promise<void> {
       const t0 = performance.now();
       if (steps) inSteps = steps;
       const isLater = steps ? LATER_IN_STEPS : LATER;
-      const list = glueProgramList().filter(([n]) => !part || isLater.test(n) === (part === 'later'));
-      if (part !== 'later') await warm(list);
+      const of = (n: string): string => (isLater.test(n) ? 'later' : part === 'first' ? 'first' : LATER_IN_STEPS.test(n) ? 'surfaces' : 'small');
+      const list = glueProgramList().filter(([n]) => !part || of(n) === part);
+      if (part !== 'later' && part !== 'surfaces') await warm(list);
       // (each by itself: tape can be laid as soon as its own program is there)
       else await Promise.all(list.map((entry) => {
         const [n, vs, fs] = entry, make = (ahead = false): Promise<void> => warm([entry], ahead).catch(() => {});

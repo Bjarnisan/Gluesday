@@ -19,6 +19,10 @@ const BUSY_MS = 20000;
 const FRESH_MS = 50;
 /** After this long in the second canvas a program is asked about more rarely, also when somebody waits: a stand-in is on screen, ms. */
 const LONG_MS = 1000;
+/** The time for the answers of a turn, and while those that come first say that they are ready (GLKit.first), ms. */
+const ASK_FIRST_MS = 12;
+/** The looks come quickly for so long after the start of such a kit, ms. */
+const QUICK_MS = 2000;
 /** So many second canvases for what somebody waits for, at most: a browser allows about 16. */
 const WANTED_MOST = 3;
 /** Up to this many letters the driver has a compiled program ready so soon that asking at once holds nobody up. */
@@ -74,6 +78,12 @@ export class GLKit {
    * So during a drag none is asked, and what is made after the start comes when the hand is still (the Engine sets this).
    */
   hand: (shortPause?: boolean) => Hand = () => 0;
+  /**
+   * At a start whose programs are kept: those that are asked about before all others, what any card is drawn with (the renderer sets this). Each answer takes as long as the graphics
+   * process has other things to do, 2 ms while it paints the page, and there is time for two or three in a turn. In one line with all the others an empty card came up to 0.3 s later for it.
+   */
+  first: ((name: string) => boolean) | null = null;
+  private readonly born = performance.now();
   private readonly quadBuffer: WebGLBuffer;
   readonly quadVao: WebGLVertexArrayObject;
   readonly floatLinear: boolean;
@@ -227,7 +237,7 @@ export class GLKit {
       kit.hand = (pause) => this.hand(pause);
       return kit;
     };
-    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely, !surely), this.software ? 1 : atATime);
+    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely, !surely), this.software ? 1 : atATime, !this.software && !this.atATime);
   }
 
   /** Hands a program to the driver, and asks about it from the next poll on. */
@@ -262,7 +272,12 @@ export class GLKit {
     this.pollTimer = setTimeout(() => {
       this.pollTimer = 0;
       this.poll();
-    }, 16) as unknown as number;
+    }, this.step()) as unknown as number;
+  }
+
+  /** ms between two looks. Several follow one another before the first picture, and where the programs are there already the card waits for the looking. */
+  private step(): number {
+    return this.first && performance.now() - this.born < QUICK_MS ? 4 : 16;
   }
 
   private poll(): void {
@@ -288,16 +303,19 @@ export class GLKit {
       return false;
     });
     if (!due.length) return this.schedulePoll();
+    const first = this.first, rank = (p: PendingProgram): number => (!first?.(p.name) ? 2 : p.readying ? 0 : 1);
+    if (first) due.sort((a, b) => rank(a) - rank(b));
     // (a question from the second canvas waits behind the card's drawing just as well)
     // (so does each turn waited here for that: what somebody waits for is asked about without it, unless it takes long)
     const surely = due.every((p) => p.ahead || (this.card && now - p.since > LONG_MS));
     if (KEEP_PROGRAMS && !((!this.card || !surely || this.card.askable(true, due.some((p) => !p.ahead))) && this.askable(surely))) return this.schedulePoll();
     const ext = this.parallel();
     if (ext) {
-      const end = performance.now() + ASK_MS;
+      const from = performance.now();
       let readied = false;
       for (const p of due) {
         if (!p.made) continue;
+        const before = !p.ahead && rank(p) < 2;
         const compiled = p.readying || gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR);
         // (one that is awaited alone gains nothing by another turn, it came 0.06 s later for it; but a large one after the start does)
         const lone = this.pending.size === 1 && !p.ahead && (p.fs.length < SMALL || !(this.ahead || this.alone || this.wanted.length || this.card));
@@ -305,7 +323,7 @@ export class GLKit {
         else {
           if (!compiled) {
             const took = now - p.since;
-            p.askAt = now + (p.ahead ? Math.min(500, took / 16) : this.card && took > LONG_MS ? Math.min(250, took / 64) : 0);
+            p.askAt = now + (p.ahead ? Math.min(500, took / 16) : before ? Math.min(50, took / 16) : this.card && took > LONG_MS ? Math.min(250, took / 64) : 0);
           } else {
             // whether it is linked is only known once the driver has it ready, up to 45 ms for a large one, and the page would stand
             // still for the answer. This asks for the same without one; the next poll that may ask then has it at once
@@ -316,7 +334,7 @@ export class GLKit {
           this.pending.delete(p.name);
           this.pending.set(p.name, p);
         }
-        if (performance.now() > end) break;
+        if (performance.now() - from > (before && compiled ? ASK_FIRST_MS : ASK_MS)) break;
       }
       if (KEEP_PROGRAMS && readied) this.mark();
     } else {
@@ -438,7 +456,7 @@ export class GLKit {
         if (gl.isContextLost() || performance.now() - t0 > timeoutMs || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) {
           if (!gl.isContextLost()) gl.deleteSync(sync);
           res();
-        } else setTimeout(tick, 16);
+        } else setTimeout(tick, this.step());
       };
       setTimeout(tick, 0);
     });

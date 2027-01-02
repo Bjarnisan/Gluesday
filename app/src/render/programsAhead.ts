@@ -27,6 +27,8 @@ export class ProgramsAhead {
     private readonly free: (surely: boolean) => boolean = () => true,
     /** So many of what nobody waits for at a time: one where every program is made on the processor. */
     private readonly atATime = 2,
+    /** What is asked for while a picture is drawn: that picture goes out before a canvas is opened, which waits behind it in the graphics process. */
+    private readonly calm = false,
   ) {}
 
   /** Something is being made, or waits for its turn. */
@@ -64,6 +66,7 @@ export class ProgramsAhead {
   }
 
   private async run(): Promise<void> {
+    if (this.calm) await new Promise((r) => setTimeout(r, 0));
     while (this.waiting.length && !this.ended) {
       const wanted = () => this.waiting.some((w) => !w.ahead);
       // (opening the canvas and closing it stop the page too)

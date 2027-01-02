@@ -105,6 +105,7 @@ import { madeBefore, noteMade, stampOf } from './madeBefore';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
+import { programsAnew } from './screenShown';
 import { bareCard, BLANK_SHEET, CUT_PIECE, KNIFE_PIECE, ownSheet, piecesNeed, sheetNeeds } from './standIns';
 import { withFire } from '../holes/drawn';
 import { afterFire, keepBeyond, knowsBeyond, pastTheEdge, wholeCard } from './burntShape';
@@ -621,13 +622,16 @@ export class Renderer {
     // (and with a graphics card in a browser that makes them for the first time: a card's own sheet waited there for 13 kinds of tape and glue that were not on it)
     const stamp = app && !kit.software ? stampOf([...RENDER_PROGRAMS, ...(this.glue.programs?.() ?? [])].map(([, , fs]) => fs)) : '', anew = !!stamp && !madeBefore(stamp);
     const steps = (this.steps = app && (kit.software || anew) ? new ProgramSteps(() => kit.hand() === 0, () => kit.gpuIdle(), kit.software ? undefined : BESIDE) : null);
-    if (anew) kit.atATime = BESIDE_AT_A_TIME;
+    if (anew) (kit.atATime = BESIDE_AT_A_TIME), programsAnew();
     const inTurn = ([name, vs, fs]: (typeof RENDER_PROGRAMS)[number], make: (ahead?: boolean) => Promise<unknown>): Promise<unknown> =>
       (steps ? steps.later(name, make, () => void kit.programAsync(name, vs, fs).catch(() => {})) : make());
-    const glueWarm = async (part: 'first' | 'later'): Promise<void> => {
+    // (a later start: all come from the disk, and what a card waits for is only the asking. First whether what every card needs is there)
+    const kept = app && !steps;
+    if (kept) kit.first = (n) => BARE.includes(n) || n === BLANK_SHEET.name;
+    const glueWarm = async (part: 'first' | 'small' | 'surfaces' | 'later'): Promise<void> => {
       try {
         await this.glue.warmUp?.(part, steps ?? undefined);
-        times[part === 'first' ? 'glue' : 'glueLater'] = Math.round(performance.now() - t0);
+        times[part === 'later' ? 'glueLater' : part === 'surfaces' ? 'glueSurfaces' : 'glue'] = Math.round(performance.now() - t0);
       } catch (e) {
         console.error('[renderer] glue warmUp failed', e);
       }
@@ -661,7 +665,9 @@ export class Renderer {
           this.bareDone = true;
           times.bare = Math.round(performance.now() - t0);
         });
-    const firstJobs = [...bareJobs, ...ask(more), glueWarm('first')];
+    const firstJobs = [...bareJobs, ...ask(more), glueWarm(kept ? 'small' : 'first')];
+    // (handed over where they always were, but a card waits only for the glue that is on it: every card with a piece on it stood behind five kinds)
+    const surfaces = kept ? glueWarm('surfaces') : null;
     this.firstWarm = Promise.all(firstJobs)
       .then(() => {
         times.compiled = Math.round(performance.now() - t0);
@@ -698,7 +704,7 @@ export class Renderer {
     this.tableWait = table.then(() => void (this.tableWait = null));
     const glueLater = glueWarm('later');
     for (const p of [this.sheetWait, this.cutWait, this.wholeWait, this.tableWait, ...(this.glue.stillFor?.(null) ?? [])]) void p?.then(() => this.laterCame?.());
-    this.warming = Promise.all([this.firstWarm, this.wholeWait, this.tableWait, glueLater])
+    this.warming = Promise.all([this.firstWarm, this.wholeWait, this.tableWait, surfaces, glueLater])
       .catch((e: unknown) => console.error('[renderer] warm-up priming failed', e))
       .then(() => {
         this.warmDone = true;

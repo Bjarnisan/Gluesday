@@ -48,6 +48,34 @@ const shown = (r: Renderer, project: Project): { yet: boolean } => {
   return s;
 };
 
+describe('the programs of a later start', () => {
+  const five = (n: string): boolean => /^glue-surface-\d$/.test(n) && !LATER.test(n);
+  it('are handed over in the same order as ever, and a card waits for the glue that is on it, not for five kinds', async () => {
+    const { r, asked, finish } = rig(true), old = rig(), base = card(), star = createShapeLayer(base, 'star');
+    const with_ = (type: 'none' | 'glue-stick'): Project => card({ ...star, look: { ...star.look, glue: { ...star.look.glue, type } } });
+    const without = shown(r, with_('none')), glued = shown(r, with_('glue-stick')), own = [...glueNeeds(with_('glue-stick')).glues];
+    void old.r.warmUp();
+    expect(asked.filter(five)).toEqual(old.asked.filter(five));
+    expect(asked.filter(five)).toHaveLength(5);
+    expect(asked.indexOf(asked.filter(five)[4])).toBeLessThan(asked.indexOf('render-piece'));
+    await finish((n) => !five(n));
+    expect([without.yet, glued.yet]).toEqual([true, false]);
+    expect(own).toEqual(['glue-stick']);
+    await finish((n) => n === 'glue-surface-1');
+    expect(glued.yet).toBe(true);
+  });
+
+  it('first it is asked whether what every card needs is there; in software the order is another', () => {
+    const first = (software: 'at once' | null): ((n: string) => boolean) | undefined => {
+      const { r, kit } = rig(true, software);
+      void r.warmUp();
+      return (kit as { first?: (n: string) => boolean }).first;
+    };
+    expect(['render-capture', 'render-piece'].map(first(null)!)).toEqual([true, false]);
+    expect(first('at once')).toBeUndefined();
+  });
+});
+
 describe('the programs of a first start', () => {
   it('are all asked for in one go (or the browser would not keep them), those of every card first', () => {
     const { r, asked } = rig();
