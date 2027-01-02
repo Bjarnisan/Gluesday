@@ -6631,6 +6631,17 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: `build/marks/__tests__/bite.test.ts` (older writing by fingerprint, gaps where the bumps are low), `build/__tests__/settle.test.ts` (the edge of a piece), `fonts/handwriting/__tests__/hands.test.ts` (every character in every hand).
 - Evidence: `app/src/build/marks/bite.ts`, `relief.ts`, `app/src/build/settle.ts`, `app/src/raytrace/matter/grip.ts`, `app/src/fonts/handwriting/hands.ts`. Missing: in 3D paper the gaps have the right share and size but not the very bumps drawn there (it has its own); writing on the envelope and behind the doors of the calendar is as before; no new blind comparison yet.
 
+**TXT-23 · Big letters as children make them: drawn round and coloured in** — *In progress* (the owner sees pictures before it goes in) · user
+
+- Capitals whose strokes are narrow boxes, drawn round first and then coloured in with the same pen. The line is pressed harder than the filling and gone over twice in places; it runs past a corner or does not quite reach it. The filling goes back and forth along one slant, paper showing, over the line here and short of it there, now and then a patch the other way on top. The letters stand on a shallow arc, no two alike, get larger or smaller along the line, and are squeezed where it runs out; a word is never broken, the whole text is drawn smaller instead. Hearts and stars are made the same way.
+- By skill: Daycare wobbles, leaves the line and misses the corners; Master is even and filled to the edge; the flawless hand misses nothing.
+- Picked as the third way to make a text, beside "Cut-out letters" and "Write a message": "Draw big letters", at every level, no setting of its own (the ways stand in one list, `TEXT_WAYS` in `ui/panels/WrittenProps.tsx`). It begins with crayon at 30 mm; every pen of writing can be taken. With several colours most letters have the first and some another (a neat hand takes turns); picking a colour makes all of them one.
+- Small letters are drawn as capitals; every character writing has, accents and signs too.
+- Saved writing is as it was: the mark `written.block` is only on letters made this way. Like all writing the card keeps the words, the seed and the marks; the strokes are worked out from them, the same every time.
+- Source: owner, of a real card (HAPPY MOTHER'S DAY in red crayon): "That font is typical of children".
+- Check: `fonts/handwriting/__tests__/blocks.test.ts`, `ui/panels/__tests__/textWays.test.tsx`; harness scene writing-big.
+- Evidence: `app/src/fonts/handwriting/blocks.ts`. Seen in Standard and 3D paper without a graphics card. Missing: photos not looked at; the making-of film shows one pen for letters of several colours; the same for shapes (a sun, a flower) is not asked for yet.
+
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
 - Free drawing on the card and over pieces with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and tip width. One undo step per stroke; strokes stored compactly with a version field; a new stroke renders only itself. Crayon is dragged along the stroke, wax and paint relief follows the lamp.

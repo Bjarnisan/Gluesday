@@ -55,6 +55,7 @@ export function writeJob(project: Project, layer: TextLayer, skill: number, pxPe
       wonkiness: layer.jitter ?? WRITTEN_WONKINESS,
       ...(layer.written!.flow ? { flow: layer.written!.flow } : {}),
       ...(layer.written!.hand ? { hand: layer.written!.hand } : {}),
+      ...(layer.written!.block ? { block: layer.written!.block } : {}),
     },
     palette: layer.palette,
     letterColors: layer.letterColors,

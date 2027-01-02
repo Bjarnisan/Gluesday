@@ -106,6 +106,7 @@ export const MARKS: Record<string, true | string> = {
   'TextLayer.written.e': true,
   'TextLayer.written.flow': true,
   'TextLayer.written.bite': true,
+  'TextLayer.written.block': true,
   'AdventSettings.written.e': true,
   'AdventSettings.written.flow': true,
   'AdventSettings.written.bite': true,
@@ -390,6 +391,7 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
     if (!l.written.strokes && l.written.flow !== N.WRITTEN_FLOW) (l.written.flow = N.WRITTEN_FLOW), (newer = true);
     if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) (l.written.bite = N.WRITTEN_BITE), (newer = true);
+    if (l.written.block && l.written.block !== N.WRITTEN_BLOCK) (l.written.block = N.WRITTEN_BLOCK), (newer = true);
     if (newer) note('pens');
   }
   if (l.fromDesk?.creased !== undefined && l.fromDesk.folds !== N.FROM_DESK_FOLDS) {

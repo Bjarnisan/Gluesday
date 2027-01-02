@@ -455,6 +455,8 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1 && l.written.flow !== 2) delete l.written.flow;
   // (and of writing that takes hold of its sheet: absent = drawn as before, the same on every sheet)
   if (isObj(l.written) && l.written.bite !== undefined && l.written.bite !== 1) delete l.written.bite;
+  // (big letters drawn round and coloured in: any other value is dropped (= written))
+  if (isObj(l.written) && l.written.block !== undefined && l.written.block !== 1) delete l.written.block;
   // (whose handwriting: one this version does not know is written as the one there was before)
   if (isObj(l.written) && l.written.hand !== undefined && !isHand(l.written.hand)) delete l.written.hand;
   // (the mark of paint that waves its sheet, on a hand-drawn stroke: any other value is dropped (= painted before: flat))

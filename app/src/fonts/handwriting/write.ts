@@ -6,6 +6,7 @@
 import type { MarkStroke, MarkTool } from '../../build/marks/types';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { expand, glyphFor } from './alphabet';
+import { layoutBlocks } from './blocks';
 import { layoutFlow } from './flow';
 import type { HandId } from '../../model/types';
 
@@ -35,6 +36,8 @@ export interface WriteOptions {
   flow?: 1 | 2;
   /** Whose hand (hands.ts; only with `flow`). Absent = the one hand there was. */
   hand?: HandId;
+  /** Big letters drawn round and coloured in (blocks.ts). Absent = written. */
+  block?: 1;
   /** Colour of the n-th written letter. */
   colorOf: (letter: number) => string;
 }
@@ -321,12 +324,13 @@ function layout(o: WriteOptions, q: Squeeze): Written {
 export function writeText(o: WriteOptions): Written {
   const max = o.maxHeightMm ?? Infinity;
   const tall = (w: Written) => w.box[3] - w.box[1] > max;
-  const lay = o.flow ? layoutFlow : layout;
+  const lay = o.block ? layoutBlocks : o.flow ? layoutFlow : layout;
   let q: Squeeze = { all: 1, from: 1, end: 1 };
   let w = lay(o, q);
   if (o.skill < 0.7)
     for (let i = 1; i <= 8 && tall(w); i++) {
-      q = { all: 1, from: Math.max(0.1, 0.8 - 0.09 * i), end: Math.max(0.3, 1 - 0.09 * i) };
+      // (letters this big are not left to shrivel: a child sees in time that the sheet is full)
+      q = { all: 1, from: Math.max(0.1, 0.8 - 0.09 * i), end: Math.max(o.block ? 0.64 : 0.3, 1 - 0.09 * i) };
       w = lay(o, q);
     }
   for (let i = 0; i < 30 && tall(w); i++) {
