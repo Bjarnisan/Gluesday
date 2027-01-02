@@ -123,6 +123,16 @@ describe('a print', () => {
       for (let i = 3; i < d.length; i += 4) expect(d[i]).toBe(255);
     }
   });
+  it('cracks a piece with holes too where 3D paper and photos start from it as it was before them; not with the step before', () => {
+    for (const step of [1, 2] as const) {
+      const p: Project = { ...card(), crackedAs: step }, rl = print(p, 'glossy-photo', { wrinkle: 0.9 }), one = rl.built!.pieces[0];
+      one.whole = { ...one, version: 'whole', albedo: { ...one.albedo, data: one.albedo.data.slice() } };
+      const now = wornPiece(p, rl).built!.pieces[0];
+      expect(now.version).not.toBe(one.version);
+      if (step === 1) expect(now.whole).toBe(one.whole);
+      else { expect(now.whole!.albedo.data).toEqual(now.albedo.data); expect(now.whole!.split).toBe(true); expect(now.whole!.version).not.toBe('whole'); }
+    }
+  });
   it('is open to the same white along a fold that a hand pressed in printed card, along one of a worn piece, and at the cut edge: the core of that card', () => {
     const p = card(), core = [1, 3, 5].map((i) => parseInt(getPaperType('cardstock').coreColor.slice(i, i + 2), 16)), rl = print(p, 'cardstock', { thicknessMm: 0.3 });
     p.finish.handling = 1; // (a card that went through many hands)

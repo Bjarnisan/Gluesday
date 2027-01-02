@@ -233,8 +233,9 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
     const albedo = on(p.albedo);
     if (!albedo) return p;
     any = true;
-    const plain = p.plain && on(p.plain), soft = p.soft && on(p.soft);
-    return { ...p, albedo, ...(plain ? { plain } : {}), ...(soft ? { soft } : {}), ...(coat ? { split: true as const } : {}), version: `${p.version}|worn ${key}` };
+    const plain = p.plain && on(p.plain), soft = p.soft && on(p.soft), { whole } = p, was = whole && project.crackedAs === 2 && on(whole.albedo);
+    // (3D paper and photos make newer holes themselves, in the piece as it was before: holes/whole.ts. With step 1 of crackedAs that one was not broken, and stays so)
+    return { ...p, albedo, ...(plain ? { plain } : {}), ...(soft ? { soft } : {}), ...(coat ? { split: true as const } : {}), ...(was ? { whole: { ...whole!, albedo: was, ...(coat ? { split: true as const } : {}), version: `${whole!.version}|worn ${key}` } } : {}), version: `${p.version}|worn ${key}` };
   });
   const now = any ? { ...built, pieces, version: `${built.version}|worn ${key}` } : built;
   worn.set(built, { key, built: now });
