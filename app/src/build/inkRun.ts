@@ -1,11 +1,13 @@
 /** The whole job of a written or drawn layer, free of the DOM: lay it out, draw it. */
 import { writeText, type WriteOptions } from '../fonts/handwriting/write';
 import { getPaperType } from '../model/papers';
+import { dents } from '../model/newMarks';
 import type { PaperTypeId } from '../model/types';
 import { unpackStroke, type StoredStroke } from './drawing';
 import { handStroke } from './marks/hand';
 import { hash01 } from '../render/util';
 import { grips, layGrip, onPaper, type Grip } from './marks/bite';
+import { DENT_REACH } from './marks/dent';
 import { renderInk, type Ink } from './marks/media';
 import { reliefOf } from './marks/relief';
 import type { MarkStroke } from './marks/types';
@@ -63,8 +65,10 @@ const least = (a: number[]): number => a.reduce((x, y) => Math.min(x, y), Infini
 
 /** The texel rect round `box` (layer-local build px), with the strokes drawn into it. */
 function render(box: InkResult['box'], pxPerMm: number, paper: PaperTypeId, seed: number, strokes: MarkStroke[], bite = false): InkResult {
-  const x = Math.floor(box[0]), y = Math.floor(box[1]);
-  const width = Math.max(4, Math.ceil(box[2]) - x), height = Math.max(4, Math.ceil(box[3]) - y);
+  // (a sheet gives for a mm round a pressed line: room for that)
+  const more = strokes[0]?.dent && dents(strokes[0].tool) ? DENT_REACH * pxPerMm : 0;
+  const x = Math.floor(box[0] - more), y = Math.floor(box[1] - more);
+  const width = Math.max(4, Math.ceil(box[2] + more) - x), height = Math.max(4, Math.ceil(box[3] + more) - y);
   if (bite && strokes.length && grips(strokes[0].tool)) {
     const grip = layGrip(width, height, x, y, pxPerMm, strokes, getPaperType(paper));
     const high = reliefOf({ paper, spot: [hash01(seed, 'ink', 'x') * 400, hash01(seed, 'ink', 'y') * 400], grain: [1, 0] });

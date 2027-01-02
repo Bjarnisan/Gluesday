@@ -20,7 +20,7 @@ export interface Grip {
   /** How hard the tip bears down, 0..255. */
   press: Uint8ClampedArray;
   /** The groove it presses, whatever the sheet (dent.ts layDent), and by which pen. */
-  dent?: Uint8ClampedArray;
+  dent?: Uint16Array;
   pen?: MarkTool;
 }
 /** A felt pen's full stroke is this byte of `rgba`'s fourth. */
@@ -241,20 +241,20 @@ export function layGrip(w: number, h: number, ox: number, oy: number, pxPerMm: n
     b.rgba[i * 4 + 3] = b.laid[i] * (tool === 'felt' ? FELT_FULL : 1) * 255;
     b.press[i] = b.bear[i] * 255;
   }
-  const dent = layDent(w, h, ox, oy, pxPerMm, strokes, paths);
+  const dent = layDent(w, h, ox, oy, pxPerMm, paper, strokes, paths);
   return { tool, rgba: b.rgba, press: b.press, ...(dent ? { dent, pen } : {}) };
 }
 
 /** The ink as Standard and 3D paper draw it: what is held by a sheet this rough, this high at each dot. `presses`: what that sheet takes of the pen's dent. */
-export function heldInk(g: Grip, n: number, of: (i: number) => { rough: number; high: number }, presses?: (i: number) => Uint8ClampedArray): Ink {
+export function heldInk(g: Grip, n: number, of: (i: number) => { rough: number; high: number }, presses?: number | ((i: number) => number)): Ink {
   const rgba = new Uint8ClampedArray(n * 4), map = new Uint8ClampedArray(n * 4), pencil = g.tool === 'pencil', { dent } = g;
-  if (dent && presses) intoMap(map, dent, presses);
-  const dented = dent && presses ? { dent: true as const } : {};
+  if (dent && presses !== undefined) intoMap(map, dent, presses);
+  const dented: { dent?: true } = dent && presses !== undefined ? { dent: true } : {};
   if (g.tool === 'felt') {
     // (it filters the light: what it lets through, as media.ts renderInk gives it)
     rgba.fill(255);
     for (let i = 0; i < n; i++) {
-      map[i * 4 + 3] = 255;
+      if (!dented.dent) map[i * 4 + 3] = 255;
       rgba[i * 4 + 3] = 0;
       if (!g.press[i]) continue;
       const { rough, high } = of(i), d = (g.rgba[i * 4 + 3] / 255 / FELT_FULL) * held('felt', g.press[i] / 255, rough, high);
@@ -264,7 +264,7 @@ export function heldInk(g: Grip, n: number, of: (i: number) => { rough: number; 
     return { rgba, map, multiply: true, ...dented };
   }
   for (let i = 0; i < n; i++) {
-    map[i * 4 + 3] = 255;
+    if (!dented.dent) map[i * 4 + 3] = 255;
     if (!g.press[i]) continue;
     const { rough, high } = of(i), on = held(g.tool, g.press[i] / 255, rough, high), a = (g.rgba[i * 4 + 3] / 255) * on;
     if (a < 0.004) continue;
@@ -278,6 +278,6 @@ export function heldInk(g: Grip, n: number, of: (i: number) => { rough: number; 
 
 /** Writing on one sheet of this paper, lying nowhere in particular (what is shown until the engine knows its sheets, build/settle.ts). */
 export function onPaper(g: Grip, w: number, h: number, ox: number, oy: number, pxPerMm: number, paper: PaperType, high: (x: number, y: number) => number): Ink {
-  const rough = roughOf(paper.id), press = g.dent && takes(g.pen!, paper.id);
-  return heldInk(g, w * h, (i) => ({ rough, high: high((ox + (i % w) + 0.5) / pxPerMm, (oy + Math.floor(i / w) + 0.5) / pxPerMm) }), press && (() => press));
+  const rough = roughOf(paper.id), press = g.dent ? takes(g.pen!, paper.id) : 0;
+  return heldInk(g, w * h, (i) => ({ rough, high: high((ox + (i % w) + 0.5) / pxPerMm, (oy + Math.floor(i / w) + 0.5) / pxPerMm) }), g.dent && press);
 }

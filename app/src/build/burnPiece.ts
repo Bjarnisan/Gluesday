@@ -16,7 +16,7 @@ import { applyCrust, chromaOf, crustAt, type Crust } from '../burn/crust';
 import { ragAt } from '../burn/rag';
 import type { Sprite } from '../craftbox/canvas';
 import { finish } from '../util/steps';
-import { DENT } from './marks/dent';
+import { heightAt, setHeight } from './marks/dent';
 import type { BuiltPiece } from './types';
 import type { Vec2 } from '../model/types';
 
@@ -347,9 +347,9 @@ export function* burnPartsSteps(p: ToBurn, o: BurnOpts, own = false): Generator<
         }
         if (gone > 0) {
           albedo[q + 3] *= 1 - gone;
-          const pressed = ink[q + 2];
+          const pressed = p.dent ? heightAt(ink, k) : 0;
           for (let c = 0; c < 4; c++) ink[q + c] *= 1 - gone;
-          if (p.dent) ink[q + 2] = DENT.rest + (pressed - DENT.rest) * (1 - gone);
+          if (p.dent) setHeight(ink, k, pressed * (1 - gone));
         }
         if (albedo[q + 3] > 20) paperLeft = true;
         colour(albedo, q, f, k, w, h, i, j, mx, my, false, o.pxPerMm, true);

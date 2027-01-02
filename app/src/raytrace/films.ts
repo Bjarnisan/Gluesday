@@ -4,7 +4,7 @@
  */
 import { FILM_CELLS, paintedTriangles } from './filmCells';
 import { FELT_FULL } from '../build/marks/bite';
-import { DENT } from '../build/marks/dent';
+import { DENT, heightAt } from '../build/marks/dent';
 import type { GluePassApi } from '../render/contracts';
 import type { GLKit } from '../render/glkit';
 import { DecalPainter, type DecalSource } from '../three/render/decals';
@@ -103,13 +103,13 @@ export function flakeSkin(tex: RtTexture, mm: number): RtTexture {
 /** The slope of a pen's groove (build/marks/dent.ts) at every dot of an ink, mm up per mm, canvas axes; and whether the sheet is pressed there. */
 function grooveOf(q: Ink3D): { at: (i: number) => [number, number]; there: (i: number) => boolean } {
   const { width: W, height: H } = q.piece, { map } = q.piece.ink!, [a, b, c, d] = q.toUv, k = 0.5 * DENT.mm;
-  const z = (x: number, y: number): number => map[4 * (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) + 2];
+  const z = (x: number, y: number): number => heightAt(map, Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x)));
   return {
     at: (i) => {
       const x = i % W, y = Math.floor(i / W), u = k * W * (z(x + 1, y) - z(x - 1, y)), v = k * H * (z(x, y + 1) - z(x, y - 1));
       return [u * a + v * b, -(u * c + v * d)];
     },
-    there: (i) => map[4 * i + 2] !== DENT.rest,
+    there: (i) => heightAt(map, i) !== 0,
   };
 }
 

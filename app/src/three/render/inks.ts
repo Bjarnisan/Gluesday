@@ -42,8 +42,8 @@ const BEND = /* glsl */ `  // the slope over the sheet as it lies now, taken fro
   if (abs(det) > 1e-12) normal = normalize(normal - (r1 * dot(g, dFdx(vIk)) + r2 * dot(g, dFdy(vIk))) / det);
 `;
 /** The groove of a pen (build/marks/dent.ts), added to g. */
-const DENT_SLOPE = /* glsl */ `  g += 0.5 * vec2(texture2D(ikMap, vIk + vec2(e.x, 0.0)).b - texture2D(ikMap, vIk - vec2(e.x, 0.0)).b,
-                  texture2D(ikMap, vIk + vec2(0.0, e.y)).b - texture2D(ikMap, vIk - vec2(0.0, e.y)).b) / e * ${(255 * DENT.mm).toFixed(4)};
+const DENT_SLOPE = /* glsl */ `  g += 0.5 * vec2(dot(texture2D(ikMap, vIk + vec2(e.x, 0.0)).ba - texture2D(ikMap, vIk - vec2(e.x, 0.0)).ba, vec2(1.0, 1.0 / 255.0)),
+                  dot(texture2D(ikMap, vIk + vec2(0.0, e.y)).ba - texture2D(ikMap, vIk - vec2(0.0, e.y)).ba, vec2(1.0, 1.0 / 255.0))) / e * ${(255 * DENT.mm).toFixed(4)};
 `;
 
 /**

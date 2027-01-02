@@ -26,8 +26,9 @@ uniform float u_dent;     // mm of a whole channel: the pen pressed its sheet (b
 // What the light does in the groove of a pen: nothing where it falls from above, a dark and a bright side where it comes from the side.
 // (the picture is kept in sRGB; a part of the light is the room's, which comes from everywhere)
 float dentShade(vec2 uv, vec2 e) {
-  vec2 g = vec2(texture(u_map, uv + vec2(e.x, 0.0)).b - texture(u_map, uv - vec2(e.x, 0.0)).b,
-                texture(u_map, uv + vec2(0.0, e.y)).b - texture(u_map, uv - vec2(0.0, e.y)).b) * (0.5 * u_pxPerMm * u_dent);
+  // (a height in two bytes: whole steps, and a step in 255)
+  vec2 g = vec2(dot(texture(u_map, uv + vec2(e.x, 0.0)).ba - texture(u_map, uv - vec2(e.x, 0.0)).ba, vec2(1.0, 1.0 / 255.0)),
+                dot(texture(u_map, uv + vec2(0.0, e.y)).ba - texture(u_map, uv - vec2(0.0, e.y)).ba, vec2(1.0, 1.0 / 255.0))) * (0.5 * u_pxPerMm * u_dent);
   float lit = max(dot(normalize(vec3(-g, 1.0)), u_light), 0.0) / max(u_light.z, 0.2);
   return pow(clamp(1.0 + (lit - 1.0) * LAMP_SHARE, 0.2, 2.2), 1.0 / 2.2);
 }

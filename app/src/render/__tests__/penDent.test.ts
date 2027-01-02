@@ -17,7 +17,7 @@ const W = 9;
 const piece = (dent: boolean, multiply: boolean, grip = false): BuiltPiece => {
   const map = new Uint8ClampedArray(W * W * 4), data = new Uint8ClampedArray(W * W * 4);
   for (let i = 0; i < W * W; i++) {
-    map.set([0, 0, dent ? DENT.rest - 25 * Math.max(0, (i % W) - 3) : 0, 255], 4 * i);
+    map.set([0, 0, dent ? DENT.rest - 25 * Math.max(0, (i % W) - 3) : 0, dent ? 0 : 255], 4 * i);
     data.set(i % W > 4 ? [60, 60, 60, 200] : multiply ? [255, 255, 255, 0] : [0, 0, 0, 0], 4 * i);
   }
   const press = new Uint8ClampedArray(W * W).map((_, i) => (i % W > 4 ? 200 : 0));

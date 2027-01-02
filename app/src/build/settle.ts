@@ -174,6 +174,6 @@ function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm
     at.rough = s.rough;
     at.high = s.high(t[0] * x + t[3] * y + t[6], t[1] * x + t[4] * y + t[7]);
     return at;
-  }, press && ((i) => press[owner[i]]));
+  }, press && (top ? (i) => press[owner[i]] : press[0]));
   return { ...p, albedo: { width: w, height: h, data: ink.rgba }, version: `${p.version}|on${hashSeed(0, key).toString(36)}`, ink: { multiply: ink.multiply, map: ink.map, dry: ink.dry, grip, ...(ink.dent ? { dent: true } : {}) } };
 }

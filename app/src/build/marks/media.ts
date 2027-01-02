@@ -629,7 +629,7 @@ export interface Ink {
   multiply: boolean;
   /** Crayon or coloured pencil: a dry film on the paper, with next to no thickness (a photo shows it so: raytrace/films.ts). */
   dry?: boolean;
-  /** The pen pressed its sheet: the map's third channel says how deep (dent.ts). */
+  /** The pen pressed its sheet: the map's third and fourth channel say how deep (dent.ts). */
   dent?: true;
 }
 
@@ -676,8 +676,8 @@ export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm:
       rgba[i * 4 + 3] = a * 255;
     }
   }
-  const tool = strokes[0]?.tool, dent = layDent(w, h, ox, oy, pxPerMm, strokes), press = dent && takes(tool, paper.id);
-  if (dent && press) intoMap(map, dent, () => press);
+  const tool = strokes[0]?.tool, dent = layDent(w, h, ox, oy, pxPerMm, paper, strokes), press = dent ? takes(tool, paper.id) : 0;
+  if (dent) intoMap(map, dent, press);
   return { rgba, map, multiply, ...(dent ? { dent: true as const } : {}), ...(tool === 'crayon' || tool === 'pencil' ? { dry: true } : {}) };
 }
 
