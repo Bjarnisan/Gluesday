@@ -2670,7 +2670,11 @@ export class Renderer {
     this.glowTimer = 0;
     if (!this.glowSoon) return;
     if (this.kit.hand() !== 0 || this.kit.pendingCount) return void (this.glowTimer = setTimeout(() => this.glowNow(), GLOW_AHEAD_MS));
-    if (this.makeGlare()) this.glowAheadMade++;
+    if (!this.makeGlare()) return;
+    this.glowAheadMade++;
+    // (sent off now: kept back, it is done only when somebody asks the graphics process for something, and that was the first drag, which copies
+    //  the picture on screen: drawing in software it stood still for 2.3 s, seconds after the glare was asked for)
+    this.kit.gl.flush();
   }
   /** The glare of `glowSoon`, now. False: the card is not on screen that way any more. */
   private makeGlare(): boolean {

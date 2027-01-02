@@ -83,6 +83,8 @@ interface Slot extends WorkerSlot {
   busy: Job | null;
   /** resource id -> last use tick. */
   res: Map<number, number>;
+  /** How many pieces it has made (practice pieces too). */
+  made: number;
   startTimer: ReturnType<typeof setTimeout> | 0;
 }
 
@@ -191,6 +193,17 @@ export class PieceWorkerPool {
     };
   }
 
+  /** Has every worker that is there made so many pieces? (Those that were sent home are not fetched for this.) */
+  practised(enough: number): boolean {
+    return this.slots.every((s) => s.made >= enough);
+  }
+
+  /** A worker that has made fewer than `enough` pieces, while none of them has anything to do (practice.ts). */
+  unpractised(enough: number): WorkerSlot | null {
+    if (!this.usable || this.queue.length || this.slots.some((s) => s.busy || !s.ready)) return null;
+    return this.slots.find((s) => s.made < enough) ?? null;
+  }
+
   /** Fire-and-forget message to a specific worker (e.g. 'drop'). */
   post(slot: WorkerSlot, msg: ToWorker): void {
     const s = slot as Slot;
@@ -240,7 +253,7 @@ export class PieceWorkerPool {
       this.fail(`cannot start piece worker: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
-    const slot: Slot = { index, worker, ready: false, dead: false, busy: null, res: new Map(), startTimer: 0 };
+    const slot: Slot = { index, worker, ready: false, dead: false, busy: null, res: new Map(), made: 0, startTimer: 0 };
     slot.startTimer = setTimeout(() => {
       if (!slot.ready) this.fail('piece worker did not start in time');
     }, START_TIMEOUT_MS);
@@ -274,6 +287,7 @@ export class PieceWorkerPool {
     else {
       this.stats.jobs++;
       this.stats.workerMs += m.ms;
+      if (m.type === 'piece') slot.made++;
       job.resolve({ reply: m, slot, ms: m.ms });
     }
     this.pump();

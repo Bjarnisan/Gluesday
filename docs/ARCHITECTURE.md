@@ -625,7 +625,7 @@ that is stored (`look.cut.skill`, the cutting mat) is a ladder value from 0 to 1
 
 | Worker | Files | What it does | Without it |
 |---|---|---|---|
-| Piece workers | `app/src/build/worker/pieceWorker.ts` (entry), `handler.ts`, `pool.ts`, `protocol.ts`; driven by `app/src/build/pieceJobs.ts` | Cut + rasterize: signed distance field, fields, glue map, albedo; resampling of image masks. And all that fire does (`burn/work.ts`, asked for by `burn/ask.ts`) | Main thread, bit-identical results |
+| Piece workers | `app/src/build/worker/pieceWorker.ts` (entry), `handler.ts`, `pool.ts`, `protocol.ts`; driven by `app/src/build/pieceJobs.ts` | Cut + rasterize: signed distance field, fields, glue map, albedo; resampling of image masks. At rest after the start each cuts four small practice pieces that nobody sees (`practice.ts`): a worker's first cut takes two to four times as long as its later ones. And all that fire does (`burn/work.ts`, asked for by `burn/ask.ts`) | Main thread, bit-identical results |
 | Magic wand | `app/src/ai/wand.worker.ts`, `ai/wand.ts` | The cutting mat's magic wand (the picture is sent once, each click only sends a point) | Main thread |
 | UI textures | `app/src/ui/theme/textures.worker.ts`, `textures.ts`, `textureGen.ts` | Procedural paper, desk and tape textures of the UI themes | Main thread |
 

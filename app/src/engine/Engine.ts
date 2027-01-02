@@ -13,6 +13,7 @@ import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
+import { Practice } from '../build/worker/practice';
 import { runInSteps, type StepJob } from '../util/stepRunner';
 import { edgeSoon } from '../build/cardEdgeSoon';
 import { ownBuilt, ownLine, ownLineSteps, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
@@ -288,6 +289,10 @@ export class Engine {
   private flameClock = 0;
   private flameRests = false;
   private lastInputAt = 0;
+  /** The workers' practice pieces (build/worker/practice.ts). */
+  private readonly practice = new Practice({
+    free: () => (this.project && !this.warming && this.mode !== 'raytrace' && !this.raf && !this.interacting && !this.pointersDown.size && !this.builder.isBusy() && performance.now() - this.lastWorkAt > 250 && document.visibilityState !== 'hidden' ? this.project : null),
+  });
   /** The last moment something was dragged, zoomed, nudged by key or typed, and whether the press going on is a drag. */
   private lastWorkAt = -Infinity;
   private pressedAt: { x: number; y: number; drag: boolean } | null = null;
@@ -378,6 +383,7 @@ export class Engine {
     onCreasesReady(() => this.requestRender());
     onHotGlueReady(() => this.requestRender()); // a hot-glue stroke's shape has come from its worker: draw it
     this.builder.onStatus(() => this.emitStatus());
+    if (opts.viewport !== false) this.onStatus((s) => void (!s.warming && !s.building && this.practice.soon()));
   }
 
   attach(canvas: HTMLCanvasElement): void {
@@ -796,6 +802,7 @@ export class Engine {
   private chip: { kit: GLKit; awake: ChipAwake } | null = null;
 
   detach(): void {
+    this.practice.stop();
     this.chip?.awake.dispose();
     this.chip = null;
     if (this.settleTimer) clearTimeout(this.settleTimer);

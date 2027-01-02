@@ -17,12 +17,12 @@ interface Inside {
   glowPrepass(...a: unknown[]): unknown;
 }
 
-/** A 3D renderer with nothing but what the glare ahead, the tilted view's start and wantsFrame use. `drawn`: pictures of the glare. */
+/** A 3D renderer with nothing but what the glare ahead, the tilted view's start and wantsFrame use. `drawn`: pictures of the glare, and after how many of them the graphics process was sent its work. */
 function renderer() {
   const r = Object.create(ThreeRenderer.prototype) as Inside & Pick<ThreeRenderer, 'renderOrbit' | 'wantsFrame' | 'progress'>;
-  const drawn = { n: 0 };
+  const drawn = { n: 0, sent: [] as number[] };
   Object.assign(r, {
-    kit: { gl: { isContextLost: () => false }, hand: () => 0, pendingCount: 0 },
+    kit: { gl: { isContextLost: () => false, flush: () => void drawn.sent.push(drawn.n) }, hand: () => 0, pendingCount: 0 },
     lastResult: null, tilted: null, way: null, pending: null, filing: false, glowAheadMade: 0,
     want: { passes: 64, spread: true },
     // (what drawing the glare's picture did: the first passes of a sum of the whole card straight down)
@@ -63,6 +63,15 @@ describe('the glare made ahead in 3D paper', () => {
     straight();
     r.glowNow();
     expect(drawn.n).toBe(1);
+  });
+
+  it('it is sent to the graphics process at once: kept back, the first drag stood still for it (it copies the picture on screen)', () => {
+    const { r, drawn, straight } = renderer();
+    straight();
+    r.glowNow();
+    expect(drawn.sent).toEqual([1]);
+    r.glowNow(); // (nothing to make: nothing to send)
+    expect(drawn.sent).toEqual([1]);
   });
 
   it('a zoom that goes in before that has it made between two of its pictures, once, before the close view; no other zoom has', () => {

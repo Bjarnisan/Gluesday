@@ -342,6 +342,11 @@ async function buildPiecesInWorkers(pool: PieceWorkerPool, sources: PieceSource[
   }
 }
 
+/** Has one worker cut these, behind everything that is really wanted, and keeps nothing of it (worker/practice.ts). */
+export async function practiseOn(slot: WorkerSlot, pool: PieceWorkerPool, sources: PieceSource[], pxPerMm: number, last: LastAsk): Promise<void> {
+  for (const s of sources) await pool.submit((id) => ({ type: 'build', id, src: toWire(s, pool).wire, pxPerMm, selfGroup: false, last }), { pin: slot, priority: -1 }).promise;
+}
+
 /** For tests: the ring sets used as groupRings on the main thread (exported for parity checks). */
 export function mainGroupRings(sources: PieceSource[], cuts: Ring[][]): Ring[][][] {
   const origins = sources.map((s) => [s.originX, s.originY] as [number, number]);
