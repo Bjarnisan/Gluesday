@@ -12,6 +12,10 @@ import type { YarnLine } from './sprites';
 
 /** What is left of its height well under the paper, and how much broader it is there. By eye: soft wool gives more than hard twisted cord. */
 export const PRESSED = { cord: { low: 0.55, wide: 1.25 }, wool: { low: 0.42, wide: 1.35 } } as const;
+/** ... and by the newest mark (3): hard twisted cord hardly gives under paper, wool still does. */
+export const PRESSED_CLOSE = { cord: { low: 0.7, wide: 1.13 }, wool: { low: 0.55, wide: 1.2 } } as const;
+/** ... and wool, which swells and thins, needs so much more room under the paper. */
+const ROOM = { cord: 1, wool: 1.18 } as const;
 /** ... and however hard a finger went down on it, this much is left. */
 const LEAST = 0.3;
 /** From so far outside the paper's edge to so far in under it, mm, it goes down: too stiff to do it in less, it starts well before the paper. */
@@ -84,13 +88,13 @@ export function paperOver(layers: readonly RenderLayer[], strand: RenderLayer, p
     for (const o of over) if (!pieces.has(o.piece) && o.in(X, Y) > WELL_IN_MM) pieces.add(o.piece);
   }
   // (where a hand pressed, and how hard: only for a strand with the newer mark, and only when asked for)
-  const name = `under ${hashSeed(...(l.underV === 2 ? [l.underV, l.seed] : []), ...over.map((o) => (l.underV === 2 ? `${o.key}|${handOf(o.piece)}` : o.key)))}`, kept = strand.built && hand.get(strand.built), own = `${name}|${strand.layerMatrix.join()}|${l.sizeMm}|${l.transform.scale}`, { hands, spots } = kept?.key === own ? kept : { hands: new Map<string, Press[]>(), spots: new Map<string, (X: number, Y: number) => number>() };
-  if (strand.built && kept?.key !== own && l.underV === 2) hand.set(strand.built, { key: own, hands, spots });
-  const by = strand.built?.buildScale ?? 1, lines = l.underV === 2 ? (s?.lines ?? []).map((q) => q.pts.map(([x, y]): [number, number] => [(a * x + c * y) * by + e / pxMm, -(b * x + d * y) * by - f / pxMm])) : [];
-  const half = 0.5 * l.sizeMm * Math.abs(l.transform.scale) * PRESSED[nameOf(l)].wide;
+  const byHand = l.underV === 2 || l.underV === 3, name = `under ${hashSeed(...(byHand ? [l.underV!, l.seed] : []), ...over.map((o) => (byHand ? `${o.key}|${handOf(o.piece)}` : o.key)))}`, kept = strand.built && hand.get(strand.built), own = `${name}|${strand.layerMatrix.join()}|${l.sizeMm}|${l.transform.scale}`, { hands, spots } = kept?.key === own ? kept : { hands: new Map<string, Press[]>(), spots: new Map<string, (X: number, Y: number) => number>() };
+  if (strand.built && kept?.key !== own && byHand) hand.set(strand.built, { key: own, hands, spots });
+  const by = strand.built?.buildScale ?? 1, lines = byHand ? (s?.lines ?? []).map((q) => q.pts.map(([x, y]): [number, number] => [(a * x + c * y) * by + e / pxMm, -(b * x + d * y) * by - f / pxMm])) : [];
+  const half = 0.5 * l.sizeMm * Math.abs(l.transform.scale) * kindOf(l).wide * (l.underV === 3 ? ROOM[nameOf(l)] : 1);
   const pressed = (o: (typeof over)[number]): Press[] => {
     let got = hands.get(o.key);
-    if (!got) hands.set(o.key, (got = lines.flatMap((q, k) => pressOf(q, (X, Y) => o.in(X * pxMm, -Y * pxMm), { seed: hashSeed(o.piece.seed, l.seed, k), skill: handOf(o.piece), stiff: o.piece.paper.stiffness, thick: o.piece.paper.thicknessMm, half }))));
+    if (!got) hands.set(o.key, (got = lines.flatMap((q, k) => pressOf(q, (X, Y) => o.in(X * pxMm, -Y * pxMm), { seed: hashSeed(o.piece.seed, l.seed, k), skill: handOf(o.piece), stiff: o.piece.paper.stiffness, thick: o.piece.paper.thicknessMm, half, ...(l.underV === 3 ? { close: true } : {}) }))));
     return got;
   };
   if (lines.length) for (const o of over) o.much = (X, Y) => { let f = spots.get(o.key); if (!f) spots.set(o.key, (f = muchAt(pressed(o)))); return (o.much = f)(X, Y); };
@@ -109,17 +113,17 @@ function boxOf([a, b, , c, d, , e, f]: RenderLayer['layerMatrix'], x0: number, y
 }
 
 const nameOf = (l: Pick<CraftLayer, 'yarn'>): 'cord' | 'wool' => (l.yarn === 'cord' ? 'cord' : 'wool');
-const kindOf = (l: Pick<CraftLayer, 'yarn'>) => PRESSED[nameOf(l)];
+const kindOf = (l: Pick<CraftLayer, 'yarn' | 'underV'>) => (l.underV === 3 ? PRESSED_CLOSE : PRESSED)[nameOf(l)];
 /** What is left of its height where the paper presses `much`. */
-export const lowUnder = (l: Pick<CraftLayer, 'yarn'>, much: number): number => Math.max(LEAST, 1 - (1 - kindOf(l).low) * much);
+export const lowUnder = (l: Pick<CraftLayer, 'yarn' | 'underV'>, much: number): number => Math.max(LEAST, 1 - (1 - kindOf(l).low) * much);
 
 /** Its lines for a photo (raytrace/shape/yarn.ts), pressed. `to`: a point of the line on the card, mm, y up. */
-export function pressedLines(lines: YarnLine[], l: Pick<CraftLayer, 'yarn'>, over: PaperOver, to: (x: number, y: number) => readonly [number, number]): YarnLine[] {
+export function pressedLines(lines: YarnLine[], l: Pick<CraftLayer, 'yarn' | 'underV'>, over: PaperOver, to: (x: number, y: number) => readonly [number, number]): YarnLine[] {
   return lines.map((q) => {
     const much = q.pts.map(([x, y]) => over.at(...(to(x, y) as [number, number]))), { wide } = kindOf(l), low = (i: number): number => lowUnder(l, much[i]) * (1 - SNUG[nameOf(l)] * Math.min(1, 5 * much[i]));
     if (!much.some((v) => v > 0)) return q;
     // (a bow tied at its end is a line of its own, and round: craftbox/sprites.ts)
     const rest = q.rest ?? { wide: q.pts.map(() => 1), low: q.pts.map(() => 1) };
-    return { ...q, lift: q.lift.map((v, i) => v * low(i)), rest: { wide: rest.wide.map((v, i) => v * (1 + (wide - 1) * much[i])), low: rest.low.map((v, i) => v * low(i)) } };
+    return { ...q, lift: q.lift.map((v, i) => v * low(i)), rest: { wide: rest.wide.map((v, i) => v * (1 + (wide - 1) * much[i])), low: rest.low.map((v, i) => v * low(i)), ...(l.underV === 3 ? { held: much.map((v) => Math.min(1, 3 * v)) } : {}) } };
   });
 }

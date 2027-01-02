@@ -127,7 +127,7 @@ function meanDown(t: Float32Array, a: Float32Array, s: Float64Array, o: number, 
     s[x] = v + (t[come + x] - t[go + x]);
   }
 }
-function blur(a: Float32Array, w: number, h: number, r: number, passes = 2): void {
+export function blur(a: Float32Array, w: number, h: number, r: number, passes = 2): void {
   const t = new Float32Array(w * h), s = new Float64Array(w);
   for (let p = 0; p < passes; p++) {
     for (let y = 0; y < h; y++) meanRow(a, t, y * w, w, r);

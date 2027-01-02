@@ -7,6 +7,7 @@
  */
 import type { Grid } from '../three/scene3d/heightfield';
 import { hashSeed, mulberry32 } from '../util/random';
+import { closeKnots, closeLook, closeShape, fanned, fansOf } from './pressClose';
 
 /** What is pressed: a strand under one sheet, as numbers only (a worker gets it as well). Per point of its line, STEP_MM apart. */
 export interface Press {
@@ -26,15 +27,17 @@ export interface Press {
   top: number;
   /** How stiff the sheet is, 0..1: in straight faces, or close and round. */
   stiff: number;
+  /** Pressed close along most of it (underV 3, pressClose.ts): `straight`: how straight its faces go down, 0 round over the strand, 1 a slope; `thin`: how much of the twist shows through; `fans`: fine creases that run out from its foot, five numbers each: from x, y to x, y, and how high. */
+  close?: { straight: number; thin: number; fans: Float32Array };
 }
 
-const STEP_MM = 1;
+export const STEP_MM = 1;
 /** A fingertip is some 12 mm broad: presses are about so far apart, mm, by a sure hand and by a small child's. */
 const APART = [9, 17] as const;
 /** From where it lies loose at the edge it comes down over at least so much, mm. */
 const RAMP_MM = 5;
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
-const soft = (t: number): number => t * t * (3 - 2 * t);
+export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const soft = (t: number): number => t * t * (3 - 2 * t);
 
 export interface Hand {
   /** Of the sheet and of the strand. */
@@ -47,9 +50,11 @@ export interface Hand {
   thick: number;
   /** Half the width of the strand as it lies there, mm. */
   half: number;
+  /** CraftLayer.underV 3. */
+  close?: boolean;
 }
 
-interface Knot { s: number; reach: [number, number]; loose: [number, number]; much: number }
+export interface Knot { s: number; reach: [number, number]; loose: [number, number]; much: number }
 /** From s to s, on that side. */
 interface Thumb { from: number; to: number; side: number }
 
@@ -102,9 +107,9 @@ export function pressOf(line: readonly (readonly [number, number])[], under: (X:
     if (!inside[from]) continue;
     let to = from;
     while (to + 1 < pts.length && inside[to + 1]) to++;
-    const cut = [from === 0, to === pts.length - 1] as const, many = to - from + 1, { all, thumbs } = knots((many - 1) * STEP_MM, { ...hand, seed: hashSeed(hand.seed, n++) }, cut), stiff = Math.min(1, Math.max(0, hand.stiff));
+    const cut = [from === 0, to === pts.length - 1] as const, many = to - from + 1, one = { ...hand, seed: hashSeed(hand.seed, n++) }, { all, thumbs } = hand.close ? closeKnots((many - 1) * STEP_MM, one, cut) : knots((many - 1) * STEP_MM, one, cut), stiff = Math.min(1, Math.max(0, hand.stiff));
     // (a mm or two more beside the edge, or the sheet would sink in right before it)
-    const p: Press = { name: [hand.seed, hand.skill, hand.stiff, hand.half, many, ...pts[from], ...pts[to]].join(), line: new Float32Array(2 * many), reach: [new Float32Array(many), new Float32Array(many)], loose: [new Float32Array(many), new Float32Array(many)], crease: [new Float32Array(many), new Float32Array(many)], much: new Float32Array(many), top: 0.55 * hand.half, stiff };
+    const p: Press = { name: [...(hand.close ? ['close', hand.thick] : []), hand.seed, hand.skill, hand.stiff, hand.half, many, ...pts[from], ...pts[to]].join(), line: new Float32Array(2 * many), reach: [new Float32Array(many), new Float32Array(many)], loose: [new Float32Array(many), new Float32Array(many)], crease: [new Float32Array(many), new Float32Array(many)], much: new Float32Array(many), top: 0.55 * hand.half, stiff };
     for (let i = 0, k = 0; i < many; i++) {
       const s = i * STEP_MM;
       while (k < all.length - 2 && all[k + 1].s < s) k++;
@@ -118,6 +123,7 @@ export function pressOf(line: readonly (readonly [number, number])[], under: (X:
       }
       p.much[i] = mix(a.much, b.much, soft(t));
     }
+    if (hand.close) p.close = { ...closeLook(hand), fans: fansOf(p, one) };
     if (many > 2) out.push(p);
     from = to;
   }
@@ -176,14 +182,19 @@ export function* tentsOn(support: Grid, lies: Float32Array, bare: Float32Array, 
       high[k] = top;
     }
     // (over the grooves between its plies the sheet goes straight on, from one high spot to the next, and a single thick spot does not stick up through it)
-    const crest = high.map((_, k) => Math.max(...high.subarray(Math.max(0, k - 2), k + 3)));
+    const { close } = p, crest = high.map((_, k) => Math.max(...high.subarray(Math.max(0, k - 2), k + 3)));
     const even = crest.map((_, k) => { const near = crest.subarray(Math.max(0, k - 3), k + 4); return near.reduce((a, v) => a + v, 0) / near.length; });
+    // (thin paper follows the plies a little)
+    if (close?.thin) for (let k = 0; k < n; k++) even[k] = mix(even[k], high[k], close.thin);
+    // (and thick or stiff paper lies on the highest of them alone: nothing of the twist shows)
+    else if (close) { const top = even.map((_, k) => Math.max(...crest.subarray(Math.max(0, k - 5), k + 6))); for (let k = 0; k < n; k++) { const near = top.subarray(Math.max(0, k - 4), k + 5); even[k] = near.reduce((a, v) => a + v, 0) / near.length + 0.03; } }
     yield;
-    yield* along(p, support, 0, tent.mm, tent.by, (k, k1, t, side, r, was) => {
+    yield* along(p, support, 0, close ? 0.4 * tent.mm : tent.mm, tent.by, (k, k1, t, side, r, was) => {
       const reach = mix(mix(p.reach[0][k], p.reach[0][k1], t), mix(p.reach[1][k], p.reach[1][k1], t), side), x = (r - p.top) / Math.max(0.3, reach - p.top);
       if (x >= 1) return was;
       const loose = mix(mix(p.loose[0][k], p.loose[0][k1], t), mix(p.loose[1][k], p.loose[1][k1], t), side), crease = mix(mix(p.crease[0][k], p.crease[0][k1], t), mix(p.crease[1][k], p.crease[1][k1], t), side), q = 1 - Math.max(0, x);
       // (stiff paper goes down in a straight face, thin paper and felt close in and then run out; what is loose stands in a bow)
+      if (close) return Math.max(was, mix(even[k], even[k1], t) * closeShape(1 - q, Math.max(close.straight, 0.9 * crease), loose, reach - p.top));
       return Math.max(was, mix(even[k], even[k1], t) * mix(mix(mix(q * q, q * (0.86 + 0.14 * q), p.stiff), q, crease), q * (2 - q) * (0.75 + 0.25 * q), 0.55 * loose));
     }, null, (k, up) => {
       support.z[k] = Math.max(support.z[k], bare[k] + up);
@@ -200,6 +211,7 @@ export function* tentsOn(support: Grid, lies: Float32Array, bare: Float32Array, 
       }, c, (k, up) => { on[k] = Math.max(on[k], up); });
     }
   }
+  for (const p of presses) if (p.close?.fans.length) fanned(support, p.close.fans, (creased ??= new Float32Array(w * h)));
   return { where, creased };
 }
 

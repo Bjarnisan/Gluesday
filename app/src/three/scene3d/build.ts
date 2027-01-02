@@ -68,6 +68,7 @@ import { liesOnHotGlue } from '../../glue/onHot';
 import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { roundStrand } from './strand';
 import { GIVES_MM, tentsOn, type Press } from '../../craftbox/pressOver';
+import { CLOSE_MM, layClose, nearClose } from '../../craftbox/pressClose';
 import { bendOver, lowUnder, paperOver, PRESSED_ON, RUBBED, RUBBED_BEND } from '../../craftbox/underPaper';
 import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
@@ -1261,7 +1262,8 @@ export class SceneBuilder {
   /** The same triangles = the same string. */
   private triKey(spec: SheetSpec): string {
     const { folds, photo } = this, F = spec.frame;
-    return `${spec.outlineKey}${spec.round ? `|round ${spec.round}` : ''}${this.dented ? `|${this.dented.key}` : ''}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
+    const near = spec.piece ? (this.overStrand.get(spec.piece) ?? []).filter((p) => p.close).map((p) => p.name).join() : '';
+    return `${spec.outlineKey}${near && `|${near}`}${spec.round ? `|round ${spec.round}` : ''}${this.dented ? `|${this.dented.key}` : ''}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
   }
   private *triFor(spec: SheetSpec): Generator<void, Tri2D | null> {
     // (a final picture has finer ones of the same outline)
@@ -1274,9 +1276,10 @@ export class SceneBuilder {
     const { foil } = spec, was = fine, edged = foil ? { mm: Math.min(was?.mm ?? FOIL_FINE_MM, FOIL_FINE_MM), at: (u: number, v: number) => foil.near(u, v) || !!was?.at(u, v) } : was;
     const { dented } = this, bent = dented && spec.kind !== 'card' && !folds ? (u: number, v: number) => dented.near(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : null;
     const close = bent ? { mm: Math.min(edged?.mm ?? FINE_MM, FINE_MM), at: edged ? (u: number, v: number) => edged.at(u, v) || bent(u, v) : bent } : edged;
+    const strand = spec.piece && spec.kind === 'paper' && nearClose(this.overStrand.get(spec.piece)), along = strand ? { mm: Math.min(close?.mm ?? 9, photo ? CLOSE_MM.photo : CLOSE_MM.live), at: (u: number, v: number) => strand(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) || !!close?.at(u, v) } : close;
     const clean = cleanRings(spec.rings, OUTLINE_EPS_MM);
     yield* this.pause();
-    const value = yield* this.inParts(triangulateSteps(clean, spec.spacing, spec.edge, spec.round ? spec.round : foil ? (foil.bare ? 0 : FOIL_RIM_MM) : this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close, spec.round ? FELT_RIM_MM / 3 : 0));
+    const value = yield* this.inParts(triangulateSteps(clean, spec.spacing, spec.edge, spec.round ? spec.round : foil ? (foil.bare ? 0 : FOIL_RIM_MM) : this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, along, spec.round ? FELT_RIM_MM / 3 : 0));
     this.tris.set(spec.id, { key, value });
     return value;
   }
@@ -1381,6 +1384,7 @@ export class SceneBuilder {
     const raised = raise >= RAISED_MM;
     // (over a cord: on the air a hand left beside it as well)
     const onStrand = spec.piece ? this.overStrand.get(spec.piece) : undefined, pressed = !!onStrand?.length && !raised;
+    const close = pressed && !creased && onStrand!.every((p) => p.close), under0 = close ? support.z.slice() : null;
     const tents = pressed ? yield* this.inParts(tentsOn(support, lies, bare, onStrand!, !!this.photo)) : null, gives = tents?.where;
     yield* this.pause();
     // held up on pads it stays as flat as the highest thing under it asks for; glued down it follows
@@ -1394,7 +1398,11 @@ export class SceneBuilder {
     const flat: Grid = bent ? { ...support, z: less(support.z, bent) } : support;
     // (photo: paper gives way as paper does. A crumpled card has done all its bending, and tape is no paper)
     const paper = this.photo && spec.piece && !raised && !creased && !this.crease ? { thicknessMm: spec.thickness(100), seed: spec.waveSeed, beside: this.beside, ...(onStrand ? { rubbed: pressed ? PRESSED_ON : RUBBED } : {}), held: (X: number, Y: number) => { const [u, v] = toSheet(F, X, Y); return Math.max(spec.life?.held?.(u, v) ?? 1, spec.free ? 1 - spec.free(u, v) : 0); } } : null;
-    const b = paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : onStrand ? Math.min(pressed ? bendOver(0.35 * spec.stiffness) : bendOver(spec.stiffness), bendRadiusMm(spec.stiffness)) : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5, pressed ? 0.04 : undefined));
+    // (pressed close beside a strand: a laying of its own, which does not widen it)
+    const laid = close ? yield* this.inParts(layClose(flat, (k) => (bent ? 0 : bare[k]), (k) => under0![k] - (bent ? bare[k] : 0), onStrand!, 1.6 * 9 ** spec.stiffness, spec.spacing * 0.5)) : null;
+    // (from here on it only has to keep clear of what lies there, not of the air beside it)
+    if (laid) for (let k = 0; k < many; k++) support.z[k] = laid.clear[k] > NONE / 2 ? laid.clear[k] + (bent ? bare[k] : 0) : NONE;
+    const b = laid ? laid.b : paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : onStrand ? Math.min(pressed ? bendOver(0.35 * spec.stiffness) : bendOver(spec.stiffness), bendRadiusMm(spec.stiffness)) : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5, pressed ? 0.04 : undefined));
     if (bent && !same) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     yield* this.pause();
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
@@ -1432,9 +1440,11 @@ export class SceneBuilder {
     }
     yield* this.pause();
     if (paper) {
-      if (gives) for (const g of new Set([support, flat])) for (let k = 0; k < gives.length; k++) g.z[k] -= GIVES_MM * gives[k];
+      if (gives && !laid) for (const g of new Set([support, flat])) for (let k = 0; k < gives.length; k++) g.z[k] -= GIVES_MM * gives[k];
       const rise = bent ? { ...b, z: less(b.z, bent) } : b;
+      const was = laid && rise.z.slice();
       yield* this.inParts(this.photo!.asPaper(rise, flat, paper));
+      if (was) for (let i = 0; i < was.length; i++) rise.z[i] += laid!.near[i] * (was[i] - rise.z[i]);
       if (bent) for (let i = 0; i < bent.length; i++) b.z[i] = rise.z[i] + bent[i];
     }
     // (where a thumb creased it)
@@ -1480,7 +1490,7 @@ export class SceneBuilder {
     }
     yield* this.pause();
     const { cardMm } = this, kinks = kept ? (X: number, Y: number) => kept.z(...toSheet(F, X, Y)) : undefined;
-    if (paper && !same) yield* this.inParts(clearOf(b, support, onCard(tri.xy, F), tri.index, Math.min(0.08, 0.5 * spec.thickness(100)), kinks));
+    if ((paper || laid) && !same) yield* this.inParts(clearOf(b, support, onCard(tri.xy, F), tri.index, Math.min(0.08, 0.5 * spec.thickness(100)), kinks));
     let mesh = yield* this.inParts(sheetMesh(tri, spec, b, same ? (X, Y) => cardMm + same.z(X, Y) : undefined, kinks));
     if (hairs > 0) mesh = addFringe(mesh, tri, fringeOf(spec.piece!.paper.id)!, hashSeed(spec.piece!.seed, spec.id, 'fringe'), hairs, (X, Y) => sampleGrid(ground, X, Y),
       spec.rippedAt && ((X, Y) => spec.rippedAt!(...toSheet(F, X, Y))));
