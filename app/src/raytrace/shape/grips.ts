@@ -3,7 +3,7 @@
  * skill of the person cutting out the paper": a strip by a child lay in one soft even wave. Paper that was handled is flat, and here and there it has given way:
  *   corner   a tip caught on a finger: bent over along a slanting line, pressed back, and never quite flat again. The most common one
  *   across   a strip or a petal gave way while the rest of it was turned in the blades: a line that begins at an edge, slants in and runs out before it reaches the other
- * It is ONE line each time. At it the sheet turns sharply, by some 8 to 16 degrees, and from there it eases back to flat within some 5 to 15 mm, on one side sooner than on the other: the tone is
+ * It is ONE line each time. At it the sheet is steepest, 11 to 22 degrees on either side, and from there it eases back to flat within some 6 to 10 mm: one side is lighter, the other darker, and the tone is
  * a peak with a slope on either side. (Flat faces that end at a second and a third line looked like tape laid across.) Where the fingers were the fibres are broken for a few mm.
  * A surer hand makes fewer, a perfect one none. The lines are those of kinks.ts, so 3D paper and a photo have the same ones.
  * HOW MANY, HOW STEEP and HOW LONG are set BY EYE: nothing was measured on a child's paper. Pure; mm of the flat sheet, u right, v up.
@@ -18,8 +18,8 @@ import { YIELD } from './yields';
 /** How many pieces have one: Daycare, Kindergarten, Weekend crafter, Master, God-like. Large or small: one sees so many on a card. Only a long one has a second, now and then. */
 const SHARE = [0.34, 0.26, 0.035, 0, 0];
 const LONG_MM = 180, SECOND = 0.2;
-/** Of ten, eight are at a tip or a corner; and of four of those one is bent down: the fold stands up and the tip goes down from it. */
-const TIPS = 0.8, DOWN = 0.25;
+/** Of ten, eight are at a tip or a corner. Of those a quarter is bent down, so that the fold stands up and the tip goes down from it; as many were, and the tip stayed up behind it; the others are bent up. */
+const TIPS = 0.8, DOWN = 0.25, BEHIND = 0.25;
 /** How much of the soft even wave of an unhandled sheet goes, and how often the one broad bend of its own with it (bend.ts), by level. */
 const CRISP = [1, 1, 0.35, 0.1, 0];
 export const crispOf = (skill: number): number => byLevel(CRISP, skill);
@@ -29,10 +29,10 @@ export const showsGrips = ({ tool, skill }: { tool: string; skill: number }): bo
 const NARROW_MM = 24, LEAST_MM = 7;
 /** From one to the next, mm. */
 const APART_MM = 9;
-/** How high a bent tip stands at its end at most, mm, by level. */
-const TIP_MM = [2.2, 1.7, 1.2, 1, 0];
-/** By how much a sheet turns at a line, degrees: from, to, by level; and at a bent tip, which nothing holds. */
-const TURN = [[13, 11, 6, 5, 5], [16, 12.5, 9, 7, 7]] as const, TIP_TURN = [[13, 11, 7, 5, 5], [16.5, 13, 10, 7, 7]] as const;
+/** How steep the sheet is right at a line, on either side of it, rise over run: from, to, by level. Across the usual light a slope of 0.2 is some 9 % lighter or darker, 0.3 some 13. */
+const STEEP = [[0.28, 0.2, 0.13, 0.1, 0.1], [0.4, 0.29, 0.18, 0.14, 0.14]] as const;
+/** From the line to where the sheet lies flat again, mm. */
+const REACH_MM = [6, 10] as const;
 /**
  * A fold shows by the light that falls across it; one that runs along the light is there and nobody sees it. So as many as a child's paper should SHOW are asked for, and those that the usual lamp
  * (from the upper left, model/factory.ts DEFAULT_LIGHTING) would not show are not made: LAMP is where it stands, as seen from above, and a line must lie at least so far across it
@@ -132,13 +132,9 @@ export function gripsOf(o: Gripped): Kink[] {
     out.push({ at: pts, long, peak: 0.5, wide, rest: 0, broken: BROKEN, pale, box: [a - e, b - e, c + e, d + e], ...k });
     mids.push(mid);
   };
-  const turnBy = ([from, to]: readonly (readonly number[])[] = TURN): number => { const a = byLevel(from, o.skill); return (a + (byLevel(to, o.skill) - a) * r()) * DEG; }, tipMm = byLevel(TIP_MM, o.skill);
-  /** One line: where it is strongest the sheet turns by `turn`; near and far: where its two sides are flat again. */
-  const eased = (turn: number, near: number, far: number, peak: number, begins: number): Parameters<typeof add>[2] => {
-    // (the height goes as the square of what is left of the way: the slope is twice height over reach at the line and fades evenly to nothing)
-    const high = Math.tan(turn) / (2 / near + 2 / far), side = r() < 0.5;
-    return { high, left: side ? near : far, right: side ? far : near, peak, eases: begins };
-  };
+  const steepBy = (): number => { const a = byLevel(STEEP[0], o.skill); return (a + (byLevel(STEEP[1], o.skill) - a) * r()) * gives; }, reach = (): number => REACH_MM[0] + (REACH_MM[1] - REACH_MM[0]) * r();
+  /** A fold that stands up: both sides go down from it, as steep on one as on the other but for a little, and ease to flat. (The height goes as the square of what is left of the way: the slope is twice height over reach.) */
+  const ridge = (steep: number, peak: number, begins: number): Parameters<typeof add>[2] => { const left = reach(), right = Math.min(REACH_MM[1], Math.max(REACH_MM[0], left * (0.8 + 0.45 * r()))); return { high: (steep * (left + right)) / 4, left, right, peak, eases: begins }; };
   /** It gives way where it is narrow: of a few places the narrowest. Seldom square across, and the line runs out on the way. */
   const fold = (): boolean => {
     let i = -1, width = NARROW_MM, way: P = [0, 0];
@@ -148,14 +144,14 @@ export function gripsOf(o: Gripped): Kink[] {
       const w = across(o.rings, at[q], d);
       if (w > 4 && w < width && free([at[q][0] + (d[0] * w) / 2, at[q][1] + (d[1] * w) / 2])) { i = q; width = w; way = d; }
     }
-    const k = eased(turnBy() * gives, 4 + 3 * r(), 8 + 7 * r(), 0.3 + 0.3 * r(), 0.5 + 0.4 * r()), part = 0.7 + 0.25 * r();
+    const k = ridge(steepBy(), 0.3 + 0.3 * r(), 0.5 + 0.4 * r()), part = 0.7 + 0.25 * r();
     if (i < 0) return false;
     const a: P = [at[i][0] - BEYOND_MM * way[0], at[i][1] - BEYOND_MM * way[1]];
     add(line(a, way, part * width + BEYOND_MM), [at[i][0] + (way[0] * width) / 2, at[i][1] + (way[1] * width) / 2], k);
     return true;
   };
   const corner = (): boolean => {
-    const c = corners.length ? corners[Math.floor(corners.length * r())] : -1, deep = Math.min(5.5 + 5 * r(), 0.72 * short), lean = 0.9 * (r() - 0.5), rest = turnBy(TIP_TURN) * gives;
+    const c = corners.length ? corners[Math.floor(corners.length * r())] : -1, deep = Math.min(5.5 + 5 * r(), 0.72 * short), lean = 0.9 * (r() - 0.5), steep = steepBy();
     if (c < 0 || deep < 2.5 || !free(at[c])) return false;
     const [ix, iy] = inward[c], q: P = [at[c][0] + ix * deep, at[c][1] + iy * deep], cs = Math.cos(lean), sn = Math.sin(lean), ux = -iy * cs - ix * sn, uy = ix * cs - iy * sn;
     if (!shows(ux, uy)) return false;
@@ -166,12 +162,17 @@ export function gripsOf(o: Gripped): Kink[] {
     // (what bends is this tip alone: where the line, drawn on, would lift another part of the piece with it, as the next point of a star, the tip stays as it is)
     const room = one + two + deep, own = Math.max(one, two) + deep + 3;
     for (let j = 0; j < n; j++) { const x = at[j][0] - q[0], y = at[j][1] - q[1], way = Math.min((j - c + n) % n, (c - j + n) % n) * STEP_MM; if (way > own && d[0] * y - d[1] * x > 0.5 && Math.hypot(x, y) < room) return false; }
-    if (r() < DOWN) {
-      const near = deep + 1.5, far = 7 + 4 * r();
-      add(pts, at[c], { ...eased(rest, near, far, 0.5, 0.6), left: near, right: far }, [at[c]]);
-      return true;
+    const kind = r(), all = { peak: 0.5, eases: 1, even: true } as const;
+    if (kind < DOWN) add(pts, at[c], { ...ridge(steep, 0.5, 1), even: true }, [at[c]]);
+    else if (kind < DOWN + BEHIND) {
+      // (bent down and not quite back: the fold stands up, and the tip stays up behind it)
+      const left = 3.5 + 1.5 * r(), right = REACH_MM[1], high = (steep * right) / 2;
+      add(pts, at[c], { ...all, high, left, right, stays: high - (steep * left) / 2 }, [at[c]]);
+    } else {
+      // (out of the dip it levels sooner than beside a ridge: so a little steeper right at the line)
+      const left = Math.min(REACH_MM[1], Math.max(5, deep)) * (0.85 + 0.15 * r());
+      add(pts, at[c], { ...all, high: 0, left, right: 9 + r(), stays: (steep * left) / 2, dips: 1.25 * steep }, [at[c]]);
     }
-    add(pts, at[c], { high: 0.015, left: 0.9, right: 0.9, rest: Math.min(Math.tan(rest), tipMm / deep), even: true }, [at[c]]);
     return true;
   };
   // (a tip that cannot be bent leaves it to another one, and a piece without any to a line across it)

@@ -16,8 +16,8 @@ import { SceneBuilder, type Scene3D } from '../../../three/scene3d';
 const strip = (w: number, h: number): Ring => [[0, 0], [w, 0], [w, -h], [0, -h]];
 const star: Ring = Array.from({ length: 10 }, (_, i): Vec2 => { const a = Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 10 : 22; return [22 + r * Math.cos(a), -22 + r * Math.sin(a)]; });
 const PAPER = 0.22;
-/** A tip that is bent down: the fold stands up, and it goes down from there (a line across a piece is strongest elsewhere than right in its middle). */
-const down = (k: Kink): boolean => k.eases !== undefined && k.peak === 0.5;
+/** At a tip or a corner (a line across a piece is strongest elsewhere than right in its middle); and of those one that stays up at its end. */
+const atTip = (k: Kink): boolean => k.peak === 0.5, staysUp = (k: Kink): boolean => (k.stays ?? 0) > 0;
 /** Of `n` pieces: all their kinks. */
 const many = (rings: Ring[], skill: number, n = 60, thicknessMm = PAPER) => Array.from({ length: n }, (_, k) => gripsOf({ seed: 900 + 31 * k, rings, thicknessMm, skill }));
 const count = (q: ReturnType<typeof many>): number => q.reduce((s, k) => s + k.length, 0) / q.length;
@@ -37,7 +37,7 @@ describe('the kinks of a piece', () => {
   });
 
   /** Of each line that eases, on a strip and a star: heights across it where it is strongest, a tenth of a mm apart; 0 is the line itself. */
-  const across = (skill: number, n = 400): { k: Kink; at: (d: number) => number }[] => [[strip(60, 11)], [star]].flatMap((rings) => many(rings, skill, n).flat().filter((k) => k.eases !== undefined && !down(k)).map((k) => {
+  const across = (skill: number, n = 400): { k: Kink; at: (d: number) => number }[] => [[strip(60, 11)], [star]].flatMap((rings) => many(rings, skill, n).flat().filter((k) => !atTip(k)).map((k) => {
     const z = kinkHeight([k]), i = Math.min(k.at.length - 2, Math.max(1, Math.round(k.peak * (k.at.length - 1)))), [a, m, b] = [k.at[0], k.at[i], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return { k, at: (d: number): number => z(m[0] - ((b[1] - a[1]) / l) * d, m[1] + ((b[0] - a[0]) / l) * d) };
   }));
@@ -53,50 +53,51 @@ describe('the kinks of a piece', () => {
     }
   });
 
-  it('beside it the slope is steepest and eases back to flat within 4 to 15 mm, on one side sooner than on the other', () => {
-    for (const { k, at } of across(0.25)) for (const side of [1, -1]) {
-      const reach = side > 0 ? k.left : k.right, slope = (t: number): number => Math.abs(at(side * (t * reach + 0.15)) - at(side * (t * reach - 0.15))) / 0.3;
-      expect(reach).toBeGreaterThan(2.4);
-      expect(reach).toBeLessThan(15.1);
-      expect(Math.max(k.left, k.right)).toBeGreaterThan(1.15 * Math.min(k.left, k.right));
-      const [near, half, late] = [slope(0.15), slope(0.5), slope(0.85)];
-      expect(half).toBeLessThan(0.8 * near);
-      expect(late).toBeLessThan(0.45 * near);
-      expect(slope(1.1)).toBeLessThan(0.02);
-    }
+  /** Of every fold of some pieces: how steep the sheet is so many mm beside it, going away from it to the left (+) or to the right (-), where it is strongest. */
+  const beside = (rings: Ring[], skill: number, n: number): { k: Kink; slope: (mm: number) => number }[] => many(rings, skill, n).flat().map((k) => {
+    const z = kinkHeight([k]), i = Math.min(k.at.length - 2, Math.max(1, Math.round(k.peak * (k.at.length - 1)))), [a, m, b] = [k.at[0], k.at[i], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, at = (d: number): number => z(m[0] + nx * d, m[1] + ny * d);
+    return { k, slope: (mm) => (at(mm + 0.1) - at(mm - 0.1)) / 0.2 };
   });
+  /** How much lighter or darker than flat paper a slope is made by the usual lamp, where the line lies square across its light. */
+  const tone = (slope: number): number => { const E = (DEFAULT_LIGHTING.elevationDeg * Math.PI) / 180; return ((1 - DEFAULT_LIGHTING.ambient) * Math.abs(slope)) / Math.tan(E); };
 
-  it('most by 10 to 16 degrees at Daycare, by 8 to 12 at Kindergarten', () => {
-    for (const [skill, low, high] of [[0, 10, 16.5], [0.25, 8, 13]]) {
-      const by = across(skill).map(({ k }) => Math.atan(2 * k.high * (1 / k.left + 1 / k.right)) * (180 / Math.PI)).sort((a, b) => a - b);
-      expect(by[Math.floor(0.1 * by.length)]).toBeGreaterThan(low);
-      expect(by[by.length - 1]).toBeLessThan(high);
-    }
-  });
-
-  it('by the usual lamp the paper beside it is 6 to 18 % lighter on one side than on the other, be it a line or a bent tip', () => {
-    const { azimuthDeg, elevationDeg, ambient } = DEFAULT_LIGHTING, [A, E] = [(azimuthDeg * Math.PI) / 180, (elevationDeg * Math.PI) / 180];
-    for (const skill of [0, 0.25]) {
-      const tones = [[strip(60, 11)], [star]].flatMap((rings) => many(rings, skill, 300).flat().map((k) => {
-        const z = kinkHeight([k]), e = 0.15, all: number[] = [];
-        // (1: flat paper. The lamp is measured across the sheet, the light of the room comes from everywhere)
-        const tone = (x: number, y: number): number => { const gx = (z(x + e, y) - z(x - e, y)) / (2 * e), gy = (z(x, y + e) - z(x, y - e)) / (2 * e); return ambient + ((1 - ambient) * (Math.sin(E) - Math.cos(E) * (gx * Math.cos(A) + gy * Math.sin(A)))) / Math.hypot(gx, gy, 1) / Math.sin(E); };
-        for (let m = 1; m < k.at.length - 1; m++) {
-          const [a, c, b] = [k.at[m - 1], k.at[m], k.at[m + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
-          for (const d of [0.9, 1.5]) if (pointInRings(c[0] + nx * d, c[1] + ny * d, rings) && pointInRings(c[0] - nx * d, c[1] - ny * d, rings)) all.push(Math.abs(tone(c[0] + nx * d, c[1] + ny * d) - tone(c[0] - nx * d, c[1] - ny * d)));
+  it('light and shade are strongest at the fold, one side lighter and the other as much darker, and fade: 1 mm beside it 8 to 15 %, half of that at 5, under 3 % at 10', () => {
+    const middle: number[] = [];
+    for (const [skill, low, high] of [[0.25, 0.08, 0.15], [0, 0.11, 0.21]]) {
+      const all = [[strip(60, 11)], [strip(70, 34)], [star]].flatMap((q) => beside(q, skill, 400)), at1: number[] = [];
+      expect(all.length).toBeGreaterThan(200);
+      for (const { k, slope } of all) {
+        const [l, r] = [slope(1), slope(-1)];
+        // (up on the one side is down on the other)
+        expect(l * r).toBeLessThan(0);
+        expect(Math.max(Math.abs(l), Math.abs(r)) / Math.min(Math.abs(l), Math.abs(r))).toBeLessThan(1.5);
+        for (const s of [1, -1]) {
+          at1.push(tone(slope(s)));
+          expect(tone(slope(5 * s))).toBeLessThan(0.6 * tone(slope(s)));
+          expect(tone(slope(10 * s))).toBeLessThan(0.03);
+          for (let d = 2; d < 10; d++) expect(tone(slope(d * s))).toBeLessThan(tone(slope(s)));
         }
-        // (where it is strongest, but for a few odd spots: it runs out towards its ends)
-        return all.sort((p, q) => q - p)[Math.floor(all.length / 8)];
-      })).filter((v) => v !== undefined).sort((a, b) => a - b);
-      expect(tones.length).toBeGreaterThan(80);
-      expect(tones[Math.floor(0.03 * tones.length)], `at ${skill}`).toBeGreaterThan(0.06);
-      expect(tones[tones.length - 1]).toBeLessThan(0.18);
+        expect(Math.max(k.left, k.right)).toBeLessThan(10.01);
+        expect(Math.min(k.left, k.right)).toBeGreaterThan(3.4);
+      }
+      at1.sort((a, b) => a - b);
+      expect(at1[Math.floor(0.1 * at1.length)]).toBeGreaterThan(low * 0.85);
+      expect(at1[at1.length - 1]).toBeLessThan(high);
+      middle.push(at1[at1.length >> 1]);
     }
+    expect(middle[0]).toBeGreaterThan(0.08);
+    expect(middle[1] / middle[0]).toBeGreaterThan(1.3);
+    expect(middle[1] / middle[0]).toBeLessThan(1.5);
+  });
+
+  it('a line lies across the usual light, or nobody would see it', () => {
+    const A = (DEFAULT_LIGHTING.azimuthDeg * Math.PI) / 180;
+    for (const rings of [[strip(60, 11)], [star]]) for (const k of many(rings, 0, 400).flat()) { const [a, b] = [k.at[0], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); expect(Math.abs((b[0] - a[0]) * Math.sin(A) - (b[1] - a[1]) * Math.cos(A)) / l).toBeGreaterThan(0.8); }
   });
 
   it('on a strip it begins at an edge, slants, and runs out before the other edge', () => {
     let long = 0, slant = 0;
-    for (const k of many([strip(60, 11)], 0.25, 1500).flat()) if (k.eases && !down(k)) {
+    for (const k of many([strip(60, 11)], 0.25, 1500).flat()) if (!atTip(k)) {
       const [a, b] = [k.at[0], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       long++;
       expect(pointInRings(a[0], a[1], [strip(60, 11)])).toBe(false);
@@ -141,12 +142,13 @@ describe('the kinks of a piece', () => {
     }
   });
 
-  it('most are at a tip or a corner, bent up or down; one that stands up is 1 to 2 mm high at its end', () => {
-    for (const skill of [0, 0.25]) for (const rings of [[strip(60, 11)], [star]]) {
-      const all = many(rings, skill, 800).flat(), up = all.filter((k) => k.rest), high = up.map((k) => { const z = kinkHeight([k]); return Math.max(...rings[0].map(([x, y]) => z(x, y))); }).sort((a, b) => a - b);
-      expect((up.length + all.filter(down).length) / all.length).toBeGreaterThan(0.7);
-      expect(all.filter(down).length / all.length).toBeGreaterThan(0.08);
-      expect(high[high.length >> 1]).toBeGreaterThan(1);
+  it('most are at a tip or a corner, bent up or down; one that stays up is 1 to 2 mm high at its end at Daycare, a little less at Kindergarten', () => {
+    for (const [skill, usual] of [[0, 1], [0.25, 0.7]]) for (const rings of [[strip(60, 11)], [star]]) {
+      const all = many(rings, skill, 800).flat(), tips = all.filter(atTip), high = tips.filter(staysUp).map((k) => { const z = kinkHeight([k]); return Math.max(...rings[0].map(([x, y]) => z(x, y))); }).sort((a, b) => a - b);
+      expect(tips.length / all.length).toBeGreaterThan(0.7);
+      expect(tips.filter((k) => !staysUp(k)).length / all.length).toBeGreaterThan(0.08);
+      expect(tips.filter((k) => k.dips !== undefined).length / all.length).toBeGreaterThan(0.25);
+      expect(high[high.length >> 1]).toBeGreaterThan(usual);
       expect(high[high.length - 1]).toBeLessThan(2.5);
     }
   });
@@ -194,17 +196,17 @@ describe('the kinks of a piece', () => {
 
   it('a bent tip is the tip, not the rest of the piece', () => {
     let bent = 0;
-    for (const ks of many([star], 0, 200)) for (const k of ks) if (k.rest) {
+    for (const ks of many([star], 0, 200)) for (const k of ks) if (staysUp(k)) {
       bent++;
-      expect(kinkHeight([k])(22, -22)).toBe(0);
-      const up = star.filter(([x, y], i) => i % 2 === 0 && kinkHeight([k])(x, y) > 0.1).length;
+      expect(kinkHeight([k])(22, -22)).toBeLessThan(0.5);
+      const up = star.filter(([x, y], i) => i % 2 === 0 && kinkHeight([k])(x, y) > 0.5).length;
       expect(up).toBe(1);
     }
     expect(bent).toBeGreaterThan(15);
   });
 
   it('thick card gives way less; a crumb of paper has none; the same piece has the same ones', () => {
-    const high = (mm: number): number => Math.max(...many([strip(60, 11)], 0, 300, mm).flat().map((k) => Math.max(k.high, 4 * k.rest)));
+    const high = (mm: number): number => Math.max(...many([strip(60, 11)], 0, 300, mm).flat().map((k) => Math.max(k.high, k.stays ?? 0)));
     expect(high(0.6)).toBeLessThan(0.7 * high(PAPER));
     expect(count(many([strip(20, 5)], 0))).toBe(0);
     expect(many([star], 0.1, 15)).toEqual(many([star], 0.1, 15));

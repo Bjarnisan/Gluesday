@@ -37,6 +37,10 @@ export interface Kink {
    * it. So strong is it where the line begins (0..1); it is strongest at `peak` and runs out at the end.
    */
   eases?: number;
+  /** Of one that eases: so high, mm, what lies to the left of it stays (a tip that was not pressed quite back). */
+  stays?: number;
+  /** Of one that eases: bent the other way. The line is the lowest place: to its right the sheet comes down to it at this slope, out of a low swell, and to its left it goes up to `stays`. */
+  dips?: number;
   box: [number, number, number, number];
 }
 export interface Handled {
@@ -184,7 +188,16 @@ function near(k: Kink, x: number, y: number): number {
 }
 const inBox = (k: Kink, x: number, y: number): boolean => x > k.box[0] && x < k.box[2] && y > k.box[1] && y < k.box[3];
 /** How much of its height it has here: from nothing at its ends straight up to its peak, and level there for a while, so that the faces beside it are flat. */
-const share = (k: Kink, s: number): number => { if (k.eases !== undefined) { const p = k.peak * k.long, t = Math.min(1, Math.max(0, s < p ? 1 - s / p : (s - p) / (k.long - p))), e = t * t * (3 - 2 * t); return 1 - (s < p ? 1 - k.eases : 1) * e; } if (k.even) return Math.min(1, Math.max(0, Math.min(s, k.long - s) / Math.min(2, 0.3 * k.long))); const p = k.peak * k.long; return Math.min(1, Math.max(0, 1.5 * (s < p ? s / p : (k.long - s) / (k.long - p)))); };
+const share = (k: Kink, s: number): number => { if (k.even && k.eases !== undefined) return 1; if (k.eases !== undefined) { const p = k.peak * k.long, t = Math.min(1, Math.max(0, s < p ? 1 - s / p : (s - p) / (k.long - p))), e = t * t * (3 - 2 * t); return 1 - (s < p ? 1 - k.eases : 1) * e; } if (k.even) return Math.min(1, Math.max(0, Math.min(s, k.long - s) / Math.min(2, 0.3 * k.long))); const p = k.peak * k.long; return Math.min(1, Math.max(0, 1.5 * (s < p ? s / p : (k.long - s) / (k.long - p)))); };
+
+/**
+ * One that eases, `d` mm beside its line (+ left): at the line it is steepest, and from there its slope fades evenly to nothing at the end of its reach, so that light and shade are strongest at the
+ * fold and the paper has its own tone again some mm on. `e`: how much of it there is at this place along the line.
+ */
+function easedHeight(k: Kink, d: number, e: number): number {
+  const a = Math.sqrt(d * d + 0.25 * k.wide * k.wide) - 0.5 * k.wide, stays = k.stays ?? 0, t = a / (d > 0 ? k.left : k.right), f = t < 1 ? (1 - t) * (1 - t) : 0;
+  return e * (k.dips !== undefined ? (d > 0 ? stays * (1 - f) : k.dips * a * f) : d > 0 ? stays + (k.high - stays) * f : k.high * f);
+}
 
 /** What the kinks add to the height of the sheet, mm. */
 export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => number {
@@ -192,8 +205,9 @@ export function kinkHeight(kinks: readonly Kink[]): (u: number, v: number) => nu
     let z = 0;
     for (const k of kinks) {
       if (!inBox(k, u, v)) continue;
+      if (k.eases !== undefined) { z += easedHeight(k, near(k, u, v), share(k, along)); continue; }
       const d = near(k, u, v), s = along, e = k.rest ? 0.6 + 0.4 * share(k, s) : share(k, s), run = (d > 0 ? k.left : k.right) * (0.25 + 0.75 * e), a = Math.sqrt(d * d + 0.25 * k.wide * k.wide) - 0.5 * k.wide;
-      if (a < run) { const f = 1 - a / run; z += k.high * e * f * (k.eases !== undefined ? f : d > 0 === k.left < k.right ? Math.sqrt(f) : f); }
+      if (a < run) { const f = 1 - a / run; z += k.high * e * f * (d > 0 === k.left < k.right ? Math.sqrt(f) : f); }
       if (k.rest && d > 0) z += k.rest * (d - 0.5 * k.wide * (1 - Math.exp(-d / (0.5 * k.wide))));
     }
     return z;
