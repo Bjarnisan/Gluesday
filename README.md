@@ -1,0 +1,1 @@
+Before (left) and new (right), photos: strong colours on card stock and construction paper (cloud/paper-grain, measuredAs 4). 1: a card like the one the owner called artificial: strips on dark red card stock #b3272d. 2: red, blue, green and black from close by, 10 dots a mm shown three times as large. All cards are our own test cards; 24 samples, software graphics.
