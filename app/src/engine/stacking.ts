@@ -108,3 +108,22 @@ export function layersOverlap(a: readonly Footprint[], b: readonly Footprint[]):
   for (const pa of a) for (const pb of b) if (footprintsOverlap(pa, pb)) return true;
   return false;
 }
+
+/** A layer that has its place already: the height of its top over the card, if it lay level; how much it adds where it lies; does it stay level (foam, hot glue, a lift) or come down beside what it lies on. */
+export interface Placed { fp: Footprint[]; box: Box; top: number; adds: number; level: boolean }
+/**
+ * What a new layer rests on where it lies highest, on a card whose glued pieces lie down (Project.liesAs): as many sheets as there are on top of each other at one spot, and
+ * not all that are joined to them further on. Six bands that each lap over the one before are all one sheet over the card, not one to six. `on`: what it overlaps, lowest first.
+ * (Three that overlap two by two are taken to do so at one spot, which at worst is the height it had before.)
+ */
+export function restsOn(on: readonly Placed[], overlap: (a: Footprint[], b: Footprint[]) => boolean): number {
+  const at: number[] = [];
+  let most = 0;
+  on.forEach((p, i) => {
+    let under = 0;
+    if (!p.level) for (let k = 0; k < i; k++) if (at[k] > under && overlap(p.fp, on[k].fp)) under = at[k];
+    at.push(p.level ? p.top : under + p.adds);
+    most = Math.max(most, at[i]);
+  });
+  return most;
+}

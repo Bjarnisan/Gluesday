@@ -13302,6 +13302,18 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Short still: in a photo the paper is not really dented; at the very end of a line a little of the hole shows past the thread; a laid cord drawn with a few sharp points bends softly in a photo but in corners in Standard and 3D paper.
 - Test: `craftbox/__tests__/threadFit.test.ts`.
 
+**GLU-194 - Glued pieces that lap lie down on the card beside the lap** - *Partial* (the owner is asked with pictures) - user
+
+- "Everything is stacked so the the purple part of the rainbow is hovering. In a real card it would be glued to the card as well as the rest of the rainbow." And of a butterfly: "The butterfly pieces in 2 are hovering in a weird way making them look disconnected from the card."
+- Six bands of construction paper, each lapping 1.5 mm over the one before, stood 0.34, 0.91, 1.74, 1.96, 2.39 and 2.77 mm over the card at their middle lines in a photo. The plate that lays a sheet in a photo sags only under its own small load, so a strip held up along one edge stayed level with that edge, and the next one lay on that. 3D paper was right all along (0.35 to 0.76). Standard gave each band the height of the whole chain under it.
+- Now a piece stuck down with glue stick, PVA, rubber cement, spray or glitter glue lies on what is there spot by spot (`three/scene3d/lieDown.ts`, `glue/stuckDown.ts`), in photos as in 3D paper: on the lap at the lap, down on the card beside it within about half a mm for tissue, 1 or 2 for construction paper, 2 or 3 for card. The sixth band stands 0.52 mm high, 0.22 of that its own sheet. Where a poor hand did not press, it spans up to six times as far. Foam pads, hot glue, tape corners, thread and a lift of 1 mm or more keep their height.
+- The rim of what lies under it shows as a soft step in the upper one, as high as that is thick (the owner took a real card for ours because its upper piece showed hardly any). In a photo it was a smear of 2 degrees, now it is 5; in 3D paper 9 and now 11.
+- Standard counts the sheets that lie on each other at one spot, not all that hang together (`engine/stacking.ts` restsOn): the sixth band casts the shadow of two sheets at most, and not of six.
+- A mark of the card (`Project.liesAs`): new cards, and older ones after Update card. Without it nothing changes, to the last bit.
+- Cost: a photo of 60 pieces in heaps is laid in 9.3 s instead of 12.9, 3D paper in 1.33 instead of 1.21, Standard's order of heights in 1.4 ms instead of 1.1.
+- Short still: on a crumpled card, and over a cord or wool, a piece is laid as before. A loose corner of a thin lower sheet shows as a small lump under the upper one, more sharply than before. In Standard the sheets themselves stay flat, only their shadows come closer. Two cards built by turns on one builder no longer take over each other's ways (a bare `yield` in `build.ts`, and the slow waves in `raytrace/shape/life.ts`).
+- Test: `three/scene3d/__tests__/lieDown.test.ts`.
+
 **DOC-301 - The card view says which Gluesday this is** - *Met* (not yet judged) - user
 
 - "I should be able to see cuttent version in the viewer". A small slip in the top corner of the card view: the program's version and the day and time it was built (updates come several times a day); the full id when pointed at; a click copies it. Not in saved or printed pictures.

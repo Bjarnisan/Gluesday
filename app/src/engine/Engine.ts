@@ -61,7 +61,8 @@ import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterR
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { onPlanned, plannedOf, type Planned } from './planned';
-import { layerFootprints, layersOverlap, type Footprint } from './stacking';
+import { layerFootprints, layersOverlap, restsOn, type Footprint, type Placed } from './stacking';
+import { isStuckDown } from '../glue/stuckDown';
 import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { onGpuDeviceLost, gpuAlive, redoIfLost, watchGpu } from '../gpu/loss';
@@ -106,6 +107,8 @@ function charredUnder(p: Project): Project {
   return burn === p.burn ? p : { ...p, burn };
 }
 
+/** A piece that much over what it lies on is held up there, and does not come down beside it (three/scene3d/build.ts RAISED_MM). */
+const STANDS_MM = 1;
 /** Effective elevation (mm) of a layer above what it rests on. */
 export function effectiveElevationMm(project: Project, layer: Layer): number {
   const style = getStyle(project.styleId);
@@ -1425,7 +1428,7 @@ export class Engine {
     if (onScreen && this.shapes && this.inHand.size) project = wholeInHand(project, this.inHand);
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
-    const placed: { fp: Footprint[]; box: Box; top: number }[] = [];
+    const placed: Placed[] = [], lies = project.liesAs === 1, over = (a: Footprint[], b: Footprint[]): boolean => this.overlapping(a, b);
     const gi = groupIndex(project);
     const windows: CandleInput['windows'] = [];
     const behind: RenderLayer[] = [];
@@ -1464,7 +1467,8 @@ export class Engine {
       const box = built && !built.craft ? worldBox(built, m) : null;
       const fp = built && !built.craft ? this.footprints(built, m) : null;
       let base = 0;
-      if (box && fp)
+      if (box && fp && lies) base = restsOn(placed.filter((b) => overlaps(b.box, box) && this.overlapping(fp, b.fp)), over);
+      else if (box && fp)
         for (const b of placed) {
           if (b.top <= base || !overlaps(b.box, box)) continue;
           if (Engine.debugFlags.boxStacking || this.overlapping(fp, b.fp)) base = b.top;
@@ -1472,7 +1476,7 @@ export class Engine {
       const elevationMm = effectiveElevationMm(project, layer);
       if (box && fp && built) {
         const thick = Math.max(0, ...built.pieces.map((p) => p.paper.thicknessMm + p.elevationMm));
-        placed.push({ fp, box, top: base + elevationMm + thick });
+        placed.push({ fp, box, top: base + elevationMm + thick, adds: elevationMm + thick, level: elevationMm >= STANDS_MM || !built.pieces.every(isStuckDown) });
       }
       let rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
       if (layer.kind === 'craft' && layer.craft === 'post') {

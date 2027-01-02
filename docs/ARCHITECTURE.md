@@ -225,6 +225,8 @@ Canvas space is x right, y down, z up out of the card.
 **Layer stacking** (`app/src/engine/stacking.ts`): a layer rests on an earlier layer only where their real outlines
 overlap (decimated outline rings, not bounding boxes), so a piece never floats above a neighbour it merely shares a
 bounding box with. The harness option `stack=box` brings back the old box test for A/B renders.
+On a card with `Project.liesAs` it rests on as many sheets as lie on each other at one spot (`restsOn`), and not on the whole chain of pieces
+that hang together: glued pieces come down on the card beside a lap. 3D paper and photos lay the sheet itself that way (`three/scene3d/lieDown.ts`).
 
 ### Code map
 
