@@ -24,3 +24,4 @@ Drawn without a graphics card.
 | `*-close.gluesday` | The `*-after` cards with `underV` 3 on both strands, nothing else changed: to photograph |
 | `photo-bodies-close.png` | **Not a photo:** the sheets as the photo lays them, under a low lamp. Left `underV` 2, right 3. Above Weekend crafter, below Daycare |
 | `photo-bodies-film-and-tent.png` | The same: left the first try of 3 (`cloud/press-over-2`, like plastic film), right now |
+| `felt-shaded-side.png` | **Not a photo:** the felt of the three `-close` cards, its light mixed as a photo mixes it. Left: a steep face lit in part as the flat one (two dark lines), right: as a bent face. The shape is the same |
