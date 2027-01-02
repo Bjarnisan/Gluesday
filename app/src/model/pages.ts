@@ -261,8 +261,9 @@ export function pageProject(p: Project, page: PageId): Project {
   const shape = next.background.shape;
   if (shape) next.background = { ...next.background, shape: withLeaf(shape, { fold: p.opening.fold, page }) };
   else if (next.background.edge === 'torn' || next.background.edge === 'burned') next.background = { ...next.background, leaf: { fold: p.opening.fold, page } };
-  // (over the fold the sheet goes on: what lies there is not cut off)
-  else if (p.crossedAs && next.background.edge === 'clean' && pastFoldPx(next, { fold: p.opening.fold, page }) > 0) next.background = { ...next.background, past: { fold: p.opening.fold, page } };
+  // (over the fold the sheet goes on: what lies there is not cut off. But a rectangle cut with deckle or pinking scissors has that cut along its fold too)
+  const snipped = !shape && (next.background.edge === 'deckle' || next.background.edge === 'pinking');
+  if (p.crossedAs && !snipped && pastFoldPx(next, { fold: p.opening.fold, page }) > 0) next.background = { ...next.background, past: { fold: p.opening.fold, page } };
   return asCut(next);
 }
 
