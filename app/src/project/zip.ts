@@ -26,6 +26,7 @@ import { normalizeAdjust } from '../color/adjust';
 import { printBorderMm } from '../build/printBorder';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
+import { USED_PRINTS } from '../model/usedPrint';
 import { normalizeAdvent } from '../model/advent';
 import { isHand } from '../fonts/handwriting/hands';
 import { normalizeCandle, sanitizeCandleFields } from '../model/candle';
@@ -487,6 +488,9 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) paper.inkBleed = Math.min(1, Math.max(0, v));
     else delete paper.inkBleed;
   }
+  // (what gift wrap has printed on it: one this version does not know is the usual one again; and the mark of shapes that have one by themselves)
+  if (paper && paper.used !== undefined && !(USED_PRINTS as readonly unknown[]).includes(paper.used)) delete paper.used;
+  if (l.usedV !== undefined && !(layer.kind === 'shape' && l.usedV === 1)) delete l.usedV;
   // the hand that laid a tape strip or squeezed a glue smear (skill ladder value): a bad value is dropped (= the project's default)
   if (l.laid !== undefined) {
     const v = l.laid;
