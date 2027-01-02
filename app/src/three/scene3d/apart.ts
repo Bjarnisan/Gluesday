@@ -3,6 +3,7 @@
  * The worker makes the sheet anew from its piece with the same builder (build.ts layApart), so there is one way to lay a sheet and not two; it only
  * gets no more of the card than the heights under this one sheet.
  */
+import type { Pressed } from './pressedUnder';
 import type { BuiltPiece } from '../../build/types';
 import type { Press } from '../../craftbox/pressOver';
 import type { CreasePart } from '../../crumple/heights';
@@ -38,9 +39,11 @@ export interface LayAsk {
   outlineKey: string;
   raise: number;
   box: Box;
+  /** What is glued over it presses it down. */
+  pressed: Pressed | null;
   land: Cut;
   /** Of the builder: build.ts. */
-  hand: { photoKey: string; strips: { id: string; key: string; F: LayAsk['frame']; hu: number; hv: number }[]; area: readonly [number, number, number, number]; rimmed: 0 | 1 | 2; foiled: number | null; foilGoes: boolean; handling: number; cardMm: number; /** It is glued on over a cord or wool (craftbox/underPaper.ts): how it was pressed there, if that is known. */ overStrand: Press[] | null };
+  hand: { photoKey: string; strips: { id: string; key: string; F: LayAsk['frame']; hu: number; hv: number }[]; area: readonly [number, number, number, number]; rimmed: 0 | 1 | 2; foiled: number | null; foilGoes: boolean; handling: number; cardMm: number; /** It is glued on over a cord or wool (craftbox/underPaper.ts): how it was pressed there, if that is known. */ overStrand: Press[] | null; /** Project.liesAs. */ stuck: boolean };
   /** The edge of a card with a shape, and how the outlines of this piece were trimmed there, one after the other (build.ts trim). */
   rim: PackedRim | null;
   /** On a crumpled card: its creases under this sheet, and whether the piece was on it then. */

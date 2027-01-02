@@ -57,6 +57,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.foiledAs': true,
   'Project.leggedAs': true,
   'Project.crossedAs': true,
+  'Project.liesAs': true,
   'Project.creasedAs': true,
   'Project.snippedAs': true,
   'Project.woodAs': true,
@@ -225,6 +226,7 @@ const SAY = {
   dust: () => 'Photos of the card show a trace of dust, as real paper does.',
   pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
+  lies: () => 'Glued pieces that lap over each other lie down on the card beside the lap.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
   overFold: () => 'What lies over the fold bends with the card.',
   foldCreases: () => 'In 3D paper the creases of a crumpled card run right up to its fold and over it.',
@@ -526,6 +528,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.snippedAs !== NEW_CARD_MARKS.snippedAs) {
       d.snippedAs = NEW_CARD_MARKS.snippedAs;
       if (d.background.shape && snipped(cardEdgeTool(d as Project)) && makerSkill(d as Project) < 1) note('snips', 'card');
+    }
+    if (d.liesAs !== NEW_CARD_MARKS.liesAs) {
+      d.liesAs = NEW_CARD_MARKS.liesAs;
+      // (one piece alone lies as it did)
+      if (lists(d as Project).some((list, _, all) => isPiece(list.layer) && all.some((o) => o.layer !== list.layer && isPiece(o.layer)))) note('lies', 'card');
     }
     if (d.creasedAs !== NEW_CARD_MARKS.creasedAs) {
       d.creasedAs = NEW_CARD_MARKS.creasedAs;
