@@ -111,9 +111,9 @@ describe('a print', () => {
       let white = 0, off = 0;
       for (let i = 0; i < (S * S) / 2; i++) { if (d[4 * i] > 170) { white++; expect(d[4 * i + 3]).toBeLessThan(150); } if (d[4 * i + 3] < 250) off++; }
       expect(split, type).toBe(true);
-      // (as on a photo of a real one, sheet/__tests__/coatCracks.test.ts: cracks all over, a twentieth or so strongly white, and yet most of the coat is whole and shines)
-      expect(white / ((S * S) / 2), type).toBeGreaterThan(0.01);
-      expect(white / ((S * S) / 2), type).toBeLessThan(0.07);
+      // (as on a photo of a real one, sheet/__tests__/coatCracks.test.ts: one net of ragged hairs, about a hundredth strongly white, and most of the coat is whole and shines)
+      expect(white / ((S * S) / 2), type).toBeGreaterThan(0.004);
+      expect(white / ((S * S) / 2), type).toBeLessThan(0.03);
       expect(off / ((S * S) / 2), type).toBeGreaterThan(0.05);
       expect(off / ((S * S) / 2), type).toBeLessThan(0.25);
     }
