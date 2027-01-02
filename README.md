@@ -1,0 +1,1 @@
+Card stock with a surface (cloud/embossed-card). 1 and 2: three pieces of the same colour side by side, smooth as all card stock was until now, ribbed, canvas. 3: photos, four times as large as taken, 24 samples. 4: what is drawn rides on the ribs, and they turn with the piece. All cards are our own test cards.
