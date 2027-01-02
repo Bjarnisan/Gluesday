@@ -37,7 +37,9 @@ function* nearOf(meshes: readonly RtMesh[], spots: readonly (readonly [number, n
   for (const [x, y, r] of spots) for (let j = Math.floor((y - r) / cell); j <= Math.floor((y + r) / cell); j++) for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++) on.add(key(i, j));
   for (const m of meshes) {
     yield;
-    if (m.layerId === undefined && !m.uvs) { out.push(m); continue; }
+    // (what the card lies on stays whole, and the first: the table is laid in its place, photo/table.ts layTable. No hole goes into it. Parted, it lost a strip without width, which
+    // the sizes of some cards leave at its edge, to that place; the rest of it lay over the boards, with their coarse picture on it)
+    if (m.layerId === undefined && (!m.uvs || m.material === 0)) { out.push(m); continue; }
     const P = m.positions, I = m.indices, far: number[] = [], near: number[] = [], map = new Map<number, number>(), had: number[] = [];
     for (let i = 0; i < I.length; i += 3) {
       const a = 3 * I[i], b = 3 * I[i + 1], c = 3 * I[i + 2];
