@@ -234,7 +234,9 @@ describe('the cards that stand', { timeout: 120000 }, () => {
       await new Promise((r) => setTimeout(r, 50));
       await f.picture();
       await settled(w, PAGES);
-      const end = await still(f.picture);
+      let end = await still(f.picture);
+      // (a page that was folded late is quiet too while its glue goes on settling: nothing is at an end as long as some of it is on its way)
+      while (work.busy || w.cache.slowShapePending(PAGES)) await settled(w, PAGES), (end = await still(f.picture));
       expect(end.sheets.some((s) => s.layerId === 'left-top')).toBe(false);
       for (const id of PAGES) expect(end.solids.some((s) => s.layerId === id), id).toBe(true);
       // folded once more from nothing but the shapes, on the page
