@@ -2,7 +2,7 @@
 /**
  * How long the program takes to start: the BUILT program, served by the helper (never the dev server, which has other files).
  *
- *   node tests/perf/start.mjs --base http://127.0.0.1:8795 [--card empty,ordinary,crowded,wrinkled,wrinkled-bare,flat,flat-knife] [--starts cold,second] [--cpu 1]
+ *   node tests/perf/start.mjs --base http://127.0.0.1:8795 [--card empty,ordinary,crowded,wrinkled,wrinkled-bare,flat,flat-knife] [--starts cold,second] [--press-after 0,1000] [--cpu 1]
  *                             [--reps 3] [--json out.json] [--film <dir>] [--why <dist dir>] [--name words]
  *                             [--soft: without a graphics card] [--exe <a Chromium in place of Edge>]
  *   node tests/perf/start.mjs --helper [--tree <repo>] [--python <exe>] [--reps 3]     what happens before the page: start.ps1's steps
@@ -18,7 +18,8 @@
  *   drag      a drag right after that has moved the picture (empty card: has cut a shape)
  *   stop      the longest stretch in which the page does not answer, and `stops` all of 50 ms and more
  * An unsaved card is opened the way it is by hand: the "Unsaved work found!" note comes, and its Restore is pressed at once
- * (`note` = when it can be pressed). Nobody is that quick, so the real wait is shorter than these numbers.
+ * (`note` = when it can be pressed), or so many ms after it can be: --press-after 1000, and with 0,1000 both are measured, each on a line of its
+ * own. Nobody presses at once, a person takes a second or more, and much is made while the note stands there. `after`: from the press to the card.
  *
  * cold: a new browser profile (no kept shaders, no kept code). second: the same profile, browser closed in between, after two
  * starts. --cpu slows the page's own thread (Emulation.setCPUThrottlingRate), not the workers and not the graphics card.
@@ -32,7 +33,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeMappings } from '../../scripts/symbolicate.mjs';
-import { cardRecord } from './startcards.mjs';
+import { cardRecord, SEED } from './startcards.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const opt = (k, d) => {
@@ -45,6 +46,7 @@ const CPU = +opt('cpu', 1);
 const REPS = +opt('reps', 3);
 const CARDS = opt('card', 'empty,ordinary,crowded').split(',');
 const STARTS = opt('starts', 'cold,second').split(',');
+const WAITS = opt('press-after', '0').split(',').map(Number);
 const OUT = opt('json', '');
 const FILM = opt('film', '');
 const WHY = opt('why', '');
@@ -54,34 +56,9 @@ const SIZE = { width: 1440, height: 900 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const median = (v) => { const s = v.filter((x) => typeof x === 'number').sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
 
-// ------------------------------------------------------------------------------------------------ the cards
-
-/** Leaves the card as a closed window would have left it: unsaved, in the browser's own store. */
-const SEED = async ({ project, pictures }) => {
-  localStorage.setItem('gluesday.startView', 'full');
-  const db = await new Promise((yes, no) => {
-    const r = indexedDB.open('cut-paste-christmas', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('records'); r.result.createObjectStore('blobs'); };
-    r.onsuccess = () => yes(r.result);
-    r.onerror = () => no(r.error);
-  });
-  const blobs = [];
-  for (const p of pictures) {
-    const bytes = Uint8Array.from(atob(p.b64), (c) => c.charCodeAt(0));
-    blobs.push([p.id, { meta: project.assets[p.id], blob: new Blob([bytes], { type: p.type }) }]);
-  }
-  const tx = db.transaction(['records', 'blobs'], 'readwrite');
-  // (whatever the start before left, but not a picture the program keeps of the card)
-  tx.objectStore('records').clear();
-  for (const [id, b] of blobs) if (b.meta) tx.objectStore('blobs').put(b, id);
-  if (project.layers.length) tx.objectStore('records').put({ v: 1, project, savedName: null, savedAt: Date.now() - 5000, clean: false, assetIds: blobs.map(([id]) => id), session: 's-perf00' }, 'autosave:s-perf00');
-  await new Promise((yes, no) => { tx.oncomplete = yes; tx.onerror = () => no(tx.error); });
-  db.close();
-};
-
 // ------------------------------------------------------------------------------------------------ in the page
 
-const PROBE = ({ restore }) => {
+const PROBE = ({ restore, wait }) => {
   const P = (window.__start = { m: {}, stops: [], pics: [], drawn: 0, busy: 0, log: [] });
   const now = () => performance.now();
   const mark = (k, t = now()) => { if (P.m[k] === undefined) P.m[k] = Math.round(t); };
@@ -97,9 +74,10 @@ const PROBE = ({ restore }) => {
     seen('kept', document.querySelector('[data-shell]'));
     const note = document.querySelector('.pp-restore:not(.pp-alive)');
     seen('note', note);
-    if (restore && note && !P.pressed) {
+    if (restore && note && !P.coming) {
       const b = [...note.querySelectorAll('button')].find((x) => /restore/i.test(x.textContent));
-      if (b) { P.pressed = true; mark('pressed'); b.click(); }
+      const press = () => { P.pressed = true; mark('pressed'); b.click(); };
+      if (b) { P.coming = true; if (wait) setTimeout(press, wait); else press(); }
     }
     if (P.m.pressed !== undefined || !restore) seen('gone', !document.querySelector('.vp-warm'));
     requestAnimationFrame(look);
@@ -212,7 +190,7 @@ async function seed(dir, card) {
   await ctx.close();
 }
 
-async function start(dir, kind, card, measure, film) {
+async function start(dir, kind, card, measure, film, wait = 0) {
   const diskBefore = onDisk(dir);
   const ctx = await launch(dir);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
@@ -226,7 +204,7 @@ async function start(dir, kind, card, measure, film) {
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: SIZE.width, maxHeight: SIZE.height, everyNthFrame: 1 });
   }
   if (CPU > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU });
-  await page.addInitScript(PROBE, { restore: kind !== 'empty' });
+  await page.addInitScript(PROBE, { restore: kind !== 'empty', wait });
   await sleep(700);
   if (WHY && measure) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
   await page.goto(BASE, { waitUntil: 'commit' });
@@ -234,9 +212,10 @@ async function start(dir, kind, card, measure, film) {
   const r = await page.evaluate(() => {
     const P = window.__start, nav = performance.getEntriesByType('navigation')[0];
     const js = performance.getEntriesByType('resource').filter((e) => /\/assets\/.*\.js/.test(e.name));
-    return { ...P.m, ...P.verdict(), html: Math.round(nav.responseEnd), js: Math.round(Math.max(...js.filter((e) => /main-|start-/.test(e.name)).map((e) => e.responseEnd))), stops: P.stops, log: P.log, origin: performance.timeOrigin, files: performance.getEntriesByType('resource').length };
+    return { ...P.m, ...P.verdict(), html: Math.round(nav.responseEnd), js: Math.round(Math.max(...js.filter((e) => /main-|start-|program-/.test(e.name)).map((e) => e.responseEnd))), stops: P.stops, log: P.log, origin: performance.timeOrigin, files: performance.getEntriesByType('resource').length };
   });
   r.card = r.live;
+  if (r.pressed !== undefined) r.after = r.live - r.pressed;
   let why = null;
   if (WHY && measure) {
     const { profile } = await cdp.send('Profiler.stop');
@@ -308,13 +287,14 @@ function helper() {
 
 if (has('helper')) helper();
 else {
-  const COLS = ['html', 'js', 'paint', 'frame', 'app', 'note', 'pressed', 'shaders', 'kept', 'card', 'live', 'still', 'answers', 'drag', 'stop'];
+  const COLS = ['html', 'js', 'paint', 'frame', 'app', 'note', 'pressed', 'shaders', 'kept', 'card', 'after', 'live', 'still', 'answers', 'drag', 'stop'];
   const results = {};
   console.log(`${NAME ? `${NAME}: ` : ''}${BASE}, processor x${CPU}, middle of ${REPS}, ms`);
-  console.log(`${'start'.padEnd(18)}${COLS.map((c) => c.padStart(8)).join('')}`);
+  console.log(`${'start'.padEnd(21)}${COLS.map((c) => c.padStart(8)).join('')}`);
   for (const kind of CARDS) {
     const card = kind === 'empty' ? { project: { layers: [], assets: {}, canvas: { widthPx: 1500, heightPx: 2100 } }, pictures: [] } : cardRecord(kind);
-    for (const how of STARTS) {
+    for (const how of STARTS) for (const wait of kind === 'empty' ? [0] : WAITS) {
+      const title = `${kind} ${how}${wait ? ` +${wait}` : ''}`;
       const rows = [];
       let dir = null;
       const fresh = async () => { dir = mkdtempSync(path.join(tmpdir(), 'gluesday-start-')); await seed(dir, card); };
@@ -325,7 +305,7 @@ else {
         }
         for (let i = 0; i < REPS; i++) {
           if (how === 'cold') await fresh();
-          rows.push(await start(dir, kind, card, true, FILM && i === 0 ? path.join(FILM, `${kind}-${how}`) : ''));
+          rows.push(await start(dir, kind, card, true, FILM && i === 0 ? path.join(FILM, title.replace(/ /g, '-')) : '', wait));
           if (how === 'cold') rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
           else if (i < REPS - 1) await seed(dir, card);
         }
@@ -333,8 +313,8 @@ else {
         if (dir) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the browser still lets go of it */ }
       }
       const mid = Object.fromEntries(COLS.map((c) => [c, median(rows.map((r) => r[c]))]));
-      results[`${kind} ${how}`] = { mid, rows: rows.map(({ log, ...r }) => ({ ...r, log })) };
-      console.log(`${`${kind} ${how}`.padEnd(18)}${COLS.map((c) => String(mid[c] ?? '-').padStart(8)).join('')}`);
+      results[title] = { mid, rows: rows.map(({ log, ...r }) => ({ ...r, log })) };
+      console.log(`${title.padEnd(21)}${COLS.map((c) => String(mid[c] ?? '-').padStart(8)).join('')}`);
       const r = rows.at(-1);
       console.log(`    stops: ${r.stops.filter((s) => s[1] >= 50).map(([s, d]) => `${d} at ${s}`).join(', ') || 'none'}`);
       console.log(`    drawing programs on disk: ${r.disk[0]} KB before, ${r.disk[1]} KB after (the browser is ended between starts)`);
