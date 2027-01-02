@@ -50,8 +50,9 @@ const DENT_SLOPE = /* glsl */ `  g += 0.5 * vec2(dot(texture2D(ikMap, vIk + vec2
  * Ink that filters what is there, in the groove its pen pressed: the sheet below is drawn already, so the light the groove takes or adds is laid
  * on as a factor too (litMaterial.ts GD_DENT). What is there is taken times twice the half of it, for a factor over 1 is cut off where a picture
  * holds no more than 1.
+ * `bare`: the groove alone, for a pencil. Its graphite lies on top and is drawn after this; what is beside it, and between its grains, is paper.
  */
-function pressedInk(uniforms: Record<string, THREE.IUniform>, moved: boolean): THREE.Material {
+function pressedInk(uniforms: Record<string, THREE.IUniform>, moved: boolean, bare = false): THREE.Material {
   const m = new THREE.MeshPhysicalMaterial({
     ...NEARER, roughness: 1, specularIntensity: 0,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
@@ -68,11 +69,11 @@ function pressedInk(uniforms: Record<string, THREE.IUniform>, moved: boolean): T
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
   vec2 e = 1.0 / vec2(textureSize(ikMap, 0)), g = vec2(0.0);
-${DENT_SLOPE}${BEND}}`)
+${DENT_SLOPE}${bare ? '  if (dot(g, g) < 1e-7) discard; // (flat: no lamp need be asked)\n' : ''}${BEND}}`)
       .replace('#include <opaque_fragment>', `vec3 ikLight = clamp(gdPressed / max(gdFlat, vec3(1e-4)), 0.0, 2.0);
-gl_FragColor = vec4(0.5 * mix(vec3(1.0), pow(texture2D(ikInk, vIk).rgb, vec3(2.2)), ikOp) * ikLight, 1.0);`);
+gl_FragColor = vec4(0.5 * ${bare ? 'ikLight' : 'mix(vec3(1.0), pow(texture2D(ikInk, vIk).rgb, vec3(2.2)), ikOp) * ikLight'}, 1.0);`);
   };
-  m.customProgramCacheKey = () => 'gluesday-ink-pressed';
+  m.customProgramCacheKey = () => (bare ? 'gluesday-ink-pressed-bare' : 'gluesday-ink-pressed');
   return m;
 }
 
@@ -112,7 +113,8 @@ attribute vec2 aInkXY;
 #define aInkXY position.xy
 #endif`;
 
-export function inkMaterial(q: Ink3D, t: InkTextures, moved: boolean): { material: THREE.Material; lit: boolean } {
+/** `groove`: to be drawn right before it, wants the lamps too: the sheet round a line that lies on top of it and whose pen pressed it. */
+export function inkMaterial(q: Ink3D, t: InkTextures, moved: boolean): { material: THREE.Material; lit: boolean; groove?: THREE.Material } {
   const uniforms = { ikInk: { value: t.ink }, ikMap: { value: t.map }, ikUv: { value: uvMatrix(q.toUv) }, ikOp: { value: q.opacity } };
   if (q.piece.ink!.dent && q.piece.ink!.multiply) return { material: pressedInk(uniforms, moved), lit: true };
   const dent = !!q.piece.ink!.dent;
@@ -161,5 +163,5 @@ roughnessFactor = ${gloss ? INK.glossRough.toFixed(2) : `mix(${INK.rough[0]}, ${
 ${dent ? DENT_SLOPE : ''}${BEND}}`);
   };
   m.customProgramCacheKey = () => `gluesday-ink-${gloss ? 'gloss' : '3'}${dent ? '-dent' : ''}`;
-  return { material: m, lit: true };
+  return { material: m, lit: true, ...(dent ? { groove: pressedInk(uniforms, moved, true) } : {}) };
 }

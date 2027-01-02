@@ -159,7 +159,7 @@ export class SheetSet {
   /** All in one flat stack (Scene3D.flatGlow). */
   private flat = true;
   private entries = new Map<string, Entry>();
-  private inks = new Map<string, { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; material: THREE.Material; version: string; key: string; /** The sheet its triangles are of. */ of: THREE.BufferGeometry }>();
+  private inks = new Map<string, { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; material: THREE.Material; groove?: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; version: string; key: string; /** The sheet its triangles are of. */ of: THREE.BufferGeometry }>();
   /** By piece version: writing across several sheets is one picture. */
   private inkTex = new Map<string, InkTextures>();
   private readonly nothing = new THREE.MeshBasicMaterial({ visible: false });
@@ -371,23 +371,32 @@ export class SheetSet {
         if (e) this.dropInk(q.id, e);
         let t = this.inkTex.get(version);
         if (!t) this.inkTex.set(version, (t = inkTextures(q.piece)));
-        const { material, lit } = inkMaterial(q, t, moved);
+        const { material, lit, groove: pressed } = inkMaterial(q, t, moved);
         if (lit) litBy(material as THREE.MeshPhysicalMaterial, this.u);
-        const mesh = new THREE.Mesh(reached(host.mesh.geometry, q.toUv), [material, this.nothing, this.nothing]);
-        mesh.frustumCulled = false;
-        mesh.matrixAutoUpdate = false;
-        // (no part in the height picture, as the films)
-        mesh.userData.film = true;
+        if (pressed) litBy(pressed as THREE.MeshPhysicalMaterial, this.u);
+        const where = reached(host.mesh.geometry, q.toUv), on = (m: THREE.Material): THREE.Mesh<THREE.BufferGeometry, THREE.Material[]> => {
+          const mesh = new THREE.Mesh(where, [m, this.nothing, this.nothing]);
+          mesh.frustumCulled = false;
+          mesh.matrixAutoUpdate = false;
+          // (no part in the height picture, as the films)
+          mesh.userData.film = true;
+          return mesh;
+        };
+        const mesh = on(material), groove = pressed && on(pressed);
+        // (a part of it: on the same triangles, shown, hidden and taken away with it)
+        if (groove) mesh.add(groove);
         this.group.add(mesh);
-        this.inks.set(q.id, (e = { mesh, material, version, key, of: host.mesh.geometry }));
+        this.inks.set(q.id, (e = { mesh, material, groove, version, key, of: host.mesh.geometry }));
       }
       if (e.of !== host.mesh.geometry) {
         dropReached(e.mesh.geometry);
         e.mesh.geometry = reached((e.of = host.mesh.geometry), q.toUv);
+        if (e.groove) e.groove.geometry = e.mesh.geometry;
         changed = true;
       }
       // after its sheet and before the next one; later strokes over earlier ones
       e.mesh.renderOrder = q.above - 0.4 + (0.3 * i) / scene.inks.length;
+      if (e.groove) e.groove.renderOrder = e.mesh.renderOrder - 0.1 / scene.inks.length;
     });
     for (const [id, e] of this.inks)
       if (!seen.has(id)) {
@@ -404,10 +413,11 @@ export class SheetSet {
     return changed;
   }
 
-  private dropInk(id: string, e: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; material: THREE.Material }): void {
+  private dropInk(id: string, e: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; material: THREE.Material; groove?: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]> }): void {
     this.group.remove(e.mesh);
     dropReached(e.mesh.geometry);
     e.material.dispose();
+    e.groove?.material[0].dispose();
     this.inks.delete(id);
   }
 
