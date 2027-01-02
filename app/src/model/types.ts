@@ -145,6 +145,8 @@ export interface PaperParams {
   wrinkle: number;
   /** The wrinkles are folds of a sheet that was really crumpled (sheet/folds.ts). Absent = as they were drawn before there were folds. */
   folds?: 1 | 2;
+  /** Gift wrap: what was printed on the sheet before. Absent = nothing, as before there was this (a new shape of gift wrap has words: ShapeLayer.usedV). */
+  used?: import('./usedPrint').UsedPrint;
   /** 0..1 yellowing, fading and wear. */
   aging: number;
   /** Overrides of the paper type's physical constants (undefined = use paper type). */
@@ -477,6 +479,8 @@ export interface ShapeLayer extends LayerBase {
   /** Die-cut sticker (model/sticker.ts). Absent = not a sticker. */
   sticker?: StickerAttr;
   shape: ShapeKind;
+  /** Version mark: cut from gift wrap it has that paper's print, and is crumpled a little, unless chosen otherwise (model/look.ts). Absent = plain, as before. */
+  usedV?: 1;
   /** A snowflake the user folded and snipped (shape 'snowflake'): the cuts, and which of the pieces this is. */
   snow?: SnowPiece;
   /** Layer-local px polygon for shape 'polygon' (freehand lasso cuts). */

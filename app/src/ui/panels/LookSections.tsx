@@ -10,6 +10,7 @@ import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, ImageLayer, Laye
 import { STITCH_KINDS } from '../../craftbox/model';
 import { SEAM_THREAD } from '../../craftbox/stitches';
 import { isOverridden } from '../../model/look';
+import { hasUsedPrint, USED_NAMES, USED_PRINTS, type UsedPrint } from '../../model/usedPrint';
 import { inkBleedSliderShown } from '../../build/watercolour';
 import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDefaults';
 import { followState, setFollow, type FollowState } from '../../state/pieceDefaults';
@@ -407,6 +408,18 @@ export function PaperSection(props: Props) {
         </div>
       )}
       </Setting>
+      {/* (the sheet was something else before: build/usedSheet.ts) */}
+      {!mixed('type') && !look.sheet && !hasPrint && hasUsedPrint(look.type) && (
+        <Setting level="more" changed={ovr('used')}>
+        <Select<UsedPrint>
+          label={L(mixed('used') ? 'Printed with (mixed)' : 'Printed with', 'used')}
+          value={look.used ?? 'plain'}
+          options={USED_PRINTS.map((value) => ({ value, label: USED_NAMES[value] }))}
+          onChange={(v) => set({ used: v })}
+          hint="What was on the gift wrap the piece was cut from; each piece is cut from another place on it"
+        />
+        </Setting>
+      )}
       {inkBleedSliderShown(hasPrint, look.type) && (
         <Setting level="more" changed={ovr('inkBleed')}>
         <Slider label={L('Water', 'inkBleed')} fx="colourBleed" value={look.inkBleed ?? 0.5} min={0} max={1} step={0.01} ends={['Dry', 'Wet']} {...fmt('inkBleed', pct, pctText)} hint="How much water the picture is painted with: to the right the colours run and mix more, all the way to the left it stays a crisp print" onChange={(v) => set({ inkBleed: v }, 'inkBleed')} />

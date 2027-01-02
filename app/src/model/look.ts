@@ -1,3 +1,4 @@
+import { hasUsedPrint, USED_WRINKLE, USUAL_PRINT } from './usedPrint';
 import type { Layer, LookOverrides, PieceLook, Project, ProjectStyle } from './types';
 import { applyMaterials } from './materials';
 import { MEASURED_GREY_BOARD } from './measuredPaper';
@@ -40,7 +41,7 @@ export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'shee
  * then the seed rule. Lettering takes a font suggestion between 3 and 4 in the builder and in the panel
  * (fonts/common.ts withDefaults, ui/panels/layerOps.ts effectiveLook), never over a field step 3 set.
  */
-export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt' | 'drawV'> & { sticker?: unknown }, style?: ProjectStyle): PieceLook {
+export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt' | 'drawV'> & { sticker?: unknown; usedV?: 1 }, style?: ProjectStyle): PieceLook {
   const s = style ?? getStyle(project.styleId);
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
   const styleSkill = look.cut.skill;
@@ -63,6 +64,9 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (d >= 6) look = { ...look, paper: { ...look.paper, oneGrain: true } };
   // (11 is 10 with patterned scissors whose cuts go on from each other, cut/seatedJoins.ts, and with threads of hot glue drawn out of the melt, glue/strings/)
   if (d >= 11 && follows && look.glue.type === 'hot-glue') look = { ...look, glue: { ...look.glue, threadV: 1 } };
+  // (gift wrap was round something before this: words, and a few creases, where nothing else was chosen)
+  if (layer.usedV && hasUsedPrint(look.paper.type) && look.paper.used === undefined) look = { ...look, paper: { ...look.paper, used: USUAL_PRINT, ...(layer.look.paper?.wrinkle === undefined ? { wrinkle: Math.max(USED_WRINKLE, look.paper.wrinkle) } : {}) } };
+  if (look.paper.used === 'plain' || (look.paper.used && !hasUsedPrint(look.paper.type))) { const { used: _none, ...paper } = look.paper; look = { ...look, paper }; }
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.tracedAs) look = { ...look, paper: { ...look.paper, remains: true } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };

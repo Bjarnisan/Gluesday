@@ -25,6 +25,7 @@ import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
 import { blankColour, PAGE_IDS } from '../model/pages';
+import { hasUsedPrint } from '../model/usedPrint';
 import { hasSkin } from '../model/paperSides';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
@@ -68,6 +69,7 @@ export const MARKS: Record<string, true | string> = {
   'LayerBase.drawV': true,
   'LayerBase.handV': true,
   'TextLayer.clipV': true,
+  'ShapeLayer.usedV': true,
   'StickerAttr.v': true,
   'GlueParams.pressingV': true,
   'GlueParams.sewV': true,
@@ -130,6 +132,7 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.eaten': 'never saved: worked out from burnedAs',
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',
+  'PaperParams.used': 'a choice of the person; words on a piece that was plain would be something nobody chose, so old gift wrap is told that it is plain',
   'PaperParams.homeInk': 'never saved: worked out from printedAs',
   'PaperParams.template': 'never saved: worked out from drawV',
   'PaperParams.remains': 'never saved: worked out from tracedAs',
@@ -306,6 +309,12 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     const look = resolveLook(d as Project, l as Layer), shows = l.drawV !== 10 || ['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue';
     l.drawV = NEW_PIECE_MARKS.drawV;
     if (shows && !written(l)) note('cut');
+  }
+  if (l.kind === 'shape' && l.usedV !== NEW_PIECE_MARKS.usedV) {
+    // (nothing to be seen: gift wrap that was plain stays so)
+    const { paper } = resolveLook(d as Project, l as Layer);
+    if (hasUsedPrint(paper.type) && paper.used === undefined) l.look.paper = { ...l.look.paper, used: 'plain' };
+    l.usedV = NEW_PIECE_MARKS.usedV;
   }
   if (l.kind === 'text' && l.clipV !== NEW_PIECE_MARKS.clipV) {
     l.clipV = NEW_PIECE_MARKS.clipV;
