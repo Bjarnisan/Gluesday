@@ -902,6 +902,7 @@ function sanitizeCraft(l: CraftLayer): void {
   if (l.cordSim !== undefined && (l.craft !== 'yarn' || l.cordSim !== 1)) delete l.cordSim;
   if (l.underV !== undefined && (l.cordSim !== 1 || (l.underV !== 1 && l.underV !== 2))) delete l.underV;
   if (l.roundV !== undefined && (l.cordSim !== 1 || (l.roundV !== 1 && (l.roundV !== 2 || (l.yarn ?? 'wool') !== 'wool')))) delete l.roundV;
+  if (l.knotV !== undefined && ((l.craft !== 'button' && (l.craft !== 'yarn' || l.yarn === 'pipe' || l.yarn === 'tinsel')) || l.knotV !== 1)) delete l.knotV;
   if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;
   if (l.cottonV !== undefined && (l.craft !== 'cotton' || l.cottonV !== 2)) delete l.cottonV;

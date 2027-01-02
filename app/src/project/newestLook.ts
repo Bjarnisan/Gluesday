@@ -7,6 +7,7 @@
  * Opening a card never runs this.
  */
 import { produce, type Draft } from 'immer';
+import { isTied } from '../craftbox/model';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
 import { cardEdgeTool, snipped } from '../cut/cardOutline';
@@ -27,7 +28,7 @@ import { DEFAULT_STICKER } from '../model/sticker';
 import { blankColour, overTheFold, PAGE_IDS } from '../model/pages';
 import { hasSkin } from '../model/paperSides';
 import { isCutFoil } from '../sheet/foilEdge';
-import type { ID, Layer, PieceLook, Project } from '../model/types';
+import type { CraftLayer, ID, Layer, PieceLook, Project } from '../model/types';
 import type { Pokes } from '../model/pokes';
 
 // ---------------------------------------------------------------------------------------------------------- the table
@@ -79,6 +80,7 @@ export const MARKS: Record<string, true | string> = {
   'CraftLayer.cordSim': true,
   'CraftLayer.underV': true,
   'CraftLayer.roundV': true,
+  'CraftLayer.knotV': true,
   'CraftLayer.pipeV': true,
   'CraftLayer.cottonV': true,
   'CraftLayer.furV': true,
@@ -196,6 +198,7 @@ const SAY = {
   ink: (n: number) => s(n, '1 printed picture gets the colours a home printer can really print.', '# printed pictures get the colours a home printer can really print.'),
   tape: (n: number) => s(n, '1 strip of tape lies the way real tape does.', '# strips of tape lie the way real tape does.'),
   glue: (n: number) => s(n, '1 smear of glue looks more like real glue.', '# smears of glue look more like real glue.'),
+  knots: (n: number) => s(n, '1 bow or button is tied with a knot.', '# bows and buttons are tied with a knot.'),
   stemRound: (n: number) => s(n, 'The film of 1 tinsel stem goes round what stands beside it.', 'The film of # tinsel stems goes round what stands beside them.'),
   sewn: (n: number) => s(n, '1 sewn or yarn thing is drawn as thread and yarn really lie.', '# sewn or yarn things are drawn as thread and yarn really lie.'),
   eyeDomes: (n: number) => s(n, 'In photos the clear domes of 1 pair of googly eyes are clean.', 'In photos the clear domes of # pairs of googly eyes are clean.'),
@@ -337,6 +340,11 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
       Object.assign(l, want);
       note(only ? 'stemRound' : 'sewn');
     }
+  }
+  if (l.kind === 'craft' && (l.craft === 'button' || (l.craft === 'yarn' && l.yarn !== 'pipe' && l.yarn !== 'tinsel')) && l.knotV !== N.KNOT_MARK.knotV) {
+    Object.assign(l, N.KNOT_MARK);
+    // (only what is tied looks another way)
+    if (isTied(d as Project, l as CraftLayer)) note('knots');
   }
   if (l.kind === 'craft' && l.craft === 'cotton' && l.cottonV !== N.COTTON_MARK.cottonV) {
     Object.assign(l, N.COTTON_MARK);
