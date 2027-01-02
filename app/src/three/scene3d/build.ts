@@ -980,10 +980,11 @@ export class SceneBuilder {
           if (spec.kind !== 'film') stampAll(top, coverOf(spec, 0.5 * ground.cell), knownOf(top));
           const version = hit.version ?? String(hashSeed(key));
           const material = piece && !spec.decal ? yield* this.inParts(pieceMaterial(rl, piece, spec, F, project.finish.handling ?? 0, !this.photo, this.foilGoes)) : filmMaterial(rl, spec);
+          const bentFace = photo && !!piece && spec.kind === 'paper' && isFelt(piece.paper.id) && (rl.layer.bentV === 1 || !!this.overStrand.get(piece)?.some((p) => p.close));
           const sheet: Sheet3D = {
             id: spec.id, layerId: rl.layer.id, kind: spec.kind, mesh, meshVersion: version,
-            materialVersion: [piece?.version ?? '', spec.decal ? spec.decal.rect : '', material.faceColor, material.thicknessMm, material.backUp, material.lip ?? 0, ...(material.foil ? [material.foil] : []), material.trace ? Object.values(material.trace) : ''].join('|'), material, piece,
-            castsShadow: spec.kind !== 'film', ...(photo && !crease && spec.kind === 'paper' && hit.creases ? { creases: hit.creases } : {}), ...(photo && piece && spec.kind === 'paper' && isFelt(piece.paper.id) && this.overStrand.get(piece)?.some((p) => p.close) ? { bentFace: true as const } : {}), ...(folds?.cracks && spec.kind !== 'film' && crease!.creased(rl.layer) ? { cracked: true } : {}),
+            materialVersion: [piece?.version ?? '', spec.decal ? spec.decal.rect : '', material.faceColor, material.thicknessMm, material.backUp, material.lip ?? 0, ...(material.foil ? [material.foil] : []), material.trace ? Object.values(material.trace) : '', ...(bentFace ? ['bent'] : [])].join('|'), material, piece,
+            castsShadow: spec.kind !== 'film', ...(photo && !crease && spec.kind === 'paper' && hit.creases ? { creases: hit.creases } : {}), ...(bentFace ? { bentFace } : {}), ...(folds?.cracks && spec.kind !== 'film' && crease!.creased(rl.layer) ? { cracked: true } : {}),
           };
           return {
             sheet, version, box, pads: hit.value.pads ?? null, ...(spec.kind === 'film' ? { film: { top, cover: coverOf(spec, 0.5 * ground.cell), version } } : {}),

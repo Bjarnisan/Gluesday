@@ -269,6 +269,8 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). 3: a knocked one of them is pressed blunt, not broken off. */
   handV?: 1 | 2 | 3;
+  /** In a photo, felt (of other papers nothing reads it): 1 = where its face is steep because it is bent, over the edge of another piece or in a lifted corner, it is shaded as a bent face (raytrace/matter/pile.ts). Absent = lit there as a cut side is, as before. */
+  bentV?: 1;
   drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;

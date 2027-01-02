@@ -31,6 +31,8 @@ function card(paper: string, skill: number, underV: CraftLayer['underV'] = 3): P
   const made = createProject({ dpi: DPI }), p: Project = { ...made, id: 'close', pieceDefaults: { ...made.pieceDefaults, skill }, canvas: { ...made.canvas, widthPx: Math.round(100 * MM), heightPx: Math.round(60 * MM) } };
   const cord = { ...createCraftLayer('yarn', -4 * MM, 30 * MM, { yarn: 'cord', sizeMm: CORD, color: '#d9c9a3', seed: 5, path: Array.from({ length: 109 }, (_, k): [number, number] => [k * MM, 0]) }), id: 'cord', underV } as CraftLayer;
   const s = createShapeLayer(p, 'rect', '#4a8a55');
+  // (a sheet from before LayerBase.bentV: what is asked here is what the cord's own mark does)
+  delete s.bentV;
   p.layers = [cord, { ...s, id: 'sheet', seed: 11, width: 70 * MM, height: 44 * MM, transform: { ...s.transform, x: 50 * MM, y: 30 * MM, rotation: 0 }, look: { ...s.look, cut: { ...s.look?.cut, skill }, paper: { ...s.look?.paper, type: paper as never } } }];
   return p;
 }
