@@ -643,8 +643,8 @@ export interface CraftLayer extends LayerBase {
   cordV?: 2;
   /** Cord and wool: 1 = it comes to rest as a bundle of strands does (craftbox/rest.ts). Absent = it follows the drawn line, as before. */
   cordSim?: 1;
-  /** With cordSim: 1 = pressed flat under paper glued on over it, in 3D paper and photos (craftbox/underPaper.ts). Absent = as high there as beside it, as before. 2 = by a hand that pressed here and there, unevenly (craftbox/pressOver.ts); 1 = evenly all along. */
-  underV?: 1 | 2;
+  /** With cordSim: 1 = pressed flat under paper glued on over it, in 3D paper and photos (craftbox/underPaper.ts). Absent = as high there as beside it, as before. 3 = close beside it, by a finger or a nail, with stretches left open by a poor hand (craftbox/pressClose.ts); 2 = by a hand that pressed here and there, unevenly (craftbox/pressOver.ts); 1 = evenly all along. */
+  underV?: 1 | 2 | 3;
   /** With cordSim: 1 = in 3D paper a round body of twisted plies (three/scene3d/strand.ts). Absent = a raised picture with upright sides, as before. 2 (wool only) = its cut ends are full tufts, there and in photos, and its down lies along it. */
   roundV?: 1 | 2;
   /** Pipe cleaner and tinsel: 2 = the twist's bundles stand clear of one another, and red or blue film flashes red or blue (craftbox/pipe.ts). Absent = as before. */

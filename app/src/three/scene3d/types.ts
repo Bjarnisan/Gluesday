@@ -152,6 +152,8 @@ export interface Sheet3D {
   ridged?: true;
   /** (final picture) Where its fibres broke: dents and creases (photo.ts Creases). */
   creases?: import('./photo').Creases;
+  /** Photo, felt pressed close over a strand (craftbox/pressClose.ts): where its face is steep it is bent, and no cut side (raytrace/matter/pile.ts). */
+  bentFace?: true;
   /** Stable: 'card', '<layerId>/<pieceKey>', with '#flap0' etc. */
   id: string;
   layerId: string | null;

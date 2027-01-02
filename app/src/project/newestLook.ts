@@ -351,7 +351,7 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     note('sewn');
   }
   if (l.kind === 'craft' && (l.craft === 'thread' || l.craft === 'yarn')) {
-    const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'tinsel' ? N.TINSEL_MARK : l.yarn === 'pipe' ? N.PIPE_MARK : N.REST_MARK), ...((l.yarn ?? 'wool') === 'wool' ? N.WOOL_MARK : {}) };
+    const want = l.craft === 'thread' ? N.STITCH_MARKS : { sewV: N.STITCH_MARKS.sewV, ...(l.yarn === 'cord' ? N.CORD_MARK : {}), ...(l.yarn === 'tinsel' ? N.TINSEL_MARK : l.yarn === 'pipe' ? N.PIPE_MARK : { ...N.REST_MARK, underV: Math.max(l.underV ?? 0, N.REST_MARK.underV) as 2 | 3 }), ...((l.yarn ?? 'wool') === 'wool' ? N.WOOL_MARK : {}) };
     if (Object.entries(want).some(([k, v]) => l[k as 'sewV' | 'holeV' | 'fitV' | 'cordV' | 'cordSim' | 'underV' | 'roundV' | 'pipeV' | 'furV' | 'stemV'] !== v)) {
       // (a stem that only lacks the last step: said as what it is)
       const only = l.yarn === 'tinsel' && Object.entries(want).every(([k, v]) => k === 'stemV' || l[k as 'pipeV' | 'furV' | 'sewV'] === v) && l.stemV === 1;

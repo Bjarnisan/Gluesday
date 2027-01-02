@@ -13,6 +13,8 @@ import { NEEDS, needsOf } from '../../photo/needs';
 import type { RtMaterial } from '../../scene';
 import { traceWgsl } from '../../shaders';
 import { hairColour } from '../feltHairs';
+import { asFlat } from '../pile';
+import { MATTER_FLOATS, matterRows } from '../table';
 
 const RING: [number, number][] = [[0, 0], [20, 0], [20, 12], [0, 12]];
 const inner = (x: number, y: number): number => Math.min(x, y, 20 - x, 12 - y);
@@ -25,6 +27,15 @@ describe('felt', () => {
     const sheet: RtMaterial = { color: [1, 1, 1], transmit: 0, thicknessMm: 0.2, roughness: 0.6, f0: 0.04, tooth: 0 };
     expect(needsOf([{ ...sheet, matter: 'felted' }]).has('pile')).toBe(true);
     for (const matter of ['card', 'pulp', 'woolly'] as const) expect(needsOf([{ ...sheet, matter }]).has('pile')).toBe(false);
+  });
+
+  it('has the light of its face on its cut side only, and not where its face is bent (felt.w 3)', () => {
+    const t = traceWgsl('photo', new Set(['pile']));
+    expect(t).toContain('let cut_ = matter[ix].felt.w < 2.5;');
+    expect(t).toMatch(/let shared_ = cut_ && over\.on/);
+    expect(asFlat(0.75, true)).toBeGreaterThan(0.3); expect(asFlat(0.75, false)).toBe(0); expect(asFlat(1, true)).toBe(0);
+    const felt: RtMaterial = { color: [0.2, 0.5, 0.3], transmit: 0, thicknessMm: 1, roughness: 0.6, f0: 0.01, tooth: 0, matter: 'felted', paper: { seed: 1 } as RtMaterial['paper'] }, row = matterRows([felt, { ...felt, bentFace: true }], ['coarse']);
+    expect([row[27], row[MATTER_FLOATS + 27]]).toEqual([2, 3]);
   });
 
   it('only its own sheets are drawn as a mat in 3D paper, and they hardly shine', () => {

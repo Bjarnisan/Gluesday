@@ -69,7 +69,7 @@ const WHITE_CLOUDS = 0.5, WHITE_TINT = 0.6;
 /** Relief and single fibres add to what pulp does here, more than in the other views: this share of its clumps is left, and dyed sheets are as uneven as the real ones (measured per
  *  colour of light, 1 to 3 mm: red paper 2 % in red light and 6 in green, green 3 in green and 4 in blue, orange 0.5, 3 and 5, blue 2 in blue, 5 in green, 7 in red). */
 const PHOTO_CLUMPS = 0.85, DYED_CLUMPS = 0.45;
-/** felt: slope of the felt's pattern, its size mm, 1 = a smooth sheet, 1 = dyed construction paper (felt.ts). */
+/** felt: slope of the felt's pattern, its size mm, 1 = a smooth sheet, 1 = dyed construction paper (felt.ts), 2 = felt, 3 = its bent face (pile.ts). */
 export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefined, w?: White & { dabs: number }, felt: readonly [number, number, number, number] = [0, 1, 0, 0]): number[] {
   // (below -0.5 the fourth number says: a card with the mark fibredAs, and how many loose fibres lie on this sheet, as -1 - loose)
   const out = n ? [n.size, 0, n.turn, n.loose === undefined ? n.hairs : -1 - n.loose, n.floc * (felt[3] ? DYED_CLUMPS : PHOTO_CLUMPS), n.flocMm] : [1, 0, 0, 0, 0, 1];

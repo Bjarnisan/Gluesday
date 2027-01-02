@@ -17,6 +17,8 @@ export const PEN_DENT: 0 | 1 | 2 = 2;
 export const CARD_SURFACES: boolean = true;
 /** Glued pieces that lap lie down on the card beside the lap (Project.liesAs). Off: undefined. */
 export const LIES_DOWN: 1 | undefined = 1;
+/** Paper and felt glued over cord or wool are pressed close beside it (CraftLayer.underV 3, craftbox/pressClose.ts). Off: 2. */
+export const CLOSE_OVER_STRAND: 2 | 3 = 3;
 /** Gift wrap with a print on it (ShapeLayer.usedV, PAP-078). Off: undefined. */
 export const USED_PRINT: 1 | undefined = 1;
 /** Up to Kindergarten scissors leave no saw steps and tabs (drawV 12, CUT-241). Off: 11. */
@@ -33,7 +35,7 @@ export const STITCH_MARKS = { sewV: 2, holeV: 2, fitV: 1 } as const;
 /** Yarn, of which only cord reads it: matt cotton string with fur and undone ends (CraftLayer.cordV). */
 export const CORD_MARK = { cordV: 2 } as const;
 /** Cord and wool: laid down they come to rest as a bundle of strands does, over themselves where they cross (CraftLayer.cordSim, craftbox/rest.ts); paper glued on over them presses them flat, here more and there less (underV, craftbox/underPaper.ts, pressOver.ts), and in 3D paper they are round (roundV, three/scene3d/strand.ts). */
-export const REST_MARK = { cordSim: 1, underV: 2, roundV: 1 } as const;
+export const REST_MARK = { cordSim: 1, underV: CLOSE_OVER_STRAND, roundV: 1 } as const;
 /** ... and wool, over those: full cut ends, and down that lies along it (roundV 2; cord keeps its 1). */
 export const WOOL_MARK = { roundV: 2 } as const;
 /** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV); the fur of one that stands as dense as a real one (furV); one that lies is round in 3D paper (stemV). */
