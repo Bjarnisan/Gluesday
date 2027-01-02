@@ -2,7 +2,7 @@
  * What scissors really leave (CUT-015; pieces from drawV 4 on, and from drawV 7 only up to Kindergarten: cut/steered.ts): the edge is a chain of straight snips with a small turn
  * from each to the next, not a curve. The hand first cuts roughly round, then close: here and there a stretch of the first, long
  * cut is left standing proud of the line, with a step where the close cut started and stopped. A perfect hand (God-like) is left as
- * it is. Pieces from drawV 12 have no such steps: cut/clumsyJoins.ts.
+ * it is. Pieces from drawV 12 have no such steps: cut/clumsyJoins.ts. From drawV 13 on this is for pieces without a round side: cut/roundByHand.ts.
  */
 import { centroid, removeSelfIntersections, resample, signedArea, smoothRing, type Ring } from '../geometry/polygon';
 import type { Vec2 } from '../model/types';
@@ -46,6 +46,8 @@ export interface SnipStraightOptions {
   close?: boolean;
   /** Pieces from drawV 12, up to Kindergarten: where two snips meet only what scissors can do is left (cut/clumsyJoins.ts). `slits` gets the cuts that go on into the paper, `drawn` gives the corners of the intended line. */
   joins?: { slits: Slit[]; drawn: () => readonly number[] };
+  /** Pieces from drawV 13, above Kindergarten: the hand steers all the way there already (cut/steered.ts). */
+  round?: boolean;
 }
 
 /** A round hole in short snips of uneven length with small turns. Null: the ring is not a round hole (a window, a star). */

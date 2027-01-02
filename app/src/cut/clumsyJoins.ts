@@ -132,7 +132,7 @@ export function noSteps(ring: Ring, o: { mm: number; rng: Rng; drawn: () => read
 }
 
 /** The blades went on into the paper, a hair to one side. */
-function cutOn(from: Vec2, d: Vec2, long: number, mm: number, rng: Rng): Slit {
+export function cutOn(from: Vec2, d: Vec2, long: number, mm: number, rng: Rng): Slit {
   const bend = rng.range(-0.06, 0.06);
   return { points: [0, 0.5, 1].map((t): Vec2 => [from[0] + d[0] * long * t - d[1] * bend * long * t * t, from[1] + d[1] * long * t + d[0] * bend * long * t * t]), widthPx: rng.range(0.1, 0.16) * mm };
 }

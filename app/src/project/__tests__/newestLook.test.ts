@@ -325,7 +325,7 @@ it('a piece of the version before (drawV 10) looks older only where patterned sc
   const ten = (tool: 'scissors' | 'pinking' | 'deckle'): Project => ({ ...p, layers: [{ ...heart, drawV: 10, look: { ...heart.look, cut: { ...heart.look.cut, tool } } }] });
   for (const [tool, shows] of [['scissors', false], ['pinking', true], ['deckle', true]] as const) {
     expect(olderLook(ten(tool)).items.map((i) => i.id), tool).toEqual(shows ? ['cut'] : []);
-    expect(toNewestLook(ten(tool)).layers[0], tool).toHaveProperty('drawV', 12);
+    expect(toNewestLook(ten(tool)).layers[0], tool).toHaveProperty('drawV', 13);
   }
 });
 
@@ -334,6 +334,14 @@ it('a piece of drawV 11 looks older only where a hand up to Kindergarten cut it 
   const eleven = (tool: 'scissors' | 'pinking' | 'knife', skill: number): Project => ({ ...p, layers: [{ ...heart, drawV: 11, look: { ...heart.look, cut: { ...heart.look.cut, tool, skill } } }] });
   for (const [tool, skill, shows] of [['scissors', 0, true], ['scissors', 0.25, true], ['scissors', 0.5, false], ['pinking', 0, false], ['knife', 0, false]] as const) {
     expect(olderLook(eleven(tool, skill)).items.map((i) => i.id), `${tool} ${skill}`).toEqual(shows ? ['cut'] : []);
-    expect(toNewestLook(eleven(tool, skill)).layers[0]).toHaveProperty('drawV', 12);
+    expect(toNewestLook(eleven(tool, skill)).layers[0]).toHaveProperty('drawV', 13);
+  }
+});
+
+it('a piece of drawV 12 looks older only where a hand below Weekend crafter cut something round with scissors', () => {
+  const p = createProject(), of = (shape: 'heart' | 'rect' | 'star', tool: 'scissors' | 'pinking' | 'torn', skill: number): Project => { const l = createShapeLayer(p, shape, '#c33'); return { ...p, layers: [{ ...l, drawV: 12, look: { ...l.look, cut: { ...l.look.cut, tool, skill } } }] }; };
+  for (const [shape, tool, skill, shows] of [['heart', 'scissors', 0, true], ['heart', 'scissors', 0.45, true], ['heart', 'scissors', 0.5, false], ['rect', 'scissors', 0, false], ['star', 'scissors', 0.2, false], ['heart', 'pinking', 0, false], ['heart', 'torn', 0, false]] as const) {
+    expect(olderLook(of(shape, tool, skill)).items.map((i) => i.id), `${shape} ${tool} ${skill}`).toEqual(shows ? ['cut'] : []);
+    expect(toNewestLook(of(shape, tool, skill)).layers[0]).toHaveProperty('drawV', 13);
   }
 });

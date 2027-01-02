@@ -131,8 +131,8 @@ describe('each mark is a movement of the hand', () => {
 
 it('new pieces have the mark, it is kept, and older ones are cut as before', () => {
   const l = createShapeLayer(p, 'circle', '#ff0000');
-  expect(l.drawV).toBe(12);
-  expect(NEW_PIECE_MARKS.drawV).toBe(12);
+  expect(l.drawV).toBe(13);
+  expect(NEW_PIECE_MARKS.drawV).toBe(13);
   for (const drawV of [11, 12] as const) expect(normalizeProject({ ...p, layers: [{ ...l, drawV }] }).layers[0].drawV).toBe(drawV);
   expect(resolveLook(p, { ...l, drawV: 11 }).cut.clumsyJoins).toBeUndefined();
   expect(resolveLook(p, l).cut.clumsyJoins).toBe(true);
