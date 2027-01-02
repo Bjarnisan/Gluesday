@@ -14,7 +14,7 @@ import { isEmbossed } from '../model/papers';
 import type { Layer, Project } from '../model/types';
 import { hashSeed } from '../util/random';
 import { fill } from './inkMix';
-import { layOn, type Bed, type Sheet } from './marks/bed';
+import { inkOnSheet, layOn, type Bed, type Sheet } from './marks/bed';
 import type { Grip } from './marks/bite';
 import { LEVEL } from './marks/dent';
 import { drawnGrip, gripOver } from './marks/gripParts';
@@ -173,7 +173,7 @@ function settledStrokes(project: Project, rl: RenderLayer, below: readonly Rende
     if (had?.asked === asked) return had.piece;
     if (around.more && performance.now() - from > LAY_MS) return (waits = true), had?.piece ?? p;
     const m = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), open = holes ? openUnder(project, below, m, p.width, p.height) : null;
-    const piece = !open && !over.length && p.ink.laid === here ? p : settle(project, p, m, hostsOf([...on].reverse(), p, m, pxPerMm), pxPerMm, asked, open);
+    const piece = !open && !over.length && p.ink.laid === here ? p : settle(project, p, m, hostsOf([...on].reverse(), p, m, pxPerMm), pxPerMm, asked, open, inkOnSheet(bedOf(project, rl.layerMatrix).bed, p.x, p.y));
     settled.set(p, { asked, key: asked, piece });
     return piece;
   });
@@ -249,10 +249,11 @@ export function riddenInk(project: Project, rl: RenderLayer, all: readonly Rende
   return pieces.every((p, i) => p === built.pieces[i]) ? rl : { ...rl, built: withPieces(built, pieces) };
 }
 
-function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string, open: Open | null): BuiltPiece {
+/** `card`: the way to the card as the worker reckons it, for what it may have laid before: reckoned here, in numbers half as long, a dot here and there came out a step lighter. */
+function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string, open: Open | null, card?: Sheet): BuiltPiece {
   const { width: w, height: h } = p, n = w * h, owner = new Uint8Array(n), top = Math.min(hosts.length, 254);
   for (let k = top - 1; k >= 0; k--) fill(owner, w, h, hosts[k].rings, top - k);
-  const sheets: (Sheet & { step?: number })[] = [{ ...cardSheet(project), toMm: m.map((v, i) => (i % 3 === 2 ? v : v / pxPerMm)) }, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
+  const sheets: (Sheet & { step?: number })[] = [card ?? { ...cardSheet(project), toMm: m.map((v, i) => (i % 3 === 2 ? v : v / pxPerMm)) }, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
   const own = p.ink!.grip!, laid = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step ?? 0), hashSeed(p.seed, 'edge')) : own;
   // (a hole in the card only where the card is what it lies on)
   if (open) for (let i = 0; i < n; i++) if (owner[i]) open.at[i] = 0;
