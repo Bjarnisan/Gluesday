@@ -1348,6 +1348,8 @@ export interface Project {
   creasedAs?: 1;
   /** A folded card made since: what reaches over the fold on an inside page or the back goes on over the other leaf, with a round bend as stiff as it is (ui/pages/card3d/book.ts, docs/research/OVER_FOLD.md). Absent = craft things ran straight on through that leaf, and paper was cut off at the fold. */
   crossedAs?: 1;
+  /** A card made since its glued pieces lie on what is under them spot by spot: on a lap at the lap, and down on the card beside it, in every view (three/scene3d/lieDown.ts, engine/stacking.ts). Absent = in a photo a narrow piece stayed level with the highest thing it touched, and Standard lifted it as a whole. */
+  liesAs?: 1;
   /** The edge of a card with a shape, cut with pinking or deckle scissors: the blades are set in again in the last tooth, as on pieces (cut/seatedJoins.ts). Absent = as before. */
   snippedAs?: 1;
   /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). 1: the table is as new. 2: its surface is worn by years of use (photo/used.ts). Absent = as before. */

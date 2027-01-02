@@ -55,6 +55,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'desk/mend.ts': /const skill = look\.cut\.skill;/,
   // lifted corners: model/skillTasks.ts taskSkill takes the ladder value
   'build/cornerLift.ts': /taskSkill\(look\.cut\.skill, 'glue\.stick'\)/,
+  // how well a piece was pressed down beside what it laps over: a plain 0..1 of the ladder, no cutting table
+  'three/scene3d/lieDown.ts': /handOf = \(p: BuiltPiece\): number => Math\.min\(1, Math\.max\(0, p\.look\.cut\.skill\)\)/,
   // the cut edge in a ray traced photo: messOf (raytrace/shape/life.ts) looks its value up by ladder level
   'raytrace/shape/look.ts': /messOf\(s\.piece\?\.look\.cut\.skill \?\? 0\.5\)/,
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
