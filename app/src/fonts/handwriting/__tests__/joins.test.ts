@@ -77,10 +77,10 @@ describe('writing of before', () => {
 
   it('keeps its mark in a file, new writing has the new one, and an update gives it', () => {
     const p = createProject(), of = (flow: 1 | 2) => { const l = createTextLayer(p, 'Hi'); l.written = { v: 1, tool: 'felt', ...newWriting(p), flow }; return l; };
-    expect(newWriting(p).flow).toBe(2);
+    expect(newWriting(p).flow).toBe(3);
     const back = unpackProject(packProject({ ...p, layers: [of(1), of(2)] }, [])).project, flows = (q: typeof back) => q.layers.map((l) => l.kind === 'text' && l.written?.flow);
     expect(flows(back)).toEqual([1, 2]);
     expect(olderLook(back).items.map((i) => i.id)).toContain('pens');
-    expect(flows(toNewestLook(back))).toEqual([2, 2]);
+    expect(flows(toNewestLook(back))).toEqual([3, 3]);
   });
 });

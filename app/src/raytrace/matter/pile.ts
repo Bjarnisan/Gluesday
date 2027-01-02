@@ -15,6 +15,12 @@ const UNEVEN = 0.13;
 /** On the cut side: so many times more loose fibres, and the share of it, round shoulder and all, that has the light of the face. By eye: a real side is a fifth to a quarter darker. */
 const SIDE_LOOSE = 3, SIDE_LIT = 0.7;
 
+/** The rule of `shared_` below, for a test: the share of a place that is lit as the flat face is, by how far it looks up (`nz`). `side`: it belongs to a rim or a cut side. */
+export function asFlat(nz: number, side: boolean): number {
+  const t = Math.min(1, Math.max(0, (1 - nz - 0.06) / 0.34));
+  return side ? SIDE_LIT * t * t * (3 - 2 * t) : 0;
+}
+
 export const PILE_WGSL = /* wgsl */ `/*?pile*/
 /** Where on the flat mat a point of its cut side is: as if the side were folded up. */
 var<private> pileSide: vec2f;
@@ -38,9 +44,11 @@ fn pileFaces(n: vec3f, ng: vec3f) -> vec3f {
 /** In BODY_STEP, before the light goes into the sheet. */
 export const PILE_STEP = /* wgsl */ `/*?pile*/      var loose = false; pileSide = vec2f(0.0);
       if (paint.x < 0.0 && skinHit == 0u && matter[ix].kind == 1.0 && matter[ix].felt.w > 1.5 && (P.flags & F_WHITE) == 0u) {
-        let side = smoothstep(0.45, 0.8, 1.0 - abs(nOut.z)); pileSide = -nOut.xy * p.z * side;
+        // (but the face of a sheet that is bent, felt.w 3, is no side: lit as a flat one where it is steepest, the shaded flank of a ridge had a pale band with a dark line to each side)
+        let cut_ = matter[ix].felt.w < 2.5;
+        let side = select(0.0, smoothstep(0.45, 0.8, 1.0 - abs(nOut.z)), cut_); pileSide = -nOut.xy * p.z * side;
         // (light that falls on the face near the rim wanders out through the side: some of it is lit as the face is, whatever way it looks)
-        let shared_ = over.on == 0u && wo.z > 0.02 && walkRand() < ${SIDE_LIT} * smoothstep(0.06, 0.4, 1.0 - min(abs(nOut.z), abs(ng.z)));
+        let shared_ = cut_ && over.on == 0u && wo.z > 0.02 && walkRand() < ${SIDE_LIT} * smoothstep(0.06, 0.4, 1.0 - min(abs(nOut.z), abs(ng.z)));
         if (shared_) { ng = vec3f(0.0, 0.0, 1.0); up = p - 0.25 * nOut + ng * (1.1 * m.thickness + 0.1); down = up; s.ng = ng; }
         // (and it is looser still)
         if (shared_ || (over.on == 0u && inPile(dot(wo, nOut) / (1.0 + ${SIDE_LOOSE} * side)))) {

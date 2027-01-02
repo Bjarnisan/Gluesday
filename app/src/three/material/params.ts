@@ -5,6 +5,7 @@
  */
 import type { PaperType, PrintModeId } from '../../model/types';
 import { formationOf, gainOf, getPaperSurface, grainOf, paleFibresOf, sheetTransmittance, specksOf, whiteness, isWatercolour } from '../../model/papers';
+import { embossSlope } from './paperTiles';
 import type { SheetNature } from '../../sheet/nature';
 import { dyePowerOf, transmissionCv } from '../../model/transmission';
 
@@ -111,7 +112,7 @@ export function coherentFraction(sigmaUm: number, c: number): number {
 const SMOOTH_TOOTH: Partial<Record<string, number>> = { cardstock: 0.08, printer: 0.055, watercolor: 0.28 };
 
 /** Slope of the papers with a tile of their own (paperTiles.ts), RMS: crepe's folds are steep. */
-const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.1, kraft: 0.05, felt: 0.12 };
+const OWN_SLOPE: Partial<Record<string, number>> = { washi: 0.075, crepe: 0.36, recycled: 0.06, laid: 0.05, linen: 0.1, greyboard: 0.1, kraft: 0.05, felt: 0.12, 'cardstock-ribbed': embossSlope('cardstock-ribbed'), 'cardstock-canvas': embossSlope('cardstock-canvas') };
 
 /**
  * Flocs (model/pulp.ts) in this renderer's cloud texture: all its octaves together against the strongest one, and its largest cell against the

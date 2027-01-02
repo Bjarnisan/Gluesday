@@ -13,6 +13,8 @@ import type { Layer, PrintModeId } from '../model/types';
 import { pieceSides } from './pieceColour';
 import { grainOf, pictureOf, reachOf, shapeIn, sheetOf, stampPaper, tornRim } from '../holes/sheetOf';
 import type { HoleStamp } from '../holes/stamp';
+import { heightAt, setHeight } from './marks/dent';
+import { drawnGrip, gripAsInk, gripFrom } from './marks/gripParts';
 import type { BuiltPiece } from './types';
 import { finish } from '../util/steps';
 
@@ -81,7 +83,7 @@ function pokedPiece(p: BuiltPiece, layer: Layer, o: PokeOpts, spots: Spot[]): Bu
   if (!spots.length) return p;
   const albedo = new Uint8ClampedArray(p.albedo.data), fields = new Float32Array(p.fields);
   const glue = p.glue ? new Uint8ClampedArray(p.glue) : null, ink = p.ink ? { ...p.ink, map: new Uint8ClampedArray(p.ink.map) } : undefined;
-  const core = rimOf(p, layer);
+  const core = rimOf(p, layer), grip = drawnGrip(p), full = grip && { rgba: grip.rgba.slice(), map: gripAsInk(grip).map };
   let touched = false;
   for (const { stamp: s, x, y } of spots)
     for (let j = 0; j < s.h; j++)
@@ -93,7 +95,10 @@ function pokedPiece(p: BuiltPiece, layer: Layer, o: PokeOpts, spots: Spot[]): Bu
           if (open <= 0) continue;
           touched = true;
           albedo[at + 3] *= 1 - open;
+          if (full) full.rgba[at + 3] *= 1 - open;
+          const pressed = ink.dent ? heightAt(ink.map, k) : 0;
           for (let c = 0; c < 4; c++) ink.map[at + c] *= 1 - open;
+          if (ink.dent) setHeight(ink.map, k, pressed * (1 - open));
           continue;
         }
         // (the rim of a hole made just before is no edge any more where this one opens it)
@@ -115,6 +120,7 @@ function pokedPiece(p: BuiltPiece, layer: Layer, o: PokeOpts, spots: Spot[]): Bu
         }
       }
   if (!touched) return p;
+  if (ink && grip && full) ink.grip = gripFrom(grip, full.rgba, full.map);
   return { ...p, albedo: { width: w, height: h, data: albedo }, fields, glue, ink, rings: ink ? p.rings : opened(p, spots.map((s) => s.ring), fields), version: `${p.version}:${o.tag}` };
 }
 

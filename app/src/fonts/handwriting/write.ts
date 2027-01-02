@@ -32,7 +32,7 @@ export interface WriteOptions {
   /** 0..1, the layer's Wonkiness. */
   wonkiness: number;
   /** The hand that writes now (flow.ts). Absent = as writing was laid out before it. */
-  flow?: 1 | 2;
+  flow?: 1 | 2 | 3;
   /** Whose hand (hands.ts; only with `flow`). Absent = the one hand there was. */
   hand?: HandId;
   /** Colour of the n-th written letter. */

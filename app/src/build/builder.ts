@@ -36,6 +36,7 @@ import { layerWornChance, pressedCorners } from '../model/wornCorners';
 import { imageBuildScaleCap, imageSources, layerCutGrain } from './imageSources';
 import { joinGrain } from './oneGrain';
 import { buildDrawn } from './drawn';
+import { fromBehind } from './marks/throughSheet';
 import { buildWritten, writtenKey } from './written';
 import { layWord, type LaidWord } from '../fonts/lettering';
 import { cutWord, lettersGoAlone, newLetters, sameHand, wordMoved, type CutWord } from './movedLetters';
@@ -1061,7 +1062,7 @@ export class LayerBuilder {
       else if (!cut) this.words.delete(id);
     }
     // (seen from behind there is no piece, only its thread)
-    const made: BuiltLayer = { layerId: layer.id, buildScale, pieces: layer.reverse ? [] : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
+    const made: BuiltLayer = { layerId: layer.id, buildScale, pieces: layer.reverse ? (layer.kind === 'text' && layer.written ? pieces.map((p) => (p.ink ? fromBehind(p, project.background.paper) : p)) : []) : pieces, ...(seam ? { seam } : {}), version: `${layer.id}:${hashString(key)}${preview ? ':lo' : ''}`, preview: preview || undefined };
     if (fresh && holds(made, fresh)) own.set(made, { key: cutKey, cut: fresh }), this.cuts.take(id, cutKey);
     else if (fresh && !signal.aborted) this.cuts.put(id, cutKey, fresh);
     return made;

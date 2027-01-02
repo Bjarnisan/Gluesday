@@ -3,13 +3,18 @@
  * felt-tip multiplies (it soaks in), crayon / pencil / paint lie on top and are lit from their mark map, so
  * the wax shine moves with the lamp.
  */
+import { DENT } from '../build/marks/dent';
 import type { BuiltPiece } from '../build/types';
 import type { LightInfo } from './contracts';
 import type { GLKit } from './glkit';
 import { HEADER } from './shaders/common';
 import { PIECE_VS } from './shaders/piece';
 
+/** How much of the light on a card comes from the lamp; the rest is the room's and knows no side. */
+const LAMP_SHARE = 0.45;
+
 const INK_FS = /* glsl */ `${HEADER}
+#define LAMP_SHARE ${LAMP_SHARE.toFixed(2)}
 in vec2 v_tex;
 out vec4 o;
 uniform sampler2D u_ink;
@@ -17,16 +22,27 @@ uniform sampler2D u_map;
 uniform vec2 u_texSize;
 uniform vec3 u_light;     // towards the lamp, in texel axes
 uniform float u_pxPerMm, u_opacity, u_multiply;
+uniform float u_dent;     // mm of a whole channel: the pen pressed its sheet (build/marks/dent.ts); 0 = it did not
+// What the light does in the groove of a pen: nothing where it falls from above, a dark and a bright side where it comes from the side.
+// (the picture is kept in sRGB; a part of the light is the room's, which comes from everywhere)
+float dentShade(vec2 uv, vec2 e) {
+  // (a height in two bytes: whole steps, and a step in 255)
+  vec2 g = vec2(dot(texture(u_map, uv + vec2(e.x, 0.0)).ba - texture(u_map, uv - vec2(e.x, 0.0)).ba, vec2(1.0, 1.0 / 255.0)),
+                dot(texture(u_map, uv + vec2(0.0, e.y)).ba - texture(u_map, uv - vec2(0.0, e.y)).ba, vec2(1.0, 1.0 / 255.0))) * (0.5 * u_pxPerMm * u_dent);
+  float lit = max(dot(normalize(vec3(-g, 1.0)), u_light), 0.0) / max(u_light.z, 0.2);
+  return pow(clamp(1.0 + (lit - 1.0) * LAMP_SHARE, 0.2, 2.2), 1.0 / 2.2);
+}
 void main() {
   vec2 uv = v_tex / u_texSize;
   vec4 ink = texture(u_ink, uv);
+  vec2 e = 1.0 / u_texSize;
+  float dent = u_dent > 0.0 ? dentShade(uv, e) : 1.0;
   if (u_multiply > 0.5) {
-    o = vec4(mix(vec3(1.0), ink.rgb, u_opacity), 1.0);
+    o = vec4(mix(vec3(1.0), ink.rgb, u_opacity) * dent, 1.0);
     return;
   }
-  if (ink.a < 0.004) discard;
+  if (ink.a < 0.004 && abs(dent - 1.0) < 0.002) discard;
   vec4 m = texture(u_map, uv);
-  vec2 e = 1.0 / u_texSize;
   // map 1.0 = thickness 1.5 of a unit about 0.11 mm high, lit as if 0.26 mm
   vec2 g = vec2(texture(u_map, uv + vec2(e.x, 0.0)).r - texture(u_map, uv - vec2(e.x, 0.0)).r,
                 texture(u_map, uv + vec2(0.0, e.y)).r - texture(u_map, uv - vec2(0.0, e.y)).r) * (1.5 * 0.26 * 0.5 * u_pxPerMm); // (exaggerated: wax this thin would hardly show)
@@ -36,6 +52,8 @@ void main() {
   vec3 h = normalize(u_light + vec3(0.0, 0.0, 1.0));
   float spec = m.g * pow(max(dot(n, h), 0.0), 22.0) * 0.3;
   o = vec4(ink.rgb * shade + spec * ink.a, ink.a) * u_opacity;
+  // (the groove shades the line and the bare paper in and beside it alike)
+  if (u_dent > 0.0) o = vec4(o.rgb * dent, 1.0 - (1.0 - o.a) * dent);
 }`;
 
 interface Tex {
@@ -88,7 +106,8 @@ export class InkPass {
       .f('u_light', (lx * m[0] + ly * m[1]) / sx, (lx * m[3] + ly * m[4]) / sy, lz)
       .f('u_pxPerMm', pxPerMm / sx)
       .f('u_opacity', opacity)
-      .f('u_multiply', multiply ? 1 : 0);
+      .f('u_multiply', multiply ? 1 : 0)
+      .f('u_dent', piece.ink!.dent ? 255 * DENT.mm : 0);
     this.kit.drawQuad();
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }

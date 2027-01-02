@@ -9,6 +9,7 @@ import { isWatercolour } from '../../model/papers';
 import type { PaperType } from '../../model/types';
 import { hash01 } from '../../render/util';
 import { mulberry32 } from '../../util/random';
+import { intoMap, layDent, takes } from './dent';
 import { handStroke, noise1, type Sample } from './hand';
 import { toothSampler, type ToothSample } from './tooth';
 import type { Marks, MarkStroke } from './types';
@@ -62,7 +63,7 @@ export function noise2(seed: number): (x: number, y: number) => number {
 }
 
 /** How deep the valleys are, for dry media: smooth stock lets wax cover nearly everything. */
-export const PAPER_ROUGH: Record<string, number> = { 'glossy-photo': 0.05, cardstock: 0.45, printer: 0.4, construction: 0.85, kraft: 0.75, watercolor: 1, cardboard: 0.8, parchment: 0.6, newspaper: 0.55, recycled: 0.65, crepe: 1, washi: 0.6, laid: 0.45, linen: 0.6, greyboard: 0.7, 'watercolor-smooth': 0.5, 'watercolor-rough': 1.3 };
+export const PAPER_ROUGH: Record<string, number> = { 'glossy-photo': 0.05, cardstock: 0.45, 'cardstock-ribbed': 0.5, 'cardstock-canvas': 0.55, printer: 0.4, construction: 0.85, kraft: 0.75, watercolor: 1, cardboard: 0.8, parchment: 0.6, newspaper: 0.55, recycled: 0.65, crepe: 1, washi: 0.6, laid: 0.45, linen: 0.6, greyboard: 0.7, 'watercolor-smooth': 0.5, 'watercolor-rough': 1.3 };
 
 export interface Foot {
   x0: number;
@@ -628,6 +629,8 @@ export interface Ink {
   multiply: boolean;
   /** Crayon or coloured pencil: a dry film on the paper, with next to no thickness (a photo shows it so: raytrace/films.ts). */
   dry?: boolean;
+  /** The pen pressed its sheet: the map's third and fourth channel say how deep (dent.ts). */
+  dent?: true;
 }
 
 /** Strokes as a transparent layer of their own, to be laid over the card or a piece. One tool per call. */
@@ -673,8 +676,9 @@ export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm:
       rgba[i * 4 + 3] = a * 255;
     }
   }
-  const tool = strokes[0]?.tool;
-  return { rgba, map, multiply, ...(tool === 'crayon' || tool === 'pencil' ? { dry: true } : {}) };
+  const tool = strokes[0]?.tool, dent = layDent(w, h, ox, oy, pxPerMm, paper, strokes), press = dent ? takes(tool, paper.id) : 0;
+  if (dent) intoMap(map, dent, press);
+  return { rgba, map, multiply, ...(dent ? { dent: true as const } : {}), ...(tool === 'crayon' || tool === 'pencil' ? { dry: true } : {}) };
 }
 
 export function applyMarks(

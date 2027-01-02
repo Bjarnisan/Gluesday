@@ -40,7 +40,7 @@ import { edgeSteps, type EdgeBody } from './shape/edges';
 import { filmSideSteps, rimOf, withoutPaintedHairs } from './shape/film';
 import { edgeLookOf, feltColour } from './shape/look';
 import { feltHairs, hairColour } from './matter/feltHairs';
-import { isFelt } from '../three/scene3d/feltRim';
+import { FELT_RIM_MM, isFelt } from '../three/scene3d/feltRim';
 import { lifted, pressedSteps, type Rise, topOfSteps } from './shape/onGlue';
 import { envRadiance, luminance, type RtEnv, type RtMaterial, type RtMesh, type RtRigLight, type RtScene, type RtTexture, type V3 } from './scene';
 
@@ -140,6 +140,13 @@ export function roomRadiance(ambientSh: Float32Array): RtEnv {
 }
 
 const v3 = (a: readonly number[], flipY = false): V3 => [a[0], flipY ? -a[1] : a[1], a[2]];
+
+/** A face in two: what is within `mm` of its outline, and the rest. */
+function byEdge(face: RtMesh, edgeMm: Float32Array, mm: number): [RtMesh, RtMesh] {
+  const near: number[] = [], rest: number[] = [], I = face.indices;
+  for (let k = 0; k < I.length; k += 3) (Math.min(edgeMm[I[k]], edgeMm[I[k + 1]], edgeMm[I[k + 2]]) < mm ? near : rest).push(I[k], I[k + 1], I[k + 2]);
+  return [{ ...face, indices: Uint32Array.from(near) }, { ...face, indices: Uint32Array.from(rest) }];
+}
 
 /** Where the front of a sheet lies in the picture of what is written on it. */
 function inkUvs(s: Sheet3D, q: Ink3D): Float32Array {
@@ -379,6 +386,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (ink?.piece.ink!.dry && photo) material.grain = 1;
     // (it asks the bumps of the sheet it is on: matter/grip.ts)
     if (film.grip && faces.has(s.id)) material.grip = { on: faces.get(s.id)!, tool: film.grip, rough: roughOf(s.material.paper.id) };
+    if (film.dent) material.dent = true;
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId), o.tapeReal?.has(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
     // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts; any
     // other film is multiplied by its colour)
@@ -521,7 +529,10 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     for (const [face, is] of [[{ ...skin, uvs }, front], [{ ...ms[1], uvs }, back]] as const) {
       // (the marks lie a hair over the paper: past their edge its white was a thin line round the hole)
       const [pale, dark] = fire ? byFire(face, fire, FACE_MM, row?.parted) : [face, null];
-      out.push({ ...pale, material: is });
+      // (felt bent over a strand: only what is near its outline goes round to its cut side)
+      const [near, within] = s.bentFace && is === front ? byEdge(pale, s.mesh.edgeMm, FELT_RIM_MM) : [pale, null];
+      out.push({ ...near, material: is });
+      if (within?.indices.length) out.push({ ...within, material: add({ ...materials[front], bentFace: true }) });
       if (dark?.indices.length) out.push({ ...dark, material: char });
     }
     const known = row?.rim(s.mesh), rim = known !== undefined ? known && { film: known.film, mesh: { ...ms[0], positions: known.positions, uvs: known.uvs, indices: known.indices } } : photo && m.burntEdge ? yield* edgeMarksSteps(ms[0], m.burntEdge, colourOn({ ...ms[0], uvs }, face, look.front.color), m.freshEdge) : null;

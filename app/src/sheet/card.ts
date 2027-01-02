@@ -10,6 +10,8 @@ import { bakeSheetMap, bendOf, liftedCorner, rimOf, sheetAtRest, sheetKey, type 
 const FORMS: Partial<Record<PaperTypeId, SheetForm>> = {
   // stiff: one clean bend, a corner, hardly a wave
   cardstock: { bow: 4.4, corner: 4.4, cornerRun: 58, most: 6.5, hold: 0.7, waves: 0.6, waveMm: 54, cockle: 0.012, cockleMm: 11, cloud: 0.003, cloudMm: 16 },
+  'cardstock-ribbed': { bow: 4.4, corner: 4.4, cornerRun: 58, most: 6.5, hold: 0.7, waves: 0.6, waveMm: 54, cockle: 0.012, cockleMm: 11, cloud: 0.003, cloudMm: 16 },
+  'cardstock-canvas': { bow: 4.4, corner: 4.4, cornerRun: 58, most: 6.5, hold: 0.7, waves: 0.6, waveMm: 54, cockle: 0.012, cockleMm: 11, cloud: 0.003, cloudMm: 16 },
   // office paper: soft, takes up damp; never quite down at the edges
   printer: { bow: 3.3, corner: 3.6, cornerRun: 54, most: 5, hold: 0.6, waves: 0.65, waveMm: 41, cockle: 0.02, cockleMm: 13, cloud: 0.003, cloudMm: 12 },
 };

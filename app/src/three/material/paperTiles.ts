@@ -4,6 +4,7 @@
  * and 3D paper draw the same tile, at the same size in mm and in the same places of the sheet (OWN_TAPS_GLSL). Pure, seeded, made when the paper
  * is first drawn. x = along the grain (crepe: along the ridges).
  */
+import { EMBOSS_MM, EMBOSS_SPREADS, getPaperType, isEmbossed } from '../../model/papers';
 import type { PaperTypeId } from '../../model/types';
 import { FELT_TILE_MM, FELT_TONE, feltTile } from './feltTile';
 import { addNoise, blur, mulberry32, packRelief, packScalar } from './noise';
@@ -362,6 +363,83 @@ function linen(n: number, px: number): Fields {
 }
 const LINEN_PITCH = 0.72;
 
+/** The card's own fine tooth between and on what is pressed into it, in spreads of the pattern: card stock stays card stock. */
+const CARD_TOOTH = 0.16;
+/** `h` with the tooth of card stock in it. */
+function onCard(h: Float32Array, n: number, r: Rnd): Float32Array {
+  const fine = field(n);
+  addNoise(fine, n, 90, 110, 0.8, r);
+  addNoise(fine, n, 190, 230, 1, r);
+  const t = unit(fine), p = unit(blur(h, n, 1));
+  for (let i = 0; i < p.length; i++) p[i] += CARD_TOOTH * t[i];
+  return p;
+}
+/** A slow wave that comes round after the tile: a few sines of whole numbers of turns, about 1 at the most. */
+function wander(n: number, turns: readonly number[], r: Rnd): Float32Array {
+  const w = turns.map((k) => [k, 6.2831853 * r(), 0.6 + 0.4 * r()]), all = w.reduce((s, q) => s + q[2], 0);
+  return Float32Array.from({ length: n }, (_, x) => w.reduce((s, [k, a, b]) => s + b * Math.sin((6.2831853 * k * x) / n + a), 0) / all);
+}
+
+/**
+ * Ribbed card stock: soft round ribs side by side along the grain, 0.6 to 1 mm from one to the next. No two are as wide or as high, they do not run
+ * quite straight, and here and there one fades for a centimetre: the roller did not press everywhere alike.
+ */
+function ribbed(n: number, px: number): Fields {
+  const r = mulberry32(139), h = field(n), count = Math.round(n / px / RIB_PITCH);
+  const wide = Array.from({ length: count }, () => 0.78 + 0.5 * r()), all = wide.reduce((a, b) => a + b, 0), tops = wide.map((w) => (w * n) / all);
+  const starts = tops.map((_, i) => tops.slice(0, i).reduce((a, b) => a + b, 0)), sway = wander(n, [1, 2, 3], r);
+  const ribs = tops.map(() => ({ high: 0.8 + 0.35 * r(), own: wander(n, [2, 5, 9], r), fade: wander(n, [1, 3, 4, 7], r) }));
+  const pressed = field(n);
+  addNoise(pressed, n, 3, 4, 1, r);
+  const place = unit(pressed);
+  for (let x = 0; x < n; x++) {
+    for (let y = 0; y < n; y++) {
+      // (they all sway together, and each a little by itself)
+      const at = (((y + 0.16 * px * sway[x]) % n) + n) % n;
+      let i = Math.min(count - 1, Math.floor((at / n) * count));
+      while (i > 0 && at < starts[i]) i--;
+      while (i < count - 1 && at >= starts[i] + tops[i]) i++;
+      const q = ribs[i], u = Math.min(1, Math.max(0, (at - starts[i]) / tops[i] + 0.06 * q.own[x]));
+      h[y * n + x] = Math.sin(Math.PI * u) ** 1.3 * q.high * (1 - 0.75 * smooth(0.25, 0.75, q.fade[x])) * Math.max(0.45, 1 + 0.16 * place[y * n + x]);
+    }
+  }
+  return { h: onCard(h, n, r), pale: field(n), dark: field(n) };
+}
+const RIB_PITCH = 0.74;
+
+/**
+ * Canvas card stock: a plain weave, each thread going over one and under the next, 0.5 to 0.8 mm from thread to thread. Threads are thick and thin, and the
+ * ones along the grain stand a little higher.
+ */
+function canvas(n: number, px: number): Fields {
+  const r = mulberry32(149), h = field(n), count = 2 * Math.round(n / px / CANVAS_PITCH / 2);
+  const lay = () => {
+    const wide = Array.from({ length: count }, () => 0.7 + 0.6 * r()), all = wide.reduce((a, b) => a + b, 0), w = wide.map((v) => (v * n) / all);
+    // (which thread lies at a place, and how far from its middle, in half widths)
+    const no = new Uint16Array(n), off = new Float32Array(n), high = wide.map((v) => 0.55 + 0.45 * v), own = wide.map(() => wander(n, [2, 5, 11], r));
+    let i = 0, from = 0;
+    for (let y = 0; y < n; y++) { while (y + 0.5 >= from + w[i] && i < count - 1) from += w[i++]; no[y] = i; off[y] = (2 * (y + 0.5 - from)) / w[i] - 1; }
+    return { no, off, high, own };
+  };
+  const A = lay(), B = lay(), sway = [wander(n, [1, 2, 4], r), wander(n, [1, 3, 4], r)], m = n - 1;
+  const round = (u: number): number => Math.sqrt(Math.max(0, 1 - 0.92 * u * u));
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const ya = (y + Math.round(0.25 * px * sway[0][x]) + n) & m, xb = (x + Math.round(0.25 * px * sway[1][y]) + n) & m, a = A.no[ya], b = B.no[xb], over = (a + b) & 1 ? 1 : -1;
+      // (a thread rises where it goes over: highest in the middle of the crossing)
+      const up = Math.cos((Math.PI / 2) * B.off[xb]), down = Math.cos((Math.PI / 2) * A.off[ya]);
+      const along = A.high[a] * round(A.off[ya]) * (1 + 0.14 * A.own[a][x]) + 0.75 * over * up, across = 0.92 * B.high[b] * round(B.off[xb]) * (1 + 0.14 * B.own[b][y]) - 0.75 * over * down;
+      h[y * n + x] = Math.max(along, across);
+    }
+  }
+  return { h: onCard(h, n, r), pale: field(n), dark: field(n) };
+}
+const CANVAS_PITCH = 0.64;
+/** How steep these two are (RMS slope) for a spread of 1 mm: measured on the tiles, paperTiles' own test holds them. */
+const STEEP: Partial<Record<string, number>> = { 'cardstock-ribbed': 7.6, 'cardstock-canvas': 9.5 };
+/** The slope of a pattern pressed into card stock, as deep as it is (papers.ts EMBOSS_MM). Undefined: nothing is pressed into this paper. */
+export const embossSlope = (id: string): number | undefined => (STEEP[id] ? (STEEP[id]! * EMBOSS_MM[id]!) / EMBOSS_SPREADS : undefined);
+
 const MAKE: Partial<Record<PaperTypeId, { mm: number; make: (n: number, px: number) => Fields; single?: boolean }>> = {
   washi: { mm: 57.6, make: washi },
   crepe: { mm: 38.4, make: crepe },
@@ -370,6 +448,8 @@ const MAKE: Partial<Record<PaperTypeId, { mm: number; make: (n: number, px: numb
   kraft: { mm: 38.4, make: kraft },
   laid: { mm: 50.4, make: laid, single: true },
   linen: { mm: 57.6, make: linen, single: true },
+  'cardstock-ribbed': { mm: 51.2, make: ribbed, single: true },
+  'cardstock-canvas': { mm: 51.2, make: canvas, single: true },
   felt: { mm: FELT_TILE_MM, make: feltTile },
 };
 const N = 1024;
@@ -397,6 +477,9 @@ export function paperTile(id: PaperTypeId): PaperTile | null {
   }
   return t;
 }
+
+/** The tile Standard draws a paper with is 48 of these wide, mm: the size of its fibres, by which the other tiles here were made; what is pressed into card stock has a size of its own. */
+export const standardTileScale = (id: PaperTypeId): number => (isEmbossed(id) ? MAKE[id]!.mm / 48 : getPaperType(id).fiberScaleMm);
 
 const luma = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 /** Means of the shared tile, which Standard's shader takes off by itself (render/shaders/paper.ts FIBL_MEAN, FIBD_MEAN). */

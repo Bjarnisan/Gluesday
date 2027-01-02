@@ -52,7 +52,7 @@ import type { DeskTop } from '../desk/top';
 import type { WorkSurface } from './workSurface';
 import { KEPT_MAT_FS, KEPT_MAT_VS, MatKept } from './matKept';
 import { facetData } from '../three/material/noise';
-import { drawnOnce, feltTone, paperTile, standardTile, tileTone, warmSpecks } from '../three/material/paperTiles';
+import { drawnOnce, feltTone, paperTile, standardTile, standardTileScale, tileTone, warmSpecks } from '../three/material/paperTiles';
 import { BAKE_FS, CRUMPLE_BAKE_FS, FULLSCREEN_VS, PAPER2_BAKE_FS, PRESENT_FS, PRESENT_VIEW_FS, PRESENT_VS } from './shaders/finish';
 import { LOOK_EXPORT_FS } from './shaders/screenLook';
 import { lookTimeFor, screenLookFor, type ScreenLook } from './capture/screenLook';
@@ -3481,7 +3481,7 @@ export class Renderer {
       .f('u_foilEdge', foil ? foilRough(regLadder) * FOIL_FOLLOWS * FOIL_SLOPE * FOIL_TILE * facetDeep() * FACET_SHARE : 0)
       .f('u_gloss', gloss)
       .f('u_rough', specRough)
-      .f('u_fibScale', fs)
+      .f('u_fibScale', standardTileScale(paper.id))
       .f('u_Tw', so.T)
       .f('u_dyeP', so.p)
       .f('u_sssMm', so.ellMm)

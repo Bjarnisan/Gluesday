@@ -157,10 +157,10 @@ describe('in a photo nothing of a strand comes through the paper over it', () =>
 });
 
 it('only new cord and wool have the mark, and only with the one it belongs to', () => {
-  expect((['cord', 'wool', 'pipe', 'tinsel'] as const).map((yarn) => createCraftLayer('yarn', 0, 0, { yarn }).underV)).toEqual([2, 2, undefined, undefined]);
+  expect((['cord', 'wool', 'pipe', 'tinsel'] as const).map((yarn) => createCraftLayer('yarn', 0, 0, { yarn }).underV)).toEqual([3, 3, undefined, undefined]);
   const p = card(), l = p.layers[0] as CraftLayer;
-  p.layers = [l, { ...l, id: 'b', cordSim: undefined }, { ...l, id: 'c', underV: 2 }, { ...l, id: 'd', underV: 3 as unknown as 1 }];
-  expect(normalizeProject(JSON.parse(JSON.stringify(p))).layers.map((q) => (q as CraftLayer).underV)).toEqual([1, undefined, 2, undefined]);
+  p.layers = [l, { ...l, id: 'b', cordSim: undefined }, { ...l, id: 'c', underV: 2 }, { ...l, id: 'd', underV: 3 }, { ...l, id: 'e', underV: 4 as unknown as 1 }];
+  expect(normalizeProject(JSON.parse(JSON.stringify(p))).layers.map((q) => (q as CraftLayer).underV)).toEqual([1, undefined, 2, 3, undefined]);
 });
 
 describe('pressed by a hand, here more and there less (underV 2)', () => {

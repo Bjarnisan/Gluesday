@@ -138,6 +138,10 @@ bool gdThinHere = gdGlowing.a > 0.0;
 #endif
 // (GD_SHARE: a picture with its light painted in: only how much of the light reaches it is wanted, gdSeen of gdTotal)
 vec3 gdSeen = vec3(0.0), gdTotal = vec3(0.0);
+#ifdef GD_DENT
+// (ink in the groove of a pen, inks.ts: how much more or less light the bent paper gets than the sheet would, lamp by lamp and in every shadow)
+vec3 gdFlat = vec3(0.0), gdPressed = vec3(0.0), gdNp = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+#endif
 vec3 gdAll = vec3(0.0), gdKeep = vec3(0.0); // light on a flat sheet in the open (on a turned page: on the topmost sheet here); what bounces into full shadow
 {
   vec2 gdo = gdW.xy - gdOcc.xy;
@@ -173,6 +177,10 @@ ${FOLD_SHADE}    if (gdLeaves == 0) gdAll += E;
     vec3 v = sky ? max(1.0 - (1.0 - lit) * (1.0 - gdBounce) * gdGone, 0.0) * gdRingLeft : vec3(lit);
     gdSeen += v * E;
     gdTotal += E;
+    #ifdef GD_DENT
+    gdFlat += v * E * (max(dot(gdNw, L), 0.0) / max(L.z, 0.05));
+    gdPressed += v * E * (max(dot(gdNp, L), 0.0) / max(L.z, 0.05));
+    #endif
     #ifndef GD_SHARE
     IncidentLight dl;
     dl.direction = normalize((viewMatrix * vec4(L, 0.0)).xyz);

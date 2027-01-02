@@ -4,6 +4,8 @@
  */
 import { hash01 } from '../render/util';
 import type { InkResult } from './inkRun';
+import { FELT_FULL, onWaxStays, reachOf, roughOf, type Grip } from './marks/bite';
+import { heightAt, LEVEL, setHeight } from './marks/dent';
 
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
@@ -102,19 +104,84 @@ export function intoWet(ink: InkResult, wets: InkResult[], pxPerMm: number): voi
   });
 }
 
-/** Crayon over dry paint: the hard stick touches only the ridges the brush left, and skips the hollows. least: what it leaves on flat paint. */
-export function onRidges(ink: InkResult, paint: InkResult, pxPerMm: number, least = 0.12): void {
+/** What of a hard stick stays on a dot of this dry paint. */
+function ridges(paint: InkResult, pxPerMm: number, least: number): (j: number) => number {
   const r = Math.max(2, Math.round(pxPerMm * 0.45));
   const w = paint.width, h = paint.height;
   const at = (x: number, y: number) => paint.map[(Math.max(0, Math.min(h - 1, y)) * w + Math.max(0, Math.min(w - 1, x))) * 4];
-  both(ink, paint, (i, j) => {
+  return (j) => {
     const cover = paint.rgba[j * 4 + 3] / 255;
-    if (cover < 0.2 || ink.rgba[i * 4 + 3] === 0) return;
+    if (cover < 0.2) return 1;
     const x = j % w, y = Math.floor(j / w);
     const around = (at(x - r, y) + at(x + r, y) + at(x, y - r) + at(x, y + r)) / 4;
-    const keep = 1 - cover * (1 - (least + (1 - least) * smooth(-4, 14, at(x, y) - around)));
+    return 1 - cover * (1 - (least + (1 - least) * smooth(-4, 14, at(x, y) - around)));
+  };
+}
+
+/** Crayon over dry paint: the hard stick touches only the ridges the brush left, and skips the hollows. least: what it leaves on flat paint. */
+export function onRidges(ink: InkResult, paint: InkResult, pxPerMm: number, least = 0.12): void {
+  const keeps = ridges(paint, pxPerMm, least);
+  both(ink, paint, (i, j) => {
+    if (ink.rgba[i * 4 + 3] === 0) return;
+    const keep = keeps(j);
+    if (keep === 1) return;
     for (let q = 0; q < 4; q++) ink.rgba[i * 4 + q] *= keep; // (premultiplied)
     ink.map[i * 4 + 1] *= keep;
+  });
+}
+
+// ---- strokes with a bite (marks/bite.ts): what lies under one changes what its pen leaves, before the paper is asked. So all three views have it ----------
+
+type Bitten = InkResult & { grip: Grip };
+const byte = (v: number): number => Math.max(0, Math.min(255, v));
+/** How much of the sheet this pen covers at a dot, its bumps taken together. */
+const cover = (g: Grip, j: number, rough: number): number => (g.rgba[j * 4 + 3] / 255) * reachOf(g.tool, g.press[j] / 255, rough);
+
+/** A copy whose grip can be changed. */
+export const loose = (ink: Bitten): Bitten => ({ ...ink, grip: { ...ink.grip, rgba: ink.grip.rgba.slice(), press: ink.grip.press.slice() } });
+
+/** Felt pen over crayon (waxResist): the pen is told where wax lies. Of crayon from before only its picture is there: that much less ink. */
+export function onWaxBelow(ink: Bitten, wax: InkResult, pxPerMm: number): void {
+  const g = ink.grip, bead = Math.max(2, Math.round(pxPerMm * 0.35)), from = (g.wax ??= new Uint8ClampedArray(ink.width * ink.height));
+  both(ink, wax, (i, j) => {
+    if (!g.press[i]) return;
+    // (on the wax the ink stands in a few small beads)
+    const beaded = hash01(Math.floor((ink.x + (i % ink.width)) / bead), Math.floor((ink.y + Math.floor(i / ink.width)) / bead), 'bead') > 0.93 ? 0.45 : 1;
+    if (wax.grip) from[i] = Math.max(from[i], wax.grip.press[j] * beaded);
+    else g.rgba[i * 4 + 3] *= onWaxStays((wax.rgba[j * 4 + 3] / 255) * beaded);
+  });
+}
+
+/** Felt pen over felt pen (soaked): each colour of the light by itself. */
+export function soakedBelow(ink: Bitten, below: InkResult, share: number): void {
+  const g = ink.grip, b = below.grip;
+  both(ink, below, (i, j) => {
+    const d = g.rgba[i * 4 + 3] / 255 / FELT_FULL, e = b ? b.rgba[j * 4 + 3] / 255 / FELT_FULL : 1;
+    if (d <= 0 || e <= 0) return;
+    for (let q = 0; q < 3; q++) {
+      const own = -d * Math.log(Math.max(1, g.rgba[i * 4 + q]) / 255), had = -e * Math.log(Math.max(1, (b ?? below).rgba[j * 4 + q]) / 255);
+      if (own > 0.002) g.rgba[i * 4 + q] = 255 * Math.exp((-own * (1 - share * Math.min(1, had / own))) / d);
+    }
+  });
+}
+
+/** Crayon over crayon (onWax): deeper, a little of the colour below; and what the first one filled the second one need not reach down to. */
+export function onCrayonBelow(ink: Bitten, wax: InkResult, paper: string): void {
+  const g = ink.grip, b = wax.grip, rough = roughOf(paper);
+  both(ink, wax, (i, j) => {
+    if (!g.press[i]) return;
+    const under = b ? cover(b, j, rough) : wax.rgba[j * 4 + 3] / 255, on = smooth(0.15, 0.75, under);
+    if (!on) return;
+    for (let q = 0; q < 3; q++) g.rgba[i * 4 + q] *= 1 - on * (0.08 + 0.2 * (1 - (b ? b.rgba[j * 4 + q] / 255 : Math.min(1, wax.rgba[j * 4 + q] / Math.max(1, wax.rgba[j * 4 + 3])))));
+    if (b) g.press[i] = byte(g.press[i] + 0.3 * Math.min(g.press[i], b.press[j]));
+  });
+}
+
+/** Crayon over dry paint (onRidges). */
+export function onPaintBelow(ink: Bitten, paint: InkResult, pxPerMm: number, least = 0.12): void {
+  const g = ink.grip, keep = ridges(paint, pxPerMm, least);
+  both(ink, paint, (i, j) => {
+    if (g.press[i]) g.press[i] *= keep(j);
   });
 }
 
@@ -142,7 +209,7 @@ function part(ink: InkResult, keep: (i: number) => boolean): InkResult | null {
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (!ink.rgba[i * 4 + 3] || !keep(i)) continue;
+      if ((!ink.rgba[i * 4 + 3] && !ink.grip?.press[i] && !(ink.dent && heightAt(ink.map, i) !== 0)) || !keep(i)) continue;
       x0 = Math.min(x0, x);
       x1 = Math.max(x1, x);
       y0 = Math.min(y0, y);
@@ -151,6 +218,7 @@ function part(ink: InkResult, keep: (i: number) => boolean): InkResult | null {
   if (x1 < 0) return null;
   const pw = x1 - x0 + 1, ph = y1 - y0 + 1;
   const rgba = new Uint8ClampedArray(pw * ph * 4), map = new Uint8ClampedArray(pw * ph * 4);
+  if (ink.dent) for (let i = 0; i < pw * ph; i++) setHeight(map, i, 0);
   for (let y = 0; y < ph; y++)
     for (let x = 0; x < pw; x++) {
       const i = (y + y0) * w + x + x0, o = (y * pw + x) * 4;
@@ -159,8 +227,17 @@ function part(ink: InkResult, keep: (i: number) => boolean): InkResult | null {
         map.set(ink.map.subarray(i * 4, i * 4 + 4), o);
       } else if (ink.multiply) rgba.set([255, 255, 255, 0], o);
     }
-  const x = ink.x + x0, y = ink.y + y0;
-  return { rgba, map, multiply: ink.multiply, dry: ink.dry, x, y, width: pw, height: ph, box: [x, y, x + pw, y + ph] };
+  const x = ink.x + x0, y = ink.y + y0, g = ink.grip;
+  /** The same dots of something else that is kept for each. */
+  const cut = <T extends Uint8ClampedArray | Uint16Array>(from: T, to: T, per = 1): T => {
+    for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+      const i = (y + y0) * w + x + x0;
+      if (keep(i)) for (let c = 0; c < per; c++) to[(y * pw + x) * per + c] = from[i * per + c];
+    }
+    return to;
+  };
+  const grip: Grip | undefined = g && { ...g, rgba: cut(g.rgba, new Uint8ClampedArray(pw * ph * 4), 4), press: cut(g.press, new Uint8ClampedArray(pw * ph)), ...(g.dent ? { dent: cut(g.dent, new Uint16Array(pw * ph).fill(LEVEL)) } : {}), ...(g.wax ? { wax: cut(g.wax, new Uint8ClampedArray(pw * ph)) } : {}) };
+  return { rgba, map, multiply: ink.multiply, dry: ink.dry, ...(grip ? { grip } : {}), ...(ink.dent ? { dent: true as const } : {}), x, y, width: pw, height: ph, box: [x, y, x + pw, y + ph] };
 }
 
 /**

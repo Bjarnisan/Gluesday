@@ -57,6 +57,8 @@ export interface Card {
 
 const PAPER: Record<string, { cap: number; rate: number; dye: number }> = {
   cardstock: { cap: 0.2, rate: 0.3, dye: 0.35 },
+  'cardstock-ribbed': { cap: 0.2, rate: 0.3, dye: 0.35 },
+  'cardstock-canvas': { cap: 0.2, rate: 0.3, dye: 0.35 },
   construction: { cap: 0.3, rate: 0.7, dye: 1.1 },
   printer: { cap: 0.13, rate: 0.8, dye: 0.4 },
   'glossy-photo': { cap: 0.03, rate: 0.08, dye: 0.1 },

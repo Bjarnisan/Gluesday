@@ -41,6 +41,7 @@ import { leansOf, stampLeans } from '../cut/lean';
 import { bladesLean, rimWander } from '../model/rimWander';
 import { colouredThrough } from '../model/paperSides';
 import { paintRubbed, rubbedOff, wornFold } from './rubbed';
+import { paintUsedSheet } from './usedSheet';
 import { drewRound, paintRemains, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
@@ -878,6 +879,7 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
   // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
   if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, sheetSeed(src), src.fill.kind === 'color');
+  if (pxPerMm && look.paper.used && src.fill.kind === 'color' && !look.paper.sheet) paintUsedSheet(data, w, h, ox, oy, pxPerMm, { kind: look.paper.used, seed: hashSeed(sheetSeed(src), src.key), roll: look.paper.usedRoll ?? 0, through: look.paper.showThrough ?? paper.showThrough });
   const rubbed = pxPerMm ? rubbedOff(look.paper, !(rimWander(look.cut) > 0)) : 0;
   if (pxPerMm && rubbed && !colouredThrough(paper, src.fill.kind !== 'color') && (paper.metallic ?? 0) === 0) paintRubbed(data, w, h, ox, oy, { rings: rings as Ring[], creases }, { mm: pxPerMm, much: rubbed, ridge: hashSeed(src.seed, src.key, 'kept'), seed: hashSeed(src.seed, src.key), core: hexRgb(paper.coreColor) });
   if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm, rings);

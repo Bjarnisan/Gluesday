@@ -10,7 +10,7 @@ scope.onmessage = ({ data: { id, job } }) => {
     const ink = runInk(job, (strokes) => scope.postMessage({ id, sketch: strokes.map((s) => ({ color: s.color, points: s.points })) }));
     // (writing with a bite is laid on its sheets by the page, build/settle.ts: the bumps of the paper go along with the first)
     if (ink.grip && !told) scope.postMessage({ paper: paperData() }), (told = true);
-    scope.postMessage({ id, ink }, [ink.rgba.buffer, ink.map.buffer, ...(ink.grip ? [ink.grip.rgba.buffer, ink.grip.press.buffer] : [])]);
+    scope.postMessage({ id, ink }, [ink.rgba.buffer, ink.map.buffer, ...(ink.grip ? [ink.grip.rgba.buffer, ink.grip.press.buffer, ...(ink.grip.dent ? [ink.grip.dent.buffer] : [])] : [])]);
   } catch (e) {
     scope.postMessage({ id, error: String(e) });
   }

@@ -30,6 +30,10 @@ export interface MarkStroke {
    * pencil stroke of a mouse or a written hand has its own weight, rising and falling along it, and a crayon's specks its own size. A felt tip: as 3, on the card's bumps.
    */
   edge?: 2 | 3 | 4;
+  /** The tip presses a groove into its sheet (marks/dent.ts). Absent = drawn before that: colour only. */
+  dent?: 1 | 2;
+  /** A stroke of a drawing that takes hold of its sheet (marks/bite.ts). Writing says so for all its strokes at once (WriteJob.bite). */
+  bite?: 1;
 }
 
 export interface Marks {

@@ -12,8 +12,8 @@ import { wearOf } from '../shape/outline';
 export { pencilAt } from './pencil';
 
 /** What a card says about its sheets. perfect: made by the best hands there are, from paper without a flaw. bent: the corner that shape/outline.ts bends (x + 2 y, y up), no second fold there. aged, wrinkled: the card's own sheet, 0..1. */
-export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number; fibred: boolean; measured?: 1 | 2 | 3; flecksFull: boolean; drawnRemains: boolean } {
-  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle, fibred: p.fibredAs === 1, measured: p.measuredAs, flecksFull: p.measuredAs === 3, drawnRemains: p.tracedAs === 1 };
+export function handled(p: Project): { card: string; wear: number; perfect: boolean; bent: number; aged: number; wrinkled: number; fibred: boolean; measured?: 1 | 2 | 3 | 4; flecksFull: boolean; dyed: boolean; drawnRemains: boolean } {
+  return { card: p.id, wear: wearOf(p), perfect: effectiveDefault(p, 'skill') >= 0.99, bent: bentCorner(p.id), aged: p.background.paper.aging, wrinkled: p.background.paper.wrinkle, fibred: p.fibredAs === 1, measured: p.measuredAs, flecksFull: (p.measuredAs ?? 0) >= 3, dyed: p.measuredAs === 4, drawnRemains: p.tracedAs === 1 };
 }
 export function bentCorner(id: string): number { const k = Math.floor(4 * mulberry32(hashSeed(id, 'tip'))()); return (k & 1) + 2 * (1 - (k >> 1)); }
 
@@ -69,7 +69,7 @@ const WHITE_CLOUDS = 0.5, WHITE_TINT = 0.6;
 /** Relief and single fibres add to what pulp does here, more than in the other views: this share of its clumps is left, and dyed sheets are as uneven as the real ones (measured per
  *  colour of light, 1 to 3 mm: red paper 2 % in red light and 6 in green, green 3 in green and 4 in blue, orange 0.5, 3 and 5, blue 2 in blue, 5 in green, 7 in red). */
 const PHOTO_CLUMPS = 0.85, DYED_CLUMPS = 0.45;
-/** felt: slope of the felt's pattern, its size mm, 1 = a smooth sheet, 1 = dyed construction paper (felt.ts). */
+/** felt: slope of the felt's pattern, its size mm, 1 = a smooth sheet, 1 = dyed construction paper (felt.ts), 2 = felt, 3 = its bent face (pile.ts). */
 export function natureRow(n: Nature | undefined, marks: readonly Mark[] | undefined, w?: White & { dabs: number }, felt: readonly [number, number, number, number] = [0, 1, 0, 0]): number[] {
   // (below -0.5 the fourth number says: a card with the mark fibredAs, and how many loose fibres lie on this sheet, as -1 - loose)
   const out = n ? [n.size, 0, n.turn, n.loose === undefined ? n.hairs : -1 - n.loose, n.floc * (felt[3] ? DYED_CLUMPS : PHOTO_CLUMPS), n.flocMm] : [1, 0, 0, 0, 0, 1];
@@ -86,7 +86,7 @@ export function dyedUneven(c: readonly [number, number, number]): number {
   return (1 - GREEN_LESS * green) * (1 + LIGHT_MORE * step(0.3, 0.5, own));
 }
 export const NATURE_WGSL = /* wgsl */ `
-const SLOW_CLOUD = 0.3; const WHITE_FIBRE = 0.03;
+const SLOW_CLOUD = 0.3; const LUMP_GAIN = 2.9; const WHITE_FIBRE = 0.03;
 /** x: how much darker, y: how much paler it made the sheet. */
 fn markTone(M: Matter, p: vec2f) -> vec2f {
   var o = vec2f(0.0);
@@ -231,6 +231,42 @@ fn looseFibres(M: Matter, p: vec2f, px: f32, amount: f32) -> vec2f {
     if (kind >= 0.875) { o.y = max(o.y, (0.4 + 0.45 * strong) * much); } else { o.x += select(0.4 + 0.8 * strong, -(0.55 + 0.9 * strong), kind < 0.5) * much; }
   }
   return o;
+}
+/** A dyed sheet on a card with measuredAs 4 (model/measuredPaper.ts dyedOf): the whole part of the third number is 1 + how uneven it is, in thousandths. */
+fn softDyed(M: Matter) -> bool { return M.flecks.z >= 1.0; }
+/** Lumps of pulp of half a mm to 9 mm, each size turned and laid its own way so that no grid shows: about 1 from one mm to the next (measured on the picture). */
+fn lumps(M: Matter, p: vec2f) -> f32 {
+  var q = p + 61.0 * fract(M.seed * vec2f(5.31, 2.77)); q += 0.5 * (vec2f(vnoise(q / 3.1 + 3.0), vnoise(q / 3.1 + 83.0)) - 0.5); var o = 0.0;
+  for (var k = 0; k < 5; k++) { let n = f32(k); let a = 0.7 + 1.1 * n; o += vec4f(0.7, 0.85, 1.0, 1.0)[min(k, 3)] * select(1.0, 0.8, k == 4) * (vnoise(mat2x2f(cos(a), sin(a), -sin(a), cos(a)) * q * vec4f(0.14, 0.3, 0.62, 1.15)[min(k, 3)] * select(1.0, 1.9, k == 4) + 17.0 * n) - 0.5); }
+  return LUMP_GAIN * o;
+}
+/** The sheet with its lumps. What one sees of a dark sheet is for a good part its sheen: what is uneven there is both. */
+fn lumped(M: Matter, c: vec3f, p: vec2f) -> vec3f {
+  let y = max(dot(c, vec3f(0.2126, 0.7152, 0.0722)), 1e-4); let n = lumps(M, p);
+  return max(c + (floor(M.flecks.z) - 1.0) * 0.001 * n * (y + M.f0) * mix(vec3f(1.0), c / y, 0.7), 0.3 * c);
+}
+/** Its flecks: fibres from a tenth of a mm to one mm, soft at the side and dying away at the ends, most of them hardly off the sheet's own tone and a few plain;
+ *  a paler one is greyer as well, never the sheet's colour turned up. */
+fn softFlecked(M: Matter, c: vec3f, p: vec2f, px: f32) -> vec3f {
+  let r = p + 37.0 * fract(M.seed * vec2f(3.71, 8.53)); let y = max(dot(c, vec3f(0.2126, 0.7152, 0.0722)), 1e-4); let lit = (y + M.f0) * mix(vec3f(1.0), c / y, 0.55);
+  // (in bunches, with bare places between)
+  let chance = M.flecks.x * 0.02 * (0.3 + 1.4 * smoothstep(0.3, 0.7, vnoise(r / 6.5 + 5.0))); let share = floor(M.flecks.w) * 0.01; let orange = fract(M.flecks.w); let paler = fract(M.flecks.y);
+  var o = c;
+  for (var l = 0; l < 2; l++) {
+    var turn = mat2x2f(1.0, 0.0, 0.0, 1.0); if (l == 1) { turn = mat2x2f(0.8290376, 0.5591929, -0.5591929, 0.8290376); }
+    let q = turn * r / 2.0 + vec2f(11.3, 4.7) * f32(l); let id = floor(q);
+    let h = hash4(id + 43.0 * f32(l) + 7.0); if (h.w > chance) { continue; }
+    let k = hash4(id * 1.9 + 3.0); let half_ = 0.06 + 0.44 * k.x * k.x * k.x;   // mm
+    let a = 6.2831853 * h.z; let u = turn * vec2f(cos(a), sin(a)); let v = (q - id - 0.25 - 0.5 * h.xy) * 2.0;
+    let along = dot(v, u) / half_; if (abs(along) > 1.0) { continue; }
+    let across = dot(v, vec2f(-u.y, u.x)) + (k.y - 0.5) * 0.7 * half_ * (along * along - 0.33);
+    let wide = 0.055 + 0.05 * k.z; let w = max(wide, 0.7 * px);
+    let strong = fract(k.w * 7.3); let end = 1.0 - along * along;
+    let much = (wide / w) * exp(-across * across / (w * w)) * end * end * (0.3 + 1.1 * strong * strong * strong);
+    if (fract(k.w * 13.1) < orange) { o = mix(o, vec3f(0.62, 0.36, 0.2), clamp(0.45 * much, 0.0, 0.5)); }
+    else if (fract(k.z * 17.0 + h.x) < share) { o += paler * much * lit; } else { o = max(o - fract(M.flecks.z) * much * lit, 0.3 * c); }
+  }
+  return min(o, vec3f(0.97));
 }
 fn looseIn(M: Matter) -> f32 { return -1.0 - M.nature.w; }
 /** The flecks of measured coloured paper (model/measuredPaper.ts): short straight fibres, 0.25 to 0.7 mm long and about 0.12 wide, each

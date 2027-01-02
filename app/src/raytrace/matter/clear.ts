@@ -334,11 +334,20 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       }
       let id = floor(at / 3.6); let k = hash4(id + 51.0); if (k.x < 0.16) { let r = 0.18 + 0.45 * k.y * k.y; let v = (at / 3.6 - id - 0.25 - 0.5 * k.zw) * 3.6; let g = length(v * vec2f(1.0, 1.25)) / r; if (g < 1.0) { touch_ = 0.0; n = normalize(n + vec3f(select(0.22 * g, 0.1 * ramp(0.6, 0.9, g), M.pad1 < 0.0) * v / r, 0.0)); } } }
   }
-/*?marks*/  /*?grip*/if (M.nature.x > 0.5 && film) {
+/*?marks*//*?grip*/  var lean = vec2f(0.0);
+  if (M.nature.w > 0.5 && film) {
+    // (the groove of a pen: the line lies in it, and so does the paper under and beside the line: body.ts)
+    let q = (uv - (*m).fibre.xy) / (*m).fibre.zw; let k = textureSampleLevel(atlas, samp, (*m).behindUv.xy + q * (*m).behindUv.zw, i32((*m).fleck.z), 0.0);
+    lean = (k.gb / PRESS_LEVEL - 1.0) * PRESS_MOST; if (dot(*d, ng) < 0.0) { pressedIn += lean; }
+    n = normalize(nOut - vec3f(lean, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
+    f0 = 0.08 * select(k.r, LEAD_SHINE, M.nature.x > 0.5); k0A = max(k.a, 0.02);
+  }
+  /*!*/  /*?grip*/if (M.nature.x > 0.5 && film) {
     // (writing that catches on its sheet: the skin says how hard the tip bore down, the sheet below how high it stands here: grip.ts)
     let q = (uv - (*m).fibre.xy) / (*m).fibre.zw; let at = (*o + *d * h.t).xy; let on = u32(M.nature.x) - 1u; let its = matter[on];
-    let press = textureSampleLevel(atlas, samp, (*m).behindUv.xy + q * (*m).behindUv.zw, i32((*m).fleck.z), 0.0).r; let high = gripHigh(on, at, M.nature.z);
-    let held = gripHeld(M.nature.z, press, M.nature.y, high);
+    let press = textureSampleLevel(atlas, samp, (*m).behindUv.xy + q * (*m).behindUv.zw, i32((*m).fleck.z), 0.0); let high = gripHigh(on, at, M.nature.z);
+    var held = gripHeld(M.nature.z, press.r, M.nature.y, high);
+    if (M.nature.z > 1.5 && M.nature.w < 0.5 && press.g > 0.0) { held *= gripOnWax(gripHeld(0.0, press.g, M.nature.y, high)); }
     if (M.kind < 4.5) {
       // (ink that soaked in, as below)
       let T = pow(clamp(own * milk / max((*m).color, vec3f(0.02)) + 1.0 - milk, vec3f(0.004), vec3f(1.0)), vec3f(held));
@@ -348,7 +357,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       return 0u;
     }
     milk *= held; f0 *= min(1.0, 1.4 * held); there = select(0.0, 1.0, milk > 0.003);
-    n = normalize(nOut - vec3f((matTap(its, at, 0.0).slope + feltSlope(its, at)) * (1.0 - 0.45 * held), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
+    n = normalize(nOut - vec3f((matTap(its, at, 0.0).slope + feltSlope(its, at)) * (1.0 - 0.45 * held) + lean, 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
   } else /*!*/if (M.kind > 3.5 && film) {
     // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
     let dry = M.kind > 4.5 && (*m).extra.y > 0.5; var F = Matter(); F.mat = 1.0; F.relief = select(0.24, DRY_TOOTH, dry); F.seed = M.seed; let f = matTap(F, (*o + *d * h.t).xy, 0.0); let high = clamp(f.h / (0.0122 * F.relief), -3.0, 3.0);

@@ -15,7 +15,7 @@ export const NEEDS = [
   'clear', // glue and tape with a body
   'crepe', // masking and washi tape
   'marks', // felt tip, crayon, pencil, paint on the paper
-  'grip', // writing that catches on the bumps of its sheet
+  'grip', // writing that catches on the bumps of its sheet, and the groove of its pen
   'chips', // glitter: card, poured, in glue
   'foil',
   'mirror', // foil that mirrors the room (cards with the mark mirroredAs)
@@ -49,7 +49,7 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
       if (clear.kind === 'dye' || clear.kind === 'wax') out.add('marks');
       if (clear.kind === 'wool') out.add('wool');
       if (clear.kind === 'chips' || clear.kind === 'gel') out.add('chips');
-      if (m.grip) out.add('grip');
+      if (m.grip || m.dent) out.add('grip');
     } else if (m.body || m.gel || (m.opacity ?? 1) < 1) out.add('solid');
     if (m.paper && m.flakeMm) out.add('chips');
     else if (m.paper && (m.metal ?? 0) > 0) out.add('foil');
@@ -99,7 +99,7 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
       add(WORDS[paper.type], WORDS[paper.printMode], glue.type === 'hot-glue' ? ['clear', 'solid'] : []);
       // (a sticker is printed on glossy photo paper, build/stickerSource.ts; a clear one is a film without its coat)
       if ('sticker' in l && l.sticker && l.sticker.backing !== 'clear') add(['coat']);
-      if (l.kind === 'text' && l.written) add(['clear', 'marks'], l.written.bite && grips(l.written.tool) ? ['grip'] : []);
+      if (l.kind === 'text' && l.written) add(['clear', 'marks'], (l.written.bite && grips(l.written.tool)) || l.written.strokes?.some((s) => s.dent || s.bite) ? ['grip'] : []);
     }
   }
   if (p.mirroredAs && out.has('foil')) out.add('mirror');

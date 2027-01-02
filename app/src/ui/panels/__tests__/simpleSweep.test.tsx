@@ -43,6 +43,7 @@ vi.mock('../../../state/store', async (importOriginal) => {
 import { useStore } from '../../../state/store';
 import { LevelOverride } from '../../level/useInterfaceLevel';
 import type { InterfaceLevel } from '../../level/levels';
+import { USED_PRINTS } from '../../../model/usedPrint';
 import { createGlueLayer, createImageLayer, createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../../model/factory';
 import type { Layer } from '../../../model/types';
 import { PropertiesPanel } from '../PropertiesPanel';
@@ -134,6 +135,24 @@ describe('Properties: a photo (UI-85)', () => {
 });
 
 describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
+  it('a shape of gift wrap has no more at Simple than one of any other paper; what it is printed with is behind the chip, plain first', () => {
+    const L = setup(), rows = (h: string): number => (h.match(/class="lv-setting"/g) ?? []).length;
+    const on = (type: 'construction' | 'wrapping') => {
+      const q = useStore.getState().project;
+      useStore.getState().setProject({ ...q, layers: q.layers.map((l) => (l.id === L.shp.id ? { ...l, look: { paper: { type } } } : l)) } as typeof q, { resetHistory: true });
+      return { simple: props('simple', L.shp.id), all: props('all', L.shp.id) };
+    };
+    const other = on('construction'), wrap = on('wrapping');
+    expect(rows(wrap.simple)).toBe(rows(other.simple));
+    expect(has(wrap.simple, 'Printed with')).toBe(false);
+    expect(has(other.all, 'Printed with')).toBe(false);
+    expect(has(wrap.all, 'Printed with')).toBe(true);
+    expect(moreByScope(wrap.all).paper).toBe(moreByScope(other.all).paper + 1);
+    useStore.getState().select([L.shp.id]);
+    expect(has(unescape(renderToStaticMarkup(<LevelOverride level="simple" peeked={['paper']}><PropertiesPanel /></LevelOverride>)), 'Printed with')).toBe(true);
+    expect(USED_PRINTS[0]).toBe('plain');
+  });
+
   it('lettering: text, font and letter height at Simple; Letter spacing, Wonkiness and the Backing rows only behind a chip or All', () => {
     const L = setup();
     const s = props('simple', L.txt.id);
@@ -176,6 +195,33 @@ describe('Properties: lettering, shapes, tape and glue (UI-85)', () => {
     expect(s).toContain('Brush for new strokes');
     expect(s).not.toContain('pp-transform');
     expect(props('all', L.glue.id)).toContain('pp-transform');
+  });
+});
+
+describe('the surface of card stock (PAP-079)', () => {
+  const on = (type: 'cardstock' | 'cardstock-ribbed' | 'kraft') => {
+    const L = setup();
+    useStore.getState().updateProject((d) => {
+      d.background.paper.type = type;
+      const l = d.layers.find((q) => q.id === L.shp.id)!;
+      l.look = { ...l.look, paper: { ...l.look.paper, type } };
+    });
+    return L.shp.id;
+  };
+  it('is offered for a piece and for the card of card stock from More on, and for no other paper; Simple does not show it', () => {
+    for (const type of ['cardstock', 'cardstock-ribbed'] as const) {
+      const id = on(type);
+      for (const h of [props('all', id), at('all', <StylePanel />)]) {
+        expect(h).toContain('aria-label="Surface of the cardstock"');
+        for (const l of ['Smooth', 'Ribbed', 'Canvas']) expect(has(h, l), l).toBe(true);
+      }
+      expect(props('simple', id)).not.toContain('Surface of the cardstock');
+      // card stock with ribs is still card stock in the list
+      expect(has(props('all', id), 'Cardstock')).toBe(true);
+    }
+    const kraft = on('kraft');
+    expect(props('all', kraft)).not.toContain('Surface of the');
+    expect(at('all', <StylePanel />)).not.toContain('Surface of the');
   });
 });
 

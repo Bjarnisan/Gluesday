@@ -55,6 +55,8 @@ export interface RtMaterial {
   varnish?: boolean;
   /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
   matter?: MatterId;
+  /** Felt: the face of a sheet that is bent, away from its outline. Where it is steep it is no cut side (matter/pile.ts). */
+  bentFace?: true;
   /** An old sheet (matter/age.ts). */
   age?: Age;
   /** Crumpled once and smoothed out again (smoothed.ts). */
@@ -87,6 +89,8 @@ export interface RtMaterial {
   };
   /** Writing that catches on the bumps of its sheet (matter/grip.ts, photo): the material of that sheet's face, the tool, and how rough the sheet is to it. */
   grip?: { on: number; tool: 'crayon' | 'pencil' | 'felt'; rough: number };
+  /** Ink whose pen pressed its sheet: its skin is the slope of the groove (skin.ts pressedTexel). */
+  dent?: true;
   print?: RtPrint;
   coat?: RtCoat;
   /** Size of the glitter flakes, mm; 0 or none = no glitter. */

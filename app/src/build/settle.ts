@@ -1,29 +1,29 @@
 /**
- * Lays writing with a bite (WrittenText.bite) on the sheets that lie under it: which sheet each dot of it falls on, the bumps of that sheet as
+ * Lays writing and drawings with a bite (WrittenText.bite, StoredStroke.bite) on the sheets that lie under them: which sheet each dot of it falls on, the bumps of that sheet as
  * Standard draws them, and what happens where the line runs over the edge of a piece. There the tip rides on the upper sheet and does not come
  * down into the corner beside it: a gap as wide as the tip is thick, a jolt that shifts the line a little, and more colour on the edge itself.
  * Runs in the page when the writing or a sheet under it has come to rest; what it made is kept with the ink (settledInk).
+ * A stroke of a drawing lies on the sheets that were under it when it was drawn (StoredStroke.on), wherever they have gone since; one with only the
+ * card under it comes from the worker laid already (bedOf).
  */
 import { paperGrainAngle, paperSpot } from '../render/paperGrainAngle';
-import { mat3Apply, mat3Invert, mat3Mul, mat3Translate, type Mat3 } from '../render/glkit';
+import { mat3Apply, mat3Invert, mat3Mul, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import type { RenderLayer } from '../render/contracts';
 import { hash01 } from '../render/util';
-import type { PaperTypeId, Project } from '../model/types';
+import { isEmbossed } from '../model/papers';
+import type { Layer, Project } from '../model/types';
 import { hashSeed } from '../util/random';
 import { fill } from './inkMix';
-import { heldInk, roughOf, type Grip } from './marks/bite';
+import { layOn, type Bed, type Sheet } from './marks/bed';
+import type { Grip } from './marks/bite';
+import { LEVEL } from './marks/dent';
 import { noise2 } from './marks/media';
 import { reliefOf } from './marks/relief';
-import type { BuiltPiece } from './types';
+import type { BuiltLayer, BuiltPiece } from './types';
 
-interface Host {
-  paper: PaperTypeId;
+interface Host extends Sheet {
   /** Outline in texels of the ink, flat x, y lists. */
   rings: number[][];
-  spot: [number, number];
-  grain: [number, number];
-  /** Texel of the ink -> mm on the piece. */
-  toMm: Mat3;
   /** How high its face lies over what is round it, mm. */
   step: number;
 }
@@ -92,7 +92,7 @@ const TIP_MM: Record<Grip['tool'], number> = { crayon: 1.5, felt: 0.7, pencil: 0
 
 /** The writing where it runs over edges of sheets. `owner`: 0 the card, else the higher the later it was laid. */
 function stepped(g: Grip, owner: Uint8Array, w: number, h: number, mm: number, steps: readonly number[], seed: number): Grip {
-  const rgba = g.rgba.slice(), press = g.press.slice();
+  const rgba = g.rgba.slice(), press = g.press.slice(), dent = g.dent?.slice();
   const up = edges(owner, w, h, true, steps), low = edges(owner, w, h, false, steps), n1 = noise2(seed + 1), n2 = noise2(seed + 2), n3 = noise2(seed + 3), tip = TIP_MM[g.tool];
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -105,6 +105,7 @@ function stepped(g: Grip, owner: Uint8Array, w: number, h: number, mm: number, s
         for (let q = 0; q < 4; q++) rgba[i * 4 + q] = j < 0 ? 0 : g.rgba[j * 4 + q];
         const gap = Math.min(1.1, 0.75 * Math.sqrt(2 * tip * s)) * (0.45 + 1.1 * n3((x * mm) / 0.9, (y * mm) / 0.9)), t = Math.max(0, Math.min(1, (d - 0.55 * gap) / (0.6 * gap + 0.03)));
         press[i] = j < 0 ? 0 : g.press[j] * t * t * (3 - 2 * t);
+        if (dent) dent[i] = j < 0 ? LEVEL : LEVEL + (g.dent![j] - LEVEL) * t;
       } else if (low.far[i] * mm < 0.6 && press[i]) {
         // on the edge itself all the weight stands on a line
         const k = Math.exp(-(((low.far[i] * mm) / 0.22) ** 2));
@@ -112,7 +113,7 @@ function stepped(g: Grip, owner: Uint8Array, w: number, h: number, mm: number, s
         rgba[i * 4 + 3] = Math.min(255, rgba[i * 4 + 3] * (1 + 0.22 * k));
       }
     }
-  return { tool: g.tool, rgba, press };
+  return { ...g, rgba, press, ...(dent ? { dent } : {}) };
 }
 
 interface Settled {
@@ -128,8 +129,61 @@ let last = 0;
 /** The same number for the same object. */
 const numberOf = (o: object): number => numbers.get(o) ?? (numbers.set(o, ++last), last);
 
-/** The same writing, on its sheets. `below`: what was laid before it. `keep`: a hand is moving something, what there is will do. */
-export function settledInk(project: Project, rl: RenderLayer, below: readonly RenderLayer[], keep: boolean): RenderLayer {
+/** The card as a sheet: where on its paper it lies. */
+function cardOf(project: Project): Omit<Sheet, 'toMm'> {
+  const { widthPx: W, heightPx: H } = project.canvas;
+  return { paper: project.background.paper.type, spot: [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300], grain: W >= H ? [1, 0] : [0, 1] };
+}
+/** The card under a layer with this matrix, for the worker; and by what settledInk knows that a stroke lies on it. */
+export function bedOf(project: Project, matrix: Mat3): { bed: Bed; laid: string } {
+  const pxPerMm = project.canvas.dpi / 25.4;
+  return { bed: { ...cardOf(project), from: Array.from(matrix, (v, i) => (i % 3 === 2 ? v : v / pxPerMm)) }, laid: laidAs(project, matrix) };
+}
+const laidAs = (project: Project, matrix: Mat3): string => [project.id, project.background.paper.type, project.canvas.widthPx >= project.canvas.heightPx, matrix.join()].join('|');
+
+/** So long it may take at most in one picture on the screen (ms), when many strokes have to be laid anew: the others follow in the next ones. */
+const LAY_MS = 8;
+export interface Around {
+  /** A layer as it is built now. */
+  of: (id: string) => { layer: Layer; built: BuiltLayer } | null;
+  thick: (layer: Layer) => number;
+  /** (on the screen) More is to be laid: draw again. */
+  more?: () => void;
+}
+/** The same drawing, each stroke on the sheets it was drawn on. */
+function settledStrokes(project: Project, rl: RenderLayer, keep: boolean, around: Around): RenderLayer {
+  const built = rl.built!, pxPerMm = project.canvas.dpi / 25.4, here = laidAs(project, rl.layerMatrix), from = performance.now();
+  const base = mat3Mul(rl.layerMatrix, mat3Scale(built.buildScale, built.buildScale)), sheets = new Map<string, RenderLayer | null>();
+  // (where the piece lay when the stroke was drawn, seen from where the drawing lies now: its bumps go with the stroke)
+  const sheetOf = ({ id, m }: { id: string; m: readonly number[] }): RenderLayer | null => {
+    const key = `${id} ${m.join()}`;
+    if (!sheets.has(key)) {
+      const q = around.of(id), k = q && 1 / q.built.buildScale;
+      sheets.set(key, q && { ...q, baseHeightMm: 0, elevationMm: around.thick(q.layer), layerMatrix: mat3Mul(mat3Mul(base, mat3Invert(Float32Array.from(m))), mat3Scale(k!, k!)) });
+    }
+    return sheets.get(key)!;
+  };
+  let waits = false;
+  const pieces = built.pieces.map((p) => {
+    const over = p.ink?.over;
+    if (!over || !p.ink?.grip) return p;
+    const had = settled.get(p);
+    if (keep) return had?.piece ?? p;
+    if (!over.length && p.ink.laid === here) return p;
+    const on = over.map(sheetOf).filter((q) => q !== null), asked = [here, ...on.map((q) => `${q.layer.id} ${numberOf(q.built!.pieces)} ${q.elevationMm} ${q.layerMatrix.join()}`)].join('|');
+    if (had?.asked === asked) return had.piece;
+    if (around.more && performance.now() - from > LAY_MS) return (waits = true), had?.piece ?? p;
+    const m = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), piece = settle(project, p, m, hostsOf([...on].reverse(), p, m, pxPerMm), pxPerMm, asked);
+    settled.set(p, { asked, key: asked, piece });
+    return piece;
+  });
+  if (waits) around.more!();
+  return pieces.some((p, i) => p !== built.pieces[i]) ? { ...rl, built: withPieces(built, pieces) } : rl;
+}
+
+/** The same writing, on its sheets. `below`: what was laid before it. `around`: what a drawing asks for the sheets it is on. `keep`: a hand is moving something, what there is will do. */
+export function settledInk(project: Project, rl: RenderLayer, below: readonly RenderLayer[], keep: boolean, around?: Around): RenderLayer {
+  if (around && rl.built!.pieces.some((p) => p.ink?.over)) return settledStrokes(project, rl, keep, around);
   const built = rl.built!, had = built.pieces.map((p) => (p.ink?.grip ? settled.get(p) : undefined));
   if (!built.pieces.some((p) => p.ink?.grip)) return rl;
   if (keep) return had.some(Boolean) ? { ...rl, built: withPieces(built, built.pieces.map((p, i) => had[i]?.piece ?? p)) } : rl;
@@ -138,7 +192,7 @@ export function settledInk(project: Project, rl: RenderLayer, below: readonly Re
   return { ...rl, built: withPieces(built, built.pieces.map((p, i) => {
     if (!p.ink?.grip) return p;
     const m = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), hosts = hostsOf(below, p, m, pxPerMm);
-    const key = [project.id, project.background.paper.type, m.join(), ...hosts.map((q) => [q.paper, ...q.spot, ...q.grain, ...q.toMm, q.step, q.rings.length, q.rings[0]?.length].join())].join('|');
+    const key = [project.id, project.background.paper.type, m.join(), ...hosts.map((q) => [q.paper, ...q.spot, ...q.grain, ...Array.from(q.toMm), q.step, q.rings.length, q.rings[0]?.length].join())].join('|');
     const piece = had[i]?.key === key ? had[i]!.piece : settle(project, p, m, hosts, pxPerMm, key);
     settled.set(p, { asked: bed, key, piece });
     return piece;
@@ -155,23 +209,50 @@ function withPieces(built: NonNullable<RenderLayer['built']>, pieces: BuiltPiece
   return now;
 }
 
+/** How much of a crayon or pencil stroke of a free drawing stays in the hollows of card with a surface, and from where to where up a rib it takes hold (0 the deepest hollow, 1 the top). */
+const IN_HOLLOWS = 0.16, TAKES = [0.16, 0.5] as const;
+const ridden = new WeakMap<BuiltPiece, { key: string; piece: BuiltPiece }>();
+/**
+ * A free drawing is made without knowing its sheet (build/drawn.ts). Where it lies on card with ribs or a weave pressed in, crayon and pencil ride on those
+ * all the same: here they thin out over the hollows of the very sheet. (Felt pen runs into them, paint fills them.) Other paper: as it was drawn.
+ */
+export function riddenInk(project: Project, rl: RenderLayer, all: readonly RenderLayer[], keep: boolean): RenderLayer {
+  // (asked for every picture: most cards have no such sheet)
+  if (!isEmbossed(project.background.paper.type) && !all.some((q) => q.built?.pieces.some((p) => isEmbossed(p.paper.id) && !p.ink))) return rl;
+  const built = rl.built!, pxPerMm = project.canvas.dpi / 25.4;
+  const pieces = built.pieces.map((p) => {
+    if (!p.ink?.dry || p.ink.grip) return p;
+    const on = p.ink.on, under = on && all.find((q) => q.layer.id === on.id), sheet = under ? under.built?.pieces.find((q) => !q.ink) : undefined;
+    const paper = on ? sheet?.paper.id : project.background.paper.type;
+    if (!paper || !isEmbossed(paper)) return p;
+    const had = ridden.get(p);
+    if (had && keep) return had.piece;
+    // (texel of the ink -> mm on its sheet: the card, or the piece it was drawn on)
+    const here = mat3Translate(p.x, p.y), m = on ? mat3Mul(mat3Translate(-sheet!.x, -sheet!.y), mat3Mul(mat3Mul(mat3Scale(under!.built!.buildScale, under!.built!.buildScale), Float32Array.from(on.m)), mat3Mul(mat3Scale(1 / built.buildScale, 1 / built.buildScale), here))) : mat3Mul(rl.layerMatrix, here);
+    const perMm = on ? scaleOf(under!.layerMatrix) / pxPerMm : 1 / pxPerMm, key = [paper, perMm, ...m].join();
+    if (had?.key === key) return had.piece;
+    const W = project.canvas.widthPx, H = project.canvas.heightPx, angle = on ? paperGrainAngle(sheet!, (hash01(under!.layer.id, 'grain') < 0.5 ? 0 : Math.PI / 2) + (hash01(under!.layer.id, sheet!.key, 'gw') - 0.5) * 0.07) : 0;
+    const high = reliefOf({ paper, spot: on ? paperSpot(under!.layer.id, sheet!.key) : [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300], grain: on ? [Math.cos(angle), Math.sin(angle)] : W >= H ? [1, 0] : [0, 1] });
+    const { width, height } = p, data = new Uint8ClampedArray(p.albedo.data), map = new Uint8ClampedArray(p.ink.map);
+    for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i += 4) {
+      if (!data[i + 3]) continue;
+      const h = high((m[0] * (x + 0.5) + m[3] * (y + 0.5) + m[6]) * perMm, (m[1] * (x + 0.5) + m[4] * (y + 0.5) + m[7]) * perMm), t = Math.min(1, Math.max(0, (h - TAKES[0]) / (TAKES[1] - TAKES[0]))), k = IN_HOLLOWS + (1 - IN_HOLLOWS) * t * t * (3 - 2 * t);
+      for (let c = 0; c < 4; c++) data[i + c] *= k;
+      map[i] *= k;
+      map[i + 1] *= k;
+    }
+    const piece: BuiltPiece = { ...p, albedo: { width, height, data }, version: `${p.version}|over${hashSeed(0, key).toString(36)}`, ink: { ...p.ink, map } };
+    ridden.set(p, { key, piece });
+    return piece;
+  });
+  return pieces.every((p, i) => p === built.pieces[i]) ? rl : { ...rl, built: withPieces(built, pieces) };
+}
+
 function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string): BuiltPiece {
   const { width: w, height: h } = p, n = w * h, owner = new Uint8Array(n), top = Math.min(hosts.length, 254);
   for (let k = top - 1; k >= 0; k--) fill(owner, w, h, hosts[k].rings, top - k);
-  const W = project.canvas.widthPx, H = project.canvas.heightPx;
-  const card: Host = {
-    paper: project.background.paper.type, rings: [], step: 0, toMm: m.map((v, i) => (i % 3 === 2 ? v : v / pxPerMm)) as unknown as Mat3,
-    spot: [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300], grain: W >= H ? [1, 0] : [0, 1],
-  };
-  const sheets = [card, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
-  const own = p.ink!.grip!, grip = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step), hashSeed(p.seed, 'edge')) : own;
-  const on = sheets.map((s) => ({ rough: roughOf(s.paper), high: reliefOf(s), t: s.toMm }));
-  const at = { rough: 0, high: 0 };
-  const ink = heldInk(grip, n, (i) => {
-    const s = on[owner[i]], x = (i % w) + 0.5, y = Math.floor(i / w) + 0.5, t = s.t;
-    at.rough = s.rough;
-    at.high = s.high(t[0] * x + t[3] * y + t[6], t[1] * x + t[4] * y + t[7]);
-    return at;
-  });
-  return { ...p, albedo: { width: w, height: h, data: ink.rgba }, version: `${p.version}|on${hashSeed(0, key).toString(36)}`, ink: { multiply: ink.multiply, map: ink.map, dry: ink.dry, grip } };
+  const sheets: (Sheet & { step?: number })[] = [{ ...cardOf(project), toMm: m.map((v, i) => (i % 3 === 2 ? v : v / pxPerMm)) }, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
+  const own = p.ink!.grip!, grip = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step ?? 0), hashSeed(p.seed, 'edge')) : own;
+  const ink = layOn(grip, w, h, sheets, top ? owner : undefined);
+  return { ...p, albedo: { width: w, height: h, data: ink.rgba }, version: `${p.version}|on${hashSeed(0, key).toString(36)}`, ink: { ...p.ink, multiply: ink.multiply, map: ink.map, dry: ink.dry, grip, ...(ink.dent ? { dent: true } : {}) } };
 }
