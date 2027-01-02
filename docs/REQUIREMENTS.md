@@ -13081,6 +13081,26 @@ Said on the review page about our 16 cards of the two blind tests.
 - Built 31 Dec, after that: the stand-in for pieces cut with a craft knife (`render-piece-extras-1`), asked for only by a card that has such pieces. With it cards in Diorama and Silhouette, both with a flat sheet, need nothing of the long program, nor does a card that mixes knife and scissors.
   - Against the long program in software drawing, 3.25 million values each: the sample card cut with a craft knife, the same by small hands, foil, cardboard and tissue, and knife and scissors on a wrinkled sheet: 0 values differ, the exported pictures 0 (`tests/perf/standin.mjs --soft --cards knife`).
   - Gain. In a start without a graphics card none (card seen after 7.3 and 7.6 s, 7.2 and 7.6 before). With the long program held back 8 s by hand: 6.7 and 6.5 s, not 12.2 and 12.3. In software the stand-in is hardly quicker to make than the long one (6 %, table above), so whether it is worth its place is for a PC to say: `tests/perf/start.mjs --card flat-knife,flat --starts cold`, and `tests/perf/standincost.mjs --tools knife,scissors` for the program alone.
+- Opening a flat or wrinkled card in a new browser (2 Jan, `cloud/open-first-time`; 12 to 14 s on the PC before). Two causes, both found with a graphics card stood in for (each program takes as long as on the PC, about; some at once, in the order they were handed over):
+  - The card stood behind programs it is not drawn with. Its sheet's own stand-in was asked for after 0.5 s and begun after 7, behind the table, six kinds of tape and seven of glue. In a new browser those now wait until its picture is out (`render/madeBefore.ts`, `programSteps.ts`), unless the card, a tool or a file wants them. Later starts are as they were.
+  - A program that was ready was not seen to be. What is asked for after the first second is made in a second canvas, which asks about it only when the graphics process is at rest. The card's own canvas made a new mark for that every 16 ms while the long program was being made, and the second one always met that newest mark: a small program lay there ready from 5.0 to 12.0 s. Now a mark of less than 50 ms ago that was reached counts, for a program that somebody waits for (`render/glkit.ts` `askable`). This was so for every card opened in the first seconds, in Chromium each time.
+
+  | ms until the card is seen, six programs at once, by turns with main | before | now |
+  |---|---|---|
+  | empty card | 2824, 2804 | 2771, 2784 |
+  | flat card, unsaved, Restore pressed at once | 10464, 10487 | 7182, 7158 |
+  | wrinkled | 10873, 10882 | 7169, 7160 |
+  | flat, pieces cut with a craft knife | 13283, 13271 | 7249, 7267 |
+  | sample card | 9084, 9092 | 7187, 7177 |
+  | flat, a file dropped after 1.5 s (time from the start) | 10689, 14238 | 7314, 7197 |
+  | flat, a file dropped after 3.5 s | 14179, 14112 | 8560, 8614 |
+  | four programs at once: flat | 14780, 14846 | 7692, 7678 |
+  | twelve at once: flat | 6877, 6907 | 6658, 6716 |
+
+  - Of that the page's own work is 1.6 to 3.0 s in the cloud container with programs that cost nothing (flat card); all else is waiting for programs. What is left now is the stand-in for the scissors, which is asked for first of all.
+  - The price: everything is there up to 7 s later than before after such a start (17 to 19 s instead of 14 on a flat card), once in a browser. Tape and glue taken in hand meanwhile are begun at once.
+  - At rest no value of 2.3 million differs from main (flat, wrinkled, sample card; new browser and second start; software drawing).
+  - Only a graphics card can say: the seconds themselves, how many programs its driver makes at once, and whether the second canvas is held up there as often. `tests/perf/start.mjs --card flat,wrinkled,flat-knife,ordinary,empty --starts cold,second`, and `tests/perf/droppedfile.mjs --base <main>,<this> --after 1500,3500`, by turns with main.
 - What a first start is made of (31 Dec, `tests/perf/firstparts.mjs`: a new browser profile each, middle of 5, cloud container with 4 processors, nothing drawn on the card, as that is the graphics card's; the making of programs is there only as far as software does it before drawing). Of the page's thread, ms until the card is seen and its share:
 
   | | empty card, before | now | sample card, before | now |

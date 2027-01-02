@@ -290,6 +290,8 @@ export interface GluePassApi {
    * later ones go through it.
    */
   warmUp?(part?: 'first' | 'later', steps?: ProgramSteps): Promise<void>;
+  /** The programs warmUp() makes: name, and the texts of its two halves. */
+  programs?(): readonly (readonly [string, string, string, ...unknown[]])[];
   /**
    * What is still being made of the programs that this card draws with (`beside`: layers that are drawn but lie elsewhere in the card), or
    * of all. Those of a card are begun now if they still waited for their turn.

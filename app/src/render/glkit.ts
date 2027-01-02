@@ -57,6 +57,8 @@ export class GLKit {
   private pollTimer = 0;
   /** Reached once the graphics process has done all it was asked before (askable()). */
   private caughtUp: { sync: WebGLSync; since: number; again?: boolean } | null = null;
+  /** When the last mark was made that it has reached. */
+  private restedAt = -Infinity;
   private marking = false;
   /** The second canvases: of what somebody waits for, and of what nobody does (that may be one long program, 16 s). */
   private wanted: ProgramsAhead | null = null;
@@ -205,6 +207,8 @@ export class GLKit {
     return promise;
   }
 
+  /** So many programs that nobody waits for are made at once in the second canvas (absent: programsAhead.ts says). */
+  atATime: number | undefined;
   private beside(): ProgramsAhead {
     const kitOn = (gl: WebGL2RenderingContext): GLKit => {
       const kit = new GLKit(gl);
@@ -212,7 +216,7 @@ export class GLKit {
       kit.hand = (pause) => this.hand(pause);
       return kit;
     };
-    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely), this.software ? 1 : undefined);
+    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely, !surely), this.software ? 1 : this.atATime);
   }
 
   /** Hands a program to the driver, and asks about it from the next poll on. */
@@ -276,7 +280,7 @@ export class GLKit {
     // (a question from the second canvas waits behind the card's drawing just as well)
     // (so does each turn waited here for that: what somebody waits for is asked about without it, unless it takes long)
     const surely = due.every((p) => p.ahead || (this.card && now - p.since > LONG_MS));
-    if (KEEP_PROGRAMS && !((!this.card || !surely || this.card.askable(true)) && this.askable(surely))) return this.schedulePoll();
+    if (KEEP_PROGRAMS && !((!this.card || !surely || this.card.askable(true, due.some((p) => !p.ahead))) && this.askable(surely))) return this.schedulePoll();
     const ext = this.parallel();
     if (ext) {
       const end = performance.now() + ASK_MS;
@@ -318,13 +322,16 @@ export class GLKit {
   /**
    * True when the graphics process has got through everything asked of it so far. A question about a program waits behind all of
    * that, and the page with it: seconds, right after the start's programs were handed over. `surely`: at rest now, not only a while
-   * ago; that takes one turn more, so it is for what nobody waits for.
+   * ago; that takes one turn more, so it is for what nobody waits for. `awaited`: somebody does, and it was asked about for long.
    */
-  private askable(surely = false): boolean {
+  private askable(surely = false, awaited = false): boolean {
     const gl = this.gl;
     if (gl.isContextLost()) return true;
     const at = this.caughtUp, age = at ? performance.now() - at.since : 0;
-    if (at && gl.getSyncParameter(at.sync, gl.SYNC_STATUS) !== gl.SIGNALED && age < BUSY_MS) return false;
+    // (this canvas marks anew at every question of its own, and the second one may ask right after that, each time: it never met a mark that was reached, and a
+    // small program lay there ready until the long one was made, up to 7 s. For one that somebody waits for, having reached a mark of just now is being at rest)
+    if (at && gl.getSyncParameter(at.sync, gl.SYNC_STATUS) !== gl.SIGNALED && age < BUSY_MS) return awaited && performance.now() - this.restedAt < FRESH_MS;
+    if (at) this.restedAt = at.since;
     this.mark();
     // (once: a slow page has no fresh answers)
     if (at && surely && age > FRESH_MS && !at.again && this.caughtUp) {
