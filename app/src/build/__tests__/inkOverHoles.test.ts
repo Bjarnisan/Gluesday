@@ -116,6 +116,9 @@ describe('writing that comes after the hole', () => {
     Object.assign(s, { id: 'patch', width: 24 * mm, height: 24 * mm, transform: { ...s.transform, x: 35 * mm, y: 25 * mm, rotation: 0 } });
     Object.assign(t, { id: 'strip', lengthMm: 24, widthMm: 24, transform: { ...t.transform, x: 35 * mm, y: 25 * mm, rotation: 0.3 } });
     for (const l of [s, t]) expect(ink(await word(on(2, CARD_HOLE, `over ${l.id}`, [l])), -3, 3, 3), l.id).toBeGreaterThan(0.7 * ink(w, -3, 3, 3));
+    // (the strip cut shorter: the hole is open again)
+    const p = on(2, CARD_HOLE, 'over strip', [{ ...t, lengthMm: 2 } as typeof t]);
+    expect(ink(await word(p), -3, 3, 3)).toBeLessThan(0.7 * ink(w, -3, 3, 3));
   });
 
   it('is laid anew when the hole comes and when it goes, and is the same with a hole beside it', async () => {

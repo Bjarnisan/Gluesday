@@ -17,7 +17,7 @@ import { drawnGrip, gripOver } from './marks/gripParts';
 import { LEVEL, takes } from './marks/dent';
 import { noise2 } from './marks/media';
 import { reliefOf } from './marks/relief';
-import { holesOf, openUnder, type Open } from './overHoles';
+import { holesAsked, openUnder, type Open } from './overHoles';
 import type { BuiltPiece } from './types';
 
 interface Host {
@@ -138,8 +138,7 @@ export function settledInk(project: Project, rl: RenderLayer, below: readonly Re
   const built = rl.built!, had = built.pieces.map((p) => (p.ink?.grip ? settled.get(p) : undefined));
   if (!built.pieces.some((p) => p.ink?.grip)) return rl;
   if (keep) return had.some(Boolean) ? { ...rl, built: withPieces(built, built.pieces.map((p, i) => had[i]?.piece ?? p)) } : rl;
-  const holes = built.pieces.some(drawnGrip) && holesOf(project);
-  const pxPerMm = project.canvas.dpi / 25.4, bed = [holes ? numberOf(holes) : '', project.id, project.background.paper.type, rl.layerMatrix.join(), ...below.map((q) => `${q.layer.id} ${q.built ? numberOf(q.built.pieces) : ''} ${q.layerMatrix.join()} ${q.elevationMm} ${q.layer.opacity}`)].join('|');
+  const pxPerMm = project.canvas.dpi / 25.4, bed = [built.pieces.some(drawnGrip) ? holesAsked(project, below, numberOf) : '', project.id, project.background.paper.type, rl.layerMatrix.join(), ...below.map((q) => `${q.layer.id} ${q.built ? numberOf(q.built.pieces) : ''} ${q.layerMatrix.join()} ${q.elevationMm} ${q.layer.opacity}`)].join('|');
   if (built.pieces.every((p, i) => !p.ink?.grip || had[i]?.asked === bed)) return { ...rl, built: withPieces(built, built.pieces.map((p, i) => had[i]?.piece ?? p)) };
   return { ...rl, built: withPieces(built, built.pieces.map((p, i) => {
     if (!p.ink?.grip) return p;

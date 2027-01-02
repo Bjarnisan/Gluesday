@@ -8,8 +8,9 @@ import type { RenderLayer } from '../render/contracts';
 import { mat3Apply, mat3Invert, mat3Mul, type Mat3 } from '../render/glkit';
 import { fill } from './inkMix';
 
-/** What says whether this has changed: nothing, or the card's map. */
-export const holesOf = (project: Project): object | null => project.burn ?? null;
+/** What all of this goes by, cheap enough to be asked for every picture; '' on a card without holes. `numberOf`: the same number for the same object. */
+export const holesAsked = (project: Project, below: readonly RenderLayer[], numberOf: (o: object) => number): string =>
+  project.burn ? [numberOf(project.burn), ...below.flatMap(({ layer: l, layerMatrix }) => (l.kind === 'tape' ? [`${l.id} ${layerMatrix.join()} ${l.lengthMm} ${l.widthMm} ${!!(l.pokes || l.burn)}`] : []))].join('|') : '';
 
 /** The part of the card's map in which anything is gone, canvas px: x0, y0, x1, y1. Null: nothing is. */
 const parts = new WeakMap<BurnGrid, [number, number, number, number] | null>();
