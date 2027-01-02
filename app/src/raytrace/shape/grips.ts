@@ -41,6 +41,12 @@ const TURN = [[13, 11, 6, 5, 5], [16, 12.5, 9, 7, 7]] as const, TIP_TURN = [[13,
 const LAMP = [Math.cos((120 * Math.PI) / 180), Math.sin((120 * Math.PI) / 180)] as const, ACROSS = 0.84;
 const shows = (dx: number, dy: number): boolean => Math.abs(dx * LAMP[1] - dy * LAMP[0]) >= ACROSS;
 const DEG = Math.PI / 180;
+/**
+ * How far the fibres let go along the line. Measured by the reviewing session on a real card of coloured paper that was folded by hand: the line is 1.16 times as bright as the paper beside it at the
+ * 95th percentile, 1.29 at the 99th; one sees a fold by its two sides, one lighter and one darker. At 0.27 it is 1.35 times at most on dark paper, and hardly anything on yellow (matter/crease.ts
+ * tornDye). Under a print, or where the sheet is white inside, the same shows more: its core.
+ */
+const BROKEN = 0.27;
 /** A line that begins at an edge begins a little before it, mm: it runs out over it. */
 const BEYOND_MM = 1.5;
 /** Steps along the outline, mm, and along a line. */
@@ -107,15 +113,18 @@ export function gripsOf(o: Gripped): Kink[] {
     pts.forEach(([x, y], i) => { if (i) long += Math.hypot(x - pts[i - 1][0], y - pts[i - 1][1]); });
     for (const [x, y] of [...pts, ...more]) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
     const e = Math.max(k.left, k.right) + 1;
-    out.push({ at: pts, long, peak: 0.5, wide, rest: 0, broken: 0.4, box: [a - e, b - e, c + e, d + e], ...k });
+    // where its surface broke: in runs, over a third to a half of it. By numbers of its own, or every fold after this one would be another
+    const q = mulberry32(hashSeed(o.seed, 'pale', out.length)), pale: [number, number, number][] = [];
+    for (let s = 3 * q() - 0.5; s < long; ) { const run = 1 + 5 * q() ** 1.4; pale.push([s, s + run, 0.6 + 0.4 * q()]); s += run + 1 + 6 * q(); }
+    out.push({ at: pts, long, peak: 0.5, wide, rest: 0, broken: BROKEN, pale, box: [a - e, b - e, c + e, d + e], ...k });
     mids.push(mid);
   };
   const turnBy = ([from, to]: readonly (readonly number[])[] = TURN): number => { const a = byLevel(from, o.skill); return (a + (byLevel(to, o.skill) - a) * r()) * DEG; }, tipMm = byLevel(TIP_MM, o.skill);
   /** One line: where it is strongest the sheet turns by `turn`; near and far: where its two sides are flat again. */
-  const eased = (turn: number, near: number, far: number, peak: number, begins: number, broken: number): Parameters<typeof add>[2] => {
+  const eased = (turn: number, near: number, far: number, peak: number, begins: number): Parameters<typeof add>[2] => {
     // (the height goes as the square of what is left of the way: the slope is twice height over reach at the line and fades evenly to nothing)
     const high = Math.tan(turn) / (2 / near + 2 / far), side = r() < 0.5;
-    return { high, left: side ? near : far, right: side ? far : near, peak, eases: begins, broken: broken * gives };
+    return { high, left: side ? near : far, right: side ? far : near, peak, eases: begins };
   };
   /** It gives way where it is narrow: of a few places the narrowest. Seldom square across, and the line runs out on the way. */
   const fold = (): boolean => {
@@ -126,14 +135,14 @@ export function gripsOf(o: Gripped): Kink[] {
       const w = across(o.rings, at[q], d);
       if (w > 4 && w < width && free([at[q][0] + (d[0] * w) / 2, at[q][1] + (d[1] * w) / 2])) { i = q; width = w; way = d; }
     }
-    const k = eased(turnBy() * gives, 4 + 3 * r(), 8 + 7 * r(), 0.3 + 0.3 * r(), 0.5 + 0.4 * r(), 0.3 + 0.4 * r()), part = 0.7 + 0.25 * r();
+    const k = eased(turnBy() * gives, 4 + 3 * r(), 8 + 7 * r(), 0.3 + 0.3 * r(), 0.5 + 0.4 * r()), part = 0.7 + 0.25 * r();
     if (i < 0) return false;
     const a: P = [at[i][0] - BEYOND_MM * way[0], at[i][1] - BEYOND_MM * way[1]];
     add(line(a, way, part * width + BEYOND_MM), [at[i][0] + (way[0] * width) / 2, at[i][1] + (way[1] * width) / 2], k);
     return true;
   };
   const corner = (): boolean => {
-    const c = corners.length ? corners[Math.floor(corners.length * r())] : -1, deep = Math.min(5.5 + 5 * r(), 0.72 * short), lean = 0.9 * (r() - 0.5), rest = turnBy(TIP_TURN) * gives, broken = 0.7 + 0.3 * r();
+    const c = corners.length ? corners[Math.floor(corners.length * r())] : -1, deep = Math.min(5.5 + 5 * r(), 0.72 * short), lean = 0.9 * (r() - 0.5), rest = turnBy(TIP_TURN) * gives;
     if (c < 0 || deep < 2.5 || !free(at[c])) return false;
     const [ix, iy] = inward[c], q: P = [at[c][0] + ix * deep, at[c][1] + iy * deep], cs = Math.cos(lean), sn = Math.sin(lean), ux = -iy * cs - ix * sn, uy = ix * cs - iy * sn;
     if (!shows(ux, uy)) return false;
@@ -146,10 +155,10 @@ export function gripsOf(o: Gripped): Kink[] {
     for (let j = 0; j < n; j++) { const x = at[j][0] - q[0], y = at[j][1] - q[1], way = Math.min((j - c + n) % n, (c - j + n) % n) * STEP_MM; if (way > own && d[0] * y - d[1] * x > 0.5 && Math.hypot(x, y) < room) return false; }
     if (r() < DOWN) {
       const near = deep + 1.5, far = 7 + 4 * r();
-      add(pts, at[c], { ...eased(rest, near, far, 0.5, 0.6, 1), left: near, right: far }, [at[c]]);
+      add(pts, at[c], { ...eased(rest, near, far, 0.5, 0.6), left: near, right: far }, [at[c]]);
       return true;
     }
-    add(pts, at[c], { high: 0.015, left: 0.9, right: 0.9, rest: Math.min(Math.tan(rest), tipMm / deep), broken, even: true }, [at[c]]);
+    add(pts, at[c], { high: 0.015, left: 0.9, right: 0.9, rest: Math.min(Math.tan(rest), tipMm / deep), even: true }, [at[c]]);
     return true;
   };
   // (a tip that cannot be bent leaves it to another one, and a piece without any to a line across it)

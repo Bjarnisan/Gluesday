@@ -13,6 +13,7 @@ import type { RtTexture } from '../scene';
 
 /** What is in Creases: over the flat sheet, in the uv of its picture, linear bytes: red how broken (0..255), and 0 again a millimetre from the line (between two lines the
  *  sign of the distance jumps: that is no crease), green 255 = this side is the outside of the bend,
+ *  blue 255 = which stretches are broken is settled here, and the noise along the line has no say,
  *  alpha signed distance to the nearest crease, -CREASE_REACH to CREASE_REACH mm (128 = on it). A distance may be coarse and the line is still sharp. */
 export const CREASE_REACH = 2;
 
@@ -40,7 +41,8 @@ fn tornAt(M: Matter, uv: vec2f, mm: vec2f) -> vec2f {
   let t = (k.a * 255.0 - 128.0) * ${(CREASE_REACH / 127).toFixed(6)} + 0.11 * (vnoise(mm / 0.45 + 5.0) - 0.5) + 0.06 * (vnoise(mm / 0.13 + 23.0) - 0.5);
   let wide = 0.08 + 0.12 * k.r;
   // (it comes and goes; a sharp fold is torn nearly all along)
-  let there = smoothstep(0.55, 1.05, 0.55 * vnoise(mm / 1.3 + 61.0) + 0.45 * vnoise(mm / 0.3 + 83.0) + 0.42 * k.r);
+  // (blue: the sheet says itself where, shape/kinks.ts Kink.pale)
+  let there = mix(smoothstep(0.55, 1.05, 0.55 * vnoise(mm / 1.3 + 61.0) + 0.45 * vnoise(mm / 0.3 + 83.0) + 0.42 * k.r), 1.0, k.b);
   return vec2f(k.r * there * exp(-t * t / (wide * wide)), k.g);
 }
 /** A dyed sheet that scatters 'more' times as much (Kubelka and Munk): paler, each colour as far as its own dye holds light back. */

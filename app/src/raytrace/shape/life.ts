@@ -16,7 +16,7 @@ import type { BuiltPiece } from '../../build/types';
 import { fbm2D, fbmAt } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
 import { pressedLift } from '../../glue/contact';
-import type { Creases, Kept, Lies, PhotoShape } from '../../three/scene3d/photo';
+import type { Kept, Lies, PhotoShape } from '../../three/scene3d/photo';
 import { makeGrid, sampleGrid, smoothed, type Grid } from '../../three/scene3d/heightfield';
 import { getPaperType } from '../../model/papers';
 import { liftsIn } from '../../holes/whole';
@@ -171,12 +171,10 @@ function upAt(p: BuiltPiece, c: Coarse, mm: number, skill: number): Up[] {
 
 /** Beside a kink of grips.ts both faces are flat: the mesh is fine only this close to the line, mm. */
 const GRIP_NEAR_MM = 0.45;
-/** Coloured paper that a hand bent sharply is paler along the line, where its surface broke. */
-function* openedBy(made: Generator<void, Creases | null>, opened: boolean): Generator<void, Creases | null> { const c = yield* made; return c && opened ? { ...c, opened } : c; }
 /** Dents and creases of a sheet, `folds` those its cutting left; its top left corner at 0, 0. */
 function* keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>, folds: readonly CutFold[] = [], grips: readonly Kink[] = []): Generator<void, Kept | null> {
   const own = [...cutKinks(seed, folds, o), ...kinksOf(seed, { ...o, box: [0, -H, W, 0] })], kinks = [...grips, ...own], z = kinkHeight(kinks), dents = kinkNear(own, 1.1), bent = kinkNear(grips, GRIP_NEAR_MM);
-  return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: grips.length ? (u, v) => dents(u, v) || bent(u, v) : dents, mm: 0.2, creases: yield* openedBy(creasesOfSteps(kinks, W, H), grips.length > 0) } : null;
+  return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: grips.length ? (u, v) => dents(u, v) || bent(u, v) : dents, mm: 0.2, creases: yield* creasesOfSteps(kinks, W, H) } : null;
 }
 /**
  * A sheet that was held, cut and glued is not one even bow: slow swells of these sizes (of the noise; a wave is twice as long) and heights, mm, which paper takes as flat faces. About

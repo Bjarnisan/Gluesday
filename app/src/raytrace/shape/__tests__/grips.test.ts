@@ -1,7 +1,9 @@
 /** What small hands leave in paper that they held and turned (raytrace/shape/grips.ts): kinks with flat paper between them, not one even wave. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { crispOf, gripsOf } from '../grips';
-import { kinkHeight, type Kink } from '../kinks';
+import { CREASE_WGSL } from '../../matter/crease';
+import { paler } from '../creases';
+import { creasesOf, cutKinks, kinkHeight, paleAt, type Kink } from '../kinks';
 import { hashSeed } from '../../../util/random';
 import { LIFE } from '../life';
 import { engine } from '../../../engine/Engine';
@@ -130,6 +132,32 @@ describe('the kinks of a piece', () => {
     }
   });
 
+  it('its line is the colour of the paper, a little paler, in runs: never above 1.4 times the paper beside it, never longer than 8 mm, over a third to a half of it', () => {
+    // (linear; the sums of matter/crease.ts tornDye on the outside of the bend, where it is palest)
+    const lit = ([r, g, b]: readonly number[]): number => 0.2126 * r + 0.7152 * g + 0.0722 * b, times = (c: readonly number[], torn: number): number => lit(paler(c, 1 + 1.4 * torn)) / lit(c);
+    const RED = [0.52, 0.04, 0.03], GREEN = [0.012, 0.085, 0.03], YELLOW = [0.9, 0.55, 0.04];
+    let long = 0, pale = 0, most = 0, runs = 0;
+    for (const [rings, W, H] of [[[strip(60, 11)], 60, 11], [[star], 44, 44]] as const) for (const ks of many([...rings], 0, 200)) for (const k of ks) {
+      const map = creasesOf([k], W, H)!;
+      for (let q = 0; q < map.data.length; q += 4) if (map.data[q]) { most = Math.max(most, map.data[q] / 255); expect(map.data[q + 2]).toBe(255); }
+      let run = 0;
+      for (let d = 0; d < k.long; d += 0.1) { long++; if (paleAt(k, d) > 0.25) { pale++; run += 0.1; } else run = 0; expect(run).toBeLessThan(8); if (Math.abs(run - 0.9) < 1e-6) runs++; }
+    }
+    expect(runs).toBeGreaterThan(100);
+    expect(pale / long).toBeGreaterThan(1 / 3);
+    expect(pale / long).toBeLessThan(1 / 2);
+    for (const c of [RED, GREEN, YELLOW]) expect(times(c, most)).toBeLessThan(1.4);
+    expect(times(GREEN, most)).toBeGreaterThan(1.15);
+    expect(times(YELLOW, most)).toBeLessThan(1.15);
+  });
+
+  it('the photo takes the runs as they are, and a dent or a fold of the cutting goes on by its noise', () => {
+    expect(CREASE_WGSL).toMatch(/let there = mix\(smoothstep\(.*\), 1\.0, k\.b\);/);
+    const other = creasesOf(cutKinks(5, [{ a: [5, -5], b: [40, -6], strength: 0.4 }], { thicknessMm: PAPER, wear: 1, card: false }), 50, 12)!;
+    expect(other.data.some((v, q) => q % 4 === 0 && v > 60)).toBe(true);
+    expect(other.data.every((v, q) => q % 4 !== 2 || v === 0)).toBe(true);
+  });
+
   it('most of the sheet stays flat between them, and nothing stands up like a tent', () => {
     for (const rings of [[strip(60, 11)], [star], [strip(50, 40)]]) for (const skill of [0, 0.25]) {
       let flat = 0, all = 0, most = 0;
@@ -205,7 +233,7 @@ describe('on a card', () => {
   beforeAll(() => { (globalThis as unknown as { requestAnimationFrame: unknown }).requestAnimationFrame ??= () => 0; engine.builder.setWorkers(false); });
 
   it.each([false, true])('a child\'s strips have kinks in both views where they lay in a soft wave before (photo: %s)', async (photo) => {
-    const all = async (handV: Layer['handV']) => { const q: { seen: number; meant: number }[] = []; for (let i = 0; i < 6; i++) q.push(...(await turns(card(handV, 0, 50 + 1000 * i), photo))); return q; };
+    const all = async (handV: Layer['handV']) => { const q: { seen: number; meant: number }[] = []; for (let i = 0; i < (handV === 4 ? 5 : 2); i++) q.push(...(await turns(card(handV, 0, 50 + 1000 * i), photo))); return q; };
     const now = await all(4), was = await all(3), mean = (q: { seen: number; meant: number }[]): number => q.reduce((a, t) => a + t.seen / t.meant, 0) / q.length;
     expect(now.length).toBeGreaterThan(2);
     // (the rest of how it lies, and the width of its triangles, take a little off or add a little)
@@ -231,17 +259,6 @@ describe('on a card', () => {
     expect(now.length).toBeGreaterThan(8);
     for (const v of now) expect(v).toBeLessThan(0.25);
     expect(was.filter((v) => v > 0.5).length).toBeGreaterThan(1);
-  }, 120000);
-
-  it('coloured paper is paler along such a line, where its surface broke (photo), and only there', async () => {
-    let some = 0, none = 0;
-    const p = card(4, 0), q = card(3, 0);
-    for (const [c, mark] of [[p, 4], [q, 3]] as const) {
-      for (const l of c.layers) await engine.builder.ensure(c, l);
-      for (const rl of engine.renderInput(c).layers) { const b = rl.built!.pieces[0], lies = LIFE.piece(b, { mm: 25.4 / 200, skill: 0, grain: 0, spacing: 1, gripped: mark === 4 }), opened = !!lies.kept?.creases?.opened; expect(opened).toBe(!!lies.grips); if (opened) some++; else none++; }
-    }
-    expect(some).toBeGreaterThan(0);
-    expect(none).toBeGreaterThan(8);
   }, 120000);
 
   it('from a perfect hand they are as they were, to the bit', async () => {

@@ -28,6 +28,8 @@ export interface Kink {
   rest: number;
   /** 0..1, for the look of the line. */
   broken: number;
+  /** The stretches of the line where the surface is broken, and only those: from, to, mm along it, and how much of `broken`. They go over softly at their ends. */
+  pale?: readonly (readonly [number, number, number])[];
   /** As high and as broken all along: a fold that was made on purpose, or by the hand that cut. */
   even?: true;
   /**
@@ -204,6 +206,10 @@ export function kinkNear(kinks: readonly Kink[], mm: number): (u: number, v: num
   return (u, v) => kinks.some((k, i) => { const q = close[i]; return u >= q[0] && u <= q[2] && v >= q[1] && v <= q[3] && inBox(k, u, v) && Math.abs(near(k, u, v)) < mm; });
 }
 
+/** A stretch of `pale` fades in and out over so much, mm. */
+const FADES_MM = 0.7;
+/** How much of it is broken `s` mm along the line. */
+export const paleAt = (k: Kink, s: number): number => (k.pale ?? []).reduce((m, [a, b, by]) => Math.max(m, by * Math.min(1, Math.max(0, Math.min(s - a, b - s) / Math.min(FADES_MM, 0.5 * (b - a))))), 0);
 /** Of a kink that eases the fibres are broken only where the fingers were: so far along the line on either side, mm. */
 const PINCHED_MM = 3;
 
@@ -212,7 +218,7 @@ export interface Creases { width: number; height: number; data: Uint8Array }
 export const TEXEL_MM = 0.4, FAR_MM = 2, RED_MM = [0.7, 1.1] as const;
 /**
  * Where the fibres broke, over a sheet W x H mm that lies flat with its top left corner at 0, 0 (v up): red how broken, green 1 where the front is
- * the outside of the bend, alpha the distance to the line, -2..2 mm as 0..255, + on the steep side. Plain numbers, no colours. Null: no crease.
+ * the outside of the bend, blue 1 where it is settled which stretches are broken (Kink.pale; elsewhere the line comes and goes by a noise, matter/crease.ts), alpha the distance to the line, -2..2 mm as 0..255, + on the steep side. Plain numbers, no colours. Null: no crease.
  */
 export const creasesOf = (...a: Parameters<typeof creasesOfSteps>): Creases | null => finish(creasesOfSteps(...a));
 /** creasesOf() in small parts. */
@@ -226,7 +232,7 @@ export function* creasesOfSteps(kinks: readonly Kink[], W: number, H: number): G
       const d = near(k, ((i + 0.5) * W) / width, (-(j + 0.5) * H) / height), s = along, o = j * width + i;
       if (Math.abs(d) >= best[o]) continue;
       best[o] = Math.abs(d);
-      data.set([Math.round(255 * k.broken * (k.eases !== undefined ? Math.max(0, 1 - Math.abs(s - k.peak * k.long) / PINCHED_MM) : k.rest ? 1 : Math.sqrt(share(k, s))) * Math.min(1, Math.max(0, (RED_MM[1] - Math.abs(d)) / (RED_MM[1] - RED_MM[0])))), k.high >= 0 ? 255 : 0, 0, Math.min(255, Math.max(0, Math.round(127.5 + (127.5 * d * steep) / FAR_MM)))], 4 * o);
+      data.set([Math.round(255 * k.broken * (k.pale ? paleAt(k, s) : k.eases !== undefined ? Math.max(0, 1 - Math.abs(s - k.peak * k.long) / PINCHED_MM) : k.rest ? 1 : Math.sqrt(share(k, s))) * Math.min(1, Math.max(0, (RED_MM[1] - Math.abs(d)) / (RED_MM[1] - RED_MM[0])))), k.high >= 0 ? 255 : 0, k.pale ? 255 : 0, Math.min(255, Math.max(0, Math.round(127.5 + (127.5 * d * steep) / FAR_MM)))], 4 * o);
     }
   }
   return { width, height, data };
