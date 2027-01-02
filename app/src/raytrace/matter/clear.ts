@@ -221,6 +221,7 @@ const CREPE_PALE = ${CREPE_PALE};    // share of its hue creped paper loses in a
 // Crayon and pencil (extra.y 1) lie on the paper as a film a few hundredths of a mm thick: the fibres' slopes show through it almost whole.
 const DRY_TOOTH = 0.8;   // the fibres' relief under them (0.24 under wet paint, which levels it)
 const DRY_COVER = 0.2;   // share of that slope a full layer of wax still takes away (paint: 0.6)
+var<private> sheer: bool;   // the clear body just passed is clear tape
 var<private> cockled: f32;   // how much, under the clear body just passed
 /** thr is multiplied by what is left. o, d: the ray, changed when it goes in. */
 fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, thr: ptr<function, vec3f>) -> u32 {
@@ -324,7 +325,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     // (a tape ends where its side stands, not a texel further on: that was a pale stepped line along it)
     if (M.kind < 3.5 && c.a < (*m).color.x) { return 0u; }
     // (clear tape: the picture's veil stands for its shine too, which is real here; it never lies quite flat, so it mirrors a window in streaks)
-    if (M.kind < 3.5 && M.free == 0.0 && M.wall == 0.0) { milk *= CLEAR_VEIL; n = normalize(n - vec3f(CLEAR_WAVES * cockle(0.55 * (*o + *d * h.t).xy), 0.0)); if (n.z < 0.05) { n = nOut; }
+    if (M.kind < 3.5 && M.free == 0.0 && M.wall == 0.0) { sheer = true; milk *= CLEAR_VEIL; n = normalize(n - vec3f(CLEAR_WAVES * cockle(0.55 * (*o + *d * h.t).xy), 0.0)); if (n.z < 0.05) { n = nOut; }
       // where it was held, at its ends: the print of a finger in the gum, and dust. And small bubbles anywhere, where it does not touch
       let at = (*o + *d * h.t).xy; let held = 1.0 - ramp(0.02, 0.15, min(q.x, 1.0 - q.x));
       if (held > 0.0) {

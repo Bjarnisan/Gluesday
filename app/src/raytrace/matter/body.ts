@@ -404,18 +404,23 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; lens.skin = false; footAt = 1e3; skinHit = 0u; fair = 1.0; bed = vec4f(0.0);/*?grip*/ pressedIn = vec2f(0.0);/*!*/ wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+export const BODY_START = /* wgsl */ `      over.on = 0u; sheer = false; lens.on = false; lens.skin = false; footAt = 1e3; skinHit = 0u; fair = 1.0; bed = vec4f(0.0);/*?grip*/ pressedIn = vec2f(0.0);/*!*/ wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
       even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
+/** So far over the paper (mm) clear tape is a film in the air and no longer a skin of the paper. */
+const CLEAR_ALOFT = 0.4;
 /** In main(), after the surface is known: chooses between outside and inside, and moves the point to where the light comes out. */
 export const BODY_STEP = /* wgsl */ `
       fibres = Matter(); fibreH = 1.0;
       let ix = T.mat & MAT_IX;
       // (tape that stands off the paper: air in between)
       if (over.on == 1u && over.film && dot(over.p - p, over.ng) > over.deep + 0.1) { over.on = 2u; }
+      // (and clear tape that does, hung from a cord or a step: what is under it has its own slope, its own shade and its own place in the picture's noise filter. Lit as the
+      // tape leans, the card under it was a white roof. By and by, as it comes off: else a line runs where it lets go)
+      let aloft = sheer && dot(over.p - p, over.ng) - over.deep > mix(0.05, ${CLEAR_ALOFT}, walkRand());
       // (the noise filter goes by the top of a clear body, whatever each ray does there: else it takes the two for noise)
-      if (b == 0u && skinHit != 0u) { sN += vec4f(select(skinN, vec3f(0.0, 0.0, 1.0), skinHit == 4u) - ns, 0.0); } else if (b == 0u && over.on != 0u && over.ior > 1.0) { sN += vec4f(over.n - ns, 0.0); }
+      if (b == 0u && skinHit != 0u) { sN += vec4f(select(skinN, vec3f(0.0, 0.0, 1.0), skinHit == 4u) - ns, 0.0); } else if (b == 0u && over.on != 0u && over.ior > 1.0 && !aloft) { sN += vec4f(over.n - ns, 0.0); }
       if (b == 0u && skinHit == 0u && abs(m.thickness - ${PALE_FUR}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (and so are the hairs of a white pipe cleaner: shape/pipe.ts)
 /*?wool*/      if (b == 0u && skinHit == 0u && abs(m.thickness - ${WOOL_FIBRE}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (fibres thinner than a pixel: one soft ground to the noise filter)
       if (skinHit == 4u) { p = woolP; ng = woolNg; up = p + ng * 1e-3; down = p; }/*!*/
@@ -426,7 +431,7 @@ export const BODY_STEP = /* wgsl */ `
       } else if (paint.x >= 0.0 && over.on != 0u) {
         // ink or paint below: it shines no more where it is wetted, and its light leaves from the top
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; s.F0 = vec3f(0.0); s.pS = 0.0; }
-        thr *= (1.0 - over.milk) * exp(-over.eat * over.deep * 1.6); up = over.p;
+        thr *= (1.0 - over.milk) * exp(-over.eat * over.deep * 1.6); if (!aloft) { up = over.p; }
       }
 /*?foil*//*?mirror*/      // (only what the camera sees in foil, or in foil in foil: the light that foil throws on the paper round it stays as it was)
       let straight = b == 0u || gleamFoil; gleamFoil = false;
@@ -497,7 +502,7 @@ export const BODY_STEP = /* wgsl */ `
         if (over.on == 1u) { s.m = 0.0; s.k = 0.0; }   // (wetted: no skin of its own)
         let shineF = s.m * schlick(s.F0, clamp(dot(wo, s.n), 0.0, 1.0)) + s.k * schlick(vec3f(s.fc), clamp(dot(wo, s.nc), 0.0, 1.0)); let shine = max(shineF.x, max(shineF.y, shineF.z));
         let go = select(clamp(2.0 * shine, 0.08, 0.8), 0.0, over.on == 1u);
-        if (rand2().x < go) { thr /= go; if (over.on != 0u && over.ior > 1.0) { up = over.p; } s.R = vec3f(0.0); s.T = vec3f(0.0); s.pT = 0.0; s.pS = 1.0; }
+        if (rand2().x < go) { thr /= go; if (over.on != 0u && over.ior > 1.0 && !aloft) { up = over.p; } s.R = vec3f(0.0); s.T = vec3f(0.0); s.pT = 0.0; s.pS = 1.0; }
         else {
           var e: Exit; var last = Exit(p, nOut, ng, vec3f(1.0), 0.0, false, ix, uv);
           thr *= (1.0 - shineF) / (1.0 - go);
@@ -514,7 +519,7 @@ export const BODY_STEP = /* wgsl */ `
           s.R = vec3f(1.0); s.T = vec3f(0.0); s.pT = 0.0; s.pS = 0.0; s.m = 0.0; s.k = 0.0; s.F0 = vec3f(0.0); s.n = e.n; s.nd = e.n; s.ng = ng; s.w = 0.0; s.wc = 0.0;
           up = p; down = p;
           if (!e.back) { up = p - ng * min(P.sink, scn.mats[e.mat].thickness * 0.5); }
-          if (over.on != 0u && over.ior > 1.0 && !e.back && e.mat == ix) {
+          if (over.on != 0u && over.ior > 1.0 && !aloft && !e.back && e.mat == ix) {
             // out of the skin of what lies on it
             let beside = vec3f((e.p - over.p).xy, 0.0); up = over.p + select(vec3f(0.0), beside, length(beside) < 3.0);
             // (clear glue does not shade its bed: that lies flat below and gets its light through it. Tape scatters, and does)

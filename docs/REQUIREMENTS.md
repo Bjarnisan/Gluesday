@@ -13267,6 +13267,9 @@ Said on the review page about our 16 cards of the two blind tests.
 
 - Photos only, so saved cards get it too (same shape, place and colour). The tape takes less blue and darkens the paper less, its milk is under half of what it was, its painted wrinkles lean less, it is less even (so it shines in patches) and it has a thin uneven edge line, also over a picture.
 - Weak: the painted wrinkles still read as straight raised rods and the bubbles as round bumps (they are painted in `glue/shaders.ts`); no sharp hard-edged patch of shine as on real tape.
+- Where it hangs in the air, from a cord or a step, it is clear too (2 Jan 2027; a fault since 1.1.0, so saved cards get it without "Update the card"). The card under it was lit as the tape leans and from the height of the tape: beside a cord it was a white roof, with no shade of the cord on it. Now what is under it is lit where and as it lies itself (`raytrace/matter/body.ts` aloft), by and by as the tape comes off the paper. Against the same card without the tape: lit side 1.18 before, 0.85 now (the film takes its share); shade of the cord 0.63 before, 0.98 now. Paper tapes scatter and stay as they were. Standard and 3D paper did not have it.
+- Not done: the tape goes over a cord as over a smooth rod, so the thickest strands of thick wool come through it in two or three spots, in 3D paper and in photos.
+- Test: `raytrace/matter/__tests__/clearAloft.test.ts`, and `app/tests/photo/cleartape.mjs` measures it in a photo, with or without a graphics card.
 - Test: `raytrace/shape/__tests__/tapeReal.test.ts`; photos of one card before and after, day and lamp.
 
 **TAP-002 · In a photo, masking tape is paler, lets the print under it show and has soft buckles** - *Partly* · deduced
