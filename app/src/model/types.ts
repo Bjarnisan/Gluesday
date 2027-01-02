@@ -705,6 +705,8 @@ export interface Background {
   shape?: import('./cardShapes').CardShape;
   /** Never saved, only on a page taken out of a torn rectangle that opens (pageProject): which page it is, for its fold stays whole. (A shape has its own.) */
   leaf?: import('./cardShapes').Leaf;
+  /** Never saved, only on a page taken out of a card with crossedAs on which something lies over the fold (pageProject): which page it is, for there the card goes on. */
+  past?: import('./cardShapes').Leaf;
   /** Never saved, only on a page taken out of a card that opens (pageProject): the inside of a sheet with a skin, drawn as its plain back (model/pages.ts asBackSide). */
   behind?: true;
   /**
@@ -1344,6 +1346,8 @@ export interface Project {
   leggedAs?: 1 | 2;
   /** A card made since, crumpled and folded: in 3D paper its creases run up to the fold and over it, as in photos (ui/pages/card3d/book.ts foldGives). Absent = they fade out over the last 20 mm. */
   creasedAs?: 1;
+  /** A folded card made since: what reaches over the fold on an inside page or the back goes on over the other leaf, with a round bend as stiff as it is (ui/pages/card3d/book.ts, docs/research/OVER_FOLD.md). Absent = craft things ran straight on through that leaf, and paper was cut off at the fold. */
+  crossedAs?: 1;
   /** The edge of a card with a shape, cut with pinking or deckle scissors: the blades are set in again in the last tooth, as on pieces (cut/seatedJoins.ts). Absent = as before. */
   snippedAs?: 1;
   /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). 1: the table is as new. 2: its surface is worn by years of use (photo/used.ts). Absent = as before. */

@@ -19,6 +19,7 @@ import { pageDents } from './dents';
 import { leafBend } from './leafBend';
 import { alongFold, bentOf, CLOSE_MM, crumpleOf, fromFold, placedPages, putDown, restAngle, type Book, type Crease, type V3 } from './book';
 import { byTheFold, type Foot } from './legs';
+import { bridgesOf } from './overFold';
 
 export type CardPose = 'closed' | 'open' | 'standing';
 
@@ -119,6 +120,7 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   if (through && book.crumple && !book.crumple.gentle) book.crumple = { ...book.crumple, through };
   const foot = legs && of.front.leggedAs! >= 2 ? narrowFoot(book) : undefined;
   if (foot) book.foot = foot;
+  if (of.front.crossedAs) book.bridges = Object.fromEntries(PAGE_IDS.map((page) => [page, bridgesOf(of[page])])) as Book['bridges'];
   if (legs) book.legs = legsOf(book);
   return book;
 }

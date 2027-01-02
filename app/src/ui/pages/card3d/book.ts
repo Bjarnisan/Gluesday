@@ -23,6 +23,7 @@ import { ON_FOLD_MM as AT_FOLD_MM, type DentZ, type PageDent } from './dents';
 import type { LeafBend } from './leafBend';
 import { onItsLegs, type Foot } from './legs';
 import { leafMesh, type LeafMesh, type Steps } from './leafMesh';
+import { ACROSS, acrossAt, bendsAt, overFold, parted } from './overFold';
 
 export interface Pose {
   /** Opening angle, radians: 0 = closed, PI = lying open flat. */
@@ -78,6 +79,8 @@ export interface Book {
   mark?: FoldMark;
   /** A final picture of a card with Project.rimmedAs: standing, its fold is tight and was not pressed alike all along (raytrace/shape/rims.ts). */
   crush?: { round: number; at(along: number, s: number): number };
+  /** A card with Project.crossedAs: what lies over the fold goes on over the other leaf (overFold.ts). How far from it each piece of a page leaves the page, mm; 0: none. */
+  bridges?: Record<PageId, (layerId: string | null | undefined) => number>;
 }
 
 /** Heights, mm, at `along` the fold (alongFold) and `s` mm from the crease. */
@@ -565,6 +568,18 @@ function mapped<M extends { position: Float32Array; normal: Float32Array }>(mesh
     normal[i] = n[0]; normal[i + 1] = n[1]; normal[i + 2] = n[2];
   }
   return { inkXY, onLeaf, ...mesh, position, normal };
+}
+
+/** The part of a sheet that lies past the fold. */
+const overId = (id: string): string => `${id}~over the fold`;
+/** Where a page is, with all that lifts it, point by point as mapped() does it for a mesh. Heights from the table of the flat card. */
+function wholePage(b: Book, page: PageId, f: Map3): Map3 {
+  const lift = liftOf(b, page), { now, dent, gentle } = lift;
+  return (x, y, z, nx, ny, nz, p, n) => {
+    const h = lift(x, y, z), at = now && !gentle ? now(x, y) : null;
+    for (const [sx, sy] of [...(now && gentle ? [slopeAt(now, x, y)] : []), ...(dent ? [dentSlope(dent, x, y)] : [])]) (nx -= sx * nz), (ny -= sy * nz);
+    f(at ? x + at[1] : x, at ? y + at[2] : y, h, nx, ny, nz, p, n);
+  };
 }
 
 /** A posed mesh moved once more. */
@@ -1186,8 +1201,23 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   // they are used again while the angle stays within a step: the same mesh and meshVersion, so nothing is made or sent anew. At rest
   // they are made for the angle itself: the card at rest is the same whatever angles it came through. (Only for this book: in another, whose glue keeps it
   // open a little further, the very same mesh of a page that did not change would be that of the angle before.)
+  /** How high what comes over the fold stands on a page, mm. */
+  const guests = new Map<PageId, number>();
+  const wholes = new Map<PageId, Map3>(), whole = (page: PageId): Map3 => { let f = wholes.get(page); if (!f) wholes.set(page, (f = wholePage(b, page, posed(page)))); return f; };
   const rest = `${pose.still ? `=${pose.theta}` : Math.round((pose.theta / Math.PI) * 24)}|${pose.stand}|${pose.flip}|${pose.stand ? pose.theta : ''}`;
-  const keep = <M extends { position: Float32Array; normal: Float32Array }>(page: PageId, src: M, lift: Lift): { mesh: M; meshVersion: string } => {
+  const keep = <M extends { position: Float32Array; normal: Float32Array }>(page: PageId, src: M, lift: Lift, layerId?: string | null): { mesh: M; meshVersion: string; over?: Mesh3D } => {
+    // (over the fold it goes with both leaves, and so at every angle)
+    const bridge = bendsAt(b, page, layerId);
+    if (bridge) {
+      const two = 'groups' in src ? parted(b, page, src as unknown as Mesh3D) : null, { inkXY, onLeaf } = flat(src.position, lift, page), mesh = { inkXY, onLeaf, ...turned(src, overFold(b, page, bridge, whole(page), whole(ACROSS[page]), t)) };
+      if (!two) return { mesh, meshVersion: key };
+      // (where a point is on the page across)
+      let most = guests.get(ACROSS[page]) ?? 0, up = 0;
+      const there = new Float32Array(onLeaf.length), rises = liftOf(b, ACROSS[page]), leaf = LEAF_ORDER.indexOf(ACROSS[page]) + 1;
+      for (let i = 0, k = 0; i < there.length; i += 4, k += 3) { const [x, y] = acrossAt(b, page, onLeaf[i], onLeaf[i + 1]); there.set([x, y, leaf, (up = rises(x, y, src.position[k + 2]))], i); if (up > most) most = up; }
+      guests.set(ACROSS[page], most);
+      return { mesh: { ...mesh, index: two.mine.index, groups: two.mine.groups }, meshVersion: key, over: { ...(mesh as unknown as Mesh3D), onLeaf: there, index: two.over.index, groups: two.over.groups } };
+    }
     if (page !== 'inside-right' && page !== 'back') return { mesh: mapped(src, lift, posed(page), page), meshVersion: key };
     let had = restOf.get(src.position);
     if (!had || had.of !== b || had.rest !== rest || had.dent !== lift.dent) restOf.set(src.position, (had = { of: b, rest, dent: lift.dent, mesh: mapped(src, lift, posed(page), page), version: key }));
@@ -1203,18 +1233,22 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
   for (const page of ['inside-right', 'inside-left', 'front', 'back'] as PageId[]) {
     const s = b.pages[page];
     const before = sheets.length;
-    const after = (n: number) => (n <= 1 ? LEAVES : before + n - 1);
+    /** How many sheets are there after the first so many of the page: one that lies over the fold is two. */
+    const upTo = [0], after = (n: number) => (n <= 1 ? LEAVES : before + (upTo[n - 1] ?? n - 1));
     const lift = liftOf(b, page);
     // (each page's marks are a film of its own, painted from that page: three/render/flat.ts)
     for (const sheet of s.sheets.slice(1)) {
-      if (sheet.id === PAGE_BEHIND_ID) continue;
+      if (sheet.id === PAGE_BEHIND_ID) { upTo.push(upTo[upTo.length - 1] + 1); continue; }
       // (burnt: the marks lie on the panel's own face, so they reach every bit of it, round the fold and up to the holes)
       const onFace = sheet.id === PEELS_ID ? marksOnPanel(b, page, sheet.mesh) : null;
-      sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...(onFace ? keep(page, onFace, dentedLift(b, page, (_x, _y, z) => z)) : keep(page, sheet.id === PEELS_ID ? filmAlong(b, page, sheet.mesh) : sheet.mesh, lift)) });
+      const { over, ...at } = onFace ? keep(page, onFace, dentedLift(b, page, (_x, _y, z) => z)) : keep(page, sheet.id === PEELS_ID ? filmAlong(b, page, sheet.mesh) : sheet.mesh, lift, sheet.layerId);
+      sheets.push({ ...sheet, ...(sheet.id === PEELS_ID ? { id: marksId(page) } : {}), ...at });
+      if (over) sheets.push({ ...sheet, id: overId(sheet.id), mesh: over, meshVersion: key });
+      upTo.push(upTo[upTo.length - 1] + (over ? 2 : 1));
     }
-    for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift), above: solid.above === undefined ? undefined : after(solid.above) });
+    for (const solid of s.solids) solids.push({ ...solid, ...keep(page, solid.mesh, lift, solid.layerId), above: solid.above === undefined ? undefined : after(solid.above) });
     // drawing and handwriting: on this page's own leaf
-    for (const q of s.inks ?? []) inks.push({ ...q, sheet: q.sheet === 'card' ? LEAF_OF[page] : q.sheet, above: after(q.above) });
+    for (const q of s.inks ?? []) for (const on of q.sheet === 'card' ? [LEAF_OF[page]] : [q.sheet, ...(sheets.some((o) => o.id === overId(q.sheet)) ? [overId(q.sheet)] : [])]) inks.push({ ...q, ...(on === overId(q.sheet) ? { id: overId(q.id) } : {}), sheet: on, above: after(q.above) });
   }
 
   // a card with a shape settles on its feet (settleOf)
@@ -1281,12 +1315,14 @@ export function poseBook(b: Book, pose: Pose, key: string, turn?: Turn): Posed {
       if (angle) spin(n, 0, 1, 0, 0, angle);
       return n;
     });
-    return { key: b.pages[page].version, widthMm: W, heightMm: H, topMm: Math.max(0, b.pages[page].topMm - t), toLeaf };
+    return { key: b.pages[page].version, widthMm: W, heightMm: H, topMm: Math.max(0, b.pages[page].topMm - t, guests.get(page) ?? 0), toLeaf };
   });
   const base = b.pages['inside-right'];
   const widthMm = fold === 'side' ? 2 * W : W, heightMm = fold === 'side' ? H : 2 * H;
   const scene: Scene3D = {
     ...base,
+    // (the room a page needs for what lies over its fold is the other page here)
+    ...(b.bridges && base.roomMm ? { roomMm: undefined } : {}),
     version: `${base.version}|${key}`,
     widthMm,
     heightMm,

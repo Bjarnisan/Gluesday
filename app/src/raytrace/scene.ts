@@ -167,6 +167,8 @@ export interface RtMesh {
   material: number;
   /** The sheet it is of ('card' for the card itself): for the photo's mask (photo/redraw/) and for holes (shape/poked.ts). */
   layerId?: string;
+  /** Of a body that is no sheet (yarn, a button, glue): the layer it is of, for where it lies on a folded card (shape/standing.ts bend). */
+  body?: string;
   /** The cut or torn side of a sheet, no face of it. */
   part?: 'side';
 }

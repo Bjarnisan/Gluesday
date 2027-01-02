@@ -42,7 +42,7 @@ import { FACET_CELLS } from '../material/noise';
 import { paperPbr } from '../material/params';
 import { smoothedPicture } from '../../raytrace/smoothed';
 import { cardPaperOf } from '../../model/look';
-import { beyondCard, sticksOut, leafOf } from '../../model/cardShapes';
+import { beyondCard, foldSide, pastFoldPx, sticksOut, leafOf } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
 import { wavyEdgeSteps } from '../../render/edgeWarp';
 import { cameraFor, resolvePrintMode } from '../../render/Renderer';
@@ -526,6 +526,8 @@ export interface SceneOptions {
 const STACK = 0.4;
 /** Paper that reaches over the edge of the card goes straight on, and sinks with the fourth power of its free length: a strip of printer paper 40 mm long by so many mm. */
 const SAG_MM = 0.8, SAG_AT_MM = 40;
+/** So near to the fold of a page a piece that lies over it has fine triangles, mm. */
+const FOLD_NEAR_MM = 6;
 
 /** The card's sheet (sheet/card.ts) is asked for its height this far apart, mm: its narrowest fold is some 13 mm wide. */
 const SHEET_STEP_MM = 2;
@@ -562,6 +564,8 @@ export class SceneBuilder {
   /** The edge of a card that is not simply its rectangle, and the card's size, mm. */
   private rim: Rim | null = null;
   private size: [number, number] = [0, 0];
+  /** Where paper and tape may lie, x0, y0, x1, y1 (y up): the card, and on a page with something over its fold the other leaf as well (Background.past). */
+  private area: readonly [number, number, number, number] = [0, 0, 0, 0];
   private sheetAt: { key: string; z: (x: number, y: number) => number } | null = null;
   /** Height of the card's sheet at world x, y. */
   private bendOf(s: CardSheet): (x: number, y: number) => number {
@@ -661,8 +665,8 @@ export class SceneBuilder {
 
   /** What a build has in hand while it lays one sheet down. */
   private hand() {
-    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, handling, trims, hotNear, hotRest, overStrand } = this;
-    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, handling, trims, hotNear, hotRest, overStrand };
+    const { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, area } = this, { air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, handling, trims, hotNear, hotRest, overStrand } = this;
+    return { crease, photo, beside, kept, strips, lies, folds, cardMm, holes, through, rim, size, area, air, lain, lainAs, opens, marks, dented, painted, swell, rimmed, foiled, foilGoes, handling, trims, hotNear, hotRest, overStrand };
   }
   /** Lets the caller go on, and finds the builder as it was left: another card may have been built in between. */
   private *pause(): Generator<void, void> {
@@ -727,7 +731,8 @@ export class SceneBuilder {
     this.lies += own0 ? `|${swell!.key}` : '';
     this.cardMm = cardThick;
     this.folds = folds && { sharp: (x, y) => folds.sharp(x, -y), z: bow, ...(shared && lies!.level && !own0 && !kept && !dents && folds.piece ? { piece: folds.piece } : {}) };
-    const rim = (this.rim = rimOf(project)), room = 2 + Math.ceil((beyondCard(project)?.px ?? 0) / ppm);
+    const rim = (this.rim = rimOf(project)), leaf = project.background.past, room = 2 + Math.ceil(Math.max(beyondCard(project)?.px ?? 0, leaf ? pastFoldPx(project, leaf) + 3 * ppm : 0) / ppm);
+    this.area = areaOf(leaf, W, H);
     this.air = hasHoles(project.burn) ? { key: `air|${hashSeed(project.burn!.data)}|${rim?.key ?? ''}`, rings: this.cardRings(project, W, H), bare: layoutOf(project).surround === 'cut' } : null;
     const size = (this.size = [W, H] as [number, number]);
     if (this.air) yield* this.pause();
@@ -754,7 +759,7 @@ export class SceneBuilder {
           // (its bend goes on for 2 mm; from there on what sticks out is not bent by it any more)
           if (!known) z[k] = cardThick + (n ? bow(Math.min(W + 2, Math.max(-2, x)), Math.min(2, Math.max(-H - 2, y))) : bow(x, y));
           // (beside it lies the table; the bend itself goes on, for what reaches over the edge)
-          if (inCard(x, y)) ground.z[k] = z[k];
+          if (inCard(x, y) || (leaf && within(this.area, x, y))) ground.z[k] = z[k];
         }
       }
       this.bares = [{ key: bareKey, z }, ...this.bares.filter((b) => b.key !== bareKey)].slice(0, 2);
@@ -1114,7 +1119,7 @@ export class SceneBuilder {
   private *trimNow(rings: Ring[], F: Frame, W: number, H: number, out: boolean): Generator<void, Trimmed> {
     const { rim } = this;
     if (out) return { clipped: rings, key: '' };
-    if (!rim) return trimBox(rings, F, W, H);
+    if (!rim) return trimBox(rings, F, W, H, this.area);
     const left = yield* this.inParts(rim.cut(rings.map((r) => r.map(([u, v]) => toWorld(F, u, v)))));
     return left ? { clipped: left.map((r) => r.map(([X, Y]) => toSheet(F, X, Y))), key: [F.a, F.b, F.c, F.d, F.e, F.f, rim.key].join(',') } : { clipped: rings, key: '' };
   }
@@ -1322,7 +1327,15 @@ export class SceneBuilder {
   /** The same triangles = the same string. */
   private triKey(spec: SheetSpec): string {
     const { folds, photo } = this, F = spec.frame;
-    return `${spec.outlineKey}${spec.round ? `|round ${spec.round}` : ''}${this.dented ? `|${this.dented.key}` : ''}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
+    return `${spec.outlineKey}${spec.round ? `|round ${spec.round}` : ''}${this.dented ? `|${this.dented.key}` : ''}${photo ? `|${photo.key}` : ''}${folds ? `|${[this.crease!.key, F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}${this.nearFold(spec) ? `|over the fold ${[F.a, F.b, F.c, F.d, F.e, F.f]}` : ''}`;
+  }
+  /** A sheet that lies over the fold of a page has small triangles there: it bends. Null: it does not. */
+  private nearFold(spec: SheetSpec): ((u: number, v: number) => boolean) | null {
+    const { area: [x0, y0, , y1], size: [W, H] } = this, F = spec.frame, across = x0 < 0 ? [1, 0, 0] : this.area[2] > W ? [1, 0, W] : y1 > 0 ? [0, 1, 0] : y0 < -H ? [0, 1, -H] : null;
+    if (!across || spec.kind === 'card') return null;
+    const b = worldBox(spec), [ex, ey, at] = across, lo = b && (ex ? b.x0 : b.y0), hi = b && (ex ? b.x1 : b.y1);
+    if (lo === null || hi === null || lo > at - 0.01 || hi < at + 0.01) return null;
+    return (u, v) => Math.abs(ex * (F.a * u + F.c * v + F.e) + ey * (F.b * u + F.d * v + F.f) - at) < FOLD_NEAR_MM;
   }
   private *triFor(spec: SheetSpec): Generator<void, Tri2D | null> {
     // (a final picture has finer ones of the same outline)
@@ -1334,7 +1347,8 @@ export class SceneBuilder {
     const fine = tear ? { mm: tear.fineMm, at: fold ? (u: number, v: number) => tear.fine(u, v) || fold(u, v) : tear.fine } : fold ? { mm: folds ? photo!.foldMm : kept!.mm, at: fold } : undefined;
     const { foil } = spec, was = fine, edged = foil ? { mm: Math.min(was?.mm ?? FOIL_FINE_MM, FOIL_FINE_MM), at: (u: number, v: number) => foil.near(u, v) || !!was?.at(u, v) } : was;
     const { dented } = this, bent = dented && spec.kind !== 'card' && !folds ? (u: number, v: number) => dented.near(F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f) : null;
-    const close = bent ? { mm: Math.min(edged?.mm ?? FINE_MM, FINE_MM), at: edged ? (u: number, v: number) => edged.at(u, v) || bent(u, v) : bent } : edged;
+    const nearFold = this.nearFold(spec), fold2 = nearFold ? (u: number, v: number) => nearFold(u, v) || !!bent?.(u, v) : bent;
+    const close = fold2 ? { mm: Math.min(edged?.mm ?? FINE_MM, FINE_MM), at: edged ? (u: number, v: number) => edged.at(u, v) || fold2(u, v) : fold2 } : edged;
     const clean = cleanRings(spec.rings, OUTLINE_EPS_MM);
     yield* this.pause();
     const value = yield* this.inParts(triangulateSteps(clean, spec.spacing, spec.edge, spec.round ? spec.round : foil ? (foil.bare ? 0 : FOIL_RIM_MM) : this.photo && (spec.kind === 'paper' || spec.kind === 'flap') ? this.photo.rimMm : 0, close, spec.round ? FELT_RIM_MM / 3 : 0));
@@ -1380,7 +1394,7 @@ export class SceneBuilder {
     const bytes = piece.fields.byteLength + (piece.glue?.byteLength ?? 0) + (piece.worn?.byteLength ?? 0);
     const ask = beside.lay(() => ({
       id: spec.id, piece: bareOf(piece), layer: rl.layer, elevationMm: rl.elevationMm, frame: spec.frame, size, out, rings: spec.rings, outlineKey: spec.outlineKey, raise, box, land: cutOut(land.ground, land.z, box),
-      hand: { photoKey: photo.key, strips, rimmed, foiled, foilGoes, handling, cardMm, overStrand: this.overStrand.get(piece) ?? null }, rim: rim && packRim(rim), trims, tri,
+      hand: { photoKey: photo.key, strips, area: this.area, rimmed, foiled, foilGoes, handling, cardMm, overStrand: this.overStrand.get(piece) ?? null }, rim: rim && packRim(rim), trims, tri,
       crease: crease && { key: crease.key, creased: crease.creased(rl.layer), ...folds!.piece!(box.x0 - 1, -box.y1 - 1, box.x1 + 1, -box.y0 + 1) },
     }), spec.id, bytes);
     while (!ask.done) { beside.waits = ask; yield; }
@@ -1392,7 +1406,7 @@ export class SceneBuilder {
   /** For a worker: one sheet, from what apart() tells of it. `beside`: what was settled before, and takes what settles now. */
   *layApart(a: LayAsk, beside: Beside): Generator<void, Omit<LayGot, 'settled'>> {
     const { hand, piece } = a;
-    Object.assign(this, { photo: { ...LIFE, key: hand.photoKey }, beside, strips: hand.strips, rimmed: hand.rimmed, foiled: hand.foiled, foilGoes: hand.foilGoes, handling: hand.handling, cardMm: hand.cardMm, overStrand: new Map(hand.overStrand ? [[piece, hand.overStrand]] : []), size: a.size, rim: a.rim && unpackRim(a.rim), trimmed: a.trims.slice(), papers: true });
+    Object.assign(this, { photo: { ...LIFE, key: hand.photoKey }, beside, strips: hand.strips, area: hand.area, rimmed: hand.rimmed, foiled: hand.foiled, foilGoes: hand.foilGoes, handling: hand.handling, cardMm: hand.cardMm, overStrand: new Map(hand.overStrand ? [[piece, hand.overStrand]] : []), size: a.size, rim: a.rim && unpackRim(a.rim), trimmed: a.trims.slice(), papers: true });
     if (a.crease) {
       const { key, creased, heights, folds } = a.crease, at = heightIn(heights), fold = foldIn(folds);
       this.crease = { key, at, creased: () => creased };
@@ -1800,12 +1814,12 @@ export class SceneBuilder {
     const out: SheetSpec[] = [];
     const uncut = (u: number, v: number) => fieldAt(piece, 0, u / F.sx, -v / F.sy) * mm;
     const cutLine = hurt ? (u: number, v: number) => hurt.edge(uncut(u, v), u, v) : uncut;
-    const { rim } = this;
+    const { rim, area } = this;
     const edge = (u: number, v: number) => {
       const d = cutLine(u, v);
       if (!clipKey) return d;
       const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
-      return rim ? Math.min(d, rim.inside(X, Y)) : Math.min(d, X, W - X, -Y, H + Y);
+      return rim ? Math.min(d, rim.inside(X, Y)) : Math.min(d, X - area[0], area[2] - X, area[3] - Y, Y - area[1]);
     };
     if (rim && clipKey) Object.assign(base, { own: cutLine });
     if (look.paper.clearFilm) {
@@ -1977,7 +1991,7 @@ export class SceneBuilder {
     const { clipped, key } = own
       ? { clipped: keptInside(own.keep.map((r) => r.map(([x, y]) => [x / ppm, -y / ppm]) as Ring), strip.map((r) => r.map(([u, v]) => toWorld(F, u, v)))).map((r) => r.map(([X, Y]) => toSheet(F, X, Y))), key: `own|${own.key}` }
       : yield* this.trim(strip, F, W, H, out);
-    const { rim } = this;
+    const { rim, area } = this;
     if (!clipped.length) return [];
     const thick = TAPE_MM[l.tape] ?? 0.1;
     const edge = (u: number, v: number) => {
@@ -1985,7 +1999,7 @@ export class SceneBuilder {
       if (!key) return d;
       const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
       if (own) return Math.min(d, ownEdgeAt(own, X * ppm, -Y * ppm));
-      return rim ? Math.min(d, rim.inside(X, Y)) : Math.min(d, X, W - X, -Y, H + Y);
+      return rim ? Math.min(d, rim.inside(X, Y)) : Math.min(d, X - area[0], area[2] - X, area[3] - Y, Y - area[1]);
     };
     const spec: SheetSpec = {
       ...(out ? { out: true } : {}),
@@ -2091,21 +2105,27 @@ function hasFlap(p: BuiltPiece): boolean {
 }
 
 /** Trims rings (sheet mm) at the card rectangle. `key` is empty when nothing hangs over. */
-function trimBox(rings: Ring[], F: Frame, W: number, H: number): { clipped: Ring[]; key: string } {
+const areaOf = (leaf: Project['background']['past'], W: number, H: number): readonly [number, number, number, number] => {
+  const side = leaf && foldSide(leaf);
+  return [side === 0 ? -W : 0, side === 3 ? -2 * H : -H, side === 2 ? 2 * W : W, side === 1 ? H : 0];
+};
+const within = ([x0, y0, x1, y1]: readonly [number, number, number, number], x: number, y: number): boolean => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+
+function trimBox(rings: Ring[], F: Frame, W: number, H: number, [x0, y0, x1, y1]: readonly [number, number, number, number]): { clipped: Ring[]; key: string } {
   let over = false;
   const world = rings.map((r) =>
     r.map(([u, v]) => {
       const X = F.a * u + F.c * v + F.e, Y = F.b * u + F.d * v + F.f;
-      if (X < 0 || X > W || Y > 0 || Y < -H) over = true;
+      if (X < x0 || X > x1 || Y > y1 || Y < y0) over = true;
       return [X, Y] as [number, number];
     }),
   );
   if (!over) return { clipped: rings, key: '' };
   const clipped = world
-    .map((r) => clipRing(r, 0, -H, W, 0))
+    .map((r) => clipRing(r, x0, y0, x1, y1))
     .filter((r) => r.length > 2)
     .map((r) => r.map(([X, Y]) => toSheet(F, X, Y)) as Ring);
-  return { clipped, key: [F.a, F.b, F.c, F.d, F.e, F.f, W, H].join(',') };
+  return { clipped, key: [F.a, F.b, F.c, F.d, F.e, F.f, W, H, ...(x0 < 0 || y0 < -H || x1 > W || y1 > 0 ? [x0, y0, x1, y1] : [])].join(',') };
 }
 
 const toWorld = (F: Frame, u: number, v: number): [number, number] => [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f];
