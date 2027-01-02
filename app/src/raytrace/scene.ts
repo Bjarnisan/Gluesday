@@ -55,6 +55,8 @@ export interface RtMaterial {
   varnish?: boolean;
   /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
   matter?: MatterId;
+  /** Felt: the face of a sheet that is bent, away from its outline. Where it is steep it is no cut side (matter/pile.ts). */
+  bentFace?: true;
   /** An old sheet (matter/age.ts). */
   age?: Age;
   /** Crumpled once and smoothed out again (smoothed.ts). */

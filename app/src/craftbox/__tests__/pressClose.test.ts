@@ -5,6 +5,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createProject, createShapeLayer } from '../../model/factory';
 import type { CraftLayer, Project } from '../../model/types';
+import { getPaperType } from '../../model/papers';
+import { fromScene3D } from '../../raytrace/fromScene3d';
+import { asFlat } from '../../raytrace/matter/pile';
+import type { RtMaterial } from '../../raytrace/scene';
 import { LIFE } from '../../raytrace/shape/life';
 import type { RenderInput } from '../../render/contracts';
 import { buildScene3D } from '../../three/scene3d';
@@ -30,6 +34,22 @@ function card(paper: string, skill: number, underV: CraftLayer['underV'] = 3): P
   p.layers = [cord, { ...s, id: 'sheet', seed: 11, width: 70 * MM, height: 44 * MM, transform: { ...s.transform, x: 50 * MM, y: 30 * MM, rotation: 0 }, look: { ...s.look, cut: { ...s.look?.cut, skill }, paper: { ...s.look?.paper, type: paper as never } } }];
   return p;
 }
+type Mesh = { P: Float32Array; I: Uint32Array; down: 1 | -1 };
+/** What is highest at a spot of a mesh, and in which of its triangles. */
+function over(...meshes: Mesh[]): (x: number, y: number) => { z: number; mesh: number; tri: number } {
+  const cells = new Map<number, [number, number][]>(), y = (m: Mesh, i: number): number => m.down * m.P[3 * i + 1];
+  meshes.forEach((m, n) => { for (let k = 0; k < m.I.length; k += 3) { const x = [0, 1, 2].map((c) => m.P[3 * m.I[k + c]]); for (let c = Math.floor(Math.min(...x)); c <= Math.max(...x); c++) { const l = cells.get(c); if (l) l.push([n, k]); else cells.set(c, [[n, k]]); } } });
+  return (X, Y) => {
+    let best = { z: NaN, mesh: -1, tri: -1 };
+    for (const [n, k] of cells.get(Math.floor(X)) ?? []) {
+      const m = meshes[n], [A, B, C] = [0, 1, 2].map((c) => [m.P[3 * m.I[k + c]], y(m, m.I[k + c]), m.P[3 * m.I[k + c] + 2]]), d = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]), u = ((B[0] - X) * (C[1] - Y) - (C[0] - X) * (B[1] - Y)) / d, v = ((C[0] - X) * (A[1] - Y) - (A[0] - X) * (C[1] - Y)) / d;
+      if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+      const z = u * A[2] + v * B[2] + (1 - u - v) * C[2];
+      if (!(z <= best.z)) best = { z, mesh: n, tri: k };
+    }
+    return best;
+  };
+}
 /** Across the cord every 2 mm: how wide the ridge is at half its height, in widths of the cord. */
 function widths(i: RenderInput, photo: boolean): number[] {
   const { position: P, index: I } = buildScene3D(i, photo ? { photo: LIFE } : {}).sheets.find((q) => q.layerId === 'sheet' && q.kind === 'paper' && !q.material.decal)!.mesh, cells = new Map<number, number[]>(), out: number[] = [];
@@ -53,6 +73,47 @@ describe('paper a sure hand pressed down over a cord', () => {
   }, 120_000);
   it('before, it was a blanket', async () => {
     expect(mid(widths(await build(card('construction', 0.95, 2)), true))).toBeGreaterThan(2);
+  }, 120_000);
+});
+
+describe('felt a hand pressed down over a cord, in a photo', () => {
+  const AS_PHOTO = { quality: 'photo', seed: 1, ground: { color: [0.3, 0.3, 0.3] }, view: { x: 0, y: 0, width: 300, height: 300 }, felt: new Set(['sheet']) } as Parameters<typeof fromScene3D>[1];
+  /** From the top of the ridge out to the flat, every 0.1 mm: how steeply it falls (a little evened: its triangles are 0.4 mm), and the material there. */
+  const flanks = async (underV: 2 | 3): Promise<{ slope: number[]; of: RtMaterial[] }[]> => {
+    const scene = buildScene3D(await build(card('felt', 0.95, underV)), { photo: LIFE }), rt = fromScene3D(scene, AS_PHOTO), mine = rt.meshes.filter((m) => rt.materials[m.material].matter === 'felted' && m.part !== 'side');
+    const at = over(...mine.map((m): Mesh => ({ P: m.positions, I: m.indices, down: 1 }))), out: { slope: number[]; of: RtMaterial[] }[] = [], flip = mine[0].positions.some((_, i) => i % 3 === 1 && mine[0].positions[i] < 0) ? -1 : 1;
+    for (let x = 26; x <= 74; x += 4) {
+      const all = Array.from({ length: 241 }, (_, k) => at(x, flip * (18 + 0.1 * k))), z = all.map((q) => q.z), even = z.map((_, k) => { let a = 0, n = 0; for (let j = Math.max(0, k - 3); j <= Math.min(240, k + 3); j++) { a += z[j]; n++; } return a / n; }), top = even.indexOf(Math.max(...even.slice(60, 181)));
+      for (const way of [1, -1]) out.push({ slope: Array.from({ length: 60 }, (_, k) => (even[top + way * k] - even[top + way * (k + 1)]) / 0.1), of: Array.from({ length: 60 }, (_, k) => rt.materials[mine[all[top + way * k].mesh].material]) });
+    }
+    return out;
+  };
+  /** How many times `v` goes up and comes down again by more than `by`. */
+  const hills = (v: readonly number[], by: number): number => { let n = 0, low = v[0], high = v[0], up = false; for (const q of v) { if (up) { high = Math.max(high, q); if (q < high - by) { n++; up = false; low = q; } } else { low = Math.min(low, q); if (q > low + by) { up = true; high = q; } } } return n; };
+  /** How dark the shaded side is, as pile.ts mixes its light: the steeper the darker, but for what is lit as the flat face. */
+  const dark = ({ slope, of }: { slope: number[]; of: RtMaterial[] }, side = (m: RtMaterial): boolean => !m.bentFace): number[] => slope.map((s, k) => { const nz = 1 / Math.hypot(1, s); return (1 - asFlat(nz, side(of[k]))) * Math.min(1, Math.max(0, s) / 0.7); });
+
+  it('is one round ridge: it falls steadily, is steepest in one place on each side, and turns into the flat in a curve wider than it is thick', async () => {
+    for (const { slope } of await flanks(3)) {
+      expect(Math.min(...slope.slice(5))).toBeGreaterThan(-0.06);
+      expect(Math.max(...slope)).toBeGreaterThan(0.4);
+      expect(hills(slope, 0.08)).toBe(1);
+      for (let k = slope.indexOf(Math.max(...slope)); k + 3 < slope.length; k++) { const s = (slope[k] + slope[k + 3]) / 2, bend = (slope[k] - slope[k + 3]) / 0.3 / Math.hypot(1, s) ** 3; expect(1 / Math.max(1e-6, bend)).toBeGreaterThan(getPaperType('felt').thicknessMm); }
+    }
+  }, 120_000);
+  it('has one dark side and not two dark lines with a pale band between them: where it is steep it is bent, and no cut side', async () => {
+    const all = await flanks(3);
+    for (const f of all) { expect(f.of.every((m) => m.bentFace)).toBe(true); expect(hills(dark(f), 0.08)).toBe(1); }
+    // (as it was: its steepest part was lit as the flat face)
+    expect(all.filter((f) => hills(dark(f, () => true), 0.08) > 1).length).toBeGreaterThan(all.length / 2);
+    for (const f of await flanks(2)) expect(f.of.some((m) => m.bentFace)).toBe(false);
+  }, 120_000);
+  it('only its rim goes round to the cut side still', async () => {
+    const rt = fromScene3D(buildScene3D(await build(card('felt', 0.95)), { photo: LIFE }), AS_PHOTO), mine = rt.meshes.filter((m) => rt.materials[m.material].matter === 'felted'), bent = mine.filter((m) => rt.materials[m.material].bentFace);
+    expect(bent).toHaveLength(1);
+    expect(mine.some((m) => m.part === 'side')).toBe(true);
+    const P = bent[0].positions, at = new Set(bent[0].indices), all = Array.from({ length: P.length / 3 }, (_, i) => P[3 * i]), left = all.reduce((a, x) => Math.min(a, x)), within = all.reduce((a, x, i) => (at.has(i) ? Math.min(a, x) : a), Infinity);
+    expect(within - left).toBeGreaterThan(0.25); expect(within - left).toBeLessThan(2);
   }, 120_000);
 });
 
