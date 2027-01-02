@@ -133,9 +133,9 @@ export interface PhotoShape {
   snow: { thicknessMm: number; stiffness: number; lift: number };
   /** Height of a strip of tape over what carries it: u along it, v across, mm. */
   tape(l: TapeLayer): (u: number, v: number, edgeMm: number) => number;
-  piece(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number; /** Pieces with handV 4: kinked by the hands that cut it. */ gripped?: boolean }): Lies;
+  piece(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number; /** Pieces with handV 4: kinked by the hands that cut it. */ gripped?: boolean; /** ... and with handV 5: with the thin creases of paper that was carried about (raytrace/shape/thin.ts). */ thin?: boolean }): Lies;
   /** piece() in small parts. */
-  pieceSteps(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number; gripped?: boolean }): Generator<void, Lies>;
+  pieceSteps(p: BuiltPiece, o: { mm: number; skill: number; grain: number; spacing: number; gripped?: boolean; thin?: boolean }): Generator<void, Lies>;
   /** A piece crosses the edge of what it lies on in a bend so many times wider than in the live picture: long and faint. */
   over: number;
   /** The underside of a piece pressed down on `support`, in place of drape(): it spans what it cannot bend into. */

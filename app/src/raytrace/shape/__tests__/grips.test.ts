@@ -354,7 +354,7 @@ describe('on a card', () => {
 
   it('new pieces have the mark, and it is kept', () => {
     const p = createProject(), l = createShapeLayer(p, 'rect');
-    expect([l.handV, NEW_PIECE_MARKS.handV]).toEqual([4, 4]);
-    for (const handV of [3, 4] as const) expect(normalizeProject({ ...p, layers: [{ ...l, handV }] }).layers[0].handV).toBe(handV);
+    expect([l.handV, NEW_PIECE_MARKS.handV]).toEqual([5, 5]);
+    for (const handV of [3, 4, 5] as const) expect(normalizeProject({ ...p, layers: [{ ...l, handV }] }).layers[0].handV).toBe(handV);
   });
 });

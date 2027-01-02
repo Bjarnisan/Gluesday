@@ -43,6 +43,8 @@ export interface Kink {
   dips?: number;
   /** A short crease that starts at the fold before it in the list (grips.ts). */
   beside?: true;
+  /** One of the thin creases of paper that was carried about (thin.ts): its two sides are lit for a mm, no further. */
+  thin?: true;
   box: [number, number, number, number];
 }
 export interface Handled {
@@ -242,6 +244,8 @@ export function* creasesOfSteps(kinks: readonly Kink[], W: number, H: number): G
   if (!kinks.length) return null;
   const width = Math.max(2, Math.ceil(W / TEXEL_MM)), height = Math.max(2, Math.ceil(H / TEXEL_MM)), data = new Uint8Array(4 * width * height), best = new Float32Array(width * height).fill(FAR_MM);
   for (const k of kinks) {
+    // (a thin crease leaves no line, only a speck where three meet)
+    if (k.thin && !k.pale?.length) continue;
     yield;
     const [x0, y0, x1, y1] = k.box, steep = k.left <= k.right ? 1 : -1;
     for (let j = Math.max(0, Math.floor((-y1 / H) * height)); j < Math.min(height, Math.ceil((-y0 / H) * height)); j++) for (let i = Math.max(0, Math.floor((x0 / W) * width)); i < Math.min(width, Math.ceil((x1 / W) * width)); i++) {

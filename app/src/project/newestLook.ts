@@ -22,6 +22,7 @@ import * as N from '../model/newMarks';
 import { getPaperType } from '../model/papers';
 import { finishingOf } from '../raytrace/photo/finish';
 import { showsGrips } from '../raytrace/shape/grips';
+import { showsThin } from '../raytrace/shape/thin';
 import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
@@ -302,8 +303,8 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   // (the marks of the kinds the factories make: craft things and glitter carry neither)
   if (l.kind !== 'craft' && l.kind !== 'glitter') {
     if (l.handV !== NEW_PIECE_MARKS.handV) {
-      // (from handV 3 on only the kinks of a hand that is not perfect are new: raytrace/shape/grips.ts)
-      const shows = l.handV !== 3 || (isPiece(l) && showsGrips(resolveLook(d as Project, l as Layer).cut));
+      // (from handV 3 on only the folds of a hand that is not perfect are new: raytrace/shape/grips.ts; from 4 on only the thin creases of a small child's: thin.ts)
+      const cut = (l.handV ?? 0) >= 3 && isPiece(l) ? resolveLook(d as Project, l as Layer).cut : null, shows = !((l.handV ?? 0) >= 3) || (!!cut && (l.handV === 3 ? showsGrips(cut) : showsThin(cut)));
       l.handV = NEW_PIECE_MARKS.handV;
       if (shows && isPiece(l) && !written(l)) note('cut');
     }

@@ -1818,7 +1818,7 @@ export class SceneBuilder {
     const wear = marked ? Math.min(1.5, Math.sqrt(this.handling / 0.25)) + 2 * Math.min(1, Math.max(0, look.paper.wrinkle ?? 0)) : 0;
     // (from mark 2 on the worn corners are in the piece itself, build/cornerPiece.ts; mark 1 keeps these)
     // (from mark 4 on paper that a child held is kinked, not waved: raytrace/shape/grips.ts)
-    const gripped = marked && rl.layer.handV === 4 && !vinyl;
+    const gripped = marked && rl.layer.handV! >= 4 && !vinyl, thin = gripped && rl.layer.handV === 5;
     if (gripped) base.wave *= 1 - crispOf(look.cut.skill);
     const often = marked && rl.layer.handV === 1 ? cornerChance(look.cut.skill, wear) : 0;
     const wrinkles = sheetFolds(paper.id, look.paper, paperSpot(rl.layer.id, piece.key), piece.width * F.sx, piece.height * F.sy, [(piece.width * F.sx) / 2, -(piece.height * F.sy) / 2], grain, F);
@@ -1834,7 +1834,7 @@ export class SceneBuilder {
     if (crinkled) rings = crinkled.rings;
     const { clipped, key: clipKey } = yield* this.trim(rings, F, W, H, over0);
     rings = clipped;
-    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}${relief ? `|foil ${look.cut.skill} ${relief.key}` : ''}${gripped ? '|gripped' : ''}${nick ? `|${nick.key}` : ''}`;
+    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}${relief ? `|foil ${look.cut.skill} ${relief.key}` : ''}${gripped ? '|gripped' : ''}${thin ? '|thin' : ''}${nick ? `|${nick.key}` : ''}`;
     const out: SheetSpec[] = [];
     const uncut = (u: number, v: number) => fieldAt(piece, 0, u / F.sx, -v / F.sy) * mm;
     const cutLine = nick ? (u: number, v: number) => nick.edge(uncut(u, v), u, v) : hurt ? (u: number, v: number) => hurt.edge(uncut(u, v), u, v) : uncut;
@@ -1876,13 +1876,13 @@ export class SceneBuilder {
     const loosely = (u: number, v: number) => (corner ? fieldAt(corner, 0, u / F.sx, -v / F.sy) : field(3, u, v));
     const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, loosely(u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
     const { photo } = this, later = vinyl || !photo ? undefined : function* (): Generator<void, Lies> {
-      const loose = yield* photo.pieceSteps(piece, { mm, skill: look.cut.skill, grain, spacing, gripped });
+      const loose = yield* photo.pieceSteps(piece, { mm, skill: look.cut.skill, grain, spacing, gripped, thin });
       // (paper lace has no broad parts that could swell)
       return snow ? Object.assign((u: number, v: number, e: number) => snow.lift * loose(u, v, e), { held: loose.held }) : loose;
     };
     if (photo) yield* this.pause();
     // (3D paper: the bends a photo gives, for pieces made from now on)
-    const own3d = marked && !this.photo && !vinyl ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}${gripped ? '|gripped' : ''}`, () => { const { bend, grips } = LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing, gripped }); return { bend, grips }; }) : undefined, bend = own3d?.bend;
+    const own3d = marked && !this.photo && !vinyl ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}${gripped ? '|gripped' : ''}${thin ? '|thin' : ''}`, () => { const { bend, grips } = LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing, gripped, thin }); return { bend, grips }; }) : undefined, bend = own3d?.bend;
     const handled = hurt || bend || corner ? (u: number, v: number) => (hurt?.up(u, v) ?? 0) + (bend?.(u, v) ?? 0) + (corner ? fieldAt(corner, 1, u / F.sx, -v / F.sy) : 0) : undefined;
     let pads: Ring[] | undefined;
     if (foam) {

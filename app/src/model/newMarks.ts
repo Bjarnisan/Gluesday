@@ -5,6 +5,11 @@
  */
 import type { GlueLayer, GlueTypeId } from './types';
 
+/**
+ * Paper that small hands held (LayerBase.handV): 4 it has given way in a fold here and there and has no even wave (CUT-242), 5 and some pieces have the thin creases of paper that was carried
+ * about (CUT-244). What is made from now on gets this. Off: 4 takes away only the thin creases, 3 both.
+ */
+export const HELD_PAPER: 3 | 4 | 5 = 5;
 /** An explicit Pressing also presses the edges down (glue/contact.ts). */
 export const PRESSING_V = 2 as const;
 /** Sewn flat, with thread as good as the hand; a careless hand's holes are torn; a sure hand's are filled by the thread (craftbox/thread.ts). */

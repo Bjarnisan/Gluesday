@@ -2210,6 +2210,17 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/raytrace/shape/grips.ts`, `Lies.grips`, `kinks.ts` (`eases`, `pale`), `life.ts` (strip), `app/src/three/scene3d/nicks.ts`, `app/src/raytrace/matter/crease.ts` (blue). Tests: `raytrace/shape/__tests__/grips.test.ts`, `project/__tests__/newestLook.test.ts`.
 - Open: how many, how steep and how long are set by eye: no child's paper was measured. The tone is worked out from the shape of the sheet, not measured in a photo. The Standard view has no bends of its own and shows none of this; 3D paper has the folds without the paler line.
 
+**CUT-244 · Paper that a child carried about has a sparse net of thin creases** — *Partly met* (waiting for the owner: `docs/mockups/handled-paper`, before `new` and `daycare-new`, with them `thin` and `daycare-thin`) · user
+
+- On a piece made from now on (`handV` 5) that was cut by a hand at Daycare or Kindergarten there may be thin creases, in 3D paper and in photos, as in paper that was held, carried and laid flat again, not crumpled to a ball: two pieces in three have some at Daycare, one in two at Kindergarten and half as many, smaller ones than 2 cm seldom. From Weekend crafter up there are none. A strip of 10 x 4 cm has some 7 to 20 at Daycare.
+- They are 5 to 30 mm long, straight or with one bend, and some meet in threes; closer together near the edges than in the middle, with empty places of 2 to 3 cm. Every piece has a net of its own, and some are clean. None goes across a large fold (CUT-242): they end at it, and mostly at one another.
+- Each is very shallow: by the usual lamp 2 to 5 % lighter on one side and as much darker on the other where it lies across the light, and nothing of it a mm and a half away. No pale line, only a speck where three meet, now and then.
+- One line sets it: `HELD_PAPER` in `app/src/model/newMarks.ts`. 4 takes away the thin creases, 3 the folds of CUT-242 as well.
+- Source: the reviewing session, 2 Jan, from real strips of coloured paper beside ours.
+- Time, 16 pieces at Daycare: 1.00 times in 3D paper and 1.02 in a photo in the middle of eight rounds (1.05 and 1.04 by the best round), for the sheets alone.
+- Evidence: `app/src/raytrace/shape/thin.ts`, `grips.ts` (gripsOn), `life.ts` (THIN_NEAR_MM). Tests: `raytrace/shape/__tests__/thin.test.ts`, `project/__tests__/newestLook.test.ts`.
+- Open: how many and how steep by eye. In 3D paper the mesh is 0.55 mm wide beside them, so they are softer there. Standard shows none: it could draw them as it draws the creases of a cutting (`CutResult.creases`, a dark line in the piece's own map) at next to no cost, but dark on both sides and not by the lamp.
+
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 
 - On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.

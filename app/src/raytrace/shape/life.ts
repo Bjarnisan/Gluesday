@@ -171,9 +171,12 @@ function upAt(p: BuiltPiece, c: Coarse, mm: number, skill: number): Up[] {
 
 /** Beside a kink of grips.ts both faces are flat: the mesh is fine only this close to the line, mm. */
 const GRIP_NEAR_MM = 0.45;
+/** ... and beside a thin crease (thin.ts) closer still: there are many of them. */
+const THIN_NEAR_MM = 0.3;
+const nearGrips = (k: readonly Kink[]): ((u: number, v: number) => boolean) => { const folds = kinkNear(k.filter((q) => !q.thin), GRIP_NEAR_MM), thin = k.filter((q) => q.thin); if (!thin.length) return folds; const fine = kinkNear(thin, THIN_NEAR_MM); return (u, v) => folds(u, v) || fine(u, v); };
 /** Dents and creases of a sheet, `folds` those its cutting left; its top left corner at 0, 0. */
 function* keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>, folds: readonly CutFold[] = [], grips: readonly Kink[] = []): Generator<void, Kept | null> {
-  const own = [...cutKinks(seed, folds, o), ...kinksOf(seed, { ...o, box: [0, -H, W, 0] })], kinks = [...grips, ...own], z = kinkHeight(kinks), dents = kinkNear(own, 1.1), bent = kinkNear(grips, GRIP_NEAR_MM);
+  const own = [...cutKinks(seed, folds, o), ...kinksOf(seed, { ...o, box: [0, -H, W, 0] })], kinks = [...grips, ...own], z = kinkHeight(kinks), dents = kinkNear(own, 1.1), bent = nearGrips(grips);
   return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: grips.length ? (u, v) => dents(u, v) || bent(u, v) : dents, mm: 0.2, creases: yield* creasesOfSteps(kinks, W, H) } : null;
 }
 /**
@@ -332,7 +335,7 @@ export const LIFE: PhotoShape = {
     };
   },
   piece: (p, o) => finish(LIFE.pieceSteps(p, o)),
-  *pieceSteps(p, { mm, skill, grain, gripped }) {
+  *pieceSteps(p, { mm, skill, grain, gripped, thin }) {
     const paper = p.paper, look = p.look, messy = messOf(skill), foam = look.glue.type === 'foam-pads';
     const c = coarseOf(p, mm);
     yield;
@@ -461,8 +464,8 @@ export const LIFE: PhotoShape = {
     lies.held = (u, v) => (foam ? 0 : 1 - yields * smooth(HELD_MM, 9, from(u, v)));
     // (its Wrinkles setting: how much this piece was handled, on top of what this hand does to every piece. Nothing in the photo read it before)
     // (and from handV 4 on what the hands that cut it left: kinks where it was held and turned, grips.ts)
-    const held = gripped && !foam ? gripsOn(p, mm, thick, skill) : [];
-    if (held.length) lies.grips = { key: `grips ${p.seed} ${p.key} ${skill}`, z: kinkHeight(held), near: kinkNear(held, GRIP_NEAR_MM), mm: 0.55, creases: null };
+    const held = gripped && !foam ? gripsOn(p, mm, thick, skill, thin) : [];
+    if (held.length) lies.grips = { key: `grips ${p.seed} ${p.key} ${skill}`, z: kinkHeight(held), near: nearGrips(held), mm: 0.55, creases: null };
     const kept = foam ? null : yield* keptBy(hashSeed(p.seed, p.key, 'kept'), W, H, { thicknessMm: thick, wear: Math.min(2.2, (skill > 0.97 ? 0 : Math.min(1.3, 2 * (1 - skill))) + 2.2 * wrinkle), card: false },
       p.creases?.map(({ a, b, strength }) => ({ a: [a[0] * mm, -a[1] * mm] as const, b: [b[0] * mm, -b[1] * mm] as const, strength })), held);
     lies.bend = bend?.z;

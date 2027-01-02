@@ -320,12 +320,17 @@ it('and every mark the program writes anywhere is one of them', () => {
   expect(written).toEqual([]);
 });
 
-it('a piece of handV 3 looks older where a hand that is not perfect cut it: it has kinks now', () => {
+it('a piece of handV 3 looks older where a hand that is not perfect cut it: it has folds now; one of handV 4 where a small child did: it has thin creases', () => {
   const p = createProject(), heart = createShapeLayer(p, 'heart', '#c33');
   const three = (tool: 'scissors' | 'torn', skill: number): Project => ({ ...p, layers: [{ ...heart, handV: 3, look: { ...heart.look, cut: { ...heart.look.cut, tool, skill } } }] });
   for (const [tool, skill, shows] of [['scissors', 0.25, true], ['scissors', 1, false], ['torn', 0.25, false]] as const) {
     expect(olderLook(three(tool, skill)).items.map((i) => i.id), `${tool} ${skill}`).toEqual(shows ? ['cut'] : []);
-    expect(toNewestLook(three(tool, skill)).layers[0]).toHaveProperty('handV', 4);
+    expect(toNewestLook(three(tool, skill)).layers[0]).toHaveProperty('handV', 5);
+  }
+  const four = (tool: 'scissors' | 'torn', skill: number): Project => ({ ...p, layers: [{ ...heart, handV: 4, look: { ...heart.look, cut: { ...heart.look.cut, tool, skill } } }] });
+  for (const [tool, skill, shows] of [['scissors', 0.25, true], ['scissors', 0.5, false], ['torn', 0.25, false]] as const) {
+    expect(olderLook(four(tool, skill)).items.map((i) => i.id), `${tool} ${skill}`).toEqual(shows ? ['cut'] : []);
+    expect(toNewestLook(four(tool, skill)).layers[0]).toHaveProperty('handV', 5);
   }
 });
 

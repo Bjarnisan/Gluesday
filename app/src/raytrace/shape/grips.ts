@@ -15,6 +15,7 @@ import { hashSeed, mulberry32 } from '../../util/random';
 import { givesWay } from './bend';
 import type { Kink } from './kinks';
 import { byLevel } from './mess';
+import { thinOf } from './thin';
 import { YIELD } from './yields';
 
 /** How many pieces have one: Daycare, Kindergarten, Weekend crafter, Master, God-like. Large or small: one sees so many on a card. Only a long one has a second, now and then. */
@@ -206,10 +207,11 @@ export function gripsOf(o: Gripped): Kink[] {
 
 const known = new WeakMap<BuiltPiece, { key: string; folds: Kink[] }>();
 /** The same of a piece as it was built, `mm` to a pixel: asked for its shape and for its outline (three/scene3d/nicks.ts). */
-export function gripsOn(p: BuiltPiece, mm: number, thicknessMm: number, skill: number): Kink[] {
-  const key = `${mm}|${thicknessMm}|${skill}|${p.version}`, old = known.get(p);
+export function gripsOn(p: BuiltPiece, mm: number, thicknessMm: number, skill: number, thin = false): Kink[] {
+  const key = `${mm}|${thicknessMm}|${skill}|${p.version}|${thin}`, old = known.get(p);
   if (old?.key === key) return old.folds;
-  const folds = gripsOf({ seed: hashSeed(p.seed, p.key), rings: p.rings.map((r) => r.map(([x, y]): P => [(x - p.x) * mm, -(y - p.y) * mm])), thicknessMm, skill });
+  const o = { seed: hashSeed(p.seed, p.key), rings: p.rings.map((r) => r.map(([x, y]): P => [(x - p.x) * mm, -(y - p.y) * mm])), thicknessMm, skill }, folds = gripsOf(o);
+  if (thin) folds.push(...thinOf({ ...o, folds: [...folds] }));
   known.set(p, { key, folds });
   return folds;
 }
