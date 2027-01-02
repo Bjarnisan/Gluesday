@@ -10,7 +10,7 @@ import { toNewestLook } from '../../../project/newestLook';
 import { LIFE } from '../../../raytrace/shape/life';
 import type { RenderInput } from '../../../render/contracts';
 import { restsOn, type Footprint, type Placed } from '../../../engine/stacking';
-import { heldUnder, pressedUnder, type Cover } from '../pressedUnder';
+import { flattened, heldUnder, isStrip, pressedUnder, type Cover } from '../pressedUnder';
 import { buildScene3D, SceneBuilder, type Scene3D } from '..';
 
 let build: (p: Project) => Promise<RenderInput>;
@@ -23,32 +23,37 @@ beforeAll(async () => {
 }, 120_000);
 
 const MM = 100 / 25.4, W = 148, H = 105, CX = 74, CY = 84, SHEET = 0.22;
-type How = { dpi?: number; marked?: boolean; paper?: string; glue?: GlueTypeId; skill?: number; foam?: number };
-function rainbow({ dpi = 100, marked = true, paper = 'construction', glue = 'pva', skill = 0.24, foam }: How = {}): Project {
+type How = { dpi?: number; marked?: boolean; paper?: string; glue?: GlueTypeId; skill?: number; foam?: number; seed?: number };
+function rainbow({ dpi = 100, marked = true, paper = 'construction', glue = 'pva', skill = 0.24, foam, seed = 11 }: How = {}): Project {
   const MM = dpi / 25.4, made = createProject({ dpi }), p: Project = { ...made, id: 'rainbow', pieceDefaults: { ...made.pieceDefaults, skill }, canvas: { ...made.canvas, widthPx: Math.round(W * MM), heightPx: Math.round(H * MM) } };
   if (!marked) delete p.liesAs;
   p.layers = Array.from({ length: 6 }, (_, i) => {
     const R = 60 - 7 * i, r = 51.5 - 7 * i, arc = (q: number, way: 1 | -1): [number, number][] => Array.from({ length: 61 }, (_v, k) => { const a = (Math.PI * (way > 0 ? k : 60 - k)) / 60; return [-q * Math.cos(a) * MM, (R / 2 - q * Math.sin(a)) * MM]; });
     const s = createShapeLayer(p, 'polygon', '#c33') as ShapeLayer;
-    return { ...s, id: `band${i + 1}`, seed: 11 + i, points: [...arc(R, 1), ...arc(r, -1)], width: 2 * R * MM, height: R * MM, transform: { ...s.transform, x: CX * MM, y: (CY - R / 2) * MM, rotation: 0 }, look: { ...s.look, cut: { ...s.look?.cut, skill }, paper: { ...s.look?.paper, type: paper }, glue: { ...s.look?.glue, type: i === foam ? 'foam-pads' : glue } } } as ShapeLayer;
+    return { ...s, id: `band${i + 1}`, seed: seed + i, points: [...arc(R, 1), ...arc(r, -1)], width: 2 * R * MM, height: R * MM, transform: { ...s.transform, x: CX * MM, y: (CY - R / 2) * MM, rotation: 0 }, look: { ...s.look, cut: { ...s.look?.cut, skill }, paper: { ...s.look?.paper, type: paper }, glue: { ...s.look?.glue, type: i === foam ? 'foam-pads' : glue } } } as ShapeLayer;
   });
   return p;
 }
+const tops = new WeakMap<object, (x: number, y: number) => number>();
 /** The top of a mesh over a spot, y up. */
-function topOf({ position: P, index: I }: { position: Float32Array; index: Uint32Array }): (x: number, y: number) => number {
-  const cells = new Map<string, number[]>();
+function topOf(mesh: { position: Float32Array; index: Uint32Array }): (x: number, y: number) => number {
+  const had = tops.get(mesh), { position: P, index: I } = mesh;
+  if (had) return had;
+  const cells = new Map<number, number[]>();
   for (let k = 0; k < I.length; k += 3) {
     const v = [I[k], I[k + 1], I[k + 2]], xs = v.map((q) => P[3 * q]), ys = v.map((q) => P[3 * q + 1]);
-    for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x++) for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys); y++) { const n = `${x},${y}`, c = cells.get(n); if (c) c.push(k); else cells.set(n, [k]); }
+    for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x++) for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys); y++) { const n = x * 4096 + y, c = cells.get(n); if (c) c.push(k); else cells.set(n, [k]); }
   }
-  return (x, y) => {
+  const top = (x: number, y: number): number => {
     let z = NaN;
-    for (const k of cells.get(`${Math.floor(x)},${Math.floor(y)}`) ?? []) {
+    for (const k of cells.get(Math.floor(x) * 4096 + Math.floor(y)) ?? []) {
       const [A, B, C] = [I[k], I[k + 1], I[k + 2]].map((q) => [P[3 * q], P[3 * q + 1], P[3 * q + 2]]), d = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]), u = ((B[0] - x) * (C[1] - y) - (C[0] - x) * (B[1] - y)) / d, v = ((C[0] - x) * (A[1] - y) - (A[0] - x) * (C[1] - y)) / d;
       if (u >= -1e-6 && v >= -1e-6 && u + v <= 1.000001) { const h = u * A[2] + v * B[2] + (1 - u - v) * C[2]; if (!(h <= z)) z = h; }
     }
     return z;
   };
+  tops.set(mesh, top);
+  return top;
 }
 /** How high a band stands over the card along its middle line (`at` 0) or so many mm further out: the middle one of some fifty spots, its own sheet included. */
 function high(s: Scene3D, band: number, at = 0): number {
@@ -65,6 +70,38 @@ describe('a rainbow of six bands that lap', () => {
     expect(high(s, 6)).toBeLessThan(SHEET + 0.4);
     // (and it lies on the lap, not in it)
     for (const band of [2, 3, 4, 5, 6]) expect(high(s, band, 3.4), `lap of band ${band}`).toBeGreaterThan(high(s, band - 1, -3.6) + 0.5 * SHEET);
+  }, 120_000);
+
+  it.each([['a photo', true], ['3D paper', false]] as const)('in %s they lie so however they were cut, over many seeds, and none sinks into the one under it', async (_, photo) => {
+    const paper = (s: Scene3D, band: number): ((x: number, y: number) => number) => topOf(s.sheets.find((q) => q.layerId === `band${band}` && q.kind === 'paper' && !q.material.decal)!.mesh), steps = [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]];
+    // (a photo takes seven seconds for each, 3D paper one: of the twenty the four in which its bands stood highest, 0.63 to 0.80 mm)
+    for (const k of photo ? [1, 7, 8, 10] : Array.from({ length: 20 }, (_v, i) => i)) {
+      const s = seen(await build(rainbow({ seed: 11 + 40 * k })), photo), all = [1, 2, 3, 4, 5, 6].map((band) => high(s, band));
+      // (in a photo a corner of a lower band may still stand up where no other covers it)
+      for (const h of all) expect(h, `seed ${k}: ${all.map((v) => v.toFixed(2)).join(' ')}`).toBeLessThan(photo ? SHEET + 0.62 : 0.62);
+      expect(all[5]).toBeLessThan(SHEET + 0.4);
+      // (wherever two lie over each other, but for their very rims: its own thickness over the other, a hair less for the grain of the mesh)
+      let least = Infinity;
+      for (let band = 2, low = paper(s, 1); band <= 6; band++) {
+        const top = paper(s, band), on = (z: typeof top, x: number, y: number): boolean => steps.every(([a, b]) => { const v = z(x + a, y + b); return v === v; });
+        for (let x = 10; x < 138; x += 1.1) for (let y = -90; y < -15; y += 1.1) if (on(top, x, y) && on(low, x, y)) { const gap = top(x, y) - low(x, y); if (gap < least) least = gap; }
+        low = top;
+      }
+      expect(least, `seed ${k}`).toBeGreaterThan(0.95 * SHEET);
+    }
+  }, 600_000);
+
+  it('3D paper: a piece that nothing is glued over, and that lies on nothing, keeps its bow; without the mark all do', async () => {
+    const two = (gap: number, marked: boolean): Project => { const p = rainbow({ marked, skill: 0.3 }), put = (id: string, x: number, seed: number): ShapeLayer => { const s = createShapeLayer(p, 'rect', '#c33') as ShapeLayer; return { ...s, id, seed, width: 44 * MM, height: 50 * MM, transform: { ...s.transform, x: x * MM, y: 50 * MM, rotation: 0 }, look: { ...p.layers[0].look } } as ShapeLayer; }; return { ...p, layers: [put('a', 40, 5), put('b', 40 + gap, 6)] }; };
+    const mesh = async (gap: number, marked: boolean): Promise<Float32Array[]> => seen(await build(two(gap, marked)), false).sheets.filter((q) => q.layerId && q.kind === 'paper').map((q) => q.mesh.position as Float32Array);
+    expect(await mesh(50, true)).toEqual(await mesh(50, false));
+    const now = await mesh(36, true), was = await mesh(36, false), height = (m: Float32Array): number => { let lo = Infinity, hi = -Infinity; for (let i = 2; i < m.length; i += 3) (lo = Math.min(lo, m[i])), (hi = Math.max(hi, m[i])); return hi - lo; };
+    expect(height(now[0])).toBeLessThan(height(was[0]) - 0.3);
+    // (by one builder, as on the screen: pulled apart the lower one has its bow again, put together it has lost it)
+    const one = new SceneBuilder(), at = async (gap: number): Promise<Float32Array> => one.build(await build(two(gap, true)), {}).sheets.find((q) => q.layerId === 'a' && q.kind === 'paper')!.mesh.position as Float32Array;
+    expect(await at(36)).toEqual(now[0]);
+    expect(await at(50)).toEqual((await mesh(50, true))[0]);
+    expect(await at(36)).toEqual(now[0]);
   }, 120_000);
 
   it('a card without the mark keeps them as they were: the sixth hangs more than 2 mm over it in a photo', async () => {
@@ -182,4 +219,15 @@ it('only what was glued down flat later on presses a sheet down, and beside it t
   expect(heldUnder(pressedUnder([cover(1)], 0, 0, box, under, 0.9, 0.2)!, 20, -20, 2)).toBeLessThan(0.2);
   for (let x = 30; x < 49; x++) { expect(high(x + 1)).toBeGreaterThanOrEqual(high(x)); expect(high(x + 1) - high(x)).toBeLessThan(0.3); }
   expect(high(49)).toBeGreaterThan(1.5);
+});
+
+it('3D paper: how much of its bow a sheet has left goes by how much of its length others are glued over, in steps', () => {
+  const box = { x0: 0, y0: -40, x1: 100, y1: 0 }, rings = (): [number, number][][] => [[[0, -40], [100, -40], [100, 0], [0, 0]]], over = (x0: number, x1: number, layer = 1, y1 = 10): Cover => ({ layer, piece: 0, box: { x0, y0: -20, x1, y1 }, rings: [[[x0, -20], [x1, -20], [x1, y1], [x0, y1]]], poor: 0, seed: 1 }), flat = (...c: Cover[]): number => flattened(c, 0, 0, box, rings);
+  expect(flat()).toBe(0);
+  expect([flat(over(10, 20)), flat(over(10, 35)), flat(over(10, 60)), flat(over(10, 35), over(50, 75)), flat(over(10, 35), over(20, 45))]).toEqual([0, 0.5, 1, 1, 0.5]);
+  // (moved a little it stays what it was: nothing under it is laid anew)
+  expect(flat(over(14, 39))).toBe(flat(over(10, 35)));
+  // (what lies below it, beside it, or wholly in its middle presses nothing down)
+  expect([flattened([over(10, 60, 0)], 1, 0, box, rings), flat(over(110, 160)), flat(over(10, 60, 1, -5))]).toEqual([0, 0, 0]);
+  expect([isStrip([[[0, 0], [90, 0], [90, 9], [0, 9]]]), isStrip([[[0, 0], [90, 0], [90, 70], [0, 70]]])]).toEqual([true, false]);
 });
