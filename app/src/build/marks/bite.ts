@@ -40,7 +40,7 @@ export const GRIP = {
   inkFilm: 0.2,
   /** Ink that did get there: how much more of it stands in a hollow than on a bump. */
   pooled: 0.3,
-  /** Dry colour that a hand or another sheet left (src/marks): share it reaches, how soft it ends, how much more the highest bumps take, and the breath of it over the hollows. */
+  /** (A photo, which is looked at closer, has more greys between: raytrace/matter/grip.ts, as dark on average.) Dry colour that a hand or another sheet left (src/marks): share it reaches, how soft it ends, how much more the highest bumps take, and the breath of it over the hollows. */
   rub: [1.5, 0.5],
   rubSoft: 0.46,
   rubHeap: 0.5,
