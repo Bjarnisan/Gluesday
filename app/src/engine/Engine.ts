@@ -46,6 +46,7 @@ import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getAssetBlob } from '../assets/assetStore';
+import { overLayers, withOver } from '../model/overPage';
 import { allLayers, asBackSide, creasesDrawn } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
@@ -74,9 +75,9 @@ import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, wholeSca
  * scale * aspect, the vertical one scale (Transform.aspect), both over the build scale of the pieces; the
  * rotation comes after the stretch, so the stretch follows the layer's own axes.
  */
-/** Layers that are drawn and built but are in no list: what shows through from behind, and the holes of pierced pieces. */
+/** Layers that are drawn and built but are in no list: what shows through from behind, what comes over the fold from the page beside it, and the holes of pierced pieces. */
 function extraLayers(p: Project): Layer[] {
-  return [...backLayers(p), ...punctureLayers(p).values()];
+  return [...backLayers(p), ...overLayers(p), ...punctureLayers(p).values()];
 }
 
 /** The layers whose pieces a card needs to be drawn (a piece hidden by its group is not built). */
@@ -1449,7 +1450,8 @@ export class Engine {
     const punct = punctureLayers(project);
     const torn = this.tearsPieces(project);
     if (onScreen) this.ownWaits = false;
-    const ordered = project.layers.some(isPins) ? [...project.layers.filter(isPins), ...project.layers.filter((l) => !isPins(l))] : project.layers;
+    const all = project.opening ? withOver(project.opening.open, project.opening.fold, project.canvas, project.layers, overLayers(project)) : project.layers;
+    const ordered = all.some(isPins) ? [...all.filter(isPins), ...all.filter((l) => !isPins(l))] : all;
     // (the post came after everything: its ink and dirt lie on whatever stands highest, so it is drawn last)
     const posted: RenderLayer[] = [];
     for (const layer of ordered) {

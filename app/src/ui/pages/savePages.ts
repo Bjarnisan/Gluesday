@@ -7,7 +7,8 @@ import { drawFold } from './foldLine';
 import { cutOut, straightEdge } from '../../crumple/record';
 import { createOffscreenEngine } from '../../engine/offscreen';
 import { captureFor, resolveCapture, withCapture } from '../../model/capture';
-import { PAGE_IDS, pageLabel, pageProject, SHEET } from '../../model/pages';
+import { flatPage } from '../../model/overPage';
+import { PAGE_IDS, pageLabel, SHEET } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { log } from '../../diag/log';
 import { behindEdit, throughHoles } from '../../export/through';
@@ -42,11 +43,11 @@ export async function renderPages(project: Project, onStage: (text: string) => v
   try {
     for (const [i, page] of PAGE_IDS.entries()) {
       onStage(`Page ${i + 1} of ${PAGE_IDS.length}…`);
-      await add(`${i + 1}-${fileName(pageLabel(page, opening.fold))}.png`, await render(throughHoles(pageProject(project, page), project, page)));
+      await add(`${i + 1}-${fileName(pageLabel(page, opening.fold))}.png`, await render(throughHoles(flatPage(project, page), project, page)));
     }
     onStage('The open card…');
     const halves: ImageBitmap[] = [];
-    for (const page of SHEET[opening.fold].inside) halves.push(await createImageBitmap(await render(flat(pageProject(straightEdge(project), page)))));
+    for (const page of SHEET[opening.fold].inside) halves.push(await createImageBitmap(await render(flat(flatPage(straightEdge(project), page)))));
     const [a, b] = halves;
     const side = opening.fold === 'side';
     const c = new OffscreenCanvas(side ? a.width + b.width : a.width, side ? a.height : a.height + b.height);

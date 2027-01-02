@@ -4,7 +4,8 @@
  * that shows on it changed, and never while it is being changed: the work waits for a pause.
  */
 import { useEffect, useRef, useState } from 'react';
-import { PAGE_IDS, PAGE_MARKS, pageContent, pageProject, type PageId } from '../../model/pages';
+import { flatPage, overLayers } from '../../model/overPage';
+import { PAGE_IDS, PAGE_MARKS, pageContent, switchPage, type PageId } from '../../model/pages';
 import type { Project } from '../../model/types';
 import { log } from '../../diag/log';
 import { useStore } from '../../state/store';
@@ -31,7 +32,7 @@ export function thumbKey(p: Project, page: PageId): string {
   const bg = p.background;
   return [
     // (a page nobody has touched has no list of its own: it is given a new empty one whenever it is asked for, and counted as changed by that. All four pictures were made again after every change of one)
-    c.layers.length ? idOf(c.layers) : 0, idOf(c.groups), ...PAGE_MARKS.map((k) => idOf(c[k])), f.color, f.imageAssetId, f.imageZoom, idOf(f.imageOffset as object | undefined),
+    c.layers.length ? idOf(c.layers) : 0, ...overLayers(switchPage(p, page)).map(idOf), idOf(c.groups), ...PAGE_MARKS.map((k) => idOf(c[k])), f.color, f.imageAssetId, f.imageZoom, idOf(f.imageOffset as object | undefined),
     idOf(bg.paper), bg.edge, idOf(bg.shape), idOf(p.lighting), idOf(p.finish), p.styleId, idOf(p.pieceDefaults), idOf(p.canvas), idOf(p.crease),
   ].join('|');
 }
@@ -73,7 +74,7 @@ export function usePageThumbs(): Thumbs {
             if (stale) return;
             try {
               engine.current ??= createLivePreviewEngine(false); // (each page is drawn once, and its pieces are as many as the card's own)
-              const bmp = await engine.current.render(flat(pageProject(project, page)), RENDER_WIDTH);
+              const bmp = await engine.current.render(flat(flatPage(project, page)), RENDER_WIDTH);
               made.current[page] = key;
               setThumbs((t) => ({ ...t, [page]: bmp }));
             } catch (e) {
