@@ -19,7 +19,6 @@ export const STEP_MM = 0.25;
 /** One crack: its corners (mm), how wide it gapes at each, mm, and how white it is there, 0..1: a coat that has only just split is half pale. `side`: a short one, across a fold or out of a knot. */
 export interface Crack { x: number[]; y: number[]; wide: number[]; white: number[]; side: boolean; /** A crumbly row of bits with gaps, not a line with two sides. */ ragged?: boolean }
 /** A bit of the print that came off: its corners, mm. Never round: a coat breaks along straight lines. */
-export interface Flake { x: number[]; y: number[] }
 /** So much of the way from the ink to the core an open fold goes in printed card (the rest is what stays in the fibres). */
 export const TO_THE_CORE = 0.95;
 export interface Flake { x: number[]; y: number[]; /** Of a crumb of a crumpled coat: how large it is, mm2. Smaller than a dot of the picture it makes that only partly white. */ area?: number }

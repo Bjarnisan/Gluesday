@@ -31,16 +31,28 @@ export const wornFold = (strength: number, much: number): number => (much > 0 ? 
 
 export interface RubOptions { mm: number; /** 0..1, rubbedOff. */ much: number; seed: number; /** What its folds wander by (raytrace/shape/life.ts: hashSeed(seed, key, 'kept')). */ ridge: number; core: readonly [number, number, number]; /** PaperParams.splits: along a fold the print breaks in a line; before, it was a row of flakes. */ splits?: boolean }
 
-/** `data`: w x h px from ox, oy. */
-export function paintRubbed(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, cut: Pick<CutResult, 'rings' | 'creases'>, o: RubOptions): void {
-  const { mm, core } = o, much = Math.min(1, Math.max(0, o.much));
-  if (!(much > 0)) return;
-  const seed = hashSeed(o.seed, 'rubbed'), grain = (x: number, y: number): number => 0.5 + 0.5 * fbm2D(x, y, seed, GRAIN_MM, 2);
+type Cut = Pick<CutResult, 'rings' | 'creases'>;
+type Paint = (data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, cut: Cut, o: RubOptions) => void;
+/** `data`: w x h px from ox, oy. Corners and folds know nothing of each other: another look of the corners takes the place of the first. */
+export const paintRubbed: Paint = (...on) => {
+  if (!(on[6].much > 0)) return;
+  rubCorners(...on);
+  rubFolds(...on);
+};
+
+/** What both work with: so much of the ink gone at a pixel, a box of pixels asked spot by spot (mm), and the grain it goes by. */
+function ground(data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, { mm, core, seed: of }: RubOptions) {
+  const seed = hashSeed(of, 'rubbed'), grain = (x: number, y: number): number => 0.5 + 0.5 * fbm2D(x, y, seed, GRAIN_MM, 2);
   /** So much of the ink is gone at a pixel, 0..1. */
   const off = (k: number, by: number): void => { if (by > 0) for (let q = 0; q < 3; q++) data[4 * k + q] += (core[q] - data[4 * k + q]) * by; };
   const box = (x0: number, y0: number, x1: number, y1: number, each: (x: number, y: number) => number): void => {
     for (let y = Math.max(0, Math.floor(y0 * mm - oy)); y <= Math.min(h - 1, Math.ceil(y1 * mm - oy)); y++) for (let x = Math.max(0, Math.floor(x0 * mm - ox)); x <= Math.min(w - 1, Math.ceil(x1 * mm - ox)); x++) off(y * w + x, each((x + 0.5 + ox) / mm, (y + 0.5 + oy) / mm));
   };
+  return { seed, grain, off, box };
+}
+
+const rubCorners: Paint = (data, w, h, ox, oy, cut, o) => {
+  const { mm } = o, much = Math.min(1, o.much), { seed, grain, box } = ground(data, w, h, ox, oy, o);
   cornersOf(cut.rings.map((r) => r.map(([x, y]): [number, number] => [x / mm, y / mm])) as Ring[]).forEach((c, i) => {
     const r = mulberry32(hashSeed(seed, 'corner', i));
     if (r() > 0.3 + 0.7 * much) return;
@@ -51,6 +63,10 @@ export function paintRubbed(data: Uint8ClampedArray, w: number, h: number, ox: n
       return d < 1 ? 0.92 * smooth(0, 0.22, 0.98 - d - 0.75 * grain(x, y)) : 0;
     });
   });
+};
+
+const rubFolds: Paint = (data, w, h, ox, oy, cut, o) => {
+  const { mm } = o, much = Math.min(1, o.much), { seed, grain, off, box } = ground(data, w, h, ox, oy, o);
   // along the very line where the sheet stands up (raytrace/shape/kinks.ts: no ruler was laid along it), not along a ruled one
   const folds = cut.creases.map(({ a, b, strength }) => ({ a: [a[0] / mm, -a[1] / mm] as const, b: [b[0] / mm, -b[1] / mm] as const, strength })).filter((f) => Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]) >= 1.5);
   if (!o.splits) {
@@ -110,7 +126,7 @@ export function paintRubbed(data: Uint8ClampedArray, w: number, h: number, ox: n
     const x = ((o % w) + 0.5 + ox) / mm, y = (Math.floor(o / w) + 0.5 + oy) / mm, soft = pale[o] && pale[o] * (0.3 + 1.4 * Math.min(1, Math.max(0, grain(2.2 * x + 0.9 * y, 2.2 * y - 0.9 * x)))) * (0.7 + 0.6 * (0.5 + 0.5 * fbm2D(x, y, seed ^ 0x7d, 0.9, 2)));
     off(o, 1 - (1 - soft) * (1 - TO_THE_CORE * (split?.(x, y, 1 / mm) ?? 0)));
   }
-}
+};
 
 /** What shows of the core beside the line of a fold that was pressed hard, at the most. */
 const RUBBED = 0.42;
