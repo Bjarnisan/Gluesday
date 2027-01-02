@@ -13414,6 +13414,16 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Evidence: judged in nine rounds beside 20 openly licensed photos of real felt (kept outside the repository), red, green, white and dark blue. A card of 20 felt pieces turns as fast as one of 20 paper ones (18 ms a picture both); a photo of a felt card takes about a tenth longer than with the felt before (97 s against 87). The photo of a card without felt is the same to the bit as before.
 - Still to see: close up a fine line runs along the shoulder, and single hairs of the rim are a little stiff.
 
+**RND-240 · A card made at a low skill shows that hands made it** - *Partly met* (owner, 2 Jan: "All of our looks too clean. For this, lower, level of craftsmanship I would expect more tells like glue spill reveling how it was made."; of a real one: "The way the pieces are dirty from the black boarder that has rubbed over really makes it look real") · waits for the owner's answer to the pictures
+
+- Glue that shows: a dried film past the edge in some places, glossy, whitish where thick; crumbs at corners; a smear where a finger wiped it. It goes by the glue mess of each piece, white glue and glue stick only.
+- Colour that rubs off: dark soft paper leaves a smudge on lighter paper beside it, first at corners and where an edge sticks out; the rim of a light piece takes it; a finger carries it on; writing is dragged a little. Most from black, none from white. Goes by the skill of keeping tidy times "Handling marks": no new setting.
+- One to three faint fingerprints at the card's edges, and the four corners of a strongly coloured plain card show its pale core.
+- Few and uneven. Plenty at Daycare, some at Kindergarten, a hint at Weekend crafter, none from Master paper artist up. Never on a photo; beside letters only glue. An empty card has none.
+- New cards only (`Project.markedAs`); older ones get it with "Update card". In all three views and in files.
+- Open: the sheet beside wet glue does not buckle of its own; a card with a shape, torn or burnt has no worn corners; photos not yet seen on a real graphics card.
+- Check: `app/src/marks/__tests__/handMarks.test.ts`, `app/src/raytrace/photo/__tests__/needsHands.test.ts`; harness scene `making-marks`.
+
 **RND-232 · The wooden tables of a photo look like real wood** - *Partly met* (two judges: "tables smeared, grain as short dashes, black cracks in the dark wood") · deduced
 
 - Pale wood is a glued birch top (`raytrace/photo/birch.ts`): staves 48 mm wide in pieces of 2 to 8 widths, golden under a satin varnish with a few orange brown pieces, tone drifting within a piece, long joints mostly no line at all, soft year lines, a long arch now and then, darker flames across the grain on about three pieces in ten, short brown flecks, a few dashes in loose groups, fine hair scratches in the lamp's patch. Width measured through an A4 sheet on a real top; its hue measured against that white sheet in the same light. Its mean is no longer that of the older table.
