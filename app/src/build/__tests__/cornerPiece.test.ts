@@ -187,11 +187,11 @@ describe('a card saved before', () => {
 
   it('keeps its pieces, with no mark and with the older one; a new piece gets the new one', () => {
     const p = project(), l = createShapeLayer(p, 'rect');
-    expect(l.handV).toBe(4);
+    expect(l.handV).toBe(5);
     expect([pressedCorners(l), pressedCorners({ ...l, handV: 2 })]).toEqual([true, false]);
     expect(pressedCorners({ ...l, handV: 3 })).toBe(true);
     expect(buildKey(p, { ...l, handV: 2 })).not.toBe(buildKey(p, l));
-    for (const handV of [1, 2, 3, 4] as const) expect(unpackProject(packProject({ ...p, layers: [{ ...l, handV }] }, [])).project.layers[0].handV).toBe(handV);
+    for (const handV of [1, 2, 3, 4, 5] as const) expect(unpackProject(packProject({ ...p, layers: [{ ...l, handV }] }, [])).project.layers[0].handV).toBe(handV);
     const chance = (q: typeof l) => layerWornChance(p, q, resolveLook(p, q));
     expect(chance(l)).toBeGreaterThan(0);
     const older = { ...l, handV: 1 as const }, oldest = { ...l, handV: undefined };
