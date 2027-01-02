@@ -151,7 +151,8 @@ describe('the card after the fire', () => {
   });
 
   it('opens to the other face mirrored', () => {
-    const p = createProject();
+    // (always the same card, as below: of 400 cards 9 had paper that left the very spot looked at standing)
+    const p = { ...createProject(), id: 'mirrored' };
     p.opening = { v: 1, fold: 'side', open: 'front', parked: {} };
     const g = buildGrid(p, bare);
     g.sim.permit(0, 0, Infinity);
