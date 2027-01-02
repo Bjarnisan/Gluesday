@@ -53,8 +53,9 @@ describe('the lines are those of the creases', () => {
     const share = (w: number): number => { const f = wrinkleBreaks('printer', { folds: 2, wrinkle: w } as never, [31, 77], 40, 40); let n = 0; for (let y = 0; y < 40; y += 0.25) for (let x = 0; x < 40; x += 0.25) n += f?.(x, y) ?? 0; return n / 25600; };
     expect(share(0.3)).toBe(0);
     expect(share(0.5)).toBeLessThan(0.01);
-    expect(share(0.8)).toBeGreaterThan(2 * share(0.6));
-    expect(share(1)).toBeGreaterThan(0.005);
+    expect(share(0.8)).toBeGreaterThan(share(0.6));
+    expect(share(0.6)).toBeGreaterThan(share(0.45));
+    expect(share(1)).toBeGreaterThan(0.003);
     expect(share(1)).toBeLessThan(0.03);
     expect(wrinkleBreaks('printer', { wrinkle: 1 } as never, [31, 77], 40, 40)).toBeNull(); // (wrinkles of before there were folds)
   });
@@ -75,10 +76,11 @@ describe('the lines are those of the creases', () => {
 describe('a print', () => {
   it('is bare paper in those lines, and only there; white paper stays white', () => {
     const p = card(), was = print(p, 'printer', { wrinkle: 0.9 }), now = wornPiece(p, was), d = picture(now), f = wrinkleBreaks('printer', { folds: 2, wrinkle: 0.9 } as never, paperSpot('print', 'main'), 40, 40)!;
-    expect(bare(d)).toBeGreaterThan(0.01);
+    expect(bare(d)).toBeGreaterThan(0.001); // (only the core of a worn fold is bare)
+    expect(bare(d)).toBeLessThan(0.01);
     for (let i = 0; i < S * S; i += 7) {
       const b = f(((i % S) + 0.5) / 10, (Math.floor(i / S) + 0.5) / 10);
-      if (b < 0.02) expect(d[4 * i]).toBe(picture(was)[4 * i]);
+      if (b < 0.002) expect(d[4 * i]).toBe(picture(was)[4 * i]);
       else if (b > 0.9 && i < (S * S) / 2) expect(d[4 * i]).toBeGreaterThan(190);
       if (i >= (S * S) / 2) expect(d[4 * i]).toBe(255);
     }
@@ -155,9 +157,9 @@ describe('writing', () => {
     for (let i = 0; i < W * H; i++) {
       const b = f(((i % W) + 10.5) / 10, (Math.floor(i / W) + 10.5) / 10);
       if (b < 0.01) expect(on[4 * i + 3]).toBe(was[4 * i + 3]);
-      else if (b > 0.9 && was[4 * i + 3] > 100) { lost++; expect(on[4 * i + 3]).toBeLessThan(0.45 * was[4 * i + 3]); }
+      else if (b > 0.6 && was[4 * i + 3] > 100) { lost++; expect(on[4 * i + 3]).toBeLessThan(0.65 * was[4 * i + 3]); }
     }
-    expect(lost).toBeGreaterThan(20);
+    expect(lost).toBeGreaterThan(10);
   });
 });
 

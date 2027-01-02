@@ -34,9 +34,11 @@ import type { BuiltPiece } from './types';
 export type Broken = (x: number, y: number) => number;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
+/** Flakes are so large, as a share of the length of the paper's fibres. */
+const FLAKE = 0.3;
 /** What broke on a wrinkled sheet of w x h mm, at mm from its top left: lines along its sharpest folds (sheet/foldLines.ts). Null: it is not wrinkled enough for that. */
 export const wrinkleBreaks = (paper: string, pp: PaperParams, spot: readonly [number, number], w: number, h: number): Broken | null =>
-  hasFolds(paper, pp) && foldsReady() ? foldWear(pp.wrinkle, spot, w, h) : null;
+  hasFolds(paper, pp) && foldsReady() ? foldWear(pp.wrinkle, spot, w, h, FLAKE * getPaperType(pp.type).fiberScaleMm) : null;
 
 /** The same of creases made by hand. `to`: from the sheet's own coordinates to mm. */
 export function pinchBreaks(list: readonly Pinch[] | undefined, to: (x: number, y: number) => readonly [number, number]): Broken | null {
@@ -106,6 +108,10 @@ const GRIME = [0.9, 1, 1.18] as const;
 const LIN = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
 const srgb = (v: number): number => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 
+/** Less than this is nothing: the rubbed zone beside a fold runs out softly. Of a crumpled card's cracks nothing so faint is drawn. */
+const FAINT = 0.002, CRACKED = 0.02;
+const cracked = (v: number): number => (v < CRACKED ? 0 : v);
+
 /** Breaks the print of a picture. `core`: the paper under it, linear. `at`: where a pixel lies, in what `broken` wants; `mm`: of a pixel. */
 export function breakPrint(data: Uint8ClampedArray, w: number, h: number, broken: (i: number, j: number) => number, core: readonly number[], line: Line, handling: number, mm: number, seed: number): boolean {
   const dirt = line.dirt * Math.min(DIRT_MOST, DIRT * (handling / USUAL));
@@ -114,7 +120,7 @@ export function breakPrint(data: Uint8ClampedArray, w: number, h: number, broken
     for (let i = 0; i < w; i++, o += 4) {
       if (!data[o + 3]) continue;
       const b = broken(i, j);
-      if (b < 0.02) continue;
+      if (b < FAINT) continue;
       any = true;
       const x = i * mm, y = j * mm, tone = 1 + line.uneven * valueNoise2D(x * 9, y * 9, seed), grime = dirt * (0.55 + 0.9 * (0.5 + 0.5 * valueNoise2D(x * 0.8, y * 0.8, seed ^ 0x51))), gone = b * line.gone;
       for (let c = 0; c < 3; c++) {
@@ -154,7 +160,7 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
     const core = line.white ? [0.95, 0.955, 0.96] : sides.core;
     const broken = (i: number, j: number): number => {
       const x = i + 0.5, y = j + 0.5;
-      return Math.max(here ? here(x * k, y * k) : 0, fallen ? fallen(texel[0] * x + texel[3] * y + texel[6], texel[1] * x + texel[4] * y + texel[7]) : 0);
+      return Math.max(here ? here(x * k, y * k) : 0, fallen ? cracked(fallen(texel[0] * x + texel[3] * y + texel[6], texel[1] * x + texel[4] * y + texel[7])) : 0);
     };
     // (of a piece there may be more than one picture: without its painted light, and for 3D paper with that of a worn corner: types.ts)
     const on = (was: BuiltPiece['albedo']): BuiltPiece['albedo'] | null => {
@@ -174,9 +180,10 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
 
 /** What breaks on the card itself, at canvas px. */
 export function cardBreaks(p: Project): Broken | null {
+  const all = crumpleBreaks(p, null);
   const perMm = p.canvas.dpi / 25.4, pp = cardPaperOf(p), w = p.canvas.widthPx / perMm, h = p.canvas.heightPx / perMm, marks = cardPinches(p);
   const folds = wrinkleBreaks(pp.type, pp, [hash01(p.id, 'bx') * 300, hash01(p.id, 'by') * 300], w, h), own = together([folds, marks && nearLine(marks)]);
-  return together([own && ((x, y) => own(x / perMm, y / perMm)), crumpleBreaks(p, null)]);
+  return together([own && ((x, y) => own(x / perMm, y / perMm)), all && ((x, y) => cracked(all(x, y)))]);
 }
 export const cardWearKey = (p: Project): string => [wearKey(p.background.paper.type, cardPaperOf(p), p.pinches, numberOf), crumpleKey(p, null)].filter(Boolean).join('|');
 

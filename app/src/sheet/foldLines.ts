@@ -1,7 +1,13 @@
 /**
- * Where ink breaks on a wrinkled sheet (build/worn.ts, CUT-245): along its sharpest folds, as lines. The folds are those of the relief that is drawn (sheet/folds.ts foldsUnder,
- * worked out here as the shaders do); only the sharpest tenth or so of their length, each followed as far as it stays sharp. Along most of a line the ink is half worn, here and
- * there and where two lines cross the paper is bare, and in between it is whole.
+ * Where ink breaks on a wrinkled sheet (build/worn.ts, CUT-245): along its sharpest folds. The folds are those of the relief that is drawn (sheet/folds.ts foldsUnder, worked out
+ * here as the shaders do).
+ *
+ * A crumpled sheet is a net: folds run straight, or nearly so, from one crossing to the next and turn there with a corner. So the crests of the sharpest
+ * folds are followed, laid straight between their corners, and what hangs on no other fold is left out. Ink cracks on the outside of a fold, where it is stretched, and
+ * not in a valley (references/05-folds-creases, 1.4).
+ *
+ * Along a fold the print is rubbed: paler, not bare, in a soft zone to the side that stands higher, most at the crossings. In it runs a thin broken core of bare paper, torn flake
+ * by flake, which thins out into single flakes.
  *
  * (The large sheet's own picture of cracks, which the shaders still show on the paper's face, is not asked: its cracks are those of the ball it was, hundreds of short ones at all
  * angles, and as broken ink they read as snow.)
@@ -87,60 +93,69 @@ export function foldRelief(wrinkle: number, spot: readonly [number, number], w: 
   };
 }
 
-/** How sharply the sheet is folded, on a grid: for each spot how much (1 / mm, FoldAmount.slope taken in), and which way the fold runs (a unit vector). */
-export interface Folded { w: number; h: number; cell: number; much: Float32Array; alongX: Float32Array; alongY: Float32Array }
-const CELL = 0.2, MOST_CELLS = 260_000, VALLEY = 0.75;
+/** How sharply the sheet is folded, on a grid: for each spot how much its slope turns across the fold (1 / mm, FoldAmount.slope taken in), 0 or less in a valley; the unit vector along the fold;
+ *  and the slopes. */
+export interface Folded { w: number; h: number; cell: number; much: Float32Array; alongX: Float32Array; alongY: Float32Array; slopeX: Float32Array; slopeY: Float32Array; /** So much only the sharpest tenth of the sheet is bent. */ sharp: number }
+const CELL = 0.15, MOST_CELLS = 260_000, SHARPEST = 0.1;
 export function foldedAt(wrinkle: number, spot: readonly [number, number], wMm: number, hMm: number): Folded {
-  const cell = Math.max(CELL, Math.sqrt((wMm * hMm) / MOST_CELLS)), w = Math.ceil(wMm / cell) + 1, h = Math.ceil(hMm / cell) + 1, sx = new Float32Array(w * h), sy = new Float32Array(w * h);
-  const relief = foldRelief(wrinkle, spot, wMm, hMm), { slope } = foldAmount(wrinkle), s: [number, number] = [0, 0], much = new Float32Array(w * h), alongX = new Float32Array(w * h), alongY = new Float32Array(w * h);
+  const cell = Math.max(CELL, Math.sqrt((wMm * hMm) / MOST_CELLS)), w = Math.ceil(wMm / cell) + 1, h = Math.ceil(hMm / cell) + 1, n = w * h, sx = new Float32Array(n), sy = new Float32Array(n);
+  const relief = foldRelief(wrinkle, spot, wMm, hMm), { slope } = foldAmount(wrinkle), s: [number, number] = [0, 0], much = new Float32Array(n), alongX = new Float32Array(n), alongY = new Float32Array(n), all = new Float32Array(n);
   for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) { relief(i * cell, j * cell, s); sx[o] = s[0] * slope; sy[o] = s[1] * slope; }
   // (a little wider than a cell, or the picture's own dots are folds)
   const r = Math.max(1, Math.round(0.3 / cell)), by = 1 / (2 * r * cell);
   for (let j = r; j < h - r; j++) for (let i = r; i < w - r; i++) {
     const o = j * w + i, xx = (sx[o + r] - sx[o - r]) * by, yy = (sy[o + r * w] - sy[o - r * w]) * by, xy = 0.5 * by * (sx[o + r * w] - sx[o - r * w] + sy[o + r] - sy[o - r]);
-    const mid = 0.5 * (xx + yy), q = Math.hypot(0.5 * (xx - yy), xy), ridge = -(mid - q), valley = VALLEY * (mid + q), top = ridge >= valley;
-    much[o] = Math.max(0, ridge, valley);
+    const mid = 0.5 * (xx + yy), q = Math.hypot(0.5 * (xx - yy), xy), a = 0.5 * Math.atan2(2 * xy, xx - yy);
+    much[o] = q - mid;
+    all[o] = q + Math.abs(mid);
     // (the fold runs across the way it bends)
-    const a = 0.5 * Math.atan2(2 * xy, xx - yy) + (top ? 0 : Math.PI / 2);
     alongX[o] = Math.cos(a); alongY[o] = Math.sin(a);
   }
-  return { w, h, cell, much, alongX, alongY };
-}
-/** The crests of the folds: spots that are bent more than those beside them, as places in the grid, the sharpest first. */
-export function crestsOf({ w, h, much, alongX, alongY }: Folded): Int32Array {
-  const out: number[] = [];
-  for (let j = 2; j < h - 2; j++) for (let i = 2; i < w - 2; i++) {
-    const o = j * w + i, v = much[o];
-    if (!v) continue;
-    const ax = -alongY[o], ay = alongX[o], side = (q: number): number => { const x = i + q * ax, y = j + q * ay, a = Math.floor(x), b = Math.floor(y), s = x - a, t = y - b, k = b * w + a; return (much[k] * (1 - s) + much[k + 1] * s) * (1 - t) + (much[k + w] * (1 - s) + much[k + w + 1] * s) * t; };
-    if (v >= side(1) && v > side(-1)) out.push(o);
-  }
-  return Int32Array.from(out).sort((a, b) => much[b] - much[a]);
+  const sorted = all.slice().sort();
+  return { w, h, cell, much, alongX, alongY, slopeX: sx, slopeY: sy, sharp: sorted[Math.floor((1 - SHARPEST) * n)] };
 }
 
-/** One line of worn ink: points (mm) a STEP apart; at each how much of the ink is gone (0..1, of the light it lets through), and half its width, mm. */
-export interface FoldLine { x: Float32Array; y: Float32Array; gone: Float32Array; half: Float32Array }
+/** One fold along which the ink is worn, from a crossing to the next: points (mm) a STEP apart; at each how much of the core is bare (0..1) and half its width, mm; how much the print
+ *  beside it is rubbed, how far, mm, and on which side (1: to the right of the way, x right and y down). */
+export interface FoldLine { x: Float32Array; y: Float32Array; bare: Float32Array; half: Float32Array; rubbed: Float32Array; wide: Float32Array; side: 1 | -1 }
 const STEP = 0.25;
-/** Lines are so long, mm; shorter ones are none. */
-const SHORTEST = 8, LONGEST = 40;
-/** This share of the length of all folds breaks, by Wrinkles: none at 30 %, some faint lines at half. */
-const SHARE = (wrinkle: number): number => 0.125 * smooth(0.34, 0.85, wrinkle) + 0.035 * smooth(0.8, 1, wrinkle);
-/** A line goes on while the fold is at least so sharp, as a share of the sharpness that begins one; and over a dip of so many mm. */
-const GOES_ON = 0.42, DIP_MM = 1.5;
+/** Shorter folds are left alone, mm; none is followed farther than that; and over a dip in its sharpness of so many mm. */
+const SHORTEST = 2.5, LONGEST = 45, DIP_MM = 0.5;
+/** How much of the sheet has worn folds, mm on a cm2 at the most, by Wrinkles: none at 30 %, a few faint ones at half. */
+const DENSE = (wrinkle: number): number => 13 * smooth(0.34, 0.85, wrinkle) + 4 * smooth(0.8, 1, wrinkle);
+/** What a hand calls straight, mm: a fold that strays less from a straight line is one. And so near to another an end runs into it. */
+/** A fold is sharp from so many times what the sharpest tenth begins with: for it is measured on a grid. */
+const SURE = 1.19;
+/** So sharp, of that, is a fold that makes a crossing though its own ink holds. */
+const LESSER = 0.42;
+const STRAIGHT = 0.22, MEETS = 0.9;
+
+interface Fold { x: number[]; y: number[]; /** Places in it where it turns with a corner. */ corners: number[] }
+
+/** The few points that say where a line runs, a straight piece from each to the next. */
+function corners(x: readonly number[], y: readonly number[]): number[] {
+  const keep = new Set([0, x.length - 1]), todo: [number, number][] = [[0, x.length - 1]];
+  while (todo.length) {
+    const [a, b] = todo.pop()!, dx = x[b] - x[a], dy = y[b] - y[a], l = Math.hypot(dx, dy) || 1;
+    let most = STRAIGHT, at = -1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((x[i] - x[a]) * dy - (y[i] - y[a]) * dx) / l; if (d > most) { most = d; at = i; } }
+    if (at > 0) { keep.add(at); todo.push([a, at], [at, b]); }
+  }
+  return [...keep].sort((a, b) => a - b);
+}
 
 export function foldLines(wrinkle: number, spot: readonly [number, number], wMm: number, hMm: number): FoldLine[] {
-  const share = SHARE(wrinkle);
-  if (share <= 0.001) return [];
-  const f = foldedAt(wrinkle, spot, wMm, hMm), crests = crestsOf(f), { w, h, cell, much, alongX, alongY } = f, lines: FoldLine[] = [];
-  if (!crests.length) return lines;
-  const seed = Math.round(spot[0] * 977 + spot[1] * 3571) >>> 0, rnd = mulberry32(seed ^ 0x6f1d), least = Math.min(SHORTEST, 0.5 * Math.max(wMm, hMm));
-  const begins = much[crests[Math.min(crests.length - 1, Math.floor(share * crests.length))]], goesOn = GOES_ON * begins, most = share * crests.length * cell;
+  const dense = DENSE(wrinkle);
+  if (dense <= 0.1) return [];
+  const f = foldedAt(wrinkle, spot, wMm, hMm), { w, h, cell, much, alongX, alongY, slopeX, slopeY } = f, sharp = SURE * f.sharp, seed = Math.round(spot[0] * 977 + spot[1] * 3571) >>> 0;
   const at = (A: Float32Array, x: number, y: number): number => { const a = clamp(x / cell, 0, w - 1.001), b = clamp(y / cell, 0, h - 1.001), i = Math.floor(a), j = Math.floor(b), s = a - i, t = b - j, o = j * w + i; return (A[o] * (1 - s) + A[o + 1] * s) * (1 - t) + (A[o + w] * (1 - s) + A[o + w + 1] * s) * t; };
-  /** Which way a line runs through a spot (1 + sixteenths of half a turn); 0: none does. */
-  const taken = new Uint8Array(w * h), wayOf = (dx: number, dy: number): number => 1 + (Math.round((16 * Math.atan2(dy, dx)) / Math.PI + 32) % 16);
-  const alike = (a: number, b: number): boolean => { const d = Math.abs(a - b); return Math.min(d, 16 - d) <= 3; };
   const place = (x: number, y: number): number => clamp(Math.round(y / cell), 0, h - 1) * w + clamp(Math.round(x / cell), 0, w - 1);
-  /** From a spot on along the fold: every STEP a point, as far as it is sharp. */
+  // the crests of the sharpest folds, the sharpest spot first
+  const crests: number[] = [], lesser = new Uint8Array(w * h);
+  for (let j = 2; j < h - 2; j++) for (let i = 2; i < w - 2; i++) { const o = j * w + i, x = i * cell, y = j * cell, ax = -alongY[o] * cell, ay = alongX[o] * cell; if (much[o] > LESSER * sharp && much[o] >= at(much, x + ax, y + ay) && much[o] > at(much, x - ax, y - ay)) { lesser[o] = 1; if (much[o] > sharp) crests.push(o); } }
+  crests.sort((a, b) => much[b] - much[a]);
+  /** Which way a fold that was followed runs through a spot (1 + sixteenths of half a turn); 0: none does. */
+  const taken = new Uint8Array(w * h), wayOf = (dx: number, dy: number): number => 1 + (Math.round((16 * Math.atan2(dy, dx)) / Math.PI + 32) % 16), alike = (a: number, b: number): boolean => { const d = Math.abs(a - b); return Math.min(d, 16 - d) <= 3; };
   const follow = (x: number, y: number, dx: number, dy: number, far: number): [number, number][] => {
     const out: [number, number][] = [];
     let weak = 0;
@@ -148,87 +163,147 @@ export function foldLines(wrinkle: number, spot: readonly [number, number], wMm:
       x += dx * STEP; y += dy * STEP;
       if (x < 0 || y < 0 || x > wMm || y > hMm) break;
       // (to the crest again: where it is sharpest beside the way)
-      let best = 0, top = -1;
-      for (let q = -2; q <= 2; q++) { const v = at(much, x - 0.09 * q * dy, y + 0.09 * q * dx) * (1 - 0.04 * Math.abs(q)); if (v > top) { top = v; best = q; } }
+      let best = 0, top = -Infinity;
+      for (let q = -3; q <= 3; q++) { const v = at(much, x - 0.07 * q * dy, y + 0.07 * q * dx) - 0.01 * sharp * Math.abs(q); if (v > top) { top = v; best = q; } }
       x -= 0.06 * best * dy; y += 0.06 * best * dx;
       const o = place(x, y);
       if (taken[o] && alike(taken[o], wayOf(dx, dy))) break;
-      weak = top < goesOn ? weak + STEP : 0;
+      weak = top < sharp ? weak + STEP : 0;
       if (weak > DIP_MM) break;
       out.push([x, y]);
       let ax = alongX[o], ay = alongY[o], c = ax * dx + ay * dy;
       if (c < 0) { ax = -ax; ay = -ay; c = -c; }
-      // (a fold that runs across does not turn the line; and no line turns on the spot)
-      if (c > 0.75 && top >= goesOn) { dx += 0.35 * ax; dy += 0.35 * ay; const l = Math.hypot(dx, dy); dx /= l; dy /= l; }
+      if (c > 0.7 && top >= sharp) { dx += 0.5 * ax; dy += 0.5 * ay; const l = Math.hypot(dx, dy); dx /= l; dy /= l; }
     }
     out.length = Math.max(0, out.length - Math.round(weak / STEP));
     return out;
   };
+  /** Each point to the crest beside it, and that evened out again between the corners: on the fold, and still as good as straight. */
+  const onCrest = (l: Fold): void => {
+    const n = l.x.length, off = new Float32Array(n), ends = [0, ...l.corners, n - 1];
+    for (let k = 0; k + 1 < ends.length; k++) {
+      const a = ends[k], b = ends[k + 1], dx = l.x[b] - l.x[a], dy = l.y[b] - l.y[a], long = Math.hypot(dx, dy) || 1, nx = -dy / long, ny = dx / long;
+      for (let m = a; m <= b; m++) { let top = -Infinity; for (let q = -4; q <= 4; q++) { const v = at(much, l.x[m] + 0.06 * q * nx, l.y[m] + 0.06 * q * ny); if (v > top) { top = v; off[m] = 0.06 * q; } } }
+      for (let m = a + (k ? 1 : 0); m <= b; m++) { let v = 0, c = 0; for (let g = Math.max(a, m - 5); g <= Math.min(b, m + 5); g++) { v += off[g]; c++; } l.x[m] += (v / c) * nx; l.y[m] += (v / c) * ny; }
+    }
+  };
+  const some: Fold[] = [], most = (dense * wMm * hMm) / 100, r = Math.max(1, Math.round(0.5 / cell));
   let length = 0;
   for (const o of crests) {
-    if (much[o] < begins || length >= most) break;
+    if (length >= most) break;
     if (taken[o]) continue;
-    const x = (o % w) * cell, y = Math.floor(o / w) * cell, far = LONGEST * (0.3 + 0.7 * rnd()), on = follow(x, y, alongX[o], alongY[o], far), back = follow(x, y, -alongX[o], -alongY[o], far - on.length * STEP), all = [...back.reverse(), [x, y] as [number, number], ...on];
-    if ((all.length - 1) * STEP < least) { taken[o] = 255; continue; }
-    length += all.length * STEP;
-    const n = all.length, line: FoldLine = { x: new Float32Array(n), y: new Float32Array(n), gone: new Float32Array(n), half: new Float32Array(n) }, own = Math.floor(rnd() * 1e6);
-    for (let i = 0; i < n; i++) {
-      const [X, Y] = all[i], a = all[Math.max(0, i - 2)], b = all[Math.min(n - 1, i + 2)], way = wayOf(b[0] - a[0], b[1] - a[1]), r = Math.round(0.45 / cell), p = Math.round(X / cell), q = Math.round(Y / cell);
-      line.x[i] = X; line.y[i] = Y;
-      const s = i * STEP, ends = smooth(0, 2.5, Math.min(s, (n - 1) * STEP - s)), sharp = clamp(at(much, X, Y) / begins, 0, 2);
-      const wave = valueNoise2D(s * 0.33, own, seed), small = valueNoise2D(s * 1.3, own + 7, seed), here = 0.5 + 0.5 * wave + 0.18 * small;
-      let crossed = 0;
-      for (let v = Math.max(0, q - r); v <= Math.min(h - 1, q + r); v++) for (let u = Math.max(0, p - r); u <= Math.min(w - 1, p + r); u++) { const k = v * w + u; if (taken[k] && taken[k] < 200 && !alike(taken[k], way)) crossed = 1; }
-      // gaps, then half worn, then bare in short bits
-      const there = smooth(0.2, 0.34, here) * (0.25 + 0.75 * ends), bits = 0.5 + 0.5 * valueNoise2D(s * 0.62, own + 19, seed), bare = Math.max(smooth(0.74, 0.9, bits + 0.08 * (sharp - 1)) * ends, 0.95 * crossed) * smooth(0.45, 0.8, wrinkle) * smooth(0.4, 0.75, sharp);
-      line.gone[i] = there * (HALF[0] + (HALF[1] - HALF[0]) * clamp(0.5 * (here + 0.6 * sharp) - 0.1, 0, 1)) * (0.5 + 0.5 * smooth(0.4, 0.75, wrinkle)) * (1 - bare) + bare * Math.max(there, 0.9 * crossed);
-      line.half[i] = 0.5 * (WIDE[0] + (WIDE[1] - WIDE[0]) * clamp(0.3 * sharp + 0.35 * here + 0.25 * bare, 0, 1)) * (0.6 + 0.4 * ends);
+    const x = (o % w) * cell, y = Math.floor(o / w) * cell, on = follow(x, y, alongX[o], alongY[o], LONGEST / 2), all = [...follow(x, y, -alongX[o], -alongY[o], LONGEST / 2).reverse(), [x, y] as [number, number], ...on];
+    if ((all.length - 1) * STEP < SHORTEST) { taken[o] = 255; continue; }
+    const px = all.map((p) => p[0]), py = all.map((p) => p[1]), turns = corners(px, py), line: Fold = { x: [], y: [], corners: [] };
+    for (let k = 0; k + 1 < turns.length; k++) {
+      const a = turns[k], b = turns[k + 1], n = Math.max(1, Math.round(Math.hypot(px[b] - px[a], py[b] - py[a]) / STEP));
+      if (k) line.corners.push(line.x.length);
+      // (straight, with a little of its own way left in it)
+      for (let m = 0; m < n; m++) { const t = m / n, q = a + t * (b - a), i = Math.floor(q), u = q - i, own = 0.2, j = Math.min(b, i + 1); line.x.push((1 - own) * (px[a] + t * (px[b] - px[a])) + own * (px[i] + u * (px[j] - px[i]))); line.y.push((1 - own) * (py[a] + t * (py[b] - py[a])) + own * (py[i] + u * (py[j] - py[i]))); }
     }
-    for (let i = 0; i < n; i++) {
-      const a = all[Math.max(0, i - 2)], b = all[Math.min(n - 1, i + 2)], way = wayOf(b[0] - a[0], b[1] - a[1]), r = Math.round(0.45 / cell), p = Math.round(all[i][0] / cell), q = Math.round(all[i][1] / cell);
-      for (let v = Math.max(0, q - r); v <= Math.min(h - 1, q + r); v++) for (let u = Math.max(0, p - r); u <= Math.min(w - 1, p + r); u++) taken[v * w + u] ||= way;
+    line.x.push(px[px.length - 1]); line.y.push(py[py.length - 1]);
+    onCrest(line);
+    // (where the straight way leaves the fold it is no fold of this sharpness: what is left on either side is one each)
+    const parts: Fold[] = [];
+    let from = 0, weak = 0;
+    for (let m = 0; m <= line.x.length; m++) {
+      const on = m < line.x.length && at(much, line.x[m], line.y[m]) >= sharp;
+      if (on) { weak = 0; continue; }
+      weak++;
+      if (m < line.x.length && weak < 2) continue;
+      const to = m - weak + 1;
+      if ((to - from) * STEP >= SHORTEST) parts.push({ x: line.x.slice(from, to), y: line.y.slice(from, to), corners: line.corners.filter((c) => c > from && c < to - 1).map((c) => c - from) });
+      from = m + 1;
     }
-    lines.push(line);
+    for (let m = 0; m < line.x.length; m++) {
+      const a = Math.max(0, m - 2), b = Math.min(line.x.length - 1, m + 2), way = wayOf(line.x[b] - line.x[a], line.y[b] - line.y[a]), i = Math.round(line.x[m] / cell), j = Math.round(line.y[m] / cell);
+      for (let v = Math.max(0, j - r); v <= Math.min(h - 1, j + r); v++) for (let u = Math.max(0, i - r); u <= Math.min(w - 1, i + r); u++) taken[v * w + u] ||= way;
+    }
+    some.push(...parts);
+    for (const q of parts) length += q.x.length * STEP;
   }
-  return lines;
+  /** Where the end of a fold runs into another: the spot; true: over the edge of the sheet; null: it ends in nothing. */
+  const into = (l: Fold, end: number, all: readonly Fold[]): [number, number] | true | null => {
+    const x = l.x[end ? l.x.length - 1 : 0], y = l.y[end ? l.y.length - 1 : 0];
+    if (Math.min(x, y, wMm - x, hMm - y) < 0.9) return true;
+    let near = MEETS, at: [number, number] | null = null;
+    for (const q of all) if (q !== l) for (let i = 0; i < q.x.length; i++) { const d = Math.hypot(q.x[i] - x, q.y[i] - y); if (d < near) { near = d; at = [q.x[i], q.y[i]]; } }
+    if (at) return at;
+    // (one that is not as sharp, but is one: some of its crest beside the end, running another way)
+    const i = l.x.length < 8 ? l.x.length - 1 : 7, dx = end ? x - l.x[l.x.length - 1 - i] : x - l.x[i], dy = end ? y - l.y[l.y.length - 1 - i] : y - l.y[i], long = Math.hypot(dx, dy) || 1, r = Math.ceil(MEETS / cell), a = Math.round(x / cell), b = Math.round(y / cell);
+    let more = 0;
+    for (let v = Math.max(1, b - r); v <= Math.min(h - 2, b + r); v++) for (let u = Math.max(1, a - r); u <= Math.min(w - 2, a + r); u++) if (lesser[v * w + u] && Math.hypot(u * cell - x, v * cell - y) < MEETS && Math.abs(alongX[v * w + u] * dx + alongY[v * w + u] * dy) < 0.8 * long) more++;
+    return more * cell > 0.6 ? [x, y] : null;
+  };
+  // (what hangs on no other fold and does not run over the edge either goes, and then what hung on that)
+  let left = some;
+  for (;;) { const now = left.filter((l) => into(l, 0, left) || into(l, 1, left)); if (now.length === left.length) break; left = now; }
+  const crossed: [number, number][] = [], ends = left.map((l) => [into(l, 0, left), into(l, 1, left)] as const);
+  for (const [i, l] of left.entries()) {
+    for (const k of l.corners) crossed.push([l.x[k], l.y[k]]);
+    for (const end of [0, 1]) {
+      const to = ends[i][end];
+      if (!to || to === true) continue;
+      crossed.push(to);
+    }
+  }
+  return left.map((l, i): FoldLine => {
+    const n = l.x.length, line: FoldLine = { x: Float32Array.from(l.x), y: Float32Array.from(l.y), bare: new Float32Array(n), half: new Float32Array(n), rubbed: new Float32Array(n), wide: new Float32Array(n), side: 1 }, own = 31 * i + 7, hard = smooth(0.4, 0.8, wrinkle);
+    const dx = (l.x[n - 1] - l.x[0]) / (n * STEP), dy = (l.y[n - 1] - l.y[0]) / (n * STEP);
+    let up = 0;
+    for (let m = 0; m < n; m++) for (const q of [-0.9, 0.9]) up += -dy * at(slopeX, l.x[m] - q * dy, l.y[m] + q * dx) + dx * at(slopeY, l.x[m] - q * dy, l.y[m] + q * dx);
+    line.side = up >= 0 ? 1 : -1;
+    for (let m = 0; m < n; m++) {
+      const s = m * STEP, crossing = Math.exp(-crossed.reduce((v, [x, y]) => Math.min(v, Math.hypot(x - l.x[m], y - l.y[m])), 99) / 1.5), thin = Math.min(...[0, 1].map((k) => (ends[i][k] ? 1 : smooth(0, 2, k ? (n - 1) * STEP - s : s)))), bent = clamp(at(much, l.x[m], l.y[m]) / sharp, 0, 2.5) / 2.5;
+      const wave = 0.5 + 0.5 * valueNoise2D(s * 0.4, own, seed), small = 0.5 + 0.5 * valueNoise2D(s * 1.5, own + 3, seed);
+      line.bare[m] = hard * thin * clamp(0.72 * smooth(0.45, 0.8, 0.62 * wave + 0.25 * small + 0.3 * bent) * (0.35 + 0.65 * bent) + 0.55 * crossing, 0, 1);
+      line.half[m] = 0.055 + 0.06 * clamp(0.6 * bent + 0.5 * crossing + 0.3 * small, 0, 1);
+      line.rubbed[m] = (0.2 + 0.8 * hard) * thin * clamp(0.75 * smooth(0.42, 0.7, 0.5 + 0.5 * valueNoise2D(s * 0.27, own + 11, seed)) + 0.85 * crossing, 0, 1);
+      line.wide[m] = 0.5 + 0.75 * (0.5 + 0.5 * valueNoise2D(s * 0.5, own + 17, seed)) + 0.35 * crossing;
+    }
+    return line;
+  });
 }
-/** How much light half worn ink lets through (linear: to the eye black is then a third to just over a half lighter), and how wide a line is, mm. */
-const HALF = [0.07, 0.26] as const, WIDE = [0.1, 0.25] as const;
 
-/** The same lines, asked spot by spot: how much of the ink is gone. Null: there are none. */
-const NEAR = 1, SOFT = 0.05;
+/** The light rubbed print lets through more than whole one (linear; black is then up to two fifths lighter to the eye), at the most. */
+const RUBBED = 0.17;
 type Wear = ((x: number, y: number) => number) | null;
 /** (the print on a sheet and each word written on it ask for the same) */
 const KEPT = 16, kept = new Map<string, Wear>();
-export function foldWear(wrinkle: number, spot: readonly [number, number], wMm: number, hMm: number): Wear {
-  const key = [wrinkle, ...spot, wMm, hMm].join();
+/** How much of the ink is gone, asked spot by spot (mm). `grainMm`: how large the paper's fibres are, for the flakes go by them. Null: nothing is worn. */
+export function foldWear(wrinkle: number, spot: readonly [number, number], wMm: number, hMm: number, grainMm = 0.1): Wear {
+  const key = [wrinkle, ...spot, wMm, hMm, grainMm].join();
   let had = kept.get(key);
-  if (had === undefined) had = wearOf(wrinkle, spot, wMm, hMm);
+  if (had === undefined) had = wearOf(wrinkle, spot, wMm, hMm, grainMm);
   kept.delete(key);
   kept.set(key, had);
   if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
   return had;
 }
-function wearOf(wrinkle: number, spot: readonly [number, number], wMm: number, hMm: number): Wear {
-  const lines = foldLines(wrinkle, spot, wMm, hMm), W = Math.ceil(wMm / NEAR) + 1, H = Math.ceil(hMm / NEAR) + 1, seed = Math.round(spot[0] * 977 + spot[1] * 3571) >>> 0;
+const NEAR = 1;
+function wearOf(wrinkle: number, spot: readonly [number, number], wMm: number, hMm: number, grainMm: number): Wear {
+  const lines = foldLines(wrinkle, spot, wMm, hMm), W = Math.ceil(wMm / NEAR) + 1, H = Math.ceil(hMm / NEAR) + 1, seed = Math.round(spot[0] * 977 + spot[1] * 3571) >>> 0, fine = 1 / clamp(grainMm, 0.06, 0.16);
   if (!lines.length) return null;
   const cells: (number[] | undefined)[] = new Array(W * H);
   for (const [n, l] of lines.entries()) for (let i = 0; i + 1 < l.x.length; i++) {
-    if (!l.gone[i] && !l.gone[i + 1]) continue;
-    const pad = 0.3, x0 = Math.floor((Math.min(l.x[i], l.x[i + 1]) - pad) / NEAR), x1 = Math.floor((Math.max(l.x[i], l.x[i + 1]) + pad) / NEAR), y0 = Math.floor((Math.min(l.y[i], l.y[i + 1]) - pad) / NEAR), y1 = Math.floor((Math.max(l.y[i], l.y[i + 1]) + pad) / NEAR);
+    const pad = Math.max(0.4, l.rubbed[i] > 0.01 || l.rubbed[i + 1] > 0.01 ? 1.2 * Math.max(l.wide[i], l.wide[i + 1]) : 0), x0 = Math.floor((Math.min(l.x[i], l.x[i + 1]) - pad) / NEAR), x1 = Math.floor((Math.max(l.x[i], l.x[i + 1]) + pad) / NEAR), y0 = Math.floor((Math.min(l.y[i], l.y[i + 1]) - pad) / NEAR), y1 = Math.floor((Math.max(l.y[i], l.y[i + 1]) + pad) / NEAR);
     for (let b = Math.max(0, y0); b <= Math.min(H - 1, y1); b++) for (let a = Math.max(0, x0); a <= Math.min(W - 1, x1); a++) (cells[b * W + a] ??= []).push(n, i);
   }
   return (x, y) => {
     const list = x >= 0 && y >= 0 ? cells[Math.floor(y / NEAR) * W + Math.floor(x / NEAR)] : undefined;
     if (!list) return 0;
-    let most = 0;
-    // (its sides are torn: uneven by some hundredths of a mm)
-    const rag = 0.035 * valueNoise2D(x * 7, y * 7, seed);
+    let bare = 0, rubbed = 0;
     for (let k = 0; k < list.length; k += 2) {
-      const l = lines[list[k]], i = list[k + 1], ax = l.x[i], ay = l.y[i], bx = l.x[i + 1] - ax, by = l.y[i + 1] - ay, t = clamp(((x - ax) * bx + (y - ay) * by) / (bx * bx + by * by || 1), 0, 1);
-      const d = Math.hypot(x - ax - t * bx, y - ay - t * by) + rag, half = l.half[i] * (1 - t) + l.half[i + 1] * t;
-      if (d < half + SOFT) most = Math.max(most, (l.gone[i] * (1 - t) + l.gone[i + 1] * t) * (1 - smooth(half - SOFT, half + SOFT, d)));
+      const l = lines[list[k]], i = list[k + 1], ax = l.x[i], ay = l.y[i], bx = l.x[i + 1] - ax, by = l.y[i + 1] - ay, long = bx * bx + by * by || 1, t = clamp(((x - ax) * bx + (y - ay) * by) / long, 0, 1), px = x - ax - t * bx, py = y - ay - t * by, d = Math.hypot(px, py);
+      const mix = (A: Float32Array): number => A[i] * (1 - t) + A[i + 1] * t, half = mix(l.half), right = (bx * py - by * px) * l.side > 0;
+      // (flakes: the nearer to the fold, the more of them are off)
+      if (d < 3.2 * half) bare = Math.max(bare, mix(l.bare) * (1.25 - 0.55 * (d / half) ** 1.15));
+      const wide = mix(l.wide) * (right ? 1 : 0.22);
+      if (d < wide) rubbed = Math.max(rubbed, mix(l.rubbed) * (1 - d / wide) ** 1.4);
     }
-    return most;
+    if (bare <= 0 && rubbed <= 0) return 0;
+    const flake = 0.5 + 0.5 * (0.62 * valueNoise2D(x * fine * 0.8, y * fine * 0.8, seed) + 0.45 * valueNoise2D(x * fine * 1.9, y * fine * 1.9, seed + 5)), tooth = 0.5 + 0.5 * valueNoise2D(x * fine * 1.3, y * fine * 1.3, seed + 9);
+    const off = smooth(0.94 - 0.08, 0.94 + 0.08, flake + 0.62 * bare - 0.0), soft = RUBBED * rubbed * (0.35 + 1.1 * tooth * tooth + 0.35 * (0.5 + 0.5 * valueNoise2D(x * 1.1, y * 1.1, seed + 13)));
+    return Math.max(bare > 0 ? off * (0.72 + 0.28 * tooth) : 0, soft);
   };
 }
