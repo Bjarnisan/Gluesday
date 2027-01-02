@@ -262,7 +262,7 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
     // (of a piece there may be more than one picture: without its painted light, and for 3D paper with that of a worn corner: types.ts)
     const on = (was: BuiltPiece['albedo']): BuiltPiece['albedo'] | null => {
       const d = new Uint8ClampedArray(was.data), kx = w / was.width, ky = h / was.height;
-      return breakPrint(d, was.width, was.height, kx === 1 && ky === 1 ? broken : (i2, j2) => broken((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5), core, line, project.finish.handling ?? 0, k * kx, seed, rubs && ((i2, j2) => rubs((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5)), coat ? (i2, j2) => splits?.((i2 + 0.5) * kx * k, (j2 + 0.5) * ky * k, kx * k) ?? 0 : null, kx === 1 && ky === 1 ? only : undefined, kx === 1 && ky === 1 ? (q) => p.fields[4 * q] > 0 : undefined) ? { ...was, data: d } : null;
+      return breakPrint(d, was.width, was.height, kx === 1 && ky === 1 ? broken : (i2, j2) => broken((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5), core, line, project.finish.handling ?? 0, k * kx, seed, rubs && ((i2, j2) => rubs((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5)), coat ? (i2, j2) => splits?.((i2 + 0.5) * kx * k, (j2 + 0.5) * ky * k, kx * k) ?? 0 : null, kx === 1 && ky === 1 ? only : undefined, edges && kx === 1 && ky === 1 ? (q) => p.fields[4 * q] > 0 : undefined) ? { ...was, data: d } : null;
     };
     const albedo = on(p.albedo);
     if (!albedo) return p;

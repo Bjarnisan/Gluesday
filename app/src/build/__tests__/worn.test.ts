@@ -157,6 +157,17 @@ describe('a print', () => {
     expect(wornPiece(p, { ...rl, built: { ...rl.built! } } as Rl).built!.version).toBe('b');
     expect(crumpleBreaks(p, rl.layer)).toBeNull();
   });
+  it('leaves the rim round a picture as it was without the mark of rubbed corners: there the picture has no opacity, and nothing of it breaks', () => {
+    const rim = (rubbedAs?: 1): number => {
+      const p = { ...card(), crackedAs: 1 as const, rubbedAs }, rl = print(p, 'printer', { wrinkle: 0.9 }), q = rl.built!.pieces[0], data = q.albedo.data.slice();
+      p.finish = { ...p.finish, handling: 0.25 };
+      for (let i = 3; i < 4 * S * 100; i += 4) data[i] = 0;
+      const now = picture(wornPiece(p, { ...rl, built: { ...rl.built!, pieces: [{ ...q, pad: 40, albedo: { ...q.albedo, data }, look: { ...q.look, cut: { tool: 'scissors', skill: 0 } } }] } } as never));
+      let n = 0; for (let i = 0; i < 4 * S * 100; i++) if (now[i] !== data[i]) n++; return n;
+    };
+    expect(rim()).toBe(0);
+    expect(rim(1)).toBeGreaterThan(0);
+  });
   it('where a fold runs out at a rubbed corner (edgeWear.ts) the print is rubbed once: as much as the stronger of the two', () => {
     const made = (crackedAs: 1 | undefined, rubbedAs: 1 | undefined, wrinkle: number): Uint8ClampedArray => {
       const p = { ...card(), crackedAs, rubbedAs }, rl = print(p, 'printer', { wrinkle }); p.finish = { ...p.finish, handling: 0.25 };
