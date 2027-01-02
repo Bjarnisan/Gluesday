@@ -35,8 +35,9 @@ export const TAPE_EDGE = 1 as const;
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */
 export const WRITTEN_EDGE = 4 as const;
-/** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts). */
-export const WRITTEN_FLOW = 2 as const;
+/** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts);
+ * 3: and a child writes as children do (child.ts), from Weekend crafter up as with 2. */
+export const WRITTEN_FLOW: 2 | 3 = 3;
 /** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
 export const WRITTEN_BITE = 1 as const;
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */

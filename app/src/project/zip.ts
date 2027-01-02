@@ -452,7 +452,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     else delete glue.pressing;
   }
   // the mark of the hand that writes now (flow.ts): any other value is dropped (= written as before)
-  if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1 && l.written.flow !== 2) delete l.written.flow;
+  if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1 && l.written.flow !== 2 && l.written.flow !== 3) delete l.written.flow;
   // (and of writing that takes hold of its sheet: absent = drawn as before, the same on every sheet)
   if (isObj(l.written) && l.written.bite !== undefined && l.written.bite !== 1) delete l.written.bite;
   // (whose handwriting: one this version does not know is written as the one there was before)
