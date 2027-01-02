@@ -15,10 +15,10 @@ import { corners } from './media';
 import type { MarkStroke, MarkTool } from './types';
 
 /** In the map: third channel + fourth / 255 = `rest` is the sheet as it was, one step of the third is so many mm (down below it, up above it). */
-export const DENT = { rest: 160, mm: 0.0011 } as const;
+export const DENT = { rest: 160, mm: 0.0013 } as const;
 /** In what `layDent` gives: the sheet as it was, and so many steps are 1, the depth of a full line in the softest paper. */
 export const LEVEL = 32768;
-const ONE = 16384;
+const ONE = 12288; // (a groove where many lines meet, 1.2, in the deepest sink, about 0.95, is still within what the number holds)
 
 /** How deep, mm, in the softest paper at full weight, and half the width of the groove, mm. Felt is soft, wax and paint lie on top: none. */
 export const TIPS: Partial<Record<MarkTool, { deep: number; half: number }>> = {
@@ -104,7 +104,7 @@ export function layDent(w: number, h: number, ox: number, oy: number, pxPerMm: n
           if (d2 >= R2) continue;
           const at = (d2 * k2) | 0, k = y * w + x, weight = (wa + dw * t) * ONE, d = weight * groove[at];
           // (the deepest counts; a line that runs through a lip presses it flat)
-          if (d > 250) { if (LEVEL - d < out[k]) out[k] = LEVEL - d; } else if (out[k] >= LEVEL) { const e = LEVEL + weight * rim * lip[at]; if (e > out[k]) out[k] = e; }
+          if (d > 190) { if (LEVEL - d < out[k]) out[k] = LEVEL - d; } else if (out[k] >= LEVEL) { const e = LEVEL + weight * rim * lip[at]; if (e > out[k]) out[k] = e; }
         }
       }
     }
