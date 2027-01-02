@@ -134,6 +134,8 @@ A low level is a clumsy hand, never a poor drawing.
 | "don't wait for me to respond" and "just skip over them" | Go on with the next thing. Never ask the same question twice |
 | "This should have been a question on the review desk site" (27 Dec), about a question asked only in the chat | Every question about how the program should be goes on the review page as a question of its own, with choices, the same moment. The chat may point to it. Two others had been asked only in the chat, and one card spoke of a "question in the text" that was not there |
 | "The White boarder is great, but it needs to be about half as thick" (27 Dec, a border of 1.5 mm round cut-outs) | "Half as thick" is what is seen, not the number on the slider: measure the white in the picture and choose by that. And begin thinner than feels right on the screen |
+| "Show me cotton and buttons next to reference footage so I can consider why it still looks off" (2 Jan, of pictures that showed only ours before and after) | Said the second time (first of the eyes, the same night). A material is shown beside a real one from the FIRST picture on, in the same light and from the same angle: the owner then finds the cause, which is more than a yes or a no |
+| "Yes, hide it while I pull" to a question that said "nothing lies over the edge you are changing" (2 Jan): the box went, a dashed line stayed right on the edge. All tests passed, since the test said that the line stays | Before a release, read the words of the question again with the picture of the screen beside them. A test can hold the wrong promise |
 
 ### 2.9 What gets a "good"
 
@@ -146,6 +148,7 @@ bubble, are noticed.
 On 26 Dec gold, hot glue, wool and burnt paper all got a "good" the same night, three of them after a "not right" or a wrong first try of ours. What changed in
 between was the same each time: measuring several real ones, close up, before touching a number; and drawing what causes the look (fine fibres, grains of
 metal, an edge that lifts), not only its colour.
+- **2 Jan, 08:49 to 09:00: eleven looks of thirteen got a yes without a word, one "Very good, but make it a bit less deep", one "show me".** Nearly all of them began with a remark on a card in the guessing game, real or ours (rubbed-off black, writing on the back of a tree, a child's letters, cuts no clumsy hand would make), were looked at by the lead as photos, and went back for one or two rounds before they were shown. What was shown too early (eyes, the first foil) cost the owner a round each.
 - **New ideas: what got a yes and what got a no.** Yes: gold mending, a card that has been through the post, burning, stains, holes, a photo taken by a person. They are things that happen to a real card and make it look more real. No: a shaker card with a glitter window and melted wax crayons (27 Dec), blowing on the card, scratching a hidden message, walking inside it, a card that folds itself, a card to plant. They are toys or other crafts beside the card. (Our own reading of the answers.) Offer the first sort while realism comes first.
 
 ## 3. What the comparisons with real things showed
