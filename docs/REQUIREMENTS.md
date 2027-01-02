@@ -2194,6 +2194,17 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: `crumple/__tests__/feel.test.ts`, `corner.test.ts`; by eye beside real crumpled sheets of thick coloured paper.
 - Evidence: `crumple/feel.ts`, `crumple/facets.ts`; the sheet file keeps what it was told (byte 29). Twelve 60 x 84 mm cards of thick paper stand on their creases 3.09 mm on average (before, at the same thickness, 1.09).
 
+**CUT-242 · Print and writing break along the creases of the paper they are on** - *Partly met* (owner, about a real card: "the paper with the writing had it printed on before it was crumbled do the damage to the paper also damages the text in the same places") · user
+
+- Where printed or written paper was crumpled, wrinkled or creased by hand, the ink, toner or coat is gone in a thin, uneven line and the paper shows: widest where folds meet, hardly anything on a soft bend. With the card's handling (Style) a little dirt stays in the same line, on white paper too. A photo print comes off cleaner and whiter. Felt pen, ballpoint and poster paint break like print; pencil and crayon less than half as much, for they are rubbed in.
+- The lines are those of the creases, never a pattern of their own: a crumpled card's cracks (`crumple/bake.ts` `torn`, now also over paper that is white right through, where there was nothing to see before), the cracks in the large crumpled sheet that wrinkles are cut from, and the broken fibres of a crease made by hand. A piece that is moved on a crumpled card takes its lines along. Writing added after the crumpling is whole. Wrinkles and a crease made by hand have no date: there writing breaks in either case.
+- Before, only large coloured areas on a crumpled card showed cracks, and not in 3D paper; printed letters broke by chance, where the middle of a half-mm square fell on ink; writing never broke; a wrinkled print showed a few specks; a crease made by hand did nothing to ink.
+- **Standard, 3D paper and photos** alike, for the damage is done to the picture of the piece, of the card, and to the writing before any of them draws (`build/worn.ts`, `build/settle.ts`): no shader was changed. Cards with the mark `crackedAs` (new ones, and old ones after "Update the card"). Foil, glitter, felt, grey board, corrugated board, clear film and paper of one colour all through have no print that could come off and look as they did.
+- Source: the owner on a card on the desk; for how much breaks, the photo of crumpled blue print measured for `crumple/cracks.ts`.
+- Check: `build/__tests__/worn.test.ts`.
+- Evidence: bare share of a wrinkled print 0.4 % at Wrinkles 50 %, 1.3 at 65, 3.8 at 80, 5 at 100 (real crushed print: 2 to 3 cm of line of about 0.2 mm on a cm2, 4 to 6 %). Time, in software: 30 to 75 ms once for a print of 56 mm, 1 to 7 ms more for a line of writing.
+- Not met yet: not seen by the owner. A card of one coloured skin (magazine, gift wrap) keeps the cracks it had, drawn by the views. The cracks of a printed card show in the card's own picture, so a small photo is made larger for them (9 dots a mm at the least).
+
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 
 - On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.

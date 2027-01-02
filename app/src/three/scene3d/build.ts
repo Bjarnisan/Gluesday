@@ -8,6 +8,7 @@
  * or `buildScene3D(input)` for one scene.
  */
 import { edgeFire, FIRE_MM } from './edgeFire';
+import { cardWearKey } from '../../build/worn';
 import { PEELS_ID } from './ids';
 import { bareOf, cutOut, heightsAt, putBack, type Box, type Cut, type LayAsk, type LayGot, type Trimmed } from './apart';
 import { hexLinear, srgbToLinear } from './linear';
@@ -1636,7 +1637,7 @@ export class SceneBuilder {
     } else if (marks) (material.marked = true), (material.albedo = cardPicture(W, H, bg.color, marks, material.albedo as Picture | null | undefined));
     return {
       id: 'card', layerId: null, kind: 'card', mesh: hit.value.mesh, meshVersion: String(hashSeed(key)),
-      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null, ...(material.albedo ? [rim?.key] : []), ...(marks ? [project.pinches] : [])]), material, castsShadow: true, piece: null, ...(lines ? { tear: lines } : {}),
+      materialVersion: JSON.stringify([bg, project.id, img ? project.background.imageAssetId : null, ...(material.albedo ? [rim?.key] : []), ...(marks ? [project.pinches] : []), ...(img && project.crackedAs ? [cardWearKey(project), project.finish.handling] : [])]), material, castsShadow: true, piece: null, ...(lines ? { tear: lines } : {}),
     };
   }
 

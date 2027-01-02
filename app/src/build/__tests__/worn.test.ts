@@ -1,0 +1,174 @@
+/** Print and writing break along the creases of the paper they are on (Project.crackedAs, CUT-242): where the creases themselves say, and only on cards with the mark. */
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { CreaseMap } from '../../crumple/bake';
+import { decodeSmoothed } from '../../raytrace/smoothed';
+
+const baked = vi.hoisted(() => ({ map: null as unknown }));
+// (node:fs without @types/node: the app's tsconfig is for the browser)
+const fsName = 'node:fs', { readFileSync } = (await import(/* @vite-ignore */ fsName)) as { readFileSync(p: string): Uint8Array };
+const large = decodeSmoothed(new Uint8Array(readFileSync('src/raytrace/smoothed.png')));
+vi.mock('../../raytrace/smoothed', async (real) => ({ ...(await real<object>()), smoothedPicture: () => large }));
+vi.mock('../../render/foldsDraw', () => ({ foldsReady: () => true }));
+vi.mock('../../crumple/maps', async (real) => ({ ...(await real<object>()), creaseMap: (id: string) => (id === 'sheet' ? baked.map : undefined) }));
+vi.mock('../marks/tooth', () => {
+  const n = 1024, tile = new Uint8Array(n * n * 4).fill(128), warp = new Uint8Array(16 * 16 * 4).fill(128);
+  return { paperData: () => ({ tile, warp }), toothSampler: () => () => {} };
+});
+const { crumpleBreaks, pinchBreaks, wornPiece, wrinkleBreaks } = await import('../worn');
+const { settledInk } = await import('../settle');
+const { layGrip, onPaper } = await import('../marks/bite');
+const { createProject, createShapeLayer, createImageLayer } = await import('../../model/factory');
+const { getPaperType } = await import('../../model/papers');
+const { mat3Translate } = await import('../../render/glkit');
+const { bakeSheet, TORN_PX } = await import('../../crumple/bake');
+const { runStory } = await import('../../crumple/story');
+const { paperSpot } = await import('../../render/paperGrainAngle');
+const { packProject, unpackProject } = await import('../../project/zip');
+const { olderLook, toNewestLook } = await import('../../project/newestLook');
+import type { Layer, PaperTypeId, Project } from '../../model/types';
+type Rl = Parameters<typeof wornPiece>[1];
+
+const card = (): Project => { const p = createProject({ dpi: 254, sizeMm: { w: 60, h: 84 } }); p.id = 'worn'; p.finish = { ...p.finish, handling: 0 }; return p; }; // (10 px a mm)
+const S = 400;
+/** A printed sheet of 40 x 40 mm: black, with a white half below. */
+function print(p: Project, type: PaperTypeId = 'printer', paper: object = {}, at: [number, number] = [0, 0]): Rl {
+  const layer = { ...createImageLayer(p, { sourceAssetId: 'a', maskAssetId: null, crop: { x: 0, y: 0, w: S, h: S } }), id: 'print' } as Layer, data = new Uint8ClampedArray(S * S * 4).fill(255), fields = new Float32Array(S * S * 4).fill(9);
+  for (let i = 0; i < (S * S) / 2; i++) data[4 * i] = data[4 * i + 1] = data[4 * i + 2] = 20;
+  const look = { paper: { type, printMode: 'inkjet', wrinkle: 0, folds: 2, ...paper } };
+  layer.transform = { ...layer.transform, x: at[0], y: at[1], rotation: 0, scale: 1 };
+  return { layer, layerMatrix: mat3Translate(...at), elevationMm: 0, baseHeightMm: 0, built: { version: 'b', buildScale: 1, pieces: [{ key: 'main', seed: 3, x: 0, y: 0, width: S, height: S, rings: [[[0, 0], [S, 0], [S, S], [0, S]]], paper: getPaperType(type), look, elevationMm: 0, version: 'v', albedo: { width: S, height: S, data }, fields }] } } as never;
+}
+const picture = (rl: Rl): Uint8ClampedArray => rl.built!.pieces[0].albedo.data;
+/** Share of the black half that is black no more. */
+const bare = (d: Uint8ClampedArray): number => { let n = 0; for (let i = 0; i < (S * S) / 2; i++) if (d[4 * i] > 110) n++; return n / ((S * S) / 2); };
+
+beforeAll(() => {
+  const r = runStory({ w: 60, h: 84, seed: 5, step: 4, solid: () => 0 }, () => {}, {}, () => true), { sheet: s, ...end } = r;
+  // (its paper is white right through: as it was baked until now there is not one crack on it)
+  baked.map = bakeSheet({ w: 60, h: 84, mat: s.mat, tris: s.tris, bend: s.bend, ...end, core: { w: 1, h: 1, data: new Uint8Array(1) }, ruled: true });
+});
+
+describe('the lines are those of the creases', () => {
+  it('a wrinkled sheet breaks where the large crumpled sheet it is cut from did, more the more it is wrinkled, and not at all from handling', () => {
+    const share = (w: number): number => { const f = wrinkleBreaks('printer', { folds: 2, wrinkle: w } as never, [31, 77], 40, 40); let n = 0; for (let y = 0; y < 40; y += 0.25) for (let x = 0; x < 40; x += 0.25) n += f?.(x, y) ?? 0; return n / 25600; };
+    expect(share(0.3)).toBe(0);
+    expect(share(0.5)).toBeLessThan(0.01);
+    expect(share(0.8)).toBeGreaterThan(2 * share(0.6));
+    expect(share(1)).toBeGreaterThan(0.02);
+    expect(share(1)).toBeLessThan(0.1);
+    expect(wrinkleBreaks('printer', { wrinkle: 1 } as never, [31, 77], 40, 40)).toBeNull(); // (wrinkles of before there were folds)
+  });
+  it('a crease made by hand breaks it on its ridge, a crumpled card along its folds, over white paper as well', () => {
+    const f = pinchBreaks([{ kind: 'crease', x: 5, y: 20, x2: 35, y2: 20, much: 0.8, skill: 1, n: 4 }], (x, y) => [x, y])!, along = Array.from({ length: 300 }, (_, i) => f(8 + i * 0.08, 20));
+    expect(along.filter((v) => v > 0.5).length).toBeGreaterThan(60);
+    expect(along.filter((v) => v < 0.1).length).toBeGreaterThan(20); // (uneven: whole again in between)
+    for (const off of [-1.5, 1.5, 6]) expect(Math.max(...along.map((_, i) => f(8 + i * 0.08, 20 + off)))).toBe(0);
+    const { torn, bits } = baked.map as CreaseMap;
+    expect(bits!.length).toBe(0);
+    expect(torn!.width).toBe(60 * TORN_PX);
+    const part = torn!.data.reduce((n, v) => n + (v > 128 ? 1 : 0), 0) / torn!.data.length;
+    expect(part).toBeGreaterThan(0.002);
+    expect(part).toBeLessThan(0.08);
+  });
+});
+
+describe('a print', () => {
+  it('is bare paper in those lines, and only there; white paper stays white', () => {
+    const p = card(), was = print(p, 'printer', { wrinkle: 0.9 }), now = wornPiece(p, was), d = picture(now), f = wrinkleBreaks('printer', { folds: 2, wrinkle: 0.9 } as never, paperSpot('print', 'main'), 40, 40)!;
+    expect(bare(d)).toBeGreaterThan(0.01);
+    for (let i = 0; i < S * S; i += 7) {
+      const b = f(((i % S) + 0.5) / 10, (Math.floor(i / S) + 0.5) / 10);
+      if (b < 0.02) expect(d[4 * i]).toBe(picture(was)[4 * i]);
+      else if (b > 0.9 && i < (S * S) / 2) expect(d[4 * i]).toBeGreaterThan(190);
+      if (i >= (S * S) / 2) expect(d[4 * i]).toBe(255);
+    }
+    expect(now.built!.version).not.toBe(was.built!.version);
+    expect(wornPiece(p, was).built).toBe(now.built); // (worked out once)
+    expect(picture(was)[0]).toBe(20);
+  });
+  it('comes off cleaner and whiter from photo paper, and with handling dirt stays in the lines', () => {
+    const at = (type: PaperTypeId, handling: number): { white: number; line: number } => {
+      const p = card(); p.finish.handling = handling;
+      const d = picture(wornPiece(p, print(p, type, { wrinkle: 0.9 }))), all = Array.from({ length: (S * S) / 2 }, (_, i) => d[4 * i]).filter((v) => v > 150).sort((a, b) => a - b), low = Array.from({ length: (S * S) / 2 }, (_, i) => d[4 * ((S * S) / 2 + i)]);
+      return { white: all[Math.floor(all.length * 0.9)], line: Math.min(...low) };
+    };
+    expect(at('glossy-photo', 0.25).white).toBeGreaterThan(at('printer', 0.25).white);
+    expect(at('printer', 0.25).line).toBeLessThan(250);
+    expect(at('printer', 0.8).line).toBeLessThan(at('printer', 0.25).line);
+    expect(at('glossy-photo', 0.8).line).toBeGreaterThan(at('printer', 0.8).line);
+  });
+  it('on a crumpled card breaks with it and takes its lines along when it is moved; what was laid on later is whole', () => {
+    const p = card(), rl = print(p, 'printer', {}, [50, 60]);
+    p.crease = { v: 1, sheets: ['sheet'], relief: 1, at: { print: { ...rl.layer.transform } } };
+    const there = picture(wornPiece(p, rl));
+    expect(bare(there)).toBeGreaterThan(0.001);
+    const moved = { ...rl, layer: { ...rl.layer, transform: { ...rl.layer.transform, x: 130 } }, layerMatrix: mat3Translate(130, 60), built: { ...rl.built! } } as Rl, a = picture(wornPiece(p, moved));
+    let off = 0; for (let i = 0; i < a.length; i += 4) off = Math.max(off, Math.abs(a[i] - there[i]));
+    expect(off).toBeLessThan(12);
+    p.crease.at = {};
+    expect(wornPiece(p, { ...rl, built: { ...rl.built! } } as Rl).built!.version).toBe('b');
+    expect(crumpleBreaks(p, rl.layer)).toBeNull();
+  });
+  it('is left alone without the mark, and so is paper of one colour all through', () => {
+    const p = card(), rl = print(p, 'printer', { wrinkle: 0.9 });
+    delete p.crackedAs;
+    expect(wornPiece(p, rl)).toBe(rl);
+    const q = card(), plain = print(q, 'construction', { wrinkle: 0.9, printMode: 'none' });
+    picture(plain).fill(90);
+    for (let i = 3; i < 4 * S * S; i += 4) picture(plain)[i] = 255;
+    expect(wornPiece(q, plain)).toBe(plain);
+  });
+});
+
+describe('writing', () => {
+  const W = 300, H = 120;
+  function word(p: Project, tool: 'felt' | 'pencil' | 'crayon'): Rl {
+    const g = layGrip(W, H, 0, 0, 10, [{ tool, color: '#101418', widthMm: 2, seed: 3, skill: 1, points: Array.from({ length: 24 }, (_, i) => [1.5 + i * 1.15, 6, 1]) } as never], getPaperType('printer')), ink = onPaper(g, W, H, 0, 0, 10, getPaperType('printer'), () => 0.6);
+    return { layer: { id: 'word', kind: 'text', written: { bite: 1 }, transform: { x: 50, y: 150, rotation: 0, scale: 1, flipX: false } }, layerMatrix: mat3Translate(50, 150), elevationMm: 0, built: { version: 'b', buildScale: 1, pieces: [{ key: '0', seed: 4, x: 0, y: 0, width: W, height: H, rings: [], paper: getPaperType('printer'), look: { paper: {} }, elevationMm: 0, version: 'w', albedo: { width: W, height: H, data: ink.rgba }, ink: { ...ink, grip: g } }] } } as never;
+  }
+  const lies = (rl: Rl): number => picture(rl).reduce((n, v, i) => (i % 4 === 3 ? n + v : n), 0);
+  /** Where 30 x 12 mm of the crumpled card broke most, canvas px. */
+  const worst = (): [number, number] => {
+    const { width, data } = (baked.map as CreaseMap).torn!; let best: [number, number] = [0, 0], most = -1;
+    for (let y = 0; y <= 840 - H; y += 40) for (let x = 0; x <= 600 - W; x += 50) { let n = 0; for (let j = y + 50; j < y + 72; j++) for (let i = x + 15; i < x + 280; i++) n += data[j * width + i]; if (n > most) (most = n), (best = [x, y]); }
+    return best;
+  };
+  const kept = (tool: 'felt' | 'pencil' | 'crayon', at = true): number => {
+    const p = card(), [x, y] = worst(), w = { ...word(p, tool), layerMatrix: mat3Translate(x, y) } as Rl;
+    w.layer = { ...w.layer, transform: { ...w.layer.transform, x, y } } as Layer;
+    p.crease = { v: 1, sheets: ['sheet'], relief: 1, at: at ? { word: { ...w.layer.transform } } : {} };
+    const old = { ...p }; delete old.crackedAs;
+    return lies(settledInk(p, w, [], false)) / lies(settledInk(old, { ...word(p, tool), layerMatrix: mat3Translate(x, y) } as Rl, [], false));
+  };
+  it('breaks with the crumpled card it was written on, ink most, pencil and crayon less; what was written afterwards does not', () => {
+    const felt = kept('felt'), pencil = kept('pencil'), crayon = kept('crayon');
+    expect(felt).toBeLessThan(0.995);
+    expect(felt).toBeGreaterThan(0.7);
+    expect(pencil).toBeGreaterThan(felt);
+    expect(crayon).toBeGreaterThan(felt);
+    expect(kept('felt', false)).toBe(1);
+  });
+  it('breaks with the wrinkled sheet under it, along that sheet\'s own lines', () => {
+    const p = card(), sheet = print(p, 'printer', { wrinkle: 1 }, [40, 140]), w = word(p, 'felt'), on = picture(settledInk(p, w, [sheet], false)), old = { ...p }; delete old.crackedAs;
+    const was = picture(settledInk(old, word(p, 'felt'), [sheet], false)), f = wrinkleBreaks('printer', { folds: 2, wrinkle: 1 } as never, paperSpot('print', 'main'), 40, 40)!;
+    let lost = 0;
+    for (let i = 0; i < W * H; i++) {
+      const b = f(((i % W) + 10.5) / 10, (Math.floor(i / W) + 10.5) / 10);
+      if (b < 0.01) expect(on[4 * i + 3]).toBe(was[4 * i + 3]);
+      else if (b > 0.9 && was[4 * i + 3] > 100) { lost++; expect(on[4 * i + 3]).toBeLessThan(0.45 * was[4 * i + 3]); }
+    }
+    expect(lost).toBeGreaterThan(20);
+  });
+});
+
+it('the mark: new cards have it, it is saved and opened, and an old card gets it by "Update the card", which says so where it shows', () => {
+  const p = card(), l = createShapeLayer(p, 'rect');
+  expect(p.crackedAs).toBe(1);
+  expect(unpackProject(packProject(p, [])).project.crackedAs).toBe(1);
+  l.look = { ...l.look, paper: { ...l.look.paper, wrinkle: 0.8 } };
+  p.layers = [l]; delete p.crackedAs;
+  expect('crackedAs' in unpackProject(packProject(p, [])).project).toBe(false);
+  expect(toNewestLook(p).crackedAs).toBe(1);
+  expect(olderLook(p).items.map((i) => i.id)).toContain('cracks');
+  expect(olderLook({ ...p, layers: [] }).items.map((i) => i.id)).not.toContain('cracks');
+});

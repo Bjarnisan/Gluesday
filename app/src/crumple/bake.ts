@@ -5,7 +5,8 @@
  * line is only paler; its distance is kept as 2 x NO_CRACK_MM less itself. Pure; runs in the worker.
  */
 import type { CreaseSheet } from './format';
-import { cracksAlong, harmOf, nearBits, type Bit } from './cracks';
+import { valueNoise2D } from '../geometry/noise';
+import { CHIPS, FAINT_MM, cracksAlong, harmOf, nearBits, type Bit } from './cracks';
 import { cracksAlong as cracksAlongV1 } from './cracksV1';
 import { BOW, facetsOf } from './facets';
 import { creaseLines, straightened, type CreaseLine } from './lines';
@@ -17,6 +18,8 @@ export interface CreaseMap {
   data: Float32Array;
   /** The same cracks as straight bits (only of a `ruled` sheet), for a picture finer than this one: x, y, half width at either end (mm, y down), then 1 where print broke, 2 where paper of one colour is only paler. */
   bits?: Float32Array;
+  /** Where whatever lies on this paper broke, print or ink, 0..255, `TORN_PX` texels a mm: the same cracks wherever they run, over white paper too, for what was written there (build/worn.ts). */
+  torn?: { width: number; height: number; data: Uint8Array };
   /** How the paper has moved in the plane (edge.ts); absent on a sheet that does not know it. */
   rim?: CreaseRim;
 }
@@ -136,8 +139,8 @@ export function bakeSheet(s: CreaseSheet, pxPerMm = MAP_PX_PER_MM): CreaseMap {
   // (with facets the short scraps of line are left out: where they ran together they made little stars)
   ridges(s, flat ? lines.filter((l) => Math.hypot(l.pts[l.pts.length - 1][0] - l.pts[0][0], l.pts[l.pts.length - 1][1] - l.pts[0][1]) > STAR_MM) : lines, data, W, H, kx, ky);
   if (flat) ridges(s, flat.edges, data, W, H, kx, ky, false);
-  const bits = cracks(s, lines, data, W, H, kx, ky);
-  return { width: W, height: H, data, ...(bits ? { bits } : {}), ...(s.off ? { rim: bakeRim(flat ? { ...s, z } : s, s.off) } : {}) };
+  const { bits, torn } = cracks(s, lines, data, W, H, kx, ky);
+  return { width: W, height: H, data, torn: tornPicture(torn, s.w, s.h), ...(bits ? { bits } : {}), ...(s.off ? { rim: bakeRim(flat ? { ...s, z } : s, s.off) } : {}) };
 }
 
 /**
@@ -259,7 +262,7 @@ function ridges(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number,
 }
 
 /** Where the print cracked along the folds, or where the fibres of a sheet of one colour are loosened, as a distance. */
-function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number): Float32Array | undefined {
+function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number, H: number, kx: number, ky: number): { bits?: Float32Array; torn: Bit[] } {
   const harm = new Float32Array(s.mat.length / 2);
   s.peak.forEach((p, k) => {
     const v = harmOf(p);
@@ -277,6 +280,24 @@ function cracks(s: CreaseSheet, lines: CreaseLine[], d: Float32Array, W: number,
     const o = at * 4 + 3, k = v < Math.min(d[o], paleMm(d[o])) ? kind(x, y) : 0;
     if (k) d[o] = k > 1 ? paleMm(v) : v;
   });
-  if (!s.ruled) return undefined;
-  return Float32Array.from(all.flatMap((b) => { const k = kind((b[0] + b[3]) / 2, (b[1] + b[4]) / 2); return k ? [...b, Math.min(2, k)] : []; }));
+  if (!s.ruled) return { torn: all };
+  return { torn: all, bits: Float32Array.from(all.flatMap((b) => { const k = kind((b[0] + b[3]) / 2, (b[1] + b[4]) / 2); return k ? [...b, Math.min(2, k)] : []; })) };
 }
+
+/** A crack is a tenth or two of a mm wide. */
+export const TORN_PX = 10;
+/** How far past its half width anything of a crack can show, mm. */
+const TORN_REACH = 0.2;
+const speckle = (x: number, y: number): number => 0.5 + 0.5 * valueNoise2D(x, y, 0x70a1);
+function tornPicture(all: readonly Bit[], w: number, h: number): NonNullable<CreaseMap['torn']> {
+  const width = Math.round(w * TORN_PX), height = Math.round(h * TORN_PX), near = new Float32Array(width * height).fill(9), data = new Uint8Array(width * height);
+  nearBits(all, width, height, width / w, height / h, (k, d) => void (d < near[k] && (near[k] = d)), TORN_REACH);
+  for (let k = 0; k < near.length; k++) {
+    if (near[k] > TORN_REACH) continue;
+    // (chipped: ragged sides, gaps along the fold)
+    const x = (k % width) / TORN_PX, y = Math.floor(k / width) / TORN_PX, d = near[k] + (speckle(x * 6.5, y * 6.5) - 0.5) * CHIPS[0] + (speckle(x * 1.7 + 7, y * 1.7 + 7) - 0.4) * CHIPS[1];
+    data[k] = Math.round(255 * Math.min(1, Math.max(0, 0.5 - d / (2 * FAINT_MM))));
+  }
+  return { width, height, data };
+}
+
