@@ -1047,7 +1047,7 @@ export class Engine {
     const another = p.id !== this.project?.id;
     if (another) this.shown.clear();
     this.project = p;
-    if (another && this.opts.viewport !== false) this.renderer?.foresee?.(this.renderOn ? p : workingView(p));
+    if (another && this.opts.viewport !== false) this.renderer?.foresee?.(this.renderOn ? p : workingView(p), extraLayers(p));
     // (opened in the first seconds of a first start: it is shown when it can be shown whole)
     if (another && !this.warming && this.renderer?.warmFor && this.renderer.stillFor?.(this.renderOn ? p : workingView(p), extraLayers(p)).length) {
       this.warming = this.first = true;
@@ -1103,9 +1103,9 @@ export class Engine {
     if (p.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue' && l.laid?.over)) this.gluePass?.prepareOver?.('hot-glue');
   }
 
-  /** "Restore it?" is being asked: the programs of that card are begun, where this start makes them for the first time. `card` is only looked up then. */
+  /** "Restore it?" is being asked: the programs of that card are begun, all of them where this start makes them for the first time, else the few that no start makes. */
   expectCard(card: () => Project): void {
-    if (!this.renderer?.makesPrograms?.()) return;
+    if (!this.renderer?.expect) return;
     const p = card();
     this.renderer.expect?.(this.renderOn ? p : workingView(p), extraLayers(p));
   }

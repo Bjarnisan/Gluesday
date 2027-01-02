@@ -42,7 +42,7 @@ import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './id
 import { normalizeProject, referencedAssetIds } from './zip';
 import { handMoves, watchHand } from './hand';
 import { cardComes, openingEnded, questionComes } from './onItsWay';
-import { letGo, openingNow, workAhead } from './openAhead';
+import { letGo, openingNow, tellEngine, workAhead } from './openAhead';
 import { canvasTooLarge, tooHeavy } from './limits';
 import { allLayers } from '../model/pages';
 import type { AutosaveHistoryV1, RecoverySummary } from './history/format';
@@ -1070,6 +1070,8 @@ async function restoreNoteFlow(): Promise<{ restored: boolean; keptCurrent: bool
       return { restored: false, keptCurrent: true };
     }
     openingNow();
+    const main = offered?.main;
+    if (main) tellEngine(() => normalizeProject(structuredClone(main.project)));
     cardComes(useStore.getState().project.id);
     return { restored: await restoreRecoveryNow().finally(() => openingEnded(useStore.getState().project.id)), keptCurrent: false };
   }

@@ -191,6 +191,8 @@ export const BARE = ['render-capture', 'render-desk', 'render-present', 'render-
 const GLOW_AHEAD_MS = 4000;
 /** A card of at most so many layers has the pictures of a held piece made at the press (Renderer.heldSoon). */
 const HELD_SMALL = 24;
+/** The first picture of a card waits at most so long for the small programs that only it needs (rareSoon), ms. */
+const RARE_WAIT_MS = 600;
 /** ... and between two pictures of a zoom that goes in and lands this close to the view frame's first scale (1). */
 const GLARE_NEAR = 0.8;
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
@@ -753,6 +755,22 @@ export class Renderer {
   /** A card that is asked about ("Restore it?"): what it is drawn with is made while the question stands. */
   expect(project: Project, beside: readonly Layer[] = []): void {
     if (this.makesPrograms()) this.wantFor(project, beside);
+    else this.rareSoon(project, beside);
+  }
+  /**
+   * At a later start: the small programs that this card is drawn with and no start makes (rarePrograms.ts) are begun beside the page, and its first picture waits for them (sheetFor).
+   * Made at the draw that needs them the page stood still: 0.12 s on a graphics card for the marks where something was peeled off, once a card was there so soon that they were not.
+   */
+  private rareSoon(project: Project, beside: readonly Layer[] = []): void {
+    if (this.kit.software || this.kit.atATime) return;
+    const names = rareFor(project, beside);
+    for (const p of names.length ? RARE_PROGRAMS : []) {
+      const n = p[0];
+      if (!names.includes(n) || this.rareWaits.has(n) || this.kit.isReady(...p)) continue;
+      // (should it take long after all, the draw makes it)
+      const wait = Promise.race([this.kit.programAsync(...p).catch(() => {}), new Promise((done) => setTimeout(done, RARE_WAIT_MS))]).then(() => void (this.rareWaits.get(n) === wait && this.rareWaits.delete(n)));
+      this.rareWaits.set(n, wait);
+    }
   }
   /** The tape or the glue was taken in hand: its programs are begun now. */
   wantTool(tool: 'tape' | 'glue'): void {
@@ -766,10 +784,12 @@ export class Renderer {
    * A card was opened: the marks where something was peeled off, its glue and the bend of its sheet are made while its pieces are cut, and
    * not all in the first picture (they took a sixth of a second of it).
    */
-  foresee(project: Project): void {
+  foresee(project: Project, beside: readonly Layer[] = []): void {
     if (this.constructor !== Renderer) return;
     const mm = 25.4 / project.canvas.dpi;
-    if (project.peels?.length) peelsSoon(this.kit), foreseeMarks(project.peels, undefined, project.canvas.widthPx * mm, project.canvas.heightPx * mm);
+    if (this.kit.software && project.peels?.length) peelsSoon(this.kit);
+    this.rareSoon(project, beside);
+    if (project.peels?.length) foreseeMarks(project.peels, undefined, project.canvas.widthPx * mm, project.canvas.heightPx * mm);
     this.glue.foresee?.(project);
     this.sheetSoon.foresee(project, renderedCapture(project).mode === 'scanner');
   }
@@ -778,6 +798,10 @@ export class Renderer {
   }
   /** The table under this card, or what the card's own sheet is drawn with, if it is not there yet: then no picture can be made at all. */
   sheetFor(project: Project, beside: readonly Layer[] = [], S = 0): Promise<unknown> | null {
+    if (this.rareWaits.size && !this.kit.atATime && this.constructor === Renderer) {
+      const own = rareFor(project, beside).flatMap((n) => this.rareWaits.get(n) ?? []);
+      if (own.length) return Promise.all(own);
+    }
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return null;
     const table = this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn));
     // (begun at once, not when those of every card are there)

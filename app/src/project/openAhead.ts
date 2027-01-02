@@ -133,8 +133,8 @@ async function run(w: Work, card: AheadCard): Promise<boolean> {
     return false;
   }
   const { engine, layersToBuild } = await import('../engine/Engine');
-  // (its drawing programs, in a browser that makes them for the first time: seconds, and they are made beside the page. So at once, and not when the empty card is seen)
-  if (card.card && !stop()) engine.expectCard(card.card);
+  // (its drawing programs: seconds in a browser that makes them for the first time, and they are made beside the page. So at once, not when the empty card is seen, and all the more where yes was said already)
+  if (card.card && !signal.aborted) (told = true), engine.expectCard(card.card);
   if (!(await seen(engine, signal)) || stop()) return false;
   // (without workers the pieces are cut on the page's own thread: the question would not answer)
   const pool = getPiecePool();
@@ -183,6 +183,14 @@ async function run(w: Work, card: AheadCard): Promise<boolean> {
   if (tooLarge) log.info('app', `made ahead for the card that is asked about: ${aheadState.made} of ${layers.length} layers; ${tooLarge} are too large for that`);
   aheadState.ms = performance.now() - t0;
   return !signal.aborted;
+}
+
+let told = false;
+/** The drawing programs of the card that was said yes to are begun, if nobody has said so yet: a press in the moment the question comes is before all of this. */
+export function tellEngine(card: () => Project): void {
+  if (told) return;
+  told = true;
+  void import('../engine/Engine').then(({ engine }) => engine.expectCard(card)).catch(() => {});
 }
 
 /** The answer is yes: the card is being opened, and takes what is made and what is being made. */

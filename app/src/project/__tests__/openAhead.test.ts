@@ -279,6 +279,25 @@ describe('when nothing is made ahead', () => {
     expect(m.expected).toHaveLength(2);
     m.stopped = [];
   });
+  it('a press in the moment the question comes: the yes itself says which card it is, and once at most', async () => {
+    m.expected.length = 0;
+    vi.resetModules();
+    const fresh = await import('../openAhead'), p = card(1);
+    fresh.tellEngine(() => p);
+    fresh.tellEngine(() => p);
+    await vi.waitFor(() => expect(m.expected).toHaveLength(1));
+    expect(m.expected[0][0]).toBe(p);
+    // (asked about first: the question has said it)
+    vi.resetModules();
+    m.expected.length = 0;
+    const other = await import('../openAhead');
+    other.workAhead(ask(p, { card: () => p }));
+    await vi.waitFor(() => expect(m.expected).toHaveLength(1));
+    other.tellEngine(() => p);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(m.expected).toHaveLength(1);
+    other.letGo();
+  });
   it('a card that cannot be read, no workers, no place for the mark', async () => {
     await none(ask(card(), { read: async () => Promise.reject(new Error('damaged')) }));
     expect(m.marks.at(-1)).toBeNull();
