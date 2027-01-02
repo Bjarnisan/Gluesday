@@ -1,0 +1,1 @@
+What was written with a ballpoint and a pencil on the front of a folded card, seen on the page behind (cloud/shows-through, stands on cloud/pen-dent-2). 1: printer paper, before and new. 2: construction paper. Card stock shows nothing. No photos: the shader for ink is too large for the software graphics here. All cards are our own test cards.
