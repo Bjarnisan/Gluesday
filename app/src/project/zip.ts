@@ -493,6 +493,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
   // (what gift wrap has printed on it: one this version does not know is the usual one again; and the mark of shapes that have one by themselves)
   if (paper && paper.used !== undefined && !(USED_PRINTS as readonly unknown[]).includes(paper.used)) delete paper.used;
   if (l.usedV !== undefined && !(layer.kind === 'shape' && l.usedV === 1)) delete l.usedV;
+  if (l.pageV !== undefined && !(layer.kind === 'shape' && l.pageV === 1)) delete l.pageV;
   // the hand that laid a tape strip or squeezed a glue smear (skill ladder value): a bad value is dropped (= the project's default)
   if (l.laid !== undefined) {
     const v = l.laid;

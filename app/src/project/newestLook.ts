@@ -29,7 +29,7 @@ import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
 import { blankColour, overTheFold, PAGE_IDS } from '../model/pages';
-import { hasUsedPrint } from '../model/usedPrint';
+import { isPage } from '../model/usedPrint';
 import { hasSkin } from '../model/paperSides';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
@@ -76,6 +76,7 @@ export const MARKS: Record<string, true | string> = {
   'LayerBase.handV': true,
   'TextLayer.clipV': true,
   'ShapeLayer.usedV': true,
+  'ShapeLayer.pageV': true,
   'StickerAttr.v': true,
   'GlueParams.pressingV': true,
   'GlueParams.sewV': true,
@@ -331,8 +332,14 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   if (l.kind === 'shape' && NEW_PIECE_MARKS.usedV && l.usedV !== NEW_PIECE_MARKS.usedV) {
     // (nothing to be seen: gift wrap that was plain stays so)
     const { paper } = resolveLook(d as Project, l as Layer);
-    if (hasUsedPrint(paper.type) && paper.used === undefined) l.look.paper = { ...l.look.paper, used: 'plain' };
+    if (paper.type === 'wrapping' && paper.used === undefined) l.look.paper = { ...l.look.paper, used: 'plain' };
     l.usedV = NEW_PIECE_MARKS.usedV;
+  }
+  if (l.kind === 'shape' && NEW_PIECE_MARKS.pageV && l.pageV !== NEW_PIECE_MARKS.pageV) {
+    // (the same of a page that was blank)
+    const { paper } = resolveLook(d as Project, l as Layer);
+    if (isPage(paper.type) && paper.used === undefined) l.look.paper = { ...l.look.paper, used: 'plain' };
+    l.pageV = NEW_PIECE_MARKS.pageV;
   }
   if (l.kind === 'text' && l.clipV !== NEW_PIECE_MARKS.clipV) {
     l.clipV = NEW_PIECE_MARKS.clipV;
