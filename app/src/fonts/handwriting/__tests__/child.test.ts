@@ -5,7 +5,7 @@ import { olderLook, toNewestLook } from '../../../project/newestLook';
 import { packProject, unpackProject } from '../../../project/zip';
 import { mulberry32 } from '../../../util/random';
 import { expand } from '../alphabet';
-import { atEdge, kidGlyph, kidStroke, squeezed } from '../child';
+import { atEdge, kidGlyph, kidStroke, MIRRORED, squeezed } from '../child';
 import { HAND_IDS, newWriting } from '../hands';
 import { writeText, type WriteOptions } from '../write';
 
@@ -47,10 +47,45 @@ describe('a child writes', () => {
     expect(kidGlyph('å', 0, 1, false, mulberry32(1))!.strokes).toHaveLength(4);
     expect(kidGlyph('é', 0, 1, false, mulberry32(1))!.strokes).toHaveLength(5);
   });
-  it('turns one in eight of S N J Z 3 7 round at Daycare, one in twenty at Kindergarten, no other letter, and nobody else does', () => {
-    for (const [skill, want] of [[0, 1 / 8], [0.25, 1 / 20], [0.5, 0]] as const) for (const ch of 'SNJZ37')
-      expect(Math.abs(share(6000, (s) => kidGlyph(ch, skill, 1, true, mulberry32(s * 13))!.turned) - want)).toBeLessThan(0.02);
-    for (const ch of 'ABCDEFGHKLPQR2456') expect(share(500, (s) => kidGlyph(ch, 0, 1, true, mulberry32(s))!.turned)).toBe(0);
+  // the owner, 22 Dec (TXT-17): "Kindergarten now and then (like 10ish%) while daycare about 25 percent of the time"
+  it('turns a quarter of the letters round at Daycare, a tenth at Kindergarten, none from Weekend crafter up; S N J Z 3 7 more often than the others', () => {
+    for (const [skill, want] of [[0, 0.25], [0.25, 0.1], [0.5, 0], [0.75, 0]] as const) {
+      const of = (ch: string) => share(4000, (s) => kidGlyph(ch, skill, 1, true, mulberry32(s * 13))!.turned), mean = (l: string) => [...l].reduce((a, ch) => a + of(ch), 0) / l.length;
+      const often = mean('SNJZ37'), rest = mean('BCDEFGKLPQR24569'), all = (6 * often + 16 * rest) / 22;
+      expect(Math.abs(all - want)).toBeLessThan(0.01);
+      if (want) expect(often).toBeGreaterThan(1.4 * rest);
+      // (and so in a message, as its letters happen to come)
+      const text = [...'HAPPYBIRTHDAYDEARGRANDMATHANKYOUFORTHELOVELYREDBIKEANDTHESONGS'].filter((ch) => MIRRORED.includes(ch)).join('');
+      expect(Math.abs(mean(text) - want)).toBeLessThan(0.02);
+      // (what looks the same in a mirror is never counted as turned)
+      for (const ch of 'AHIMOTUVWXY018') expect(of(ch)).toBe(0);
+    }
+  });
+  // the owner, 22 Dec (TXT-16): "I think Daycare is too good. I really liked how letters became really hard to read. Kindergarten can get a slight downgrade."
+  it('is hard to read at Daycare, harder than it was, and plain to read at Kindergarten', () => {
+    const TEXT = 'THANK YOU GRANDMA FOR THE RED BIKE', ends = TEXT.split(' ').reduce<number[]>((a, w) => [...a, (a[a.length - 1] ?? 0) + w.length], []);
+    /** Over many children: how much heights differ, how far letters miss their line, and how many spaces are no wider than a gap between letters. */
+    const look = (skill: number, flow: 2 | 3) => {
+      let tall = 0, seat = 0, run = 0, spaces = 0, odd = 0, n = 0;
+      for (let seed = 1; seed <= 80; seed++) {
+        const w = writeText(opts(TEXT, skill, seed, { flow, maxWidthMm: 1000, maxHeightMm: 1000, colorOf: (i) => String(i) })), box = new Map<number, number[]>();
+        for (const s of w.strokes) for (const p of s.points) { const b = box.get(+s.color) ?? [1e9, 1e9, -1e9, -1e9]; box.set(+s.color, [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])]); }
+        const b = Array.from({ length: box.size }, (_, i) => box.get(i)!), h = b.map((v) => v[3] - v[1]), mid = [...h].sort((x, y) => x - y)[h.length >> 1], gaps = b.slice(1).map((v, i) => v[0] - b[i][2]);
+        const inner = gaps.filter((_, i) => !ends.includes(i + 1)).sort((x, y) => x - y), wide = inner[Math.floor(0.9 * inner.length)];
+        for (const e of ends.slice(0, -1)) { spaces++; if (gaps[e - 1] <= wide) run++; }
+        h.forEach((v) => { tall += Math.abs(v / mid - 1); if (v < 0.55 * mid || v > 1.6 * mid) odd++; n++; });
+        b.slice(1).forEach((v, i) => (seat += Math.abs(v[3] - b[i][3]) / mid));
+      }
+      return { tall: tall / n, seat: seat / n, run: run / spaces, odd: odd / n };
+    };
+    const day = look(0, 3), was = look(0, 2), kin = look(0.25, 3);
+    expect(day.tall).toBeGreaterThan(1.25 * was.tall);
+    expect(day.tall).toBeGreaterThan(1.5 * kin.tall);
+    expect(day.seat).toBeGreaterThan(1.5 * kin.seat);
+    // words run together at Daycare, and never at Kindergarten, where no letter is a dwarf or a giant either
+    expect(day.run).toBeGreaterThan(0.2);
+    expect(kin.run).toBeLessThan(0.02);
+    expect(kin.odd).toBeLessThan(0.03);
   });
   it('does not quite close a ring, or goes over it twice; at Kindergarten less', () => {
     const ring = Array.from({ length: 61 }, (_, i): [number, number] => [5 + 5 * Math.sin((i / 60) * 2 * Math.PI), -7.5 - 7.5 * Math.cos((i / 60) * 2 * Math.PI)]);
