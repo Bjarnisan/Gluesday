@@ -1,4 +1,4 @@
-import { BENT_FELT, CLUMSY_CUTS, CUT_PAGE, HAND_MARKS, HELD_PAPER, LIES_DOWN, STRONG_COLOURS, TAPE_CHARS, USED_PRINT, WORN_PRINT } from './newMarks';
+import { BENT_FELT, BENT_RIMS, CLUMSY_CUTS, CUT_PAGE, HAND_MARKS, HELD_PAPER, LIES_DOWN, STRONG_COLOURS, TAPE_CHARS, USED_PRINT, WORN_PRINT } from './newMarks';
 import type {
   Background,
   Finish,
@@ -43,7 +43,7 @@ function styleFinishFor(styleId: string, skill: number = defaultsSkill({ styleId
 }
 
 /** The marks of a new card: how what is on it is drawn (model/types.ts says each). project/newestLook.ts gives them to an old card. */
-export const NEW_CARD_MARKS = { burnedAs: 3, edgeSeen: 1, foldedAs: 2, easedAs: 1, printedAs: 1, softFold: 1, finishedAs: 1, dustedAs: 2, curledAs: 1, rimmedAs: 2, mirroredAs: 3, fibredAs: 1, tracedAs: 1, foiledAs: 2, leggedAs: 2, creasedAs: 1, crossedAs: 1, liesAs: LIES_DOWN, snippedAs: 1, measuredAs: STRONG_COLOURS, woodAs: 2, backedAs: 1, sheenAs: 1, markedAs: HAND_MARKS, crackedAs: WORN_PRINT } as const;
+export const NEW_CARD_MARKS = { burnedAs: 3, edgeSeen: 1, foldedAs: 2, easedAs: 1, printedAs: 1, softFold: 1, finishedAs: 1, dustedAs: 2, curledAs: 1, rimmedAs: 2, mirroredAs: 3, fibredAs: 1, tracedAs: 1, foiledAs: 2, leggedAs: 2, creasedAs: 1, crossedAs: 1, liesAs: LIES_DOWN, snippedAs: 1, pokedAs: BENT_RIMS, measuredAs: STRONG_COLOURS, woodAs: 2, backedAs: 1, sheenAs: 1, markedAs: HAND_MARKS, crackedAs: WORN_PRINT } as const;
 /** The marks of a new piece: `handV` and `bentV` of every kind made here, `drawV` of photos, lettering and shapes, `clipV` of lettering, `charV` of tape, `usedV` and `pageV` of shapes. */
 export const NEW_PIECE_MARKS = { handV: HELD_PAPER, bentV: BENT_FELT, drawV: CLUMSY_CUTS, clipV: 2, charV: TAPE_CHARS, usedV: USED_PRINT, pageV: CUT_PAGE } as const;
 

@@ -7,6 +7,7 @@
  *
  * or `buildScene3D(input)` for one scene.
  */
+import { bentRims, type LaidRims, type RimsOn } from './bentRims';
 import { edgeFire, FIRE_MM } from './edgeFire';
 import { cardWearKey } from '../../build/worn';
 import { PEELS_ID } from './ids';
@@ -20,6 +21,7 @@ import { fbm2D, fbmAt } from '../../geometry/noise';
 import { marchingSquares } from '../../geometry/contour';
 import { fireOf, decodeBurn, hasHoles, sampleBurn, type BurnMap } from '../../model/burn';
 import { cardHoles } from '../../holes/drawn';
+import { holesIn, wholePaper } from '../../holes/whole';
 import { cutAway, cutAwaySteps, distanceTo, keptInside, liesWithin } from '../../geometry/cutAway';
 import { ownEdgeAt } from '../../build/ownTear';
 import { colouredThrough, sidesOf } from '../../model/paperSides';
@@ -531,6 +533,8 @@ export interface SceneOptions {
   /** This is a picture of its own of layers that are on screen elsewhere too, with other things round them (popup/scene.ts): its hot glue is
    *  worked out and settles under this name, or the two would each take the other's away. */
   whose?: string;
+  /** 3D paper: the rims of poked holes are bent paper, on a card with that mark (bentRims.ts). */
+  rims?: boolean;
   /** (photo) Workers that settle the sheets: those that do not lie on each other then go side by side (abreast.ts). The same scene. */
   beside?: Beside;
 }
@@ -555,6 +559,8 @@ export function* glueSites(input: RenderInput): Generator<{ input: RenderInput; 
 }
 
 export class SceneBuilder {
+  /** The holes laid into the sheets of the last build (bentRims.ts). */
+  private laidRims: LaidRims = new Map();
   /** A card that fire burnt through: all that is left of it. `bare`: nothing lies under it. */
   private air: { key: string; rings: Ring[]; bare: boolean } | null = null;
   private crease: CreaseHeights | null = null;
@@ -657,6 +663,7 @@ export class SceneBuilder {
     this.tris = new Map(other.tris);
     this.meshes = new Map(other.meshes);
     this.plans = new Map(other.plans);
+    this.laidRims = new Map(other.laidRims);
     this.bares = [...other.bares];
     this.singed = other.singed;
     return this;
@@ -699,6 +706,8 @@ export class SceneBuilder {
   *buildSteps(input: RenderInput, opts: SceneOptions = {}): Generator<void, Scene3D> {
     const t0 = typeof performance === 'undefined' ? 0 : performance.now();
     this.stats = { meshed: 0, triangulated: 0, ms: 0 };
+    // (the sheets are laid whole, and the holes put in when all lies)
+    const poked = opts.rims && !opts.photo && input.project.pokedAs ? holesIn((input = wholePaper(input))) : null;
     this.beside = opts.photo && opts.beside;
     // (the page lays a crumpled card with few pieces as quickly itself: a third of its laying is films and craft, and its creases take longest)
     const shared = !input.project.crease || input.project.layers.length >= MANY_CREASED;
@@ -1128,6 +1137,13 @@ export class SceneBuilder {
       for (const s of sheets) if (s.kind === 'card' || (s.kind === 'paper' && project.layers.some((l) => l.id === s.layerId && crease.creased(l)))) s.ridged = true;
     }
 
+    let rims: RimsOn[] = [];
+    if (poked) {
+      rims = yield* this.inParts(bentRims(sheets, inks, poked, this.laidRims));
+      // (the shadow maps end at topMm, and a hole poked from the other side has a collar)
+      if ([...poked.values()].some((l) => l.some((h) => h.poke.b === 1))) topMm += COLLAR_MM;
+    }
+
     const light = opts.light ?? computeLight(project, { cardThickMm: cardThick });
     const rig = light.rig!;
     const cam = cameraFor(project);
@@ -1136,8 +1152,8 @@ export class SceneBuilder {
     (globalThis as { __sceneSeen?: (sheets: Sheet3D[], solids: Solid3D[]) => void }).__sceneSeen?.(sheets, solids);
     return {
       version: String(hashSeed(...sheets.map((s) => `${s.id}:${s.meshVersion}:${s.materialVersion}`), ...solids.map((s) => `${s.id}:${s.meshVersion}`), ...inks.map((q) => [q.id, q.above, q.piece.version, ...q.toUv, q.opacity, ...q.under].join(':')), rigKey(rig))),
-      widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm, ...(ridges ? { ridges } : {}), ...(folds?.cracks ? { cracks: folds.cracks } : {}), ...(room > 2 ? { roomMm: room - 2 } : {}),
-      table: layoutOf(project).surround === 'table' || hasHoles(project.burn) || this.holes.length > 0,
+      widthMm: W, heightMm: H, cardThicknessMm: cardThick, topMm, ...(ridges ? { ridges } : {}), ...(folds?.cracks ? { cracks: folds.cracks } : {}), ...(room > 2 ? { roomMm: room - 2 } : {}), ...(rims.length ? { rims } : {}),
+      table: layoutOf(project).surround === 'table' || hasHoles(project.burn) || poked?.has('card') || this.holes.length > 0,
       sheets, solids, inks,
       lights: areaLights(rig, W, H, cardThick),
       ambientSh: rig.sh.slice(),
@@ -2580,6 +2596,8 @@ const CHARRED = new KeptFew<(x: number, y: number) => number>(3);
 const CURLS = new KeptFew<Curl | null>(3);
 /** What pieces glued on leave of an outline (SceneBuilder.openSteps), each by the outline and the piece. */
 const OPENS = new KeptFew<Ring[]>(260);
+/** So high the torn collar of a hole stands over its sheet, mm, at the most (holes/form.ts). */
+const COLLAR_MM = 1;
 const wholeCard = (W: number, H: number): Ring[] => [[[0, 0], [W, 0], [W, -H], [0, -H]]];
 /** Films of glue where they end at a hole (SceneBuilder.film). */
 const FILMS = new KeptFew<Ring[]>(64);

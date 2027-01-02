@@ -63,6 +63,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.crackedAs': true,
   'Project.tracedAs': true,
   'Project.foiledAs': true,
+  'Project.pokedAs': true,
   'Project.leggedAs': true,
   'Project.crossedAs': true,
   'Project.liesAs': true,
@@ -264,6 +265,7 @@ const SAY = {
   strong: () => 'In photos strongly coloured card and paper is a little darker and less even, as real sheets are, and has no bright threads strewn over it.',
   strays: () => 'Coloured paper that is not blue has no stray orange fibres in photos.',
   flecks: () => 'In photos the pale flecks of bright yellow and orange paper are as plain as on real sheets.',
+  holeRims: () => 'The rims of poked holes are bent paper in 3D paper too, as they are in photos.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
   foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
   cracks: () => 'Print and writing break along the creases of crumpled paper.',
@@ -620,6 +622,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
         }
         note('backs', 'card');
       }
+    }
+    if (NEW_CARD_MARKS.pokedAs && d.pokedAs !== NEW_CARD_MARKS.pokedAs) {
+      d.pokedAs = NEW_CARD_MARKS.pokedAs;
+      const bent = (q: { pokes?: Pokes }): boolean => !!q.pokes?.list.some((h) => h.f === 2);
+      if (bent(d as Project) || lists(d as Project).some(({ layer }) => bent(layer))) note('holeRims', 'card');
     }
     if (d.foiledAs !== NEW_CARD_MARKS.foiledAs) {
       if (lists(d as Project).some(({ layer }) => isPiece(layer) && isCutFoil(resolveLook(d as Project, layer), layer))) note(d.foiledAs ? 'foilGoes' : 'foilEdge', 'card');

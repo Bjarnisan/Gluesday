@@ -32,6 +32,9 @@ interface Entry {
 export interface Held {
   key: string;
   shapes: Map<string, Shape>;
+  /** Where the hand has taken each layer since (held.ts Move), and how high it holds them. */
+  moved: ReadonlyMap<string, readonly number[]>;
+  lift: number;
 }
 
 /** What is kept ready beside papers: the shape of a film, and a solid. */
@@ -50,7 +53,18 @@ function geometryOf(s: Sheet3D): THREE.BufferGeometry {
   if (m.onLeaf) g.setAttribute('aLeaf', new THREE.BufferAttribute(m.onLeaf, 4));
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   m.groups.forEach((q, i) => g.addGroup(q.start, q.count, i));
+  if (m.cast) castBy(g, new THREE.BufferAttribute(m.cast.index, 1), m.cast.groups.map((q, i) => ({ start: q.start, count: q.count, materialIndex: i })));
   return g;
+}
+/** What throws the shadow of a sheet, where that is another index over the same points (Mesh3D.cast). */
+const casts = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>(), castOf = (g: THREE.BufferGeometry): THREE.BufferGeometry => casts.get(g) ?? g;
+function castBy(g: THREE.BufferGeometry, index: THREE.BufferAttribute, groups: THREE.BufferGeometry['groups']): void {
+  const c = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) c.setAttribute(name, a);
+  c.setIndex(index);
+  for (const q of groups) c.addGroup(q.start, q.count, q.materialIndex);
+  casts.set(g, c);
+  g.addEventListener('dispose', () => c.dispose());
 }
 
 /** Tape, glue or glitter: the painted film, lit. Its colour is stored premultiplied, so it is added to what shows through. */
@@ -174,7 +188,8 @@ export class SheetSet {
   private heldAs = '';
 
   private put(e: Entry, g: THREE.BufferGeometry): void {
-    for (const o of [e.mesh, e.shadow, e.glow]) if (o) o.geometry = g;
+    e.mesh.geometry = g;
+    for (const o of [e.shadow, e.glow]) if (o) o.geometry = castOf(g);
   }
 
   /** Draws the meshes named in `held` where the hand has them: copies, the built ones stay as they are. */
@@ -191,6 +206,8 @@ export class SheetSet {
           e.away.setAttribute('aInkXY', new THREE.BufferAttribute(Float32Array.from({ length: (2 * p.length) / 3 }, (_, i) => p[3 * (i >> 1) + (i & 1)]), 2));
         }
       }
+      const few = casts.get(home);
+      if (few && !casts.has(e.away)) castBy(e.away, few.index!, few.groups);
       for (const [name, made] of [['position', shape.position], ['normal', shape.normal]] as const) {
         const a = e.away.getAttribute(name) as THREE.BufferAttribute;
         (a.array as Float32Array).set(made);
@@ -295,8 +312,8 @@ export class SheetSet {
           if (e.look !== look) this.freeLook(e.look);
         }
         const mesh: Entry['mesh'] = ready ? ready.mesh : new THREE.Mesh(geometry, look.materials.map((m) => litBy(m, this.u)));
-        const shadow = look.caster ? new THREE.Mesh(geometry, look.caster) : null;
-        const glow = film ? undefined : new THREE.Mesh(geometry, look.through ? glowFor(look.through, this.u.gdLeaves) : this.blocks);
+        const shadow = look.caster ? new THREE.Mesh(castOf(geometry), look.caster) : null;
+        const glow = film ? undefined : new THREE.Mesh(castOf(geometry), look.through ? glowFor(look.through, this.u.gdLeaves) : this.blocks);
         for (const o of [mesh, shadow, glow]) {
           if (!o) continue;
           o.frustumCulled = false;

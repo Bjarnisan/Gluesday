@@ -32,7 +32,7 @@ const GRAPHITE = 6_000_000;
 const REACH = (h: PlacedHole): number => (2 * h.poke.d + 3.2) * Math.max(Math.hypot(h.m[0], h.m[1]), Math.hypot(h.m[2], h.m[3]));
 
 /** Every mesh in two: what is far from all holes, as it was, and the rest as a small one of its own, which is what the holes work on. */
-function* nearOf(meshes: readonly RtMesh[], spots: readonly (readonly [number, number, number])[]): Generator<void, RtMesh[]> {
+function* nearOf(meshes: readonly RtMesh[], spots: readonly (readonly [number, number, number])[], told = false): Generator<void, RtMesh[]> {
   const out: RtMesh[] = [], cell = 2, key = (i: number, j: number): number => i * 100003 + j, on = new Set<number>();
   for (const [x, y, r] of spots) for (let j = Math.floor((y - r) / cell); j <= Math.floor((y + r) / cell); j++) for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++) on.add(key(i, j));
   for (const m of meshes) {
@@ -52,7 +52,7 @@ function* nearOf(meshes: readonly RtMesh[], spots: readonly (readonly [number, n
     if (!near.length) { out.push(m); continue; }
     if (far.length) out.push({ ...m, indices: Uint32Array.from(far) });
     const pick = (A: Float32Array, by: number): Float32Array => { const o = new Float32Array(had.length * by); had.forEach((v, n) => { for (let k = 0; k < by; k++) o[by * n + k] = A[by * v + k]; }); return o; };
-    out.push({ ...m, positions: pick(P, 3), normals: pick(m.normals, 3), ...(m.uvs ? { uvs: pick(m.uvs, 2) } : {}), indices: Uint32Array.from(near) });
+    out.push({ ...m, positions: pick(P, 3), normals: pick(m.normals, 3), ...(m.uvs ? { uvs: pick(m.uvs, 2) } : {}), indices: Uint32Array.from(near), ...(told ? { was: Uint32Array.from(had) } : {}) });
   }
   return out;
 }
@@ -168,14 +168,29 @@ const detailOf = (h: PlacedHole, share: number): FormDetail => {
   return { cols: Math.max(48, cols), rows: Math.max(9, rows) };
 };
 
+const NONE = new Uint32Array(0);
+
 /** Every point of a net on the card: `lies` gives where its paper lay. */
 interface Laid { pos: Float32Array; nor: Float32Array; spots: (Spot | null)[] }
 
-export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtScene> {
+/** For a view that draws again and again: so many triangles at most, how fine one hole is; no loose fibres and no papers of its own; and told which point was which. */
+export interface PunchedLive {
+  most: number;
+  detail(h: PlacedHole): FormDetail;
+  /** What is slow to make and is the same again when another hole is poked: the form of a hole, its graphite. `key`: all it goes by. */
+  kept<T>(h: PlacedHole, what: 'form' | 'dent' | 'grey' | 'light', key: string, make: () => T): T;
+  /** The light on the bent paper, at a place of the hole's own frame and a height over its front. */
+  light(h: PlacedHole, form: HoleForm, roomMm: number): (x: number, y: number, z: number) => number;
+}
+
+export function* punched(rt: RtScene, holes: PlacedHoles, live?: PunchedLive): Generator<void, RtScene> {
   const materials = rt.materials.slice(), textures = rt.textures?.slice() ?? [], all = [...holes].flatMap(([id, list]) => list.map((h) => ({ id, h })));
   if (!all.length) return rt;
-  const meshes = yield* nearOf(rt.meshes, all.map(({ h }) => [h.x, h.y, REACH(h)] as const));
-  const need = all.reduce((n, { h }) => { const d = detailOf(h, 1); return n + d.cols * (4 * d.rows + 16) * 1.3; }, 0), share = Math.min(1, MOST / need);
+  const meshes = yield* nearOf(rt.meshes, all.map(({ h }) => [h.x, h.y, REACH(h)] as const), !!live);
+  const fine = live ? (h: PlacedHole, share: number): FormDetail => { const d = live.detail(h), k = Math.sqrt(share); return { cols: Math.max(24, Math.round(d.cols * k)), rows: Math.max(6, Math.round(d.rows * k)) }; } : detailOf;
+  const need = all.reduce((n, { h }) => { const d = fine(h, 1); return n + d.cols * (4 * d.rows + 16) * 1.3; }, 0), all1 = Math.min(1, (live?.most ?? MOST) / need);
+  // (in steps of a half: one hole more must not make all the others anew)
+  const share = live ? 2 ** (Math.floor(2 * Math.log2(all1)) / 2) : all1;
   const tones = new Map<string, number>();
   const tone = (of: number, key: string, make: (m: RtMaterial) => Partial<RtMaterial>): number => {
     const k = `${of}|${key}`;
@@ -185,7 +200,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
   };
   const pencils = Math.max(1, all.filter(({ h }) => h.poke.t === 'pencil').length);
   // (from the top down: a film has to know which sheet it lies on)
-  const first = meshes.slice(), dents = new Map<number, HoleForm>();
+  const first = meshes.slice(), dents = new Map<number, HoleForm>(), lights = new Map<number, ReturnType<PunchedLive['light']>>();
   for (const [index, { id, h }] of all.entries()) {
     // (tape goes down with what it lies on, when all of that is done)
     if (h.tape) continue;
@@ -215,13 +230,29 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
     /** The dent runs out before the edge. */
     const inside1 = (x: number, y: number): number => { let v = 1; for (const e of edges) v = Math.min(v, smoothly((e.c - (x - h.x) * e.nx - (y - h.y) * e.ny) / EDGE_MM)); return v; };
     const limit: Limit | undefined = cell.length ? (a) => { let v = 1e9; for (const [x, y, c] of cell) { const d = x * Math.cos(a) + y * Math.sin(a); if (d > 1e-6) v = Math.min(v, c / d); } return v; } : undefined;
-    const form = holeForm(h.poke, paperOf(h), detailOf(h, share), limit);
+    const asked = (o: PlacedHole): string => { const q = paperOf(o); return [q.thickMm, q.roomMm.toFixed(4), q.grain.angle, q.grain.strength, q.fibreMm, q.fuzz, q.film].join(); }, lines = live ? cell.map((c) => c.map((v) => v.toFixed(4))).join() : '';
+    const keep = <T>(o: PlacedHole, what: 'form' | 'dent' | 'grey' | 'light', key: () => string, make: () => T): T => (live ? live.kept(o, what, `${asked(o)}|${key()}`, make) : make());
+    const form = keep(h, 'form', () => `${share}|${lines}`, () => holeForm(h.poke, paperOf(h), fine(h, share), limit));
+    const dentOf = (k: number): HoleForm => {
+      let f = dents.get(k);
+      if (!f) dents.set(k, (f = keep(all[k].h, 'dent', () => '', () => holeForm(all[k].h.poke, paperOf(all[k].h), COARSE))));
+      return f;
+    };
     const near2 = sides.map((s) => {
       const o = all[s.of].h, det2 = o.m[0] * o.m[3] - o.m[1] * o.m[2];
-      let f = dents.get(s.of);
-      if (!f) dents.set(s.of, (f = holeForm(o.poke, paperOf(o), COARSE)));
-      const { dent } = f, way = o.poke.b === 1 ? -1 : 1;
+      const { dent } = dentOf(s.of), way = o.poke.b === 1 ? -1 : 1;
       return (x: number, y: number): number => { const X = x - o.x, Y = y - o.y; return way * dent((o.m[3] * X - o.m[1] * Y) / det2, (o.m[0] * Y - o.m[2] * X) / det2); };
+    });
+    // (where two dents run into each other each takes its share of the light)
+    const shades = live ? [index, ...sides.map((q) => q.of)].map((k) => {
+      const o = all[k].h, det2 = o.m[0] * o.m[3] - o.m[1] * o.m[2], f = dentOf(k);
+      let at = lights.get(k);
+      if (!at) lights.set(k, (at = keep(o, 'light', () => '', () => live.light(o, f, paperOf(o).roomMm))));
+      return (x: number, y: number, z: number): number => { const X = x - o.x, Y = y - o.y, u = (o.m[3] * X - o.m[1] * Y) / det2, w = (o.m[0] * Y - o.m[2] * X) / det2; return Math.hypot(u, w) < f.reach ? at(u, w, k === index ? z : 1e3) : 1; };
+    }) : [];
+    const litOf = (n: Net): Float32Array | undefined => live && Float32Array.from({ length: n.cols * n.rows }, (_, i) => {
+      const x = n.pos[3 * i], y = n.pos[3 * i + 1], X = h.x + M[0] * x + M[1] * y, Y = h.y + M[2] * x + M[3] * y;
+      return shades.reduce((v, l) => v * l(X, Y, n.pos[3 * i + 2]), 1);
     });
     const others = (x: number, y: number): number => { let z = 0; for (const f of near2) z += f(x, y); return z; };
     const world = (x: number, y: number): [number, number] => [h.x + M[0] * x + M[1] * y, h.y + M[2] * x + M[3] * y];
@@ -242,14 +273,14 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
     };
     // the round hole for the patch
     // (its corners are corners of the patch, or a hair within them: so nothing is cut away that the patch does not cover)
-    const rim = form.front, poly = Array.from({ length: SIDES }, (_, i) => {
-      const k = Math.floor(((det < 0 ? SIDES - 1 - i : i) * rim.cols) / SIDES), x = rim.was[2 * k], y = rim.was[2 * k + 1], by = Math.min(1, (form.reach * (1 - UNDER)) / Math.hypot(x, y));
+    const rim = form.front, sides2 = live ? SIDES / 2 : SIDES, poly = Array.from({ length: sides2 }, (_, i) => {
+      const k = Math.floor(((det < 0 ? sides2 - 1 - i : i) * rim.cols) / sides2), x = rim.was[2 * k], y = rim.was[2 * k + 1], by = Math.min(1, (form.reach * (1 - UNDER)) / Math.hypot(x, y));
       return world(by * x, by * y);
     });
     const box: [number, number, number, number] = [Math.min(...poly.map((p) => p[0])), Math.min(...poly.map((p) => p[1])), Math.max(...poly.map((p) => p[0])), Math.max(...poly.map((p) => p[1]))];
     /** Only paper: what of a sheet has no way through stays. */
-    const put = (l: Laid, n: Net, facing: 1 | -1, materialOf: (tri: readonly [number, number, number]) => number, part?: RtMesh['part'], whole = true, films?: { lift: (x: number, y: number) => Spot | null; mesh: RtMesh; under: boolean }): void => {
-      const byMat = new Map<number, number[]>(), uv = new Float32Array(2 * l.spots.length), nor = facing > 0 ? l.nor : l.nor.map((v) => -v);
+    const put = (l: Laid, n: Net, facing: 1 | -1, materialOf: (tri: readonly [number, number, number]) => number, part?: RtMesh['part'], whole = true, films?: { lift: (x: number, y: number) => Spot | null; mesh: RtMesh; under: boolean }, straightTo = 0): void => {
+      const lit = films ? undefined : litOf(n), byMat = new Map<number, number[]>(), uv = new Float32Array(2 * l.spots.length), nor = facing > 0 ? l.nor : l.nor.map((v) => -v);
       let pos = l.pos;
       l.spots.forEach((s, i) => { if (s) { uv[2 * i] = s.u; uv[2 * i + 1] = s.v; } });
       if (films) {
@@ -269,8 +300,22 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
         if (!list) byMat.set(k, (list = []));
         list.push(a, b, c);
       };
-      for (let j = 0; j + 1 < n.rows; j++) for (let i = 0; i < n.cols; i++) { const i1 = (i + 1) % n.cols; if (form.gone && n.cols === form.gone.length && (form.gone[i] || form.gone[i1])) continue; const a = j * n.cols + i, b = j * n.cols + i1; tri(a, a + n.cols, b); tri(b, a + n.cols, b + n.cols); }
-      for (const [material, list] of byMat) meshes.push({ positions: pos, normals: nor, uvs: uv, indices: Uint32Array.from(list), material, layerId: films ? films.mesh.layerId : id, ...(part ? { part } : {}) });
+      // (`straightTo`: from the outer rim to that row in one go)
+      for (let j = 0; j + 1 < n.rows; j++) if (!j || j >= straightTo) for (let i = 0; i < n.cols; i++) { const i1 = (i + 1) % n.cols; if (form.gone && n.cols === form.gone.length && (form.gone[i] || form.gone[i1])) continue; const a = j * n.cols + i, b = j * n.cols + i1, on = (j ? 1 : Math.max(1, straightTo)) * n.cols; tri(a, a + on, b); tri(b, a + on, b + on); }
+      // (for shadows every third column will do, and the row the paper bends at; the outer rim keeps all its points, so that no light comes through beside it)
+      const few: number[] = [], rows = n.rows < 5 ? [0, n.rows - 1] : [0, Math.max(1, straightTo, Math.round(n.rows * 0.55)), n.rows - 1];
+      if (live && !films) for (let q = 0; q + 1 < rows.length; q++) for (let i = 0; i < n.cols; i += 3) {
+        const at = (r: number, c: number): number => r * n.cols + (c % n.cols), end = Math.min(n.cols, i + 3), cols = Array.from({ length: end - i + 1 }, (_, k) => i + k), U = rows[q], L = rows[q + 1];
+        if (cols.some((c) => (form.gone && n.cols === form.gone.length && form.gone[c % n.cols]) || (whole && (!l.spots[at(U, c)] || !l.spots[at(L, c)])))) {
+          // (at the edge of its share of the paper as it is)
+          for (const c of cols.slice(0, -1)) { const k = [at(U, c), at(L, c), at(U, c + 1), at(L, c + 1)]; if (!(form.gone && n.cols === form.gone.length && (form.gone[c] || form.gone[(c + 1) % n.cols])) && !(whole && k.some((v) => !l.spots[v]))) few.push(k[0], k[1], k[2], k[2], k[1], k[3]); }
+          continue;
+        }
+        if (q) few.push(at(U, i), at(L, i), at(U, end), at(U, end), at(L, i), at(L, end));
+        else { for (const c of cols.slice(0, -1)) few.push(at(U, c), at(L, i), at(U, c + 1)); few.push(at(U, end), at(L, i), at(L, end)); }
+      }
+      let first = true;
+      for (const [material, list] of byMat) { meshes.push({ positions: pos, normals: nor, uvs: uv, indices: Uint32Array.from(list), material, layerId: films ? films.mesh.layerId : id, ...(part ? { part } : {}), ...(live ? { was: NONE, ...(part ? { round: n.cols } : {}), ...(films ? {} : { lit, few: Uint32Array.from(first ? few : []) }) } : {}) }); first = false; }
     };
     // which face is where: seen from behind, the back of the form is up
     const upper = back ? form.back : form.front, lower = back ? form.front : form.back;
@@ -302,7 +347,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
       meshes[ix] = cutOut(m, poly, box, (i) => (!fibre ? 'cut' : (P[3 * I[i]] - h.x) ** 2 + (P[3 * I[i] + 1] - h.y) ** 2 < inside ? 'drop' : 'keep'));
     }
     const dirtOf = (d: Float32Array | null, n: Net) => (at: number) => (tri: readonly [number, number, number]): number => {
-      if (!d || back) return at;
+      if (!d || back || live) return at;
       const v = (d[tri[0]] + d[tri[1]] + d[tri[2]]) / 3, g = Math.round(GREYS * v);
       void n;
       return g <= 0 ? at : tone(at, `grey${g}`, (m) => ({ color: m.color.map((c) => c * (1 - (0.78 * g) / GREYS)) as RtMaterial['color'], roughness: 0.4, f0: 0.05 }));
@@ -311,11 +356,15 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
     put(T, upper, 1, matOf(T));
     if (form.dirtAt && !back && !taped) {
       // graphite, drawn finer than the net is: a film on the front
-      const far = Math.min(form.reach, form.r * 1.35 + 1.5), k = Math.min(80, 1024 / far / 2, Math.sqrt(GRAPHITE / pencils) / (2 * far)), size = Math.ceil(2 * far * k), data = new Uint8Array(4 * size * size);
-      for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-        const v = form.dirtAt((i + 0.5) / k - far, (j + 0.5) / k - far), o = 4 * (j * size + i);
-        data[o] = 58 * v; data[o + 1] = 58 * v; data[o + 2] = 60 * v; data[o + 3] = 255 * v;
-      }
+      const far = Math.min(form.reach, form.r * 1.35 + 1.5), k = Math.min(live ? 20 : 80, 1024 / far / 2, Math.sqrt((live ? GRAPHITE / 6 : GRAPHITE) / pencils) / (2 * far)), size = Math.ceil(2 * far * k);
+      const data = keep(h, 'grey', () => `${share}|${lines}|${size}`, () => {
+        const data = new Uint8Array(4 * size * size);
+        for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+          const v = form.dirtAt!((i + 0.5) / k - far, (j + 0.5) / k - far), o = 4 * (j * size + i);
+          data[o] = 58 * v; data[o + 1] = 58 * v; data[o + 2] = 60 * v; data[o + 3] = 255 * v;
+        }
+        return data;
+      });
       const material = materials.push({ color: [1, 1, 1], texture: textures.push({ width: size, height: size, data }) - 1, transmit: 0, thicknessMm: 0.01, roughness: 0.6, f0: 0, tooth: 0, film: { crop: [0, 0, 1, 1], shadow: false } }) - 1; // (no shine: a film shines at full strength where it is nearly clear)
       const n = upper.cols * upper.rows, uvs = new Float32Array(2 * n), positions = new Float32Array(3 * n), indices: number[] = [];
       for (let i = 0; i < n; i++) {
@@ -328,13 +377,20 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
         if (form.gone && (form.gone[i] || form.gone[i1])) continue;
         if (inside(a) && inside(b) && inside(c) && inside(d)) indices.push(a, c, b, b, c, d);
       }
-      if (indices.length) meshes.push({ positions, normals: T.nor, uvs, indices: Uint32Array.from(indices), material, layerId: id });
+      if (indices.length) meshes.push({ positions, normals: T.nor, uvs, indices: Uint32Array.from(indices), material, layerId: id, ...(live ? { was: NONE } : {}) });
     }
-    if (B) put(B, lower, -1, matOf(B));
+    // (who only looks from above sees of the under side what is bent round or hangs in the opening; of the rest only the shadow)
+    const flatTo = !live ? 0 : Math.max(...Array.from({ length: lower.cols }, (_, i) => {
+      const rim = form.rimAt(Math.atan2(lower.was[2 * i + 1], lower.was[2 * i]))[0] + 0.1;
+      let j = 0;
+      while (j + 2 < lower.rows && Math.hypot(lower.was[2 * (j * lower.cols + i)], lower.was[2 * (j * lower.cols + i) + 1]) > rim) j++;
+      return j;
+    }));
+    if (B) put(B, lower, -1, matOf(B), undefined, true, undefined, flatTo);
     for (const o of over) put(T, upper, o.under ? -1 : 1, () => o.mesh.material, undefined, true, { lift: (x, y) => o.at.at(x, y), mesh: o.mesh, under: o.under });
     // the middle of the sheet, torn or cut
     const core = wall >= 0 ? wall : meshes[mid.from].material, punch = h.poke.t === 'punch';
-    const torn = h.film || punch ? core : tone(core, 'torn', (m) => ({ color: feltColour(paleFibres(m.color)) }));
+    const torn = h.film || punch || live ? core : tone(core, 'torn', (m) => ({ color: feltColour(paleFibres(m.color)) }));
     if (!taped) {
       const side = dirtOf(form.sideDirt, form.side)(torn);
       const flip = back ? -1 : 1;
@@ -347,7 +403,7 @@ export function* punched(rt: RtScene, holes: PlacedHoles): Generator<void, RtSce
         }
         put(lay(dot.side, top, low, back ? -thick : 0, 0), dot.side, flip as 1 | -1, () => core, 'side');
       }
-      const loose = hairsOf(form, (x, y, z) => { const [X, Y] = world(x, y), s = top.at(X, Y) ?? low.at(X, Y); return [X, Y, (s ? s.z : mid.z) + up(z) + others(X, Y)]; }, M, limit);
+      const loose = !live && hairsOf(form, (x, y, z) => { const [X, Y] = world(x, y), s = top.at(X, Y) ?? low.at(X, Y); return [X, Y, (s ? s.z : mid.z) + up(z) + others(X, Y)]; }, M, limit);
       if (loose) meshes.push({ ...loose, material: tone(torn, 'fibre', () => ({ thicknessMm: FIBRE_MM })), layerId: id });
     }
   }

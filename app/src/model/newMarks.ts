@@ -46,6 +46,8 @@ export const CLUMSY_CUTS: 11 | 12 | 13 = 13;
 /** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts);
  * 3: and a child writes as children do (child.ts), from Weekend crafter up as with 2 (TXT-25). Off: 2. */
 export const WRITTEN_FLOW: 2 | 3 = 3;
+/** In 3D paper the rim of a poked hole is the paper itself, bent and torn, as in a photo (Project.pokedAs, three/scene3d/bentRims.ts, CUT-247). Off: undefined. */
+export const BENT_RIMS: 1 | undefined = 1;
 // ----
 
 /** An explicit Pressing also presses the edges down (glue/contact.ts). */

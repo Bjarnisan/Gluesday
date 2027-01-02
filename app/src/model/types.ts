@@ -1358,6 +1358,8 @@ export interface Project {
   measuredAs?: 1 | 2 | 3 | 4;
   /** A card made since: of the pencil line round a template only short remains are left, running into the cut and out of it, in every view (cut/templateLine.ts, CUT-239). Absent = as before. */
   tracedAs?: 1;
+  /** A card made since: the rims of poked holes are bent paper in 3D paper too, as they are in photos (three/scene3d/bentRims.ts). Absent = a painted rim on flat paper there. */
+  pokedAs?: 1;
   /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). 2: in a photo they belong to the piece and go with it, and its edge has the same bends there as in 3D paper (1: to the place on the table). Absent = as before. */
   foiledAs?: 1 | 2;
   /** A card made since: print and writing that were on a sheet when it was crumpled, wrinkled or creased by hand are broken along those very creases, and a little dirt stays there (build/worn.ts, CUT-245). Absent = only large coloured areas showed it, writing never. */

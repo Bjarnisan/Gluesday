@@ -93,6 +93,7 @@ const CARRIED: Record<keyof Project, 'carry' | 'leave'> = {
   crackedAs: 'carry',
   tracedAs: 'carry',
   foiledAs: 'carry',
+  pokedAs: 'carry',
   leggedAs: 'carry',
   creasedAs: 'carry',
   crossedAs: 'carry',
