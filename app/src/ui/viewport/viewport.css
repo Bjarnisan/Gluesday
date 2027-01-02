@@ -22,10 +22,16 @@
    the spot it lies on, and that has a speck of paint under the sign: with nothing but a tilted sign in a layer the browser paints the sign
    straight and turns the finished picture, which blurs its text. */
 .vp-overlay, .vp-sign-at { will-change: transform; }
-.vp-sign-at { position: absolute; z-index: 4; pointer-events: none; }
+.vp-sign-at { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; }
 .vp-sign-at::before { content: ''; position: absolute; left: 8px; top: 8px; width: 2px; height: 2px; background: var(--ui-note, #fff6a8); }
 .vp-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .vp-overlay [data-handle] { pointer-events: all; }
+
+/* A clear sheet as large as the viewport. Under the lines a piece snaps to: where the bounds of what is painted together change, the browser puts the
+   whole page together anew. And over the signs, under the controls: what is above something that moves gets a layer of its own, and a tilted
+   control alone in one is painted straight and turned, which blurs its words. */
+.vp-still { fill: transparent; stroke: none; pointer-events: none; }
+.vp-floor { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 
 /* --- selection: pencil "cut here" line ------------------------------------------------- */
 .vp-sel-halo { fill: none; stroke: rgba(255, 253, 246, 0.82); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }

@@ -2,6 +2,7 @@
  * Properties of the selected piece(s): transform, height, cut, paper, glue, and the kind-specific
  * sections. Multi-selection edits apply to all selected pieces. OWNER: panels/viewport agent.
  */
+import { allInSight } from './outOfSight';
 import { isSnipped } from '../../snowflake/ops';
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { GlueLayer, Layer, LookOverrides, PieceLook, Project } from '../../model/types';
@@ -407,6 +408,8 @@ export function PropertiesPanel() {
   useStay(body, piece);
   const [who] = useState(() => ({ id: piece }));
   useLayoutEffect(() => void (who.id = piece), [who, piece]);
+  // (a sheet that is left out is as tall as with the piece before, and would push the others about when it comes back)
+  useLayoutEffect(allInSight, [piece, kindKey]);
   const marker = <span ref={anchor} className="pp-anchor" aria-hidden />;
   if (!layers.length) {
     return (

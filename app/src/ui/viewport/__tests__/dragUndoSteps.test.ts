@@ -350,7 +350,7 @@ describe('every drag handler holds its drag (source)', () => {
 
   it('the kit Slider, the card picture framing and the quick stage hold their drags', async () => {
     const kit = await readSrc('ui/kit/index.tsx');
-    expect(kit).toMatch(/onPointerDown=\{\(\) => \{\s*drag\.current = beginDrag\(\);/);
+    expect(kit).toMatch(/onPointerDown=\{\(e\) => \{\s*gripped\(e\.currentTarget\);\s*drag\.current = beginDrag\(\);/);
     expect(kit).toMatch(/onPointerUp=\{\(e\) => \{[\s\S]*?endDrag\(drag\.current\);/);
     expect(kit).toMatch(/onPointerCancel=\{gestureEnd\}/);
     const framing = await readSrc('ui/panels/CardPictureFraming.tsx');

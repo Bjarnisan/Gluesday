@@ -2,6 +2,7 @@
  * Kind-specific properties: lettering, paper shapes, tape, glue-brush layers, photo cut-outs.
  * OWNER: panels/viewport agent.
  */
+import { allInSight } from './outOfSight';
 import { stripSheet } from '../../papermill/actions';
 import { openSnowflake } from '../../snowflake/ops';
 import { useEffect, useRef, useState } from 'react';
@@ -195,6 +196,7 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
     const t = setTimeout(() => {
       const ta = box.current?.querySelector('textarea');
       if (ta) {
+        allInSight();
         ta.focus();
         ta.select();
         ta.scrollIntoView({ block: 'nearest' });
@@ -212,7 +214,8 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
       live = false;
     };
   }, [project, layer]);
-  const tooWide = !!size && size.widthMm > cardWidthMm(project) + OVER_MM;
+  // (what is written or drawn by hand is laid out on the card by itself, build/written.ts)
+  const tooWide = !layer.written && !!size && size.widthMm > cardWidthMm(project) + OVER_MM;
 
   const setText = (v: string) => {
     // (the piece as it is by now: the panel may be a key behind, panelPick.ts)
