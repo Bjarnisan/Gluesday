@@ -16,7 +16,7 @@ import type { BuiltPiece } from '../../build/types';
 import { fbm2D, fbmAt } from '../../geometry/noise';
 import { glueCockleFactor } from '../../glue/glueMap';
 import { pressedLift } from '../../glue/contact';
-import type { Kept, Lies, PhotoShape } from '../../three/scene3d/photo';
+import type { Creases, Kept, Lies, PhotoShape } from '../../three/scene3d/photo';
 import { makeGrid, sampleGrid, smoothed, type Grid } from '../../three/scene3d/heightfield';
 import { getPaperType } from '../../model/papers';
 import { liftsIn } from '../../holes/whole';
@@ -171,10 +171,12 @@ function upAt(p: BuiltPiece, c: Coarse, mm: number, skill: number): Up[] {
 
 /** Beside a kink of grips.ts both faces are flat: the mesh is fine only this close to the line, mm. */
 const GRIP_NEAR_MM = 0.45;
+/** Coloured paper that a hand bent sharply is paler along the line, where its surface broke. */
+function* openedBy(made: Generator<void, Creases | null>, opened: boolean): Generator<void, Creases | null> { const c = yield* made; return c && opened ? { ...c, opened } : c; }
 /** Dents and creases of a sheet, `folds` those its cutting left; its top left corner at 0, 0. */
 function* keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>, folds: readonly CutFold[] = [], grips: readonly Kink[] = []): Generator<void, Kept | null> {
   const own = [...cutKinks(seed, folds, o), ...kinksOf(seed, { ...o, box: [0, -H, W, 0] })], kinks = [...grips, ...own], z = kinkHeight(kinks), dents = kinkNear(own, 1.1), bent = kinkNear(grips, GRIP_NEAR_MM);
-  return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: grips.length ? (u, v) => dents(u, v) || bent(u, v) : dents, mm: 0.2, creases: yield* creasesOfSteps(kinks, W, H) } : null;
+  return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: grips.length ? (u, v) => dents(u, v) || bent(u, v) : dents, mm: 0.2, creases: yield* openedBy(creasesOfSteps(kinks, W, H), grips.length > 0) } : null;
 }
 /**
  * A sheet that was held, cut and glued is not one even bow: slow swells of these sizes (of the noise; a wave is twice as long) and heights, mm, which paper takes as flat faces. About
@@ -377,11 +379,12 @@ export const LIFE: PhotoShape = {
     const roof = !strip && !foam && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'roof') < byLevel([0.22, 0.17, 0.11, 0.04, 0], skill);
     // (some pieces only, and not every tip of them: when all stood a little, a card looked lumpy; when none did, a tree looked printed on it)
     const isLoose = (by: typeof LOOSE | typeof LOOSE_LARGE | typeof LOOSE_ROW): boolean => some > 0 && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'loose-tips') < Math.max(byLevel(by, skill), smooth(0.1, 0.5, lift));
-    let unheld = !roof && isLoose(LOOSE), longest = -1;
+    // (nor does one end of it roll up as a whole, 4 mm over a third of its length: where it came loose its tip is bent, grips.ts)
+    let unheld = !roof && !strip && isLoose(LOOSE), longest = -1;
     const up = new Set<number>();
     const tips = some > 0 && !roof ? tipsOf(p, mm, (n, slim, all) => {
       if (n === 0) {
-        if (all.some((l) => l > LONG_TIP)) unheld = isLoose(LOOSE_LARGE);
+        if (!strip && all.some((l) => l > LONG_TIP)) unheld = isLoose(LOOSE_LARGE);
         const k = slim / all[0], free = all.map((_, i) => i).filter((i) => all[i] * k > SLIM || (all[i] > LONG_TIP && all[i] * k > BLUNT));
         const row = free.length >= ROW && Math.max(W, H) > STRIP * Math.min(W, H);
         if (row) unheld = isLoose(LOOSE_ROW);

@@ -3,7 +3,6 @@
  * skill of the person cutting out the paper": a strip by a child lay in one soft even wave. Paper that was handled is flat, and here and there it has given way:
  *   corner   a tip caught on a finger: bent over along a slanting line, pressed back, and never quite flat again. The most common one
  *   across   a strip or a petal gave way while the rest of it was turned in the blades: a line that begins at an edge, slants in and runs out before it reaches the other
- *   thumb    where the other hand held it near the edge while the blades closed: a short curved one
  * It is ONE line each time. At it the sheet turns sharply, by some 8 to 16 degrees, and from there it eases back to flat within some 5 to 15 mm, on one side sooner than on the other: the tone is
  * a peak with a slope on either side. (Flat faces that end at a second and a third line looked like tape laid across.) Where the fingers were the fibres are broken for a few mm.
  * A surer hand makes fewer, a perfect one none. The lines are those of kinks.ts, so 3D paper and a photo have the same ones.
@@ -16,10 +15,11 @@ import { kinkHeight, type Kink } from './kinks';
 import { byLevel } from './mess';
 import { YIELD } from './yields';
 
-/** How many there are on 100 mm of outline: Daycare, Kindergarten, Weekend crafter, Master, God-like. */
-const MANY = [0.31, 0.155, 0.022, 0, 0];
-/** No piece has more. */
-const MOST = 7;
+/** How many pieces have one: Daycare, Kindergarten, Weekend crafter, Master, God-like. Large or small: one sees so many on a card. Only a long one has a second, now and then. */
+const SHARE = [0.34, 0.26, 0.035, 0, 0];
+const LONG_MM = 180, SECOND = 0.2;
+/** Of ten, eight are at a tip or a corner; and of four of those one is bent down: the fold stands up and the tip goes down from it. */
+const TIPS = 0.8, DOWN = 0.25;
 /** How much of the soft even wave of an unhandled sheet goes, and how often the one broad bend of its own with it (bend.ts), by level. */
 const CRISP = [1, 1, 0.35, 0.1, 0];
 export const crispOf = (skill: number): number => byLevel(CRISP, skill);
@@ -30,9 +30,9 @@ const NARROW_MM = 24, LEAST_MM = 7;
 /** From one to the next, mm. */
 const APART_MM = 9;
 /** How high a bent tip stands at its end at most, mm, by level. */
-const TIP_MM = [2.8, 2, 1.2, 1, 0];
+const TIP_MM = [2.2, 1.7, 1.2, 1, 0];
 /** By how much a sheet turns at a line, degrees: from, to, by level; and at a bent tip, which nothing holds. */
-const TURN = [[13, 11, 6, 5, 5], [16, 12.5, 9, 7, 7]] as const, TIP_TURN = [[14, 11.5, 7, 5, 5], [17.3, 15, 10, 7, 7]] as const;
+const TURN = [[13, 11, 6, 5, 5], [16, 12.5, 9, 7, 7]] as const, TIP_TURN = [[13, 11, 7, 5, 5], [16.5, 13, 10, 7, 7]] as const;
 /**
  * A fold shows by the light that falls across it; one that runs along the light is there and nobody sees it. So as many as a child's paper should SHOW are asked for, and those that the usual lamp
  * (from the upper left, model/factory.ts DEFAULT_LIGHTING) would not show are not made: LAMP is where it stands, as seen from above, and a line must lie at least so far across it
@@ -83,8 +83,8 @@ export interface Gripped { seed: number; rings: readonly Ring[]; thicknessMm: nu
 
 /** The kinks of one piece. */
 export function gripsOf(o: Gripped): Kink[] {
-  const per = byLevel(MANY, o.skill), out: Kink[] = [];
-  if (!(per > 0.01) || !o.rings.length) return out;
+  const out: Kink[] = [];
+  if (!(byLevel(SHARE, o.skill) > 0) || !o.rings.length) return out;
   const outer = o.rings.reduce((m, r) => (Math.abs(signedArea(r)) > Math.abs(signedArea(m)) ? r : m));
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const [x, y] of outer) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
@@ -92,13 +92,13 @@ export function gripsOf(o: Gripped): Kink[] {
   if (short < LEAST_MM) return out;
   const r = mulberry32(hashSeed(o.seed, 'grips')), bell = (): number => r() + r() + r() + r() + r() + r() - 3, { at, inward, turn } = edgeOf(outer), n = at.length;
   const gives = Math.sqrt(Math.min(1, givesWay(o.thicknessMm))), wide = YIELD.wide({ thicknessMm: o.thicknessMm }), mids: P[] = [];
-  const corners = Array.from(turn.keys()).filter((i) => turn[i] > 50 * DEG && turn[i] >= turn[(i + 1) % n] && turn[i] > turn[(i + n - 1) % n]);
+  const corners = Array.from(turn.keys()).filter((i) => turn[i] > 38 * DEG && turn[i] >= turn[(i + 1) % n] && turn[i] > turn[(i + n - 1) % n]);
   const free = ([x, y]: P): boolean => mids.every(([a, b]) => Math.hypot(a - x, b - y) > APART_MM);
-  /** A line from `a` the way `d` goes, `long` mm. No ruler was laid along it: it wanders by half a mm, in soft bends. */
-  const line = (a: P, d: P, long: number, bow = 0): P[] => {
-    const steps = Math.max(3, Math.round(long / LINE_MM)), step = long / steps, far = (0.25 + 0.35 * r()) * Math.min(1, long / 12), [w1, w2] = [1.1 + 0.9 * r(), 2.3 + 1.4 * r()], [f1, f2] = [2 * Math.PI * r(), 2 * Math.PI * r()];
+  /** A line from `a` the way `d` goes, `long` mm. Paper folds along a straight one; but for a tenth of a mm, or it looked drawn. */
+  const line = (a: P, d: P, long: number): P[] => {
+    const steps = Math.max(3, Math.round(long / LINE_MM)), step = long / steps, far = (0.05 + 0.06 * r()) * Math.min(1, long / 12), [w1, w2] = [1.1 + 0.9 * r(), 2.3 + 1.4 * r()], [f1, f2] = [2 * Math.PI * r(), 2 * Math.PI * r()];
     return Array.from({ length: steps + 1 }, (_, i): P => {
-      const s = i * step, t = s / long, w = far * (Math.sin(w1 * Math.PI * t + f1) + 0.4 * Math.sin(w2 * Math.PI * t + f2)) + bow * s * (long - s);
+      const s = i * step, t = s / long, w = far * (Math.sin(w1 * Math.PI * t + f1) + 0.4 * Math.sin(w2 * Math.PI * t + f2));
       return [a[0] + d[0] * s - d[1] * w, a[1] + d[1] * s + d[0] * w];
     });
   };
@@ -133,36 +133,30 @@ export function gripsOf(o: Gripped): Kink[] {
     return true;
   };
   const corner = (): boolean => {
-    const c = corners.length ? corners[Math.floor(corners.length * r())] : -1, deep = Math.min(5 + 7 * r() ** 1.2, 0.72 * short), lean = 0.9 * (r() - 0.5), rest = turnBy(TIP_TURN) * gives, broken = 0.45 + 0.4 * r();
+    const c = corners.length ? corners[Math.floor(corners.length * r())] : -1, deep = Math.min(5.5 + 5 * r(), 0.72 * short), lean = 0.9 * (r() - 0.5), rest = turnBy(TIP_TURN) * gives, broken = 0.7 + 0.3 * r();
     if (c < 0 || deep < 2.5 || !free(at[c])) return false;
     const [ix, iy] = inward[c], q: P = [at[c][0] + ix * deep, at[c][1] + iy * deep], cs = Math.cos(lean), sn = Math.sin(lean), ux = -iy * cs - ix * sn, uy = ix * cs - iy * sn;
     if (!shows(ux, uy)) return false;
     const one = across(o.rings, q, [ux, uy]), two = across(o.rings, q, [-ux, -uy]);
     // (the line runs so that the tip lies to its left; a tip so blunt that the line would go far into the piece stays as it is)
-    if (!(one + two < 5 * deep)) return false;
+    if (!(one + two < 3.2 * deep)) return false;
     const left = ux * (at[c][1] - q[1]) - uy * (at[c][0] - q[0]) > 0 ? 1 : -1, d: P = [ux * left, uy * left], back = (left > 0 ? two : one) + BEYOND_MM, pts = line([q[0] - d[0] * back, q[1] - d[1] * back], d, one + two + 2 * BEYOND_MM);
     // (what bends is this tip alone: where the line, drawn on, would lift another part of the piece with it, as the next point of a star, the tip stays as it is)
     const room = one + two + deep, own = Math.max(one, two) + deep + 3;
     for (let j = 0; j < n; j++) { const x = at[j][0] - q[0], y = at[j][1] - q[1], way = Math.min((j - c + n) % n, (c - j + n) % n) * STEP_MM; if (way > own && d[0] * y - d[1] * x > 0.5 && Math.hypot(x, y) < room) return false; }
+    if (r() < DOWN) {
+      const near = deep + 1.5, far = 7 + 4 * r();
+      add(pts, at[c], { ...eased(rest, near, far, 0.5, 0.6, 1), left: near, right: far }, [at[c]]);
+      return true;
+    }
     add(pts, at[c], { high: 0.015, left: 0.9, right: 0.9, rest: Math.min(Math.tan(rest), tipMm / deep), broken, even: true }, [at[c]]);
     // (and the same by its height: of a star now and then the next point came up, too)
     const z = kinkHeight(out.slice(-1));
     if (corners.some((j) => Math.hypot(at[j][0] - at[c][0], at[j][1] - at[c][1]) > 1.6 * deep && z(at[j][0], at[j][1]) > 0.1)) { out.pop(); mids.pop(); return false; }
     return true;
   };
-  const thumb = (): boolean => {
-    const i = Math.floor(n * r()), long = Math.min(5 + 6 * r(), 0.5 * short), into = 3 + 5 * r(), lean = 1.1 * (r() - 0.5), k = eased(turnBy() * gives, 2.5 + 1.5 * r(), 5 + 4 * r(), 0.35 + 0.3 * r(), 0, 0.15 + 0.25 * r());
-    const [ix, iy] = inward[i], m: P = [at[i][0] + ix * into, at[i][1] + iy * into], c = Math.cos(lean), s = Math.sin(lean), d: P = [-iy * c - ix * s, ix * c - iy * s];
-    if (!shows(d[0], d[1]) || across(o.rings, at[i], inward[i]) < 1.5 * into || !free(m)) return false;
-    // (round towards the middle of the sheet, as a nail is)
-    add(line([m[0] - (d[0] * long) / 2, m[1] - (d[1] * long) / 2], d, long, -0.9 / long ** 1.3), m, k);
-    return true;
-  };
-  const want = Math.min(MOST, Math.floor((per * n * STEP_MM) / 100 + r()));
-  for (let k = 0; k < want; k++) {
-    const what = r();
-    // (of three, two are a bent tip; a tip that cannot be bent leaves it to another one)
-    if (what < 0.67 ? !Array.from({ length: 8 }).some(corner) : what < 0.92 ? !fold() : !thumb()) fold();
-  }
+  // (a tip that cannot be bent leaves it to another one, and a piece without any to a line across it)
+  const tip = (): boolean => Array.from({ length: 16 }).some(corner), one = (): boolean => (r() < TIPS ? tip() || fold() : fold() || tip());
+  if (r() < byLevel(SHARE, o.skill) && one() && n * STEP_MM > LONG_MM && r() < SECOND) one();
   return out;
 }
