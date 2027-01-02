@@ -9,7 +9,7 @@ import { LIFE } from '../../raytrace/shape/life';
 import type { RenderInput } from '../../render/contracts';
 import { buildScene3D } from '../../three/scene3d';
 import { createCraftLayer } from '../model';
-import { closeShape } from '../pressClose';
+import { tautAt } from '../pressClose';
 import { pressOf, type Hand, type Press } from '../pressOver';
 
 let build: (p: Project) => Promise<RenderInput>;
@@ -47,7 +47,7 @@ function widths(i: RenderInput, photo: boolean): number[] {
 const mid = (v: number[]): number => v[v.length >> 1];
 
 describe('paper a sure hand pressed down over a cord', () => {
-  it.each([['tissue', 1.5], ['construction', 1.75], ['felt', 1.9], ['cardstock', 2.1]] as const)('%s follows it: the ridge is no wider than %s cords at half its height, in a photo and in 3D paper', async (paper, most) => {
+  it.each([['tissue', 1.75], ['construction', 1.85], ['felt', 1.85], ['cardstock', 2.1]] as const)('%s follows it: the ridge is no wider than %s cords at half its height, in a photo and in 3D paper', async (paper, most) => {
     const i = await build(card(paper, 0.95));
     for (const photo of [true, false]) { const w = mid(widths(i, photo)); expect(w, photo ? 'photo' : '3D paper').toBeLessThan(most); expect(w).toBeGreaterThan(1); }
   }, 120_000);
@@ -68,13 +68,22 @@ it('a small child leaves much of it open, a sure hand next to nothing, in every 
     expect(sure).toBeLessThan(0.08);
   }
 });
-it('it goes round over the strand and steeply down; only stiff paper is creased beside it, and the creases run out from its foot', () => {
-  expect(closeShape(0, 0.3, 0, 1)).toBeCloseTo(1, 6); expect(closeShape(1, 0.3, 0, 1)).toBeCloseTo(0, 6);
-  for (const straight of [0, 0.35, 0.7]) expect(closeShape(0.5, straight, 0, 1.2)).toBeGreaterThan(0.6);
-  const fans = (h: Partial<Hand>): Press[] => [1, 2, 3, 4].map((seed) => pressOf(line, () => 1, { ...hand, ...h, seed })[0]), many = (p: Press[]): number => p.reduce((s, q) => s + q.close!.fans.length / 5, 0);
-  expect(many(fans({ stiff: 0.9, thick: 0.3 }))).toBeGreaterThan(20);
-  expect(many(fans({ stiff: 0.02, thick: 0.03 }))).toBe(0);
-  for (const p of fans({ stiff: 0.9 })) for (let n = 0; n < p.close!.fans.length; n += 5) { const [, y, , to] = p.close!.fans.subarray(n, n + 5); expect(Math.abs(y)).toBeGreaterThan(hand.half); expect(Math.abs(to)).toBeGreaterThan(Math.abs(y)); }
+it('taut: round over the strand and straight down to its foot, with no dip and no second swelling, near or far', () => {
+  for (const reach of [1.5, 2.2, 3, 6]) {
+    const h = Array.from({ length: 80 }, (_, k) => tautAt(k * 0.1, 1.4, reach));
+    expect(h[0]).toBeCloseTo(1, 6);
+    for (let k = 1; k < h.length; k++) expect(h[k]).toBeLessThanOrEqual(h[k - 1]);
+    // (bent one way all over it, and the other way only in the last mm at its foot)
+    const foot = h.findIndex((v) => v === 0);
+    for (let k = 1; k < foot - 11; k++) expect(h[k - 1] + h[k + 1] - 2 * h[k]).toBeLessThan(1e-3);
+  }
+});
+it('has short straight creases where the strand curves and the sheet is stiff, out from its foot, and none along a straight one', () => {
+  const bent = Array.from({ length: 401 }, (_, k): [number, number] => [0.5 * k, 9 * Math.sin(k / 22)]), fans = (l: [number, number][], h: Partial<Hand>): Press[] => [1, 2, 3, 4].map((seed) => pressOf(l, () => 1, { ...hand, skill: 1, ...h, seed })[0]), many = (p: Press[]): number => p.reduce((s, q) => s + q.close!.fans.length / 5, 0);
+  expect(many(fans(bent, { stiff: 0.9, thick: 0.3 }))).toBeGreaterThan(12);
+  expect(many(fans(line, { stiff: 0.9, thick: 0.3 }))).toBeLessThan(3);
+  expect(many(fans(bent, { stiff: 0.02, thick: 0.03 })) + many(fans(bent, { stiff: 0.15, thick: 1 }))).toBe(0);
+  for (const p of fans(bent, { stiff: 0.9 })) for (let n = 0; n < p.close!.fans.length; n += 5) { const [ax, ay, bx, by] = p.close!.fans.subarray(n, n + 5), off = (x: number, y: number): number => Math.min(...bent.map(([u, v]) => Math.hypot(u - x, v - y))); expect(off(ax, ay)).toBeGreaterThan(hand.half); expect(off(bx, by)).toBeGreaterThan(off(ax, ay)); }
   // (the same every time)
-  expect(pressOf(line, () => 1, hand)).toEqual(pressOf(line, () => 1, hand));
+  expect(pressOf(bent, () => 1, hand)).toEqual(pressOf(bent, () => 1, hand));
 });

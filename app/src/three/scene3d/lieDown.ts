@@ -51,7 +51,7 @@ export function* lieDown(support: Grid, piece: BuiltPiece, stiffness: number, re
  * TWO_WAYS: from so much bending in both directions at once (the root of its Gaussian curvature, 1/mm) on; WIDE_MM: looked at over so much of it; AROUND_MM, BY_MM: so far round such a place, going over in so much.
  */
 const TWO_WAYS = 0.008, WIDE_MM = 2.9, AROUND_MM = 4, BY_MM = 6, RIM_MM = 2.6;
-export function* oneWay(b: Grid, plate: Grid, support: Grid): Generator<void, void> {
+export function* oneWay(b: Grid, plate: Grid, support: Grid, from = TWO_WAYS): Generator<void, void> {
   const { w, h, cell } = b, n = w * h, d = Math.max(1, Math.round(1 / cell)), e = Math.round(RIM_MM / cell), dd = (d * cell) ** 2, on = (k: number): boolean => support.z[k] > NONE / 2, z = Float32Array.from(b.z, (v, k) => (on(k) ? v : 0)), much = new Float32Array(n);
   soften(z, support, WIDE_MM);
   yield;
@@ -61,7 +61,7 @@ export function* oneWay(b: Grid, plate: Grid, support: Grid): Generator<void, vo
     // (the mean above is not to be trusted right at the rim)
     if (!on(k - e) || !on(k + e) || !on(k - e * w) || !on(k + e * w)) continue;
     if (!on(k) || !on(k - d) || !on(k + d) || !on(k - u) || !on(k + u) || !on(k - u - d) || !on(k - u + d) || !on(k + u - d) || !on(k + u + d)) continue;
-    const xx = (z[k - d] + z[k + d] - 2 * z[k]) / dd, yy = (z[k - u] + z[k + u] - 2 * z[k]) / dd, xy = (z[k + u + d] - z[k + u - d] - z[k - u + d] + z[k - u - d]) / (4 * dd), t = Math.sqrt(Math.abs(xx * yy - xy * xy)) / TWO_WAYS - 1;
+    const xx = (z[k - d] + z[k + d] - 2 * z[k]) / dd, yy = (z[k - u] + z[k + u] - 2 * z[k]) / dd, xy = (z[k + u + d] - z[k + u - d] - z[k - u + d] + z[k - u - d]) / (4 * dd), t = Math.sqrt(Math.abs(xx * yy - xy * xy)) / from - 1;
     if (t > 0) (much[k] = Math.min(1, t)), (any = true);
   }
   if (!any) return;

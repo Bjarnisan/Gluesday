@@ -7,7 +7,7 @@
  */
 import type { Grid } from '../three/scene3d/heightfield';
 import { hashSeed, mulberry32 } from '../util/random';
-import { closeKnots, closeLook, closeShape, fanned, fansOf } from './pressClose';
+import { closeKnots, closeLook, fanned, fansOf, offInBends, straightFoot, tautAt } from './pressClose';
 
 /** What is pressed: a strand under one sheet, as numbers only (a worker gets it as well). Per point of its line, STEP_MM apart. */
 export interface Press {
@@ -27,8 +27,8 @@ export interface Press {
   top: number;
   /** How stiff the sheet is, 0..1: in straight faces, or close and round. */
   stiff: number;
-  /** Pressed close along most of it (underV 3, pressClose.ts): `straight`: how straight its faces go down, 0 round over the strand, 1 a slope; `thin`: how much of the twist shows through; `fans`: fine creases that run out from its foot, five numbers each: from x, y to x, y, and how high. */
-  close?: { straight: number; thin: number; fans: Float32Array };
+  /** Pressed close along most of it (underV 3, pressClose.ts): how much of the twist shows through, how thick the sheet is, and creases that run out from its foot, five numbers each: from x, y to x, y, and how high. */
+  close?: { thin: number; thick: number; fans: Float32Array };
 }
 
 export const STEP_MM = 1;
@@ -113,7 +113,7 @@ export function pressOf(line: readonly (readonly [number, number])[], under: (X:
     for (let i = 0, k = 0; i < many; i++) {
       const s = i * STEP_MM;
       while (k < all.length - 2 && all[k + 1].s < s) k++;
-      const [a, b] = [all[k], all[Math.min(all.length - 1, k + 1)]], t = Math.min(1, Math.max(0, (s - a.s) / Math.max(1e-3, b.s - a.s))), u = mix(soft(t), t, 0.8 * stiff);
+      const [a, b] = [all[k], all[Math.min(all.length - 1, k + 1)]], t = Math.min(1, Math.max(0, (s - a.s) / Math.max(1e-3, b.s - a.s))), u = hand.close ? t : mix(soft(t), t, 0.8 * stiff);
       p.line.set(pts[from + i], 2 * i);
       for (const e of [0, 1]) p.reach[e][i] = mix(a.reach[e], b.reach[e], u), p.loose[e][i] = mix(a.loose[e], b.loose[e], u);
       for (const { from: s0, to: s1, side } of thumbs) {
@@ -123,7 +123,8 @@ export function pressOf(line: readonly (readonly [number, number])[], under: (X:
       }
       p.much[i] = mix(a.much, b.much, soft(t));
     }
-    if (hand.close) p.close = { ...closeLook(hand), fans: fansOf(p, one) };
+    if (hand.close) offInBends(p);
+    if (hand.close) p.close = { ...closeLook(hand), fans: fansOf(p, one, [straightFoot(p, 0, hand.half), straightFoot(p, 1, hand.half)]) };
     if (many > 2) out.push(p);
     from = to;
   }
@@ -187,14 +188,14 @@ export function* tentsOn(support: Grid, lies: Float32Array, bare: Float32Array, 
     // (thin paper follows the plies a little)
     if (close?.thin) for (let k = 0; k < n; k++) even[k] = mix(even[k], high[k], close.thin);
     // (and thick or stiff paper lies on the highest of them alone: nothing of the twist shows)
-    else if (close) { const top = even.map((_, k) => Math.max(...crest.subarray(Math.max(0, k - 5), k + 6))); for (let k = 0; k < n; k++) { const near = top.subarray(Math.max(0, k - 4), k + 5); even[k] = near.reduce((a, v) => a + v, 0) / near.length + 0.03; } }
+    else if (close) { const top = even.map((_, k) => Math.max(...crest.subarray(Math.max(0, k - 5), k + 6))); for (let k = 0; k < n; k++) { const near = top.subarray(Math.max(0, k - 4), k + 5); even[k] = near.reduce((a, v) => a + v, 0) / near.length + 0.08; } }
     yield;
     yield* along(p, support, 0, close ? 0.4 * tent.mm : tent.mm, tent.by, (k, k1, t, side, r, was) => {
       const reach = mix(mix(p.reach[0][k], p.reach[0][k1], t), mix(p.reach[1][k], p.reach[1][k1], t), side), x = (r - p.top) / Math.max(0.3, reach - p.top);
       if (x >= 1) return was;
       const loose = mix(mix(p.loose[0][k], p.loose[0][k1], t), mix(p.loose[1][k], p.loose[1][k1], t), side), crease = mix(mix(p.crease[0][k], p.crease[0][k1], t), mix(p.crease[1][k], p.crease[1][k1], t), side), q = 1 - Math.max(0, x);
       // (stiff paper goes down in a straight face, thin paper and felt close in and then run out; what is loose stands in a bow)
-      if (close) return Math.max(was, mix(even[k], even[k1], t) * closeShape(1 - q, Math.max(close.straight, 0.9 * crease), loose, reach - p.top));
+      if (close) return Math.max(was, mix(even[k], even[k1], t) * tautAt(r, p.top / 0.55, reach));
       return Math.max(was, mix(even[k], even[k1], t) * mix(mix(mix(q * q, q * (0.86 + 0.14 * q), p.stiff), q, crease), q * (2 - q) * (0.75 + 0.25 * q), 0.55 * loose));
     }, null, (k, up) => {
       support.z[k] = Math.max(support.z[k], bare[k] + up);

@@ -68,7 +68,7 @@ import { liesOnHotGlue } from '../../glue/onHot';
 import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { roundStrand } from './strand';
 import { GIVES_MM, tentsOn, type Press } from '../../craftbox/pressOver';
-import { CLOSE_MM, layClose, nearClose } from '../../craftbox/pressClose';
+import { CLOSE_MM, layClose, nearClose, STRETCHES, TWO_WAYS_CLOSE } from '../../craftbox/pressClose';
 import { bendOver, lowUnder, paperOver, PRESSED_ON, RUBBED, RUBBED_BEND } from '../../craftbox/underPaper';
 import { isStuckDown } from '../../glue/stuckDown';
 import { handOf, laps, lieDown, oneWay, RUBBED_DOWN, steepest } from './lieDown';
@@ -1502,6 +1502,9 @@ export class SceneBuilder {
     const paper = this.photo && spec.piece && !raised && !creased && !this.crease ? { thicknessMm: spec.thickness(100), seed: spec.waveSeed, beside: this.beside, ...(onStrand ? { rubbed: pressed ? PRESSED_ON : RUBBED } : {}), held: (X: number, Y: number) => { const [u, v] = toSheet(F, X, Y); return Math.max(spec.life?.held?.(u, v) ?? 1, spec.free ? 1 - spec.free(u, v) : 0); } } : null;
     // (pressed close beside a strand: a laying of its own, which does not widen it)
     const laid = close ? yield* this.inParts(layClose(flat, (k) => (bent ? 0 : bare[k]), (k) => under0![k] - (bent ? bare[k] : 0), onStrand!, 1.6 * 9 ** spec.stiffness, spec.spacing * 0.5)) : null;
+    // (and where it would still bend two ways at once there, as a glued sheet does: in flat faces)
+    // (felt and crepe stretch, and stay round)
+    if (laid && paper && !STRETCHES.has(spec.piece!.paper.id)) { const on = { ...flat, z: Float32Array.from(under0!, (v, k) => (v > NONE / 2 ? v - (bent ? bare[k] : 0) : v)) }, pl = yield* this.inParts(this.photo!.lay(on, { ...paper, rubbed: PRESSED_ON })); yield* this.inParts(oneWay(laid.b, pl, on, TWO_WAYS_CLOSE)); }
     // (from here on it only has to keep clear of what lies there, not of the air beside it)
     if (laid) for (let k = 0; k < many; k++) support.z[k] = laid.clear[k] > NONE / 2 ? laid.clear[k] + (bent ? bare[k] : 0) : NONE;
     // (glued down: on whatever is there, spot by spot. Over a cord it has a way of its own)
