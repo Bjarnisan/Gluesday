@@ -90,6 +90,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // a sticker's slip as it is laid: its table has one entry per ladder level (sticker/laySlip.ts)
   'ui/menus/actions.ts': /laidTransform\(l\.transform, l\.id, look\.cut\.skill,/,
   'state/pieceDefaults.ts': /laidTransform\(.*effectiveLookOf\(project, l\)\.cut\.skill, project\.canvas\.dpi\)/,
+  // paper pressed down over a cord: how evenly goes by the ladder itself, from Daycare 0 to God-like 1 (craftbox/pressOver.ts knots)
+  'craftbox/underPaper.ts': /const handOf = \(p: BuiltPiece\): number => p\.look\.cut\.skill;/,
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
   // a mechanism: how it jams, catches or glides is told per ladder level (mech/physics.ts)
