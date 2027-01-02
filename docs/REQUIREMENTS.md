@@ -12938,6 +12938,28 @@ Said on the review page about our 16 cards of the two blind tests.
 - How: the field and the knob show themselves what the hand did (`app/src/ui/kit/ownValue.ts`), the card has it at once, and the rest of the properties comes after the picture, or once the hand rests where it takes long (`app/src/ui/panels/panelPick.ts`; any other control in them brings them up to date first). The key of a piece is remembered (`keyOf` in `app/src/build/builder.ts`). Check that nothing of it is seen on the card: `node tests/ui/panelfollows.mjs --against <the program as it was>`: every slider of a lettering piece, a photo and a shape and three ways of typing, at a quarter of the speed, both cards the same field by field. Tests `panelPick.test.ts`, `keyOf.test.ts`.
 - Weak: a letter put in the middle of a word whose colours go round gives those behind it another colour: they are cut for the first look too, and with more than six new letters at once it is the coarse look at all of them, as before.
 
+**NFR-210 · A start does not stop the page while the card comes** — *Partly met* (timed in the cloud container only; the page's first layout is still 0.09 to 0.11 s in one piece) · stated (Owner, 27 Dec: "It needs to be smooth and quick to work on the card"; the aim of 2 Jan: no stop over 0.1 s at a later start, 0.2 s in a new browser, the card not a moment later)
+
+- A press or a drag that falls into a stop is answered only after it. On the RTX 3080 the longest was 0.17 to 0.19 s at a later start, 0.45 to 0.5 s in a new browser.
+- **A new browser** stood still in single questions to the graphics process. Each waits for all that was sent before it, and they were asked right behind programs made ready (0.1 to 0.15 s), their first drawings (0.25 to 0.45) and the first picture; so did a canvas that takes its size, the desk copied onto the page, and a second canvas that is opened. Now whatever takes long leaves a mark behind it (`GLKit.sent`), and until the process is through with that (`GLKit.through`: the mark says so by itself) nothing is asked. What is to be asked is asked first, then a share is made ready (`SHARE`). The programs, their order and what is drawn are the same. Two seconds at most, and only at a start that makes its programs.
+- **A later start** stood still while React put the page together. The sheets of paper, the toolbar and the desk asked for their size in the middle of it, so the browser worked out the whole page there and then, and React began a second time in the same breath. They are measured together now, in the turn after (`ui/kit/sizeAtStart.ts`), or by the browser's own word before it paints, whichever is first: nothing is seen without its paper, nothing jumps. The card's canvas is opened in a turn of its own before the page (`main.tsx`).
+- The first picture of a card: its peel marks, its glue and the bend of its sheet are worked out while "Restore?" stands (`Engine.foreseeCard`). The light of the room is read back before the picture needs it (`EnvironmentMaps.ahead`), the same numbers; in the middle of the picture the page waited for it.
+- Check, by turns against `cloud/quicker-again`, ms, 2 Jan. Later start (`tocard.mjs --as-card --late 120`, middle of seven), new browser (the stand-in of `slowcard.mjs`, three starts each):
+
+  | | longest stop, before | now | the card, before | now |
+  |---|---|---|---|---|
+  | later start, empty card | 181 | 112 | 787 | 661 |
+  | later start, flat, "Restore" after 1 s, from the press | 165 | 103 | 288 | 210 |
+  | later start, cut with a knife, the same | 147 | 102 | 265 | 203 |
+  | later start, sample card, the same | 144 | 107 | 760 | 663 |
+  | new browser, empty card | 455 to 508 | 92 to 171 | 2616 | 2220 |
+  | new browser, flat card | 474 to 763 | 173 to 179 | 3240 | 3038 |
+  | new browser, sample card | 584 to 945 | 135 to 141 | 4006 | 3916 |
+
+  First menu in a new browser (`firststart.mjs --kinds M --stand-in`, middle of five): 653 and 593. Against the build before not one value of the picture differs on five cards, in a new browser and at a second start.
+- Weak: on an updated program the canvas is opened before the page too, as the browser is known but its programs are made anew (`firststart.mjs --kinds C`; not looked at on a graphics card).
+- Evidence: tests `app/src/render/__tests__/glkit.test.ts` ("at a start that makes its programs"), `app/src/render/__tests__/roomAhead.test.ts`, `app/src/ui/kit/sizeAtStart.test.ts`, `app/src/engine/__tests__/warmup.test.ts`.
+
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
 - The card is shown as soon as what it is drawn with is there. The table, the kinds of tape and two kinds of glue are waited for only by a card that has them. What is laid before its program is there is kept, shows up by itself, and the corner of the card view says so ("The tape is not ready yet. What you stick on now shows up in a moment.").
