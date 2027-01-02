@@ -37,7 +37,7 @@ Standing order (owner, 26 Dec about 23:45, going to bed): "keep picking up backl
 
 | Branch | Part |
 |---|---|
-| `cloud/fold-flakes` (on `cloud/print-creases-3`, 2 Jan 2027) | **White cracks in the coat of glossy paper** (CUT-248, step 2 of `crackedAs`), on. Pressed folds of thick printed card are next. Sample card and pictures on `cloud/fold-flakes-pictures` |
+| `cloud/fold-flakes` (on `cloud/print-creases-3` and `cloud/printed-core-2`, 2 Jan 2027) | **White cracks in the coat of glossy paper, and pressed folds that break the print in a line** (CUT-248, step 2 of `crackedAs`), on. Sample cards and pictures on `cloud/fold-flakes-pictures`. Not yet seen by the owner |
 | `cloud/print-creases-3` (on `cloud/print-creases-2`, 2 Jan 2027) | **Wrinkled sheets: worn folds as on a real print** (CUT-245): rubbed pale along the net of sharp folds, held to shares measured on a real print. Crumpled cards unchanged. Pictures on `cloud/print-creases-pictures` |
 | `cloud/print-creases-2` (on `cloud/print-creases`, 2 Jan 2027) | **Wrinkled sheets: ink breaks along the sharpest folds only** (CUT-245), in joined, mostly half worn lines; the first version looked like snow. Crumpled cards unchanged. Pictures on `cloud/print-creases-pictures` |
 | `cloud/print-creases` (main, 2 Jan 2027) | **Print and writing break along the creases of their paper** (owner about a real card; CUT-245), in all three views, on crumpled cards, wrinkled sheets and creases made by hand; new cards and after "Update" (`crackedAs`). Sample cards and before and after on `cloud/print-creases-pictures`. Not yet seen by the owner nor on a graphics card |

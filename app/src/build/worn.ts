@@ -24,7 +24,7 @@ import { paperSpot } from '../render/paperGrainAngle';
 import { hash01 } from '../render/util';
 import { place } from '../render/creaseDraw';
 import { cardPinches } from '../sheet/card';
-import { crackedAt, cracksOf, STEP_MM } from '../sheet/coatCracks';
+import { COAT, crackedAt, cracksOf, PRESSED, STEP_MM, type Flake } from '../sheet/coatCracks';
 import { foldLines, foldWear, hardOf, type Box } from '../sheet/foldLines';
 import { hasFolds } from '../sheet/folds';
 import { pinchRidges, pinchShape } from '../sheet/pinch';
@@ -60,7 +60,16 @@ export const isCoated = (paper: PaperType, pp: PaperParams): boolean => (pp.glos
 export function coatSplits(paper: PaperType, pp: PaperParams, spot: readonly [number, number], w: number, h: number, box: Box | undefined, pinches: readonly Pinch[] | undefined, to: (x: number, y: number) => readonly [number, number]): ((x: number, y: number, dotMm: number) => number) | null {
   if (!isCoated(paper, pp)) return null;
   const folds = hasFolds(paper.id, pp) && foldsReady() ? foldLines(pp.wrinkle, spot, w, h, box).map((l) => ({ x: l.x, y: l.y, hard: hardOf(l) })) : [];
-  return crackedAt(cracksOf([...folds, ...pinchRidges(pinches, to, STEP_MM)], Math.round(spot[0] * 977 + spot[1] * 3571)), w, h);
+  return crackedAt(cracksOf([...folds, ...pinchRidges(pinches, to, STEP_MM)], Math.round(spot[0] * 977 + spot[1] * 3571), COAT), w, h);
+}
+
+/** So thick is a printed sheet, mm, whose print comes off in a line and flakes where it is pressed into a fold; on thinner paper it is the line of broken fibres (sheet/pinch.ts). */
+const THICK_MM = 0.2;
+/** What breaks along the creases made by hand in such a sheet: in place of pinchBreaks, and for a dot of so many mm. Null: a thin one, or there are none. */
+export function pressSplits(paper: PaperType, pp: PaperParams, spot: readonly [number, number], w: number, h: number, pinches: readonly Pinch[] | undefined, to: (x: number, y: number) => readonly [number, number]): ((x: number, y: number, dotMm: number) => number) | null {
+  if (!pinches?.length || NO_PRINT.has(paper.id) || (pp.thicknessMm ?? paper.thicknessMm) < THICK_MM) return null;
+  const flakes: Flake[] = [], cracks = cracksOf(pinchRidges(pinches, to, STEP_MM), Math.round(spot[0] * 977 + spot[1] * 3571), PRESSED, flakes);
+  return crackedAt(cracks, w, h, flakes);
 }
 
 /** The same of creases made by hand. `to`: from the sheet's own coordinates to mm. */
@@ -108,7 +117,9 @@ export function crumpleBreaks(p: Project, l: Layer | null): Broken | null {
 /** What breaks writing on a piece in hard lines: the splits of a coat under it, or else the creases made by hand; at mm from the top left of its picture. `k`: mm of one of its dots. */
 export function lineBreaks(project: Project, rl: RenderLayer, p: BuiltPiece, k: number): (Broken | null)[] {
   const scale = rl.built!.buildScale, { pinches } = rl.layer, to = (x: number, y: number): [number, number] => [(x * scale - p.x) * k, (y * scale - p.y) * k];
-  if (project.crackedAs !== 2 || !isCoated(p.paper, p.look.paper)) return [pinchBreaks(pinches?.list, to)];
+  if (project.crackedAs !== 2) return [pinchBreaks(pinches?.list, to)];
+  const spot = paperSpot(rl.layer.id, p.key), pressed = isCoated(p.paper, p.look.paper) ? null : pressSplits(p.paper, p.look.paper, spot, p.width * k, p.height * k, pinches?.list, to);
+  if (!isCoated(p.paper, p.look.paper)) return [pressed ? (x, y) => pressed(x, y, INK_DOT) : pinchBreaks(pinches?.list, to)];
   const split = coatSplits(p.paper, p.look.paper, paperSpot(rl.layer.id, p.key), p.width * k, p.height * k, paperIn(p, k), pinches?.list, to);
   return [split && ((x, y) => split(x, y, INK_DOT))];
 }
@@ -198,7 +209,8 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
     const folds = wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, paperIn(p, k)), to = (x: number, y: number): [number, number] => [(x * scale - p.x) * k, (y * scale - p.y) * k];
     // (a coat splits: beside that its print is rubbed less)
     const coat = project.crackedAs === 2 && isCoated(p.paper, p.look.paper), splits = coat ? coatSplits(p.paper, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, paperIn(p, k), layer.pinches?.list, to) : null;
-    const less = coat ? SOFTER : 1, rubbed = folds && ((i: number, j: number): number => less * folds((i + 0.5) * k, (j + 0.5) * k)), here = coat ? null : pinchBreaks(layer.pinches?.list, to), fallen = crease ? crumpleBreaks(project, layer) : null;
+    const less = coat ? SOFTER : 1, rubbed = folds && ((i: number, j: number): number => less * folds((i + 0.5) * k, (j + 0.5) * k)), pressed = coat || project.crackedAs !== 2 ? null : pressSplits(p.paper, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, layer.pinches?.list, to);
+    const here: Broken | null = coat ? null : pressed ? (x, y) => pressed(x, y, k) : pinchBreaks(layer.pinches?.list, to), fallen = crease ? crumpleBreaks(project, layer) : null;
     if (!folds && !here && !fallen && !splits) return p;
     const core = line.white ? [0.95, 0.955, 0.96] : sides.core;
     const broken = (i: number, j: number): number => {

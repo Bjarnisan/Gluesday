@@ -147,6 +147,7 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',
   'PaperParams.rub': 'never saved: worked out from coreV',
+  'PaperParams.splits': 'never saved: worked out from crackedAs',
   'CutParams.leans': 'never saved: worked out from coreV',
   'PaperParams.used': 'a choice of the person; words on a piece that was plain would be something nobody chose, so old gift wrap is told that it is plain',
   'PaperParams.homeInk': 'never saved: worked out from printedAs',

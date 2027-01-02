@@ -182,6 +182,8 @@ export interface PaperParams {
   remains?: true;
   /** Never stored: from the layer's coreV and how worn it is, 0..1: so much of the print is rubbed off at corners and creases (build/rubbed.ts). */
   rub?: 1 | 2;
+  /** (never saved, as rub: from Project.crackedAs 2) Along a fold its print breaks in a line with short cracks to the side (build/rubbed.ts). */
+  splits?: 1;
   /** Never stored: from drawV 6. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
   oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */

@@ -7,7 +7,8 @@ const fsName = 'node:fs', { readFileSync } = (await import(/* @vite-ignore */ fs
 const large = decodeSmoothed(new Uint8Array(readFileSync('src/raytrace/smoothed.png')));
 vi.mock('../../raytrace/smoothed', async (real) => ({ ...(await real<object>()), smoothedPicture: () => large }));
 const { foldLines, hardOf } = await import('../foldLines');
-const { crackedAt, cracksOf, STEP_MM } = await import('../coatCracks');
+const { crackedAt, cracksOf, PRESSED, STEP_MM } = await import('../coatCracks');
+const { paintRubbed } = await import('../../build/rubbed');
 const { pinchRidges } = await import('../pinch');
 type Crack = ReturnType<typeof cracksOf>[number];
 
@@ -70,5 +71,56 @@ describe('a split coat', { timeout: 60000 }, () => {
     expect(share).toBeLessThan(0.97);
     expect(runs.length).toBeGreaterThan(2);
     expect(Math.max(...runs)).toBeGreaterThan(1.5);
+  });
+});
+
+describe('a fold that was pressed in a printed sheet', { timeout: 60000 }, () => {
+  const K = 20, w = 60 * K, h = 24 * K, CORE = 246, INK = 30;
+  /** A dark sheet of 60 x 24 mm with a fold along its middle from 5 to 55 mm, and with `across` one over it: how far each dot is on the way from the ink to the core. */
+  const sheet = (much: number, strength: number, seed: number, across = false): Float32Array => {
+    const d = new Uint8ClampedArray(4 * w * h).fill(INK);
+    paintRubbed(d, w, h, 0, 0, { rings: [], creases: [{ a: [5 * K, 12 * K], b: [55 * K, 12 * K], strength }, ...(across ? [{ a: [26 * K, 2 * K] as [number, number], b: [34 * K, 22 * K] as [number, number], strength }] : [])] }, { mm: K, much, seed, ridge: seed + 60, core: [CORE, CORE, CORE], splits: true });
+    return Float32Array.from({ length: w * h }, (_, i) => (d[4 * i] - INK) / (CORE - INK));
+  };
+  const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8], BARE = 0.6;
+  /** Of every tenth of a mm of its length: is the core bare anywhere within a mm of it? */
+  const open = (v: Float32Array): boolean[] => Array.from({ length: 440 }, (_, i) => { const x = Math.round((8 + i * 0.1) * K); for (let y = 11 * K; y < 13 * K; y++) if (v[y * w + x] > BARE) return true; return false; });
+  const share = (o: boolean[]): number => o.filter(Boolean).length / o.length;
+
+  it('is bare for 15 to 40 % of its length, more of it where it is worn, in pieces of some mm with gaps', () => {
+    const all = SEEDS.map((n) => share(open(sheet(0.5, 0.35, n)))), little = SEEDS.map((n) => share(open(sheet(0.2, 0.2, n)))), worn = SEEDS.map((n) => share(open(sheet(1, 0.6, n))));
+    expect(mean(all)).toBeGreaterThan(0.15);
+    expect(mean(all)).toBeLessThan(0.4);
+    expect(mean(little)).toBeLessThan(mean(all));
+    expect(mean(worn)).toBeGreaterThan(mean(all));
+    expect(Math.max(...worn)).toBeLessThan(0.7);
+    const runs = SEEDS.flatMap((s) => { const o = open(sheet(0.5, 0.35, s)), out: number[] = []; for (let i = 0, n = 0; i <= o.length; i++) { if (o[i]) n++; else { if (n) out.push(n / 10); n = 0; } } return out; });
+    expect(Math.max(...runs)).toBeLessThan(9);
+    expect(runs.filter((r) => r >= 1).length).toBeGreaterThan(2 * SEEDS.length);
+  });
+
+  it('is only paler along most of it, softly; its flakes are small and close to it', () => {
+    for (const seed of SEEDS) {
+      const v = sheet(0.5, 0.35, seed);
+      let pale = 0, white = 0, far = 0;
+      for (let i = 0; i < v.length; i++) { const y = Math.abs(Math.floor(i / w) / K - 12); if (v[i] > BARE) { white++; if (y > 2.2) far++; } else if (v[i] > 0.05) pale++; }
+      expect(pale).toBeGreaterThan(5 * white);
+      expect(far / white).toBeLessThan(0.1);
+    }
+  });
+
+  it('joins with another that crosses it into a small net: more is bare there than along the rest', () => {
+    const at = SEEDS.map((n) => { const v = sheet(0.6, 0.4, n, true); let here = 0, else2 = 0; for (let y = 10 * K; y < 14 * K; y++) { for (let x = 28 * K; x < 32 * K; x++) if (v[y * w + x] > BARE) here++; for (let x = 10 * K; x < 22 * K; x++) if (v[y * w + x] > BARE) else2++; } return [here, else2 / 3]; });
+    expect(mean(at.map((q) => q[0]))).toBeGreaterThan(1.5 * mean(at.map((q) => q[1])));
+  });
+
+  it('has flakes with corners, most of them under half a mm', () => {
+    const off: { x: number[]; y: number[] }[] = [], n = 400;
+    cracksOf([{ x: Array.from({ length: n }, (_, i) => i * STEP_MM), y: new Array(n).fill(0), hard: new Array(n).fill(0.7) }], 9, PRESSED, off);
+    const size = off.map((f) => Math.max(...f.x.flatMap((x, i) => f.x.map((u, k) => Math.hypot(u - x, f.y[k] - f.y[i])))));
+    expect(off.length).toBeGreaterThan(20);
+    expect(off.every((f) => f.x.length >= 3 && f.x.length <= 5)).toBe(true);
+    expect(size.filter((s) => s < 0.5).length / size.length).toBeGreaterThan(0.8);
+    expect(off.every((f) => f.y.every((y) => Math.abs(y) < 1.3))).toBe(true);
   });
 });
