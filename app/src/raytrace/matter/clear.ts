@@ -351,7 +351,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
     n = normalize(nOut - vec3f((matTap(its, at, 0.0).slope + feltSlope(its, at)) * (1.0 - 0.45 * held), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
   } else /*!*/if (M.kind > 3.5 && film) {
     // drawn on: the fibres of the paper decide how it takes (fine ones, whatever the sheet)
-    let dry = M.kind > 4.5 && (*m).extra.y > 0.5; var F = Matter(); F.mat = 1.0; F.relief = select(0.24, DRY_TOOTH, dry); F.seed = M.seed; let f = matTap(F, (*o + *d * h.t).xy, 0.0); let high = clamp(f.h / (0.0122 * F.relief), -3.0, 3.0);
+    let slick = M.kind > 4.5 && (*m).extra.y > 1.5; let dry = M.kind > 4.5 && (*m).extra.y > 0.5 && !slick; var F = Matter(); F.mat = 1.0; F.relief = select(0.24, DRY_TOOTH, dry); F.seed = M.seed; let f = matTap(F, (*o + *d * h.t).xy, 0.0); let high = clamp(f.h / (0.0122 * F.relief), -3.0, 3.0);
     if (M.kind < 4.5) {
       // felt tip: dye that soaked in. It takes its colour from the light on the way in and out, and has no skin
       let T = pow(clamp(own * milk / max((*m).color, vec3f(0.02)) + 1.0 - milk, vec3f(0.004), vec3f(1.0)), vec3f(1.0 + 0.22 * clamp(f.tone, -2.0, 2.0)));
@@ -361,8 +361,9 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
       return 0u;
     }
     // wax and paint: rubbed off on what stands up, thin over the gaps; where it lies thick it hides them
-    milk = clamp(milk * (1.0 + 0.42 * high * (1.3 - milk)), 0.0, 1.0); there = select(0.0, 1.0, milk > 0.004);
-    n = normalize(n - vec3f(f.slope * (1.0 - select(0.6, DRY_COVER, dry) * milk), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
+    // (dried glue, SLICK: it lies over the fibres, which only just show in its skin, and is there where it shines though it has no colour)
+    if (!slick) { milk = clamp(milk * (1.0 + 0.42 * high * (1.3 - milk)), 0.0, 1.0); there = select(0.0, 1.0, milk > 0.004); }
+    n = normalize(n - vec3f(f.slope * select(1.0 - select(0.6, DRY_COVER, dry) * milk, 0.12, slick), 0.0)); if (dot(n, -*d) < 0.05) { n = nOut; }
   }/*!*/
   if (there <= 0.0 || (there < 1.0 && !chance(there))) { return 0u; }
 /*?crepe*/  if (M.pad1 > 0.0) {
@@ -414,7 +415,7 @@ fn meetClear(i: u32, h: Hit, o: ptr<function, vec3f>, d: ptr<function, vec3f>, t
   let c = clamp(dot(wo, n), 0.02, 1.0);
   let F = select(skin * fresnel(c, 1.0 / ior), schlick(vec3f(f0), c).x, film);   // (skin: what stands up out of the paper of it)
   let q = clamp(5.0 * F, 0.1, 0.85);
-  skinN = n; skinA = select(alpha, max(alpha, k0A), M.kind == 5.0);
+  skinN = n; skinA = select(alpha, select(max(alpha, k0A), k0A, film && (*m).extra.y > 1.5), M.kind == 5.0);
   // (set glue: fine ripples run across the bead, so a lamp is drawn out along it, sharp to its sides; a smooth straight rod would show it nowhere)
   if (laid) {
     // (only where it runs straight: a drop's end or a climb over an edge is round both ways and shows the lamp as one clean spot)

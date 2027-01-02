@@ -377,6 +377,8 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (ink && photo) Object.assign(material, !soaks(film) ? { matter: 'ink-wax' } : { matter: 'ink-felt', color: ink.under });
     // (crayon and pencil are so thin that the grain of the paper shows through their shine and shade: matter/clear.ts, extra.y)
     if (ink?.piece.ink!.dry && photo) material.grain = 1;
+    // (dried glue is no wax: it flowed over the fibres, covers evenly and has a skin of its own. Taken for wax it broke up into dots, and was never glossy)
+    if (ink?.piece.ink!.gloss && photo) material.grain = 2;
     // (it asks the bumps of the sheet it is on: matter/grip.ts)
     if (film.grip && faces.has(s.id)) material.grip = { on: faces.get(s.id)!, tool: film.grip, rough: roughOf(s.material.paper.id) };
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId), o.tapeReal?.has(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
