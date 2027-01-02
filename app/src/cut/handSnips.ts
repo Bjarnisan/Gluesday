@@ -2,11 +2,13 @@
  * What scissors really leave (CUT-015; pieces from drawV 4 on, and from drawV 7 only up to Kindergarten: cut/steered.ts): the edge is a chain of straight snips with a small turn
  * from each to the next, not a curve. The hand first cuts roughly round, then close: here and there a stretch of the first, long
  * cut is left standing proud of the line, with a step where the close cut started and stopped. A perfect hand (God-like) is left as
- * it is.
+ * it is. Pieces from drawV 12 have no such steps: cut/clumsyJoins.ts.
  */
 import { centroid, removeSelfIntersections, resample, signedArea, smoothRing, type Ring } from '../geometry/polygon';
 import type { Vec2 } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
+import { joinSnips, noSteps, type Snip } from './clumsyJoins';
+import type { Slit } from './path';
 
 /** At Daycare, Kindergarten, Weekend crafter, Master paper artist, God-like: how far one straight snip may stand off a curve (mm)... */
 export const TOL_MM = [1.3, 1, 0.55, 0.14, 0];
@@ -42,6 +44,8 @@ export interface SnipStraightOptions {
   seed: number;
   /** A photo cut close to its subject by a practised hand: nothing of the rough cut stays and the snips hug the line. */
   close?: boolean;
+  /** Pieces from drawV 12, up to Kindergarten: where two snips meet only what scissors can do is left (cut/clumsyJoins.ts). `slits` gets the cuts that go on into the paper, `drawn` gives the corners of the intended line. */
+  joins?: { slits: Slit[]; drawn: () => readonly number[] };
 }
 
 /** A round hole in short snips of uneven length with small turns. Null: the ring is not a round hole (a window, a star). */
@@ -120,7 +124,7 @@ export function straightSnips(ring: Ring, o: SnipStraightOptions): Ring {
       i = j;
     }
   }
-  const out: Ring = [];
+  const out: Ring = [], snips: Snip[] = [];
   let stepped = false;
   for (let i = 0; i < n; ) {
     const most = longest * rng.range(0.65, 1.25), may = tol * rng.range(0.6, 1.4);
@@ -137,7 +141,12 @@ export function straightSnips(ring: Ring, o: SnipStraightOptions): Ring {
     let mean = 0;
     for (let k = i + 1; k < j; k++) mean += (P(k)[0] - a[0]) * nx + (P(k)[1] - a[1]) * ny;
     mean = j - i > 1 ? mean / (j - i - 1) : 0;
-    let lift = 0.7 * mean;
+    const lift = 0.7 * mean;
+    if (o.joins && !wedges) {
+      snips.push({ a: [a[0] + nx * lift, a[1] + ny * lift], b: [b[0] + nx * lift, b[1] + ny * lift], cornerA: !!sharp[(start + i) % n], cornerB: !!sharp[(start + j) % n] });
+      i = j;
+      continue;
+    }
     const long = L > 3 * mm;
     /** What stays of the first cut, at the start and at the end of this snip. */
     let atA = 0, atB = 0, step = 0;
@@ -156,6 +165,10 @@ export function straightSnips(ring: Ring, o: SnipStraightOptions): Ring {
     stepped = wedges && atB > 0;
     out.push([a[0] + nx * (lift + atA + step), a[1] + ny * (lift + atA + step)], [b[0] + nx * (lift + atB), b[1] + ny * (lift + atB)]);
     i = j;
+  }
+  if (o.joins && snips.length) {
+    const own = new Rng(hashSeed(o.seed, 'clumsy-joins'));
+    out.push(...noSteps(joinSnips(snips, { mm, level: o.ladder / 0.25, rng: own, slits: o.joins.slits }), { mm, rng: own, drawn: o.joins.drawn }));
   }
   const clean = removeSelfIntersections(out, 200);
   return clean.length >= 3 && signedArea(clean) < 0 === hole ? clean : ring;

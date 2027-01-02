@@ -2194,6 +2194,15 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Check: `crumple/__tests__/feel.test.ts`, `corner.test.ts`; by eye beside real crumpled sheets of thick coloured paper.
 - Evidence: `crumple/feel.ts`, `crumple/facets.ts`; the sheet file keeps what it was told (byte 29). Twelve 60 x 84 mm cards of thick paper stand on their creases 3.09 mm on average (before, at the same thickness, 1.09).
 
+**CUT-241 · A clumsy cut is one that scissors can make** — *Partly met* (waiting for the owner: before and after in `docs/mockups/child-cuts`) · user
+
+- On a piece made from now on (drawV 12), scissors up to Kindergarten leave no saw steps and no tabs: one snip begins where the last one ended, and the edge only turns there. What a clumsy hand leaves is made by a movement: a snip that runs on past the turn (a blunt corner), a wedge of waste where the hand ran off the line and cut back in aslant, a shallow dent where the blades were set in the paper and backed out, and slits where the blades went on into the paper. A step that was drawn (stairs, a parcel) stays. Every slit begins on the edge. Above Kindergarten (`cut/steered.ts`) and for lettering nothing changes: they had no such steps.
+- Source: the owner, 1 Jan, about six arcs of construction paper at ladder 0.24: "The jagged cutting has some shapes that doesn't make sense for someone cutting badly. You would have to try on purpose for it to be possible to make some of those cuts".
+- Cause: not the hand of `cut/snips.ts` (its marks are a mm high at most and aslant) but `cut/handSnips.ts` after it: a whole snip was lifted 1 to 2.6 mm off the line with a square step at either end, others began up to 0.7 mm beside the last one's end, and a nick of the first hand was taken for a corner of the drawing, so that the snips on its two sides kept what lay between them.
+- Measured on 36 arcs and some 60 shapes at two sizes: square steps of 0.5 to 3.5 mm per metre of edge 14.4 to 0.9 at Daycare and 11.4 to 0.6 at Kindergarten, nearly all of the rest in snowflakes, where they are drawn; on the arcs none. Slits that began off the edge: 84 of 188 before, none now. The time to cut a piece is the same (12 to 14 ms, here).
+- Evidence: `app/src/cut/clumsyJoins.ts`, `CutParams.clumsyJoins`. Tests: `cut/__tests__/clumsyJoins.test.ts`, `handSnips.test.ts` and `oldCuts.test.ts` (older pieces), `samples.test.ts`.
+- Open: how often and how big each mark is, is set by eye: no child's cut was measured.
+
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 
 - On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.

@@ -6,6 +6,7 @@
  *
  * Opening a card never runs this.
  */
+import { snipsClumsily } from '../cut/steered';
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
@@ -132,6 +133,7 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.unevenRim': 'never saved: worked out from drawV',
   'CutParams.smallRound': 'never saved: worked out from drawV',
   'CutParams.snipJoins': 'never saved: worked out from drawV',
+  'CutParams.clumsyJoins': 'never saved: worked out from drawV',
   'CutParams.eaten': 'never saved: worked out from burnedAs',
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',
@@ -312,8 +314,9 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     }
   }
   if (isPiece(l) && l.drawV !== NEW_PIECE_MARKS.drawV) {
-    // (from drawV 10 on only patterned scissors cut another way, cut/seatedJoins.ts, and the threads of hot glue are others)
-    const look = resolveLook(d as Project, l as Layer), shows = l.drawV !== 10 || ['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue';
+    // (from drawV 10 on only patterned scissors cut another way, cut/seatedJoins.ts, and the threads of hot glue are others; from 11 on only the scissors of a hand up to Kindergarten, cut/clumsyJoins.ts)
+    const look = resolveLook(d as Project, l as Layer), was = l.drawV ?? 0;
+    const shows = was < 10 || (was === 10 && (['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue')) || (snipsClumsily(look.cut) && l.kind !== 'text');
     l.drawV = NEW_PIECE_MARKS.drawV;
     if (shows && !written(l)) note('cut');
   }
