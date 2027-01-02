@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { leanIn, leanOut, leansOf } from '../lean';
 import { MM, circleRing, lookFor, source } from './fixtures';
 import { rasterizePiece } from '../../build/rasterize';
-import { paintRubbed, rubbedOff } from '../../build/rubbed';
+import { paintRubbed, rubbedOff, wornFold } from '../../build/rubbed';
 import { cutPiece } from '..';
 import { engine } from '../../engine/Engine';
 import { cutKinks } from '../../raytrace/shape/kinks';
@@ -63,7 +63,9 @@ describe('the lean of each snip', () => {
     for (const ring of [box(50, 30), circleRing(30 * MM, 30 * MM, 20 * MM)]) {
       const [child, hobby, master] = [0.25, 0.5, 0.75].map((s) => shown(ring, s));
       for (const q of [child, hobby]) { expect(q.on).toBeGreaterThan(0.35); expect(q.on).toBeLessThan(0.75); expect(q.broad).toBeGreaterThan(0.8); }
-      expect(master.on).toBeGreaterThan(child.on + 0.1);
+      // (but on a Master's piece, too, some 30 % of it shows nothing)
+      expect(master.on).toBeGreaterThan(child.on + 0.05);
+      expect(master.none).toBeGreaterThan(0.22);
       expect(shown(ring, 1).on).toBe(1);
       const even = leans(ring, 3, 1);
       expect(even.from.every((v) => v === 1) && even.to.every((v) => v === 1)).toBe(true);
@@ -165,13 +167,13 @@ describe('print that is gone', () => {
 
   it('along a crease in flakes of uneven size with gaps between them, more where it was pinched, on the very line that stands up', () => {
     const K = 24, w = 60 * K, h = 16 * K, sizes: number[] = [], empty: number[] = [], flakes: number[] = [];
-    let gaps = 0, odd = 0, all = 0;
+    let gaps = 0, odd = 0, all = 0, bare = 0, half = 0;
     for (let seed = 1; seed < 9; seed++) {
       const d = new Uint8ClampedArray(4 * w * h), crease = { a: [10 * K, 8 * K] as Vec2, b: [50 * K, 8 * K] as Vec2, strength: 0.2 };
       for (let k = 0; k < d.length; k += 4) d.set([30, 50, 90, 255], k);
       paintRubbed(d, w, h, 0, 0, { rings: [], creases: [crease] }, { mm: K, much: 0.5, seed, ridge: 70 + seed, core: [246, 244, 238] });
       const ridge = cutKinks(70 + seed, [{ a: [10, -8], b: [50, -8], strength: 0.2 }], { thicknessMm: 0.2, wear: 1, card: false })[0].at, off = new Uint8Array(w * h), wide: number[] = [];
-      for (let k = 0; k < w * h; k++) off[k] = d[4 * k] > 130 ? 1 : 0;
+      for (let k = 0; k < w * h; k++) { off[k] = d[4 * k] > 130 ? 1 : 0; if (d[4 * k] > 170) bare++; else if (d[4 * k] > 84 && d[4 * k] < 140) half++; }
       // how broad it is at every mm of its length, and how far from the line where the sheet stands up
       for (let x = 12 * K; x < 48 * K; x += K / 4) { let n = 0, sum = 0; for (let y = 0; y < h; y++) if (off[y * w + x]) { n++; sum += y; } wide.push(n / K); all++; if (n) { const at = ridge.reduce((m, q) => (Math.abs(q[0] - x / K) < Math.abs(m[0] - x / K) ? q : m)); if (Math.abs(sum / n / K + at[1]) > 0.45) odd++; } }
       let run = 0, longest = 0;
@@ -184,6 +186,9 @@ describe('print that is gone', () => {
       sizes.push(...wide.filter((v) => v > 0));
     }
     sizes.sort((a, b) => a - b);
+    // (beside what is bare to the core there is much that is only half worn through)
+    expect(bare).toBeGreaterThan(0);
+    expect(half).toBeGreaterThan(0.5 * bare);
     flakes.sort((x, y) => x - y); empty.sort((x, y) => x - y);
     // (some are forty times as large as others; and somewhere on most creases there is none for 5 mm and more)
     expect(flakes[Math.floor(0.9 * flakes.length)]).toBeGreaterThan(15 * flakes[Math.floor(0.1 * flakes.length)]);
@@ -254,6 +259,16 @@ describe('on a card', () => {
     expect('coreV' in again({ ...l, coreV: 2 })).toBe(false);
     const old = resolveLook(p, { ...l, coreV: undefined });
     expect([old.cut.leans, old.paper.rub]).toEqual([undefined, undefined]);
+  });
+
+  it('on a worn piece the folds of its cutting stand up more sharply, on a new one as they were', () => {
+    expect(wornFold(0.2, 0)).toBe(0.2);
+    expect(wornFold(0.2, 0.5)).toBeGreaterThan(0.3);
+    expect(wornFold(0.9, 1)).toBe(0.9);
+    const look = (rub: 1 | undefined) => { const l = lookFor('scissors', 0.25, { seed: 4, unevenRim: true, leans: true }); return { ...l, paper: { ...l.paper, type: 'magazine' as const, aging: 0.5, ...(rub ? { rub } : {}) } }; }, rings = [box(50, 30)], cut = { rings, slits: [], creases: [{ a: [20 * MM, 20 * MM] as Vec2, b: [45 * MM, 20 * MM] as Vec2, strength: 0.2 }], flaps: [] };
+    const made = (rub: 1 | undefined) => rasterizePiece(source({ width: 0, height: 0, data: new Uint8Array(0) }, look(rub), { outline: rings }), cut, MM).creases![0].strength;
+    expect(made(undefined)).toBe(0.2);
+    expect(made(1)).toBeGreaterThan(0.3);
   });
 
   it('only a worn piece loses print: new and never handled it has all, a sticker always', () => {

@@ -40,7 +40,7 @@ import { hashSeed } from '../util/random';
 import { leansOf, stampLeans } from '../cut/lean';
 import { bladesLean, rimWander } from '../model/rimWander';
 import { colouredThrough } from '../model/paperSides';
-import { paintRubbed, rubbedOff } from './rubbed';
+import { paintRubbed, rubbedOff, wornFold } from './rubbed';
 import { drewRound, paintRemains, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
@@ -127,6 +127,9 @@ export function tuckPads(glue: Uint8ClampedArray): void {
 
 /** First half of rasterizePiece: everything but the albedo + version (the worker can overlap the picture drawing with it). */
 export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: number, opts: RasterizeOptions = {}): RasterStage {
+  // (a worn print: its folds stand up more sharply)
+  const rubbed = cut.creases.length ? rubbedOff(src.look.paper, !(rimWander(src.look.cut) > 0)) : 0;
+  if (rubbed) cut = { ...cut, creases: cut.creases.map((c) => ({ ...c, strength: wornFold(c.strength, rubbed) })) };
   const paper = getPaperType(src.look.paper.type);
   const mm = pxPerMm;
   // ---- rect
