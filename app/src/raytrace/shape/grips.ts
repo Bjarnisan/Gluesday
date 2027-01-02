@@ -2,7 +2,7 @@
  * What small hands leave in a piece of paper that they held, turned and pressed down (pieces made from now on, layer.handV 4). Owner, 1 Jan: "the bends are too smooth given the
  * skill of the person cutting out the paper": a strip by a child lay in one soft even wave. Paper that was handled is flat, and here and there it has given way:
  *   corner   a tip caught on a finger: bent over along a slanting line, pressed back, and never quite flat again. The most common one
- *   across   a strip or a petal gave way while the rest of it was turned in the blades: a line that begins at an edge, slants in and runs out before it reaches the other
+ *   across   a strip or a petal gave way while the rest of it was turned in the blades: a line that begins at an edge, slants across and comes out at the other
  * It is ONE line each time. At it the sheet is steepest, 11 to 22 degrees on either side, and from there it eases back to flat within some 6 to 10 mm: one side is lighter, the other darker, and the tone is
  * a peak with a slope on either side. (Flat faces that end at a second and a third line looked like tape laid across.) Where the fingers were the fibres are broken for a few mm.
  * From it two to five short creases slant off, weaker than it.
@@ -139,24 +139,24 @@ export function gripsOf(o: Gripped): Kink[] {
   const ridge = (steep: number, peak: number, begins: number): Parameters<typeof add>[2] => { const left = reach(), right = Math.min(REACH_MM[1], Math.max(REACH_MM[0], left * (0.8 + 0.45 * r()))); return { high: (steep * (left + right)) / 4, left, right, peak, eases: begins }; };
   /**
    * Paper that gives way along a line gives way beside it, too: two to five short creases start at it, slanting off by 30 to 70 degrees, each weaker than the fold and with the same fading light and
-   * shade. As many as there is room for: they end inside the piece. `steep`: of the fold. (By numbers of its own: what else the piece has stays as it is.)
+   * shade. As many as there is room for, by the length of the fold: they end inside the piece, and come and go gently, as paper has to that bends and does not stretch. `steep`: of the fold. (By numbers of its own: what else the piece has stays as it is.)
    */
   const spread = (steep: number): void => {
-    const main = out[out.length - 1], q = mulberry32(hashSeed(o.seed, 'beside', out.length)), want = 2 + Math.floor(4 * q()), from: number[] = [];
+    const main = out[out.length - 1], q = mulberry32(hashSeed(o.seed, 'beside', out.length)), want = Math.min(2 + Math.floor(4 * q()), 1 + Math.floor(main.long / 9)), from: number[] = [];
     const inPaper = main.at.flatMap(([x, y], i) => (i > 0 && i < main.at.length - 1 && pointInRings(x, y, o.rings) ? [i] : []));
     for (let tries = 0; tries < 40 && from.length < want && inPaper.length > 4; tries++) {
       const i = inPaper[Math.floor((0.08 + 0.84 * q()) * inPaper.length)], a = main.at[i], [bx, by] = main.at[i - 1], [cx, cy] = main.at[i + 1], l = Math.hypot(cx - bx, cy - by), side = q() < 0.5 ? 1 : -1, way = (q() < 0.5 ? 1 : -1) * side;
       const angle = (30 + 40 * q()) * DEG, ux = ((cx - bx) / l) * way, uy = ((cy - by) / l) * way, turnOff = side * way * angle, c = Math.cos(turnOff), s = Math.sin(turnOff), d: P = [ux * c - uy * s, ux * s + uy * c];
-      const long = Math.min(4 + 8 * q() ** 1.3, 0.88 * across(o.rings, a, d)), part = 0.35 + 0.25 * q(), wideness = 3 + 2.5 * q();
+      const long = Math.min(4 + 8 * q() ** 1.3, 0.88 * across(o.rings, a, d)), part = 0.3 + 0.2 * q(), wideness = 3 + 2.5 * q();
       if (long < 4 || !pointInRings(a[0] + d[0] * long, a[1] + d[1] * long, o.rings) || from.some((e) => Math.abs(e - i) * LINE_MM < 2.2)) continue;
       from.push(i);
       const keep = mids.length;
       // (it has nothing at the fold itself, or there were a step in it, and is strongest a little way out)
-      add(line(a, d, long), a, { high: (part * steep * wideness) / 2, left: wideness, right: wideness, peak: 0.25, eases: 0, pale: [], beside: true });
+      add(line(a, d, long), a, { high: (part * steep * wideness) / 2, left: wideness, right: wideness, peak: 0.45, eases: 0, pale: [], beside: true });
       mids.length = keep;
     }
   };
-  /** It gives way where it is narrow: of a few places the narrowest. Seldom square across, and the line runs out on the way. */
+  /** It gives way where it is narrow: of a few places the narrowest. Seldom square across; and right through to the other edge: one that ended in the middle of the sheet would have to stretch it (lieDown.test.ts asks). */
   const fold = (): boolean => {
     let i = -1, width = NARROW_MM, way: P = [0, 0];
     for (let k = 0; k < 12; k++) {
@@ -165,10 +165,10 @@ export function gripsOf(o: Gripped): Kink[] {
       const w = across(o.rings, at[q], d);
       if (w > 4 && w < width && free([at[q][0] + (d[0] * w) / 2, at[q][1] + (d[1] * w) / 2])) { i = q; width = w; way = d; }
     }
-    const steep = steepBy(), k = ridge(steep, 0.3 + 0.3 * r(), 0.5 + 0.4 * r()), part = 0.7 + 0.25 * r();
+    const steep = steepBy(), k = ridge(steep, 0.3 + 0.3 * r(), 1);
     if (i < 0) return false;
     const a: P = [at[i][0] - BEYOND_MM * way[0], at[i][1] - BEYOND_MM * way[1]];
-    add(line(a, way, part * width + BEYOND_MM), [at[i][0] + (way[0] * width) / 2, at[i][1] + (way[1] * width) / 2], k);
+    add(line(a, way, width + 2 * BEYOND_MM), [at[i][0] + (way[0] * width) / 2, at[i][1] + (way[1] * width) / 2], { ...k, even: true });
     spread(steep);
     return true;
   };

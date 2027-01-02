@@ -98,14 +98,13 @@ describe('the kinks of a piece', () => {
     for (const rings of [[strip(60, 11)], [star]]) for (const k of many(rings, 0, 400).flat()) { const [a, b] = [k.at[0], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); expect(Math.abs((b[0] - a[0]) * Math.sin(A) - (b[1] - a[1]) * Math.cos(A)) / l).toBeGreaterThan(0.8); }
   });
 
-  it('on a strip it begins at an edge, slants, and runs out before the other edge', () => {
+  it('on a strip it begins at an edge, slants, and comes out at the other edge: none ends in the middle of the sheet', () => {
     let long = 0, slant = 0;
     for (const k of many([strip(60, 11)], 0.25, 1500).flat()) if (!atTip(k)) {
       const [a, b] = [k.at[0], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       long++;
       expect(pointInRings(a[0], a[1], [strip(60, 11)])).toBe(false);
-      expect(pointInRings(b[0], b[1], [strip(60, 11)])).toBe(true);
-      expect(kinkHeight([k])(b[0], b[1])).toBeLessThan(0.005);
+      expect(pointInRings(b[0], b[1], [strip(60, 11)])).toBe(false);
       if (Math.abs(Math.asin((a[0] - b[0]) / l)) > 0.15) slant++;
       const off = k.at.map(([x, y]) => Math.abs((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / l);
       expect(Math.max(...off)).toBeGreaterThan(0.08);
