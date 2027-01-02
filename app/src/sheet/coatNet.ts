@@ -6,17 +6,17 @@
  */
 import { foldedAt, type Box } from './foldLines';
 
-/** One ridge: its corners (mm), straight between them, and how sharp it is at each, 0..1. */
-export interface Ridge { x: number[]; y: number[]; hard: number[] }
+/** One piece of a ridge, from knot to knot: its corners (mm), straight between them, how sharp it is at each, 0..1; the ridge it is of; and the knots it runs between (-1: it ends by itself). */
+export interface Ridge { x: number[]; y: number[]; hard: number[]; of: number; ends: [number, number] }
 /** Where ridges meet: how many run out of it, and how sharp they are. */
 export interface Knot { x: number; y: number; ways: number; hard: number }
-/** `much`: how crumpled the sheet is, 0..1 (at Wrinkles 30 % and at 85 %). */
+/** `much`: how crumpled the sheet is, 0..1 (up to Wrinkles 42 % and from 92 % on). */
 export interface CoatNet { ridges: Ridge[]; knots: Knot[]; much: number }
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-/** Ridges that crack, mm on a cm2: none at Wrinkles 30 %, nearly every one from 80 % on. */
-const DENSE = (wrinkle: number): number => 105 * smooth(0.33, 0.9, wrinkle) ** 1.3;
+/** Ridges that crack, mm on a cm2: none at Wrinkles 30 %, a few at 60 %, nearly every one from 85 % on. */
+const DENSE = (wrinkle: number): number => 84 * smooth(0.42, 0.9, wrinkle) ** 1.6;
 const STEP = 0.25;
 /** A ridge is followed from where it is so sharp (1: the sharpest tenth of the sheet) until it is no more than that over so many mm; a shorter one is none. */
 const BEGINS = 0.3, GOES_ON = 0.2, DIP_MM = 0.5, SHORTEST = 1.2, LONGEST = 70;
@@ -109,7 +109,7 @@ function netOf(wrinkle: number, spot: readonly [number, number], picW: number, p
     } }
     const hard = turns.map((i) => smooth(0.15, 2.3, near(px, py, i)));
     fine.push(line);
-    ridges.push({ x: turns.map((i) => px[i]), y: turns.map((i) => py[i]), hard });
+    ridges.push({ x: turns.map((i) => px[i]), y: turns.map((i) => py[i]), hard, of: ridges.length, ends: [-1, -1] });
     length += line.length * STEP;
   }
   /** How sharp it is round one of its points: as it is, where the sheet is bent most it is full of cracks. */
@@ -129,6 +129,30 @@ function netOf(wrinkle: number, spot: readonly [number, number], picW: number, p
     for (const [X, Y] of fine[n]) { const o = beside(X, Y, 0.2, n); if (o && o[2] < n) all.push([X, Y, 4, 0.5 * (Math.max(...l.hard) + Math.max(...ridges[o[2]].hard))]); }
   }
   for (const [x, y, ways, hard] of all) { const q = knots.find((k) => Math.hypot(k.x - x0 - x, k.y - y0 - y) < ONE_KNOT); if (q) { q.ways = Math.max(q.ways, ways); q.hard = Math.max(q.hard, hard); } else knots.push({ x: x + x0, y: y + y0, ways, hard }); }
-  for (const l of ridges) { l.x = l.x.map((v) => v + x0); l.y = l.y.map((v) => v + y0); }
-  return { ridges, knots, much: smooth(0.33, 0.85, wrinkle) };
+  // every ridge in pieces, from knot to knot; what hangs on no knot at all is no part of the net
+  const pieces: Ridge[] = [], near2 = new Map<number, number[]>(), ON = 0.45;
+  for (const [n, k] of knots.entries()) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const c = name(k.x - x0, k.y - y0) + b * wide + a, q = near2.get(c); if (q) q.push(n); else near2.set(c, [n]); }
+  for (const l of ridges) {
+    let piece: Ridge = { x: [], y: [], hard: [], of: l.of, ends: [-1, -1] }, last = -1, been = 0;
+    const put = (x: number, y: number, hard: number): void => { piece.x.push(x + x0); piece.y.push(y + y0); piece.hard.push(hard); };
+    for (let k = 0; k + 1 < l.x.length; k++) {
+      const dx = l.x[k + 1] - l.x[k], dy = l.y[k + 1] - l.y[k], long = Math.hypot(dx, dy), n = Math.max(1, Math.ceil(long / 0.2));
+      for (let m = 0; m <= n; m++) {
+        const t = m / n, x = l.x[k] + t * dx, y = l.y[k] + t * dy, hard = l.hard[k] * (1 - t) + l.hard[k + 1] * t, end = (!k && !m) || (k + 2 === l.x.length && m === n);
+        let knot = -1, far = end ? MEETS : ON;
+        for (const q of near2.get(name(x, y)) ?? []) { const d = Math.hypot(knots[q].x - x0 - x, knots[q].y - y0 - y); if (d < far) { far = d; knot = q; } }
+        been += long / n;
+        if (knot >= 0 && (knot !== last || been > 2)) {
+          put(knots[knot].x - x0, knots[knot].y - y0, hard);
+          piece.ends[1] = knot;
+          if (piece.x.length > 1) pieces.push(piece);
+          piece = { x: [], y: [], hard: [], of: l.of, ends: [knot, -1] };
+          put(knots[knot].x - x0, knots[knot].y - y0, hard);
+          last = knot; been = 0;
+        } else if (end || (m === n && knot < 0)) put(x, y, hard);
+      }
+    }
+    if (piece.x.length > 1 && piece.ends[0] >= 0) pieces.push(piece);
+  }
+  return { ridges: pieces, knots, much: smooth(0.42, 0.92, wrinkle) };
 }

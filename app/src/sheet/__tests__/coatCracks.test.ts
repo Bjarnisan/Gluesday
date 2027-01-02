@@ -28,45 +28,60 @@ function measured(wrinkle: number, n: number, dot = 0.1): { pale: number; white:
 }
 
 describe('the coat of a crumpled sheet', { timeout: 120000 }, () => {
-  it('is cracked all over, as a real one: nearly every square has some, half a good deal, a fifth is full; none at Wrinkles 30 %', () => {
+  it('has as much of it as a real one, which was fine rather than broad: some in most squares, full ones few; a few ridges at Wrinkles 60 %, none at 30 %', () => {
     const at = (w: number, what: keyof ReturnType<typeof measured>): number => mean(SPOTS.map((_, n) => measured(w, n)[what]));
     for (const w of [0, 0.3]) expect(at(w, 'pale')).toBe(0);
-    expect(at(0.8, 'some')).toBeGreaterThan(90);
-    expect(at(0.8, 'much')).toBeGreaterThan(38);
-    expect(at(0.8, 'much')).toBeLessThan(65);
-    expect(at(0.8, 'full')).toBeGreaterThan(10);
-    expect(at(0.8, 'full')).toBeLessThan(30);
-    expect(at(0.8, 'pale')).toBeGreaterThan(9);
-    expect(at(0.8, 'pale')).toBeLessThan(15);
-    expect(at(0.8, 'white')).toBeGreaterThan(3);
-    expect(at(0.8, 'white')).toBeLessThan(7);
-    // (fewer ridges crack where it is less crumpled)
-    expect(at(0.5, 'pale')).toBeGreaterThan(0.5);
-    expect(at(0.5, 'pale')).toBeLessThan(0.45 * at(0.8, 'pale'));
+    expect(at(0.8, 'pale')).toBeGreaterThan(5);
+    expect(at(0.8, 'pale')).toBeLessThan(11);
+    expect(at(0.8, 'white')).toBeGreaterThan(1);
+    expect(at(0.8, 'white')).toBeLessThan(5);
+    expect(at(0.8, 'some')).toBeGreaterThan(75);
+    expect(at(0.8, 'full')).toBeGreaterThan(3);
+    expect(at(0.8, 'full')).toBeLessThan(25);
+    expect(at(0.6, 'pale')).toBeGreaterThan(0.2);
+    expect(at(0.6, 'pale')).toBeLessThan(0.35 * at(0.8, 'pale'));
     expect(at(1, 'pale')).toBeGreaterThan(at(0.8, 'pale'));
   });
 
-  it('runs straight along the ridges, from knot to knot', () => {
-    const astray: number[] = [], runs: number[] = [];
-    for (const n of SPOTS.keys()) for (const c of on(0.8, n)) if (!c.side && long(c) > 1.5) {
-      const e = c.x.length - 1, dx = c.x[e] - c.x[0], dy = c.y[e] - c.y[0], l = Math.hypot(dx, dy) || 1;
-      runs.push(l); astray.push(Math.max(...c.x.map((x, i) => Math.abs((x - c.x[0]) * dy - (c.y[i] - c.y[0]) * dx) / l)));
+  it('gathers in the knots and a few ridges, with calm faces between', () => {
+    for (const n of [0, 2, 4]) {
+      const off: Flakes = [], f = crackedAt(on(0.8, n, off), W, H, off)!, side = 3, cells: number[] = [];
+      for (let b = 0; b < H / side; b++) for (let a = 0; a < Math.floor(W / side); a++) { let v = 0; for (let y = 0.05; y < side; y += 0.1) for (let x = 0.05; x < side; x += 0.1) v += f(a * side + x, b * side + y, 0.1); cells.push(v); }
+      cells.sort((x, y) => y - x);
+      const all = cells.reduce((x, y) => x + y, 0), top = cells.slice(0, Math.round(cells.length / 5)).reduce((x, y) => x + y, 0), calm = cells.slice(Math.round(cells.length * 0.6)).reduce((x, y) => x + y, 0);
+      expect(top / all).toBeGreaterThan(0.45);
+      expect(calm / all).toBeLessThan(0.2);
     }
-    expect(Math.max(...astray)).toBeLessThan(0.1);
-    expect(runs.sort((a, b) => b - a)[Math.floor(runs.length / 20)]).toBeGreaterThan(4);
-    // (and on them: the relief is bent there, far more than elsewhere on the sheet)
+  });
+
+  it('is one net: every line begins at a knot and goes straight along its ridge to the next, or fades out', () => {
+    for (const n of SPOTS.keys()) {
+      const { ridges, knots } = coatNet(0.8, SPOTS[n], W, H);
+      for (const r of ridges) for (const [k, e] of [[r.ends[0], 0], [r.ends[1], r.x.length - 1]] as const) if (k >= 0) expect(Math.hypot(knots[k].x - r.x[e], knots[k].y - r.y[e])).toBeLessThan(1e-9);
+      expect(ridges.every((r) => r.ends[0] >= 0 || r.ends[1] >= 0)).toBe(true);
+      // (and most of them between two)
+      expect(ridges.filter((r) => r.ends[0] >= 0 && r.ends[1] >= 0).length / ridges.length).toBeGreaterThan(0.7);
+      for (const c of on(0.8, n)) if (!c.side) for (const e of [0, c.x.length - 1]) expect(knots.some((k) => Math.hypot(k.x - c.x[e], k.y - c.y[e]) < 0.12) || c.wide[e] * c.white[e] < 0.75 * Math.max(...c.wide.map((v, i) => v * c.white[i])) || long(c) < 2).toBe(true);
+    }
+    // (and on the ridges: the relief is bent there, more than elsewhere on the sheet)
     const { much, w, cell } = foldedAt(0.8, SPOTS[1], W, H, BOX), at = (x: number, y: number): number => { let v = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) v = Math.max(v, much[(Math.round(y / cell) + b) * w + Math.round(x / cell) + a] ?? 0); return v; }, here: number[] = [], any: number[] = [];
     for (const r of coatNet(0.8, SPOTS[1], W, H).ridges) for (let k = 0; k + 1 < r.x.length; k++) here.push(at(0.5 * (r.x[k] + r.x[k + 1]), 0.5 * (r.y[k] + r.y[k + 1])));
     for (let y = 1; y < H - 1; y += 0.7) for (let x = 1; x < W - 1; x += 0.7) any.push(at(x, y));
     expect(mean(here)).toBeGreaterThan(1.25 * mean(any));
   });
 
-  it('is very uneven in strength: most cracks are hair-thin and half pale, few are full white', () => {
-    const all = SPOTS.flatMap((_, n) => on(0.8, n)).filter((c) => !c.side), strong = all.map((c) => mean(c.wide) * mean(c.white)).sort((a, b) => a - b), q = (t: number): number => strong[Math.floor(t * strong.length)];
-    expect(q(0.95) / q(0.15)).toBeGreaterThan(5);
-    expect(all.filter((c) => mean(c.white) > 0.9 && mean(c.wide) > 0.12).length / all.length).toBeLessThan(0.3);
-    expect(all.filter((c) => mean(c.wide) < 0.08).length / all.length).toBeGreaterThan(0.4);
-    expect(Math.max(...all.flatMap((c) => c.wide))).toBeLessThan(0.27);
+  it('is hair-thin and ragged: a row of bits with gaps, no stroke', () => {
+    // one ridge of middle strength, 30 mm long, seen at 0.03 mm a dot
+    const net = { ridges: [{ x: [5, 35], y: [10, 10], hard: [0.9, 0.9], of: 0, ends: [0, 1] as [number, number] }], knots: [{ x: 5, y: 10, ways: 3, hard: 0.9 }, { x: 35, y: 10, ways: 3, hard: 0.9 }], much: 0.8 }, wide: number[] = [];
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const line = sheetCracks(net, seed, BOX, []).filter((c) => !c.side), f = crackedAt(line, W, H);
+      if (f) for (let x = 9; x < 31; x += 0.1) { let v = 0; for (let y = 9.7; y < 10.3; y += 0.03) if (f(x, y, 0.03) > 0.45) v += 0.03; wide.push(v); }
+    }
+    const open = wide.filter((v) => v > 0).sort((a, b) => a - b), q = (t: number): number => open[Math.floor(t * open.length)];
+    expect(1 - open.length / wide.length).toBeGreaterThan(0.12); // (gaps)
+    expect(q(0.5)).toBeLessThan(0.1);
+    expect(q(0.95)).toBeLessThan(0.22);
+    expect(q(0.9) / q(0.1)).toBeGreaterThan(2);
   });
 });
 
