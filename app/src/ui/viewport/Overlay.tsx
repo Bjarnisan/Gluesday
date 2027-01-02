@@ -297,7 +297,8 @@ function OverlayImpl(props: OverlayProps) {
   let snip: ReactNode = null;
   let first: Vec2 | null = null;
   const same: unknown[] = [zoom];
-  for (const id of selection) {
+  // (while a knob is pulled nothing lies over the edge that changes: UI-136)
+  for (const id of pulled ? [] : selection) {
     const l = byId.get(id);
     if (!l || !gi.visible(l)) continue;
     const o = outlineOf(l);

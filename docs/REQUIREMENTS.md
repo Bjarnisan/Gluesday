@@ -12393,7 +12393,7 @@ Said on the review page about our 16 cards of the two blind tests.
 
 **UI-136 · The box round a piece is away while a knob in its properties is pulled** — *Met* (owner, 2 Jan: "Yes, hide it while I pull") · user
 
-- The box and its handles go at the second step of a pull and come back when the hand lets go, as while the piece itself is dragged; the thin line along the piece stays. A click on the strip and the keys hide nothing.
+- The box, its handles and the thin line along the edge of the piece go at the second step of a pull and come back when the hand lets go: nothing lies over the edge that changes. A click on the strip and the keys hide nothing.
 - Evidence: `ui/kit/pulled.ts`, `ui/viewport/Overlay.tsx`; `viewport/__tests__/carried.test.tsx`.
 
 **NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user

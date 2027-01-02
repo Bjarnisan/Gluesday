@@ -107,21 +107,22 @@ describe('the outline of a piece that is moved', () => {
   });
 });
 
-describe('the box with the handles while a knob in the properties is pulled', () => {
+describe('the box with the handles and the line along the piece while a knob in the properties is pulled', () => {
   const box = (): number => page.find((p) => String(p.className).startsWith('vp-handles')).length;
+  const along = (): number => page.find((p) => p.className === 'vp-sel-line').length;
   const knob = (inside: boolean) => ({ closest: (q: string) => (inside && q === '.rp-props' ? {} : null) }) as unknown as Element;
-  it('is away from the second step on, and back when the hand lets go; the line along the piece stays', async () => {
+  it('are away from the second step on, and back when the hand lets go', async () => {
     const { gripped, stepped, isPulled } = await import('../../kit/pulled');
-    expect(box()).toBe(1);
+    expect([box(), along()]).toEqual([1, 1]);
     await page.act(() => (gripped(knob(true)), stepped()));
-    expect(box()).toBe(1); // (a click on the strip: one step)
+    expect([box(), along()]).toEqual([1, 1]); // (a click on the strip: one step)
     await page.act(() => stepped());
-    expect([box(), page.find((p) => p.className === 'vp-sel-line').length]).toEqual([0, 1]);
+    expect([box(), along()]).toEqual([0, 0]);
     for (const end of ['pointerup', 'pointercancel', 'blur']) {
       await page.act(() => void page.fire(end));
-      expect([end, box(), isPulled()]).toEqual([end, 1, false]);
+      expect([end, box(), along(), isPulled()]).toEqual([end, 1, 1, false]);
       await page.act(() => (gripped(knob(true)), stepped(), stepped()));
-      expect(box()).toBe(0);
+      expect([box(), along()]).toEqual([0, 0]);
     }
     await page.act(() => void page.fire('pointerup'));
   });

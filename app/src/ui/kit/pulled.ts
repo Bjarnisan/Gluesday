@@ -1,6 +1,6 @@
 /**
- * A knob in the properties of a piece is being pulled (UI-136). As long as it is, the box with the handles round the piece is away, as it
- * is while the piece itself is dragged (ui/viewport/Overlay.tsx): nothing lies over the edge that changes, and the box need not be drawn
+ * A knob in the properties of a piece is being pulled (UI-136). As long as it is, the box with the handles round the piece is away, and
+ * the line along its edge with it (ui/viewport/Overlay.tsx): nothing lies over the edge that changes, and the box need not be drawn
  * at every step, which was most of what the page itself did for one. It comes back when the hand lets go, wherever that is.
  * Only from the second step on: a click on the strip is one step, and the box would only blink. Keys pull nothing.
  */
