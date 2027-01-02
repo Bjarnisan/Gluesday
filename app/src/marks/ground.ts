@@ -49,6 +49,19 @@ export function inside(q: Lying, x: number, y: number): number {
   const [u, v] = put(q.from, x, y), i = Math.floor(u), j = Math.floor(v), { width, height, fields } = q.piece;
   return i < 0 || j < 0 || i >= width || j >= height ? -Infinity : fields[4 * (j * width + i)] * q.mm;
 }
+/** The same beyond the piece's picture too, where it is only about right: how far it is to the picture, and on from there. */
+export function offEdge(q: Lying, x: number, y: number): number {
+  const [u, v] = put(q.from, x, y), { width, height, fields } = q.piece, i = Math.min(width - 1, Math.max(0, Math.floor(u))), j = Math.min(height - 1, Math.max(0, Math.floor(v)));
+  return fields[4 * (j * width + i)] * q.mm - q.mm * Math.hypot(Math.max(0, -u, u - width), Math.max(0, -v, v - height));
+}
+/** Which way is out of the piece round here, by some mm of its edge: at a notch or a step the edge itself may look anywhere. */
+export function facing(q: Lying, [x, y]: P, r = 5): P {
+  let a = 0, b = 0;
+  for (let i = 0; i < 16; i++) { const c = Math.cos((i * Math.PI) / 8), s = Math.sin((i * Math.PI) / 8), d = Math.max(-r, Math.min(r, offEdge(q, x + r * c, y + r * s))); a -= c * d; b -= s * d; }
+  const l = Math.hypot(a, b);
+  return l > 1e-6 ? [a / l, b / l] : [1, 0];
+}
+
 export class Ground {
   readonly pieces: Lying[] = [];
   readonly w: number;

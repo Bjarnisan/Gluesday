@@ -17,6 +17,7 @@ import { withHands } from '../among';
 import { HandMarks } from '../layers';
 import { lightOf } from '../ground';
 import { planMarks, type Mark } from '../plan';
+import { seen } from './seen';
 
 const LEVELS = { daycare: 0, kindergarten: 0.25, weekend: 0.5, master: 0.75, god: 1 } as const;
 const made = new Map<string, { p: Project; layers: RenderLayer[]; ppm: number }>();
@@ -41,9 +42,9 @@ const area = (marks: readonly Mark[]): number => marks.reduce((n, { picture: { k
 describe('how much hands leave', () => {
   it('plenty at Daycare, some at Kindergarten, a hint at Weekend crafter, none from Master up; none on a card nobody handled', () => {
     const at = Object.values(LEVELS).map((s) => dirtOf(s, 0.35));
-    expect(at[0]).toBe(1);
-    expect(at[1]).toBeGreaterThan(0.4);
-    expect(at[2]).toBeLessThan(0.2);
+    expect(at[0]).toBeGreaterThan(1.2 * at[1]);
+    expect(at[1]).toBeGreaterThan(3 * at[2]);
+    expect(at[2]).toBeGreaterThan(0);
     expect(at.slice(3)).toEqual([0, 0]);
     expect(dirtOf(0, 0)).toBe(0);
     expect(dirtOf(0, 1)).toBeGreaterThan(dirtOf(0, 0.2));
@@ -82,12 +83,21 @@ describe('where', () => {
     expect(a[0]).toBeGreaterThan(a[1]);
     expect(a[1]).toBeGreaterThan(2 * a[2]);
     expect(a.slice(3)).toEqual([0, 0]);
-    for (const c of MARK_CARDS) {
-      const { p, ppm } = made.get(`${c}0`)!, whole = (p.canvas.widthPx * p.canvas.heightPx) / ppm ** 2;
-      expect(area(dirty(plans.get(`${c} daycare`)!)) / whole, c).toBeLessThan(0.12);
-      expect(dirty(plans.get(`${c} weekend`)!).length, c).toBeLessThanOrEqual(5);
-    }
+    for (const c of MARK_CARDS) expect(dirty(plans.get(`${c} weekend`)!).length, c).toBeLessThanOrEqual(5);
   });
+
+  // (the owner: "All of our looks too clean"; photos of the first round changed 1 to 2 % of a card, and before and after looked the same)
+  it('is seen from arm\'s length: about 8 % of a Daycare card, 5 % at Kindergarten, half a per cent at Weekend crafter', () => {
+    const mean = (skill: number): number => MARK_CARDS.reduce((n, c) => { const { p, layers, ppm } = made.get(`${c}${skill}`)!; return n + seen(p, layers, ppm, 400).share / MARK_CARDS.length; }, 0);
+    const [daycare, kindergarten, weekend] = [mean(0), mean(0.25), mean(0.5)];
+    expect(daycare).toBeGreaterThan(6.5);
+    expect(daycare).toBeLessThan(11);
+    expect(kindergarten).toBeGreaterThan(3.2);
+    expect(kindergarten).toBeLessThan(6);
+    expect(weekend).toBeGreaterThan(0.35);
+    expect(weekend).toBeLessThan(0.9);
+    for (const c of MARK_CARDS) { const at = [0, 0.25, 0.5].map((k) => { const { p, layers, ppm } = made.get(`${c}${k}`)!; return seen(p, layers, ppm, 400); }); expect(at[0].share, c).toBeGreaterThan(1.3 * at[1].share); expect(at[1].places, c).toBeGreaterThanOrEqual(3); expect(at[2].places, c).toBeLessThanOrEqual(5); }
+  }, 60000);
 
   it('colour comes off dark paper, never off light, and it only takes light away', () => {
     const rubbed = all('daycare').filter((m) => m.what === 'rubbed');

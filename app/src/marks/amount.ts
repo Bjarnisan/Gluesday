@@ -13,7 +13,7 @@ import type { Layer, Project } from '../model/types';
 import { effectiveDefault } from '../state/pieceDefaults';
 
 /** By level: Daycare, Kindergarten, Weekend crafter, Master, God-like. Plenty, some, a hint, none. */
-const DIRTY = [1, 0.58, 0.15, 0, 0] as const;
+const DIRTY = [1.45, 1.05, 0.25, 0, 0] as const;
 /** A new card of an ordinary style is handled this much (model/captureStyles.ts). */
 const AS_USUAL = 0.35;
 
@@ -21,7 +21,7 @@ const at = (v: readonly number[], skill: number): number => {
   const s = 4 * Math.min(1, Math.max(0, Number.isFinite(skill) ? skill : 0.5)), i = Math.min(3, Math.floor(s));
   return v[i] + (v[i + 1] - v[i]) * (s - i);
 };
-/** What a hand of this skill leaves by being dirty, 0..1.4. */
+/** What a hand of this skill leaves by being dirty, 0..1.9. */
 export const dirtOf = (skill: number, handling: number): number => at(DIRTY, skill) * Math.min(1.4, Math.sqrt(Math.max(0, handling) / AS_USUAL));
 /** The level of keeping tidy on this card. */
 export const tidinessOf = (p: Project): number => p.pieceDefaults?.tasks?.tidiness ?? effectiveDefault(p, 'skill');

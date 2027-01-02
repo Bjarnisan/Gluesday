@@ -13416,9 +13416,10 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 
 **RND-240 · A card made at a low skill shows that hands made it** - *Partly met* (owner, 2 Jan: "All of our looks too clean. For this, lower, level of craftsmanship I would expect more tells like glue spill reveling how it was made."; of a real one: "The way the pieces are dirty from the black boarder that has rubbed over really makes it look real") · waits for the owner's answer to the pictures
 
-- Glue that shows: a dried film past the edge in some places, glossy, whitish where thick; crumbs at corners; a smear where a finger wiped it. It goes by the glue mess of each piece, white glue and glue stick only.
-- Colour that rubs off: dark soft paper leaves a smudge on lighter paper beside it, first at corners and where an edge sticks out; the rim of a light piece takes it; a finger carries it on; writing is dragged a little. Most from black, none from white. Goes by the skill of keeping tidy times "Handling marks": no new setting.
+- Glue that shows: dried puddles past the edge in some places, glossy, their paper a little darker and yellower, with a clear rim, some milky where thick; crumbs at corners; a soft smear where a finger wiped it. It goes by the glue mess of each piece, white glue and glue stick only.
+- Colour that rubs off: dark soft paper leaves a smudge of 15 to 30 mm of its edge on lighter paper beside it, first at corners and where an edge sticks out; light pieces near black take it too; a finger carries it on; writing is dragged a little. Most from black, none from white. Goes by the skill of keeping tidy times "Handling marks": no new setting.
 - One to three faint fingerprints at the card's edges, and the four corners of a strongly coloured plain card show its pale core.
+- Seen from arm's length (second round, 2 Jan: in photos of the first, before and after looked the same): on the three sample cards about 9 % of the card changes by more than 12 of 255 at Daycare, 4 % at Kindergarten, 0.7 % at Weekend crafter (flat colours, no light: `marks/__tests__/seen.ts`).
 - Few and uneven. Plenty at Daycare, some at Kindergarten, a hint at Weekend crafter, none from Master paper artist up. Never on a photo; beside letters only glue. An empty card has none.
 - New cards only (`Project.markedAs`); older ones get it with "Update card". In all three views and in files.
 - Open: the sheet beside wet glue does not buckle of its own; a card with a shape, torn or burnt has no worn corners; photos not yet seen on a real graphics card.

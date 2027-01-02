@@ -11,7 +11,7 @@ import { finish } from '../util/steps';
 import { clamp01 } from '../glue/noise';
 import { cardDirt, glueMess } from './amount';
 import { edgesOf, Ground, hex, lightOf, put, type Edge, type Lying, type P, type V3 } from './ground';
-import { crumbs, dragged, pressedOut, print, rubbed, soiledRim, wiped, wornCorner, type Dot, type Painting, type Picture } from './paint';
+import { crumbs, dragged, pressedOut, print, rubbed, soiledRim, wiped, wornCorner, type Dot, type Painting, type Picture, type Under } from './paint';
 
 export interface Mark {
   what: 'glue' | 'crumbs' | 'wiped' | 'rubbed' | 'soiled' | 'finger' | 'dragged' | 'edge' | 'corner';
@@ -52,17 +52,19 @@ export function* planInSteps(project: Project, layers: readonly RenderLayer[], p
 
   // ---- glue that shows
   const sticky = g.pieces.map((q) => ({ q, mess: glueMess(project, q.rl.layer), u: roll(q, 'glue') })).filter(({ q, mess }) => mess > 0.03 && (q.box[2] - q.box[0]) * (q.box[3] - q.box[1]) > 25).sort((a, b) => a.u - b.u);
-  const most = Math.max(1, Math.round(9 * Math.max(0, ...sticky.map((s) => s.mess)) ** 1.5));
+  const most = Math.max(1, Math.round(11 * Math.max(0, ...sticky.map((s) => s.mess)) ** 1.5));
   let places = 0;
   for (const { q, mess, u } of sticky) {
-    if (places >= most || u > 0.1 + 0.55 * mess) continue;
+    if (places >= most || u > 0.2 + 0.7 * mess) continue;
     const rng = new Rng(hashSeed(q.rl.layer.seed, q.piece.key, 'glue shows')), e = pick(q, rng, (k) => { const p = beside(k, 1.2), s = g.at(p[0], p[1]); return !!s && (s.on === null || s.on.n < q.n) && !s.on?.spared && onCard(p); });
     if (!e) continue;
     places++;
-    const p = beside(e, 1.2), under = g.at(p[0], p[1], q.n)?.color ?? g.card, kind = rng.float(), stick = q.piece.look.glue.type === 'glue-stick', words = q.rl.layer.kind === 'text';
-    if (kind < (stick ? 0.25 : 0.6) || mess > 0.8) yield* add('glue', q, 'under', pressedOut(q, e, under, mess, rng), under);
+    // (asked every half mm)
+    const known = new Map<number, V3>(), seen: Under = (x, y) => { const i = Math.round(2 * y) * 4096 + Math.round(2 * x); let c = known.get(i); if (!c) known.set(i, (c = g.at(Math.round(2 * x) / 2, Math.round(2 * y) / 2, q.n)?.color ?? g.card)); return c; };
+    const p = beside(e, 1.2), under = seen(p[0], p[1]), kind = rng.float(), stick = q.piece.look.glue.type === 'glue-stick', words = q.rl.layer.kind === 'text';
+    if (kind < (stick ? 0.25 : 0.6) || mess > 0.8) yield* add('glue', q, 'under', pressedOut(q, e, seen, mess, rng), under);
     if (kind > (stick ? 0.35 : 0.72)) yield* add('crumbs', q, 'under', crumbs(e, under, mess, rng), under);
-    if (!words && (stick ? kind < 0.45 : kind > 0.35 && kind < 0.72)) yield* add('wiped', q, 'under', wiped(q, e, under, mess, rng), under);
+    if (!words && (stick ? kind < 0.45 : kind > 0.35 && kind < 0.72)) yield* add('wiped', q, 'under', wiped(q, e, seen, mess, rng), under);
   }
   if (!(dirt > 0.01)) return out;
 
@@ -80,27 +82,28 @@ export function* planInSteps(project: Project, layers: readonly RenderLayer[], p
         const onto = (far: number) => (c: Edge): boolean => { const p = beside(c, far), s = g.at(p[0], p[1]); return !!s && (s.on === null || s.on.n < q.n) && !s.on?.spared && onCard(p) && lightOf(s.color) > lightOf(q.color) + LIGHTER; };
         // (sooner where there is sheet to rub on than on a narrow strip of it)
         const e = pick(q, rng, (c) => onto(1.5)(c) && onto(7)(c), 1.6) ?? pick(q, rng, onto(1.5), 1.6);
-        if (e) yield* add('rubbed', q, 'under', rubbed(q, e, k * (0.35 + 1.15 * dirt), rng));
+        if (e) yield* add('rubbed', q, 'under', rubbed(q, e, k ** 1.5 * (0.75 + 0.65 * dirt), rng));
       },
     });
     // (a light piece that lies on something dark, or beside it)
-    if (!q.spared && lightOf(q.color) > 0.3) touch.push({
-      u: (1.4 * roll(q, 'soiled')) / long(q), go: function* () {
+    if (!q.spared && lightOf(q.color) > 0.12) touch.push({
+      u: (0.8 * roll(q, 'soiled')) / long(q), go: function* () {
         const rng = new Rng(hashSeed(q.rl.layer.seed, q.piece.key, 'soiled'));
-        let from: V3 | null = null;
+        let from: V3 | null = null, k = 0;
         const e = pick(q, rng, (c) => {
-          for (const far of [1.5, 5, 9]) {
+          // (a hand carries black a good way, and other colours to what lies right beside them)
+          for (const far of [1.5, 5, 9, 14, 20, 26]) {
             const p = beside(c, far), s = g.at(p[0], p[1]);
-            if (s?.on && s.on !== q && dark(s.on) > 0.4) return (from = s.on.color), true;
+            if (s?.on && s.on !== q && dark(s.on) > (far > 10 ? 0.85 : 0.4) && lightOf(s.on.color) < lightOf(q.color) - 0.5 * LIGHTER) return (from = s.on.color), (k = dark(s.on)), true;
           }
           return false;
         });
-        if (e && from) yield* add('soiled', q, 'on', soiledRim(q, e, from, 0.3 + 0.8 * dirt, rng));
+        if (e && from) yield* add('soiled', q, 'on', soiledRim(q, e, from, Math.min(1, k) ** 2 * (0.75 + 0.55 * dirt), rng));
       },
     });
   }
   touch.sort((a, b) => a.u - b.u);
-  for (const t of touch.slice(0, chance(own, 7.5 * dirt * luck))) yield* t.go();
+  for (const t of touch.slice(0, chance(own, 5.5 * dirt * luck))) yield* t.go();
 
   // a finger that was on something dark touches something light next
   const darkest = g.pieces.filter((q) => dark(q) > 0.35).sort((a, b) => roll(a, 'finger') / dark(a) - roll(b, 'finger') / dark(b));
@@ -111,7 +114,7 @@ export function* planInSteps(project: Project, layers: readonly RenderLayer[], p
     return mid.on;
   };
   const visible = (host: Lying | null) => (x: number, y: number): boolean => g.at(x, y)?.on === host;
-  for (let n = chance(own, 2.2 * dirt * luck), i = 0; n > 0 && i < darkest.length; i++, n--) {
+  for (let n = chance(own, 1.7 * dirt * luck), i = 0; n > 0 && i < darkest.length; i++, n--) {
     const q = darkest[i], rng = new Rng(hashSeed(q.rl.layer.seed, q.piece.key, 'finger'));
     for (let tries = 0; tries < 24; tries++) {
       const es = of(q), e = es[rng.int(0, es.length - 1)];
@@ -119,14 +122,14 @@ export function* planInSteps(project: Project, layers: readonly RenderLayer[], p
       const a = Math.atan2(e.out[1], e.out[0]) + rng.range(-0.8, 0.8), far = rng.range(8, 30), x = e.at[0] + far * Math.cos(a), y = e.at[1] + far * Math.sin(a), host = onCard([x, y], 5) ? clear(x, y, 7, q.color) : undefined;
       if (host === undefined) continue;
       const c = q.color.map((v, k) => 0.68 * v + 0.32 * [0.36, 0.31, 0.27][k]) as V3;
-      yield* add('finger', host, 'on', print([x, y], rng.range(-0.9, 0.9), c, rng.range(0.13, 0.24) * (0.8 + 0.3 * dirt) * dark(q), rng, { drag: rng.chance(0.45) ? rng.range(4, 9) : 0, only: visible(host) }));
+      yield* add('finger', host, 'on', print([x, y], rng.range(-0.9, 0.9), c, rng.range(0.28, 0.45) * (0.7 + 0.4 * dirt) * dark(q), rng, { drag: rng.chance(0.45) ? rng.range(4, 9) : 0, only: visible(host) }));
       break;
     }
   }
 
   // felt pen, crayon and pencil that a hand went over
   const written = layers.filter((rl) => rl.built?.pieces.some((p) => p.ink && !p.ink.on && !p.ink.gloss) && (rl.layer.opacity ?? 1) > 0.5);
-  if (written.length && own.float() < 1.3 * dirt) {
+  if (written.length && own.float() < 0.9 * dirt) {
     const rl = own.pick(written), piece = own.pick(rl.built!.pieces.filter((p) => p.ink && !p.ink.on)), m = new InkOf(rl, piece, pxPerMm), rng = new Rng(hashSeed(rl.layer.seed, 'dragged'));
     for (let tries = 0; tries < 60; tries++) {
       const u = rng.float() * piece.width, v = rng.float() * piece.height, [x, y] = put(m.to, u, v), d = m.at(x, y), s = d && d.much > 0.35 ? g.at(x, y) : null;
@@ -137,19 +140,19 @@ export function* planInSteps(project: Project, layers: readonly RenderLayer[], p
   }
 
   // ---- hands that held the card
-  for (let n = chance(own, 2.4 * dirt * luck); n > 0; n--) {
+  for (let n = chance(own, 1.7 * dirt * luck); n > 0; n--) {
     const side = own.int(0, 3), along = own.range(0.12, 0.88), deep = own.range(2.5, 7);
     const [x, y, turn] = ([[deep, along * g.h, 1.57], [g.w - deep, along * g.h, -1.57], [along * g.w, g.h - deep, 0], [along * g.w, g.h - deep, 0.3]] as const)[side], s = g.at(x, y);
     if (!s || s.on?.spared) continue;
     // (on dark paper a hand leaves grease: a shine, and hardly any colour)
     const pale = lightOf(s.color) < 0.16;
-    yield* add('edge', null, 'top', print([x, y], turn + own.range(-0.5, 0.5), pale ? [0.8, 0.77, 0.7] : [0.47, 0.4, 0.33], own.range(0.12, 0.2) * (0.7 + 0.4 * dirt) * (pale ? 0.3 : 1), own, { pale, only: (X, Y) => !g.at(X, Y)?.on?.spared }), s.color);
+    yield* add('edge', null, 'top', print([x, y], turn + own.range(-0.5, 0.5), pale ? [0.8, 0.77, 0.7] : [0.47, 0.4, 0.33], own.range(0.2, 0.32) * (0.7 + 0.4 * dirt) * (pale ? 0.3 : 1), own, { pale, only: (X, Y) => !g.at(X, Y)?.on?.spared }), s.color);
   }
 
   // ---- the card's own corners
   if (g.square) {
     const bare = hex(cardSides(project.background).core), face = g.card, pale = bare.some((v, c) => Math.abs(v - face[c]) > 0.12) ? bare : (face.map((v, c) => 0.4 * v + 0.6 * [0.93, 0.9, 0.86][c]) as V3);
-    if (Math.abs(lightOf(pale) - lightOf(face)) > 0.08) for (let i = 0; i < 4; i++) yield* add('corner', null, 'on', wornCorner(g.w, g.h, i % 2 === 1, i > 1, pale, Math.min(1.25, 0.28 + 1.05 * dirt), own));
+    if (Math.abs(lightOf(pale) - lightOf(face)) > 0.08) for (let i = 0; i < 4; i++) yield* add('corner', null, 'on', wornCorner(g.w, g.h, i % 2 === 1, i > 1, pale, Math.min(1.25, 0.28 + 0.6 * dirt), own));
   }
   return out;
 }

@@ -562,7 +562,7 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
   rim of a light piece and under the next finger; fingerprints at the card's edge; the pale core at the corners of a strongly coloured card. A few places a card.
 - **Who rules it** (`amount.ts`). Glue: each piece's glue mess. All else: the skill of keeping tidy times "Handling marks". None from Master paper artist up.
 - **How.** `plan.ts` chooses places from the built pieces, `paint.ts` paints each as a small picture (10 dots a mm), `layers.ts` keeps them as ink
-  (`BuiltPiece.ink`; `gloss`: dried glue, which shines however clear it is). They travel in `RenderInput.hands`, beside the layers and not among them, or hot
+  (`BuiltPiece.ink`; `gloss`: dried glue, which shines however clear it is and, in photos, covers evenly where wax catches on the fibres: `raytrace/matter/clear.ts`, slick). They travel in `RenderInput.hands`, beside the layers and not among them, or hot
   glue would be pressed by them and a dragged piece in 3D paper built anew at each step. 3D paper and photos lay them on the finished sheets
   (`three/scene3d/build.ts`); the Standard view has them among its layers (`marks/among.ts`).
 - **When.** Only `amount.ts` and `among.ts` are there from the start; the rest is loaded after the first picture, and the plan is made in steps once the card
