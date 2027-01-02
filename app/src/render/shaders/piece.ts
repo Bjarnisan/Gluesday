@@ -13,6 +13,7 @@
  */
 import { CARD_TEAR } from './cardTear';
 import { FOLDS_GLSL } from './folds';
+import { RIM_MOST } from '../../model/rimWander';
 import { SHEET_CORNER } from './sheet';
 import { COLOR, HEADER, NOISE } from './common';
 import { EDGES, LEGACY_TORN_FIBRES, LIGHT_UNIFORMS, PAPER_SURFACE, PAPER_UNIFORMS, PRINT, SHEET_OPTICS } from './paper';
@@ -237,6 +238,8 @@ void main() {
   if (u_foilEdge > 0.0 && abs(e) < 2.0) e += foilRise(v_tex * mmPerTex + u_seedOff, pixMm);
   // B < 0: the edge of a tear where the BACK skin is the missing one (build/rasterize.ts stampThin)
   float tornBack = clamp(-F.b, 0.0, 1.0);
+  // (on a piece that blades cut, B < 0 is how they leaned there: cut/lean.ts leanOut)
+  if (u_rimWander < 0.0) { g_rimLean = tornBack > 0.25 ? clamp((tornBack - 0.5) * ${(2 * RIM_MOST).toFixed(1)}, 0.0, ${RIM_MOST.toFixed(1)}) : 1.0; tornBack = 0.0; }
   F.b = max(F.b, 0.0);
   // overcut slits (scissor snips, knife overruns, over-tears): the lips lie against each other, so a
   // slit reads as a continuous dark hairline (the groove in B, drawn below), not as a gap. Its stamped
@@ -762,7 +765,7 @@ void main() {
     } else {
       float w = max(w0, 0.7 * pixMm);
       float d = max(e, 0.0) / w;
-      lineA = exp(-d * d) * (w0 / w) * smoothstep(0.45, 0.75, hn.b * 0.4 + ps.tooth * 0.6) * min(u_imp2.y, 0.6) * 0.8;
+      lineA = exp(-d * d) * (w0 / w) * smoothstep(0.45, 0.75, hn.b * 0.4 + ps.tooth * 0.6) * min(u_imp2.y, 0.6) * 0.8 * min(1.0, u_rimWander < 0.0 ? g_rimLean : 1.0);
     }
     // (no traced line and no white core where the edge is burnt: the fire took them, and on char they read as a grey or white rim)
     if (u_char > 0.0) { float kept = smoothstep(0.03, 0.1, luma(col)); lineA *= kept; graph *= kept; }
@@ -925,13 +928,15 @@ void main() {
   // white cards measures that), a little sky light elsewhere and never brighter there than the face beside it. Dyed paper
   // shows its own fibres edge-on: a shade paler and greyer (Neuman 2011), so a coloured sheet has no white outline.
   // the band just inside the cut (edge fibres: nap raised by the blade) also lights up on the lamp's side only
-  vec3 wallC = dyedLook ? mix(col, vec3(luma(col)), 0.15) * 0.96 + 0.015 : coreC;
+  // (u_rimWander -2: white inside, whatever its print mode says: model/paperSides.ts)
+  bool dyedWall = dyedLook && u_rimWander > -1.5;
+  vec3 wallC = dyedWall ? mix(col, vec3(luma(col)), 0.15) * 0.96 + 0.015 : coreC;
   float side = clamp(luma(rg.rim) / max(luma(rg.eflat), 1e-3), 0.0, 1.0);
   float nap = efEdge ? efB.y * (1.0 - smoothstep(0.0, max(efB.z, 1e-3), eC)) : 0.0;
   lit *= 1.0 + nap * side;
   // (a squeezed lip is round, not a wall: on the lamp's side part of it still looks up, so it is about as light as the face. On printed paper
   // that part still carries its ink: only the wall below it is white)
-  vec3 wallL = min(wallC * min(rg.rim * 1.2 + rg.eflat * (dyedLook ? 0.3 + 0.35 * smoothstep(0.0, 0.3, side) : 0.3), rg.eflat * 1.25), mix(lit * 0.92, vec3(8.0), side));
+  vec3 wallL = min(wallC * min(rg.rim * 1.2 + rg.eflat * (dyedWall ? 0.3 + 0.35 * smoothstep(0.0, 0.3, side) : 0.3), rg.eflat * 1.25), mix(lit * 0.92, vec3(8.0), side));
   lit = mix(lit, wallL, lip * (1.0 - flap));
   // the cut lip of a clear film keeps its highlight where the base colour fades to see-through
   if (u_clear > 0.0) clearHi += rg.rim * (bevel * 0.1 * (dyedLook ? 1.0 - smoothstep(0.0, 0.08, luma(col)) : 1.0 - luma(col) * 0.7) * (1.0 - flap));

@@ -331,6 +331,14 @@ export function boxPx(p: Laid, card?: readonly [number, number, number, number],
   return box;
 }
 
+/** On which side of a page its fold is: 0 left, 1 top, 2 right, 3 bottom. */
+export const foldSide = ({ fold, page }: Leaf): 0 | 1 | 2 | 3 => (fold === 'top' ? (page === 'inside-left' ? 3 : 1) : page === 'inside-left' || page === 'back' ? 2 : 0);
+/** How far (px) anything on a page reaches over its fold; 0: nothing does. */
+export function pastFoldPx(p: Laid, leaf: Leaf): number {
+  const { widthPx: W, heightPx: H } = p.canvas, b = boxPx(p, undefined, true), side = foldSide(leaf);
+  return Math.max(0, Math.min(side % 2 ? H : W, [-b[0], -b[1], b[2] - W, b[3] - H][side]));
+}
+
 /** That box in mm (x0, y0, x1, y1), for a camera that has to have all of it in the picture. Undefined: nothing sticks out. */
 export function reachOf(p: Laid): [number, number, number, number] | undefined {
   if (p.opening || !beyondCard(p)?.px) return undefined;

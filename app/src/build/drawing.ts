@@ -2,7 +2,7 @@
  * How a drawing is stored in the project: per stroke a tool, a colour, a tip width and the path as whole tenths of a
  * millimetre, each point as the step from the one before (small numbers, small files). Versioned.
  */
-import { PAINT_WAVE, WRITTEN_EDGE } from '../model/newMarks';
+import { bites, dents, PAINT_WAVE, PEN_DENT, WRITTEN_BITE, WRITTEN_EDGE, DRAWN_BITE } from '../model/newMarks';
 import type { MarkStroke, MarkTool } from './marks/types';
 
 export interface StoredStroke {
@@ -21,6 +21,10 @@ export interface StoredStroke {
   e?: 2 | 3 | 4;
   /** 1: brush paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). Absent = painted before that: it stays flat. */
   wave?: 1;
+  /** 1: the tip pressed a groove into its sheet (marks/dent.ts). Absent = drawn before that. */
+  dent?: 1 | 2;
+  /** 1: it takes hold of the sheets it is on, like writing (marks/bite.ts, build/settle.ts). Absent = drawn before that. */
+  bite?: 1;
   /**
    * The pieces the stroke crossed, topmost first: their layer, the matrix from the drawing's local px to theirs when it
    * was drawn, and their outline then (flat x, y in tenths of a mm, drawing local). Absent = only on the card.
@@ -41,7 +45,7 @@ export function packStroke(tool: MarkTool, color: string, widthMm: number, point
     lx = ix;
     ly = iy;
   });
-  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: WRITTEN_EDGE, ...(tool === 'poster' ? { wave: PAINT_WAVE } : {}) };
+  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: WRITTEN_EDGE, ...(tool === 'poster' ? { wave: PAINT_WAVE } : {}), ...(PEN_DENT && dents(tool) ? { dent: PEN_DENT } : {}), ...(DRAWN_BITE && bites(tool) ? { bite: WRITTEN_BITE } : {}) };
 }
 
 export function unpackStroke(s: StoredStroke): MarkStroke {
@@ -55,5 +59,5 @@ export function unpackStroke(s: StoredStroke): MarkStroke {
   }
   const skill = s.k / 100;
   // the line is the one the person drew: no shake at any skill (skill still shapes the pressure of a mouse line)
-  return { tool: s.t, color: s.c, widthMm: s.w / 10, points, skill, shake: 0, drawn: true, seed: s.s, ...(skill >= 0.99 ? { clean: true } : {}), ...(s.e ? { edge: s.e } : {}) };
+  return { tool: s.t, color: s.c, widthMm: s.w / 10, points, skill, shake: 0, drawn: true, seed: s.s, ...(skill >= 0.99 ? { clean: true } : {}), ...(s.e ? { edge: s.e } : {}), ...(s.dent ? { dent: s.dent } : {}), ...(s.bite ? { bite: s.bite } : {}) };
 }

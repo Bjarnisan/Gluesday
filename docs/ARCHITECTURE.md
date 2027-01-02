@@ -225,6 +225,8 @@ Canvas space is x right, y down, z up out of the card.
 **Layer stacking** (`app/src/engine/stacking.ts`): a layer rests on an earlier layer only where their real outlines
 overlap (decimated outline rings, not bounding boxes), so a piece never floats above a neighbour it merely shares a
 bounding box with. The harness option `stack=box` brings back the old box test for A/B renders.
+On a card with `Project.liesAs` it rests on as many sheets as lie on each other at one spot (`restsOn`), and not on the whole chain of pieces
+that hang together: glued pieces come down on the card beside a lap. 3D paper and photos lay the sheet itself that way (`three/scene3d/lieDown.ts`).
 
 ### Code map
 
@@ -361,6 +363,11 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   function on the main thread as a fallback (`build/inkClient.ts`, `inkRun.ts`).
 - **Keep.** A stroke is rendered once and kept, so a new stroke costs one stroke (`build/drawn.ts`). Ink goes with the
   piece it was drawn on. Seeded: a card redraws the same.
+- **Bite.** Pen and paper are kept apart (`build/marks/bite.ts`): the worker says what the tip would leave (`Grip`), the sheet under each dot what of it
+  stays. Writing and strokes over pieces are laid on their sheets by the page (`build/settle.ts`, strokes a few in each picture), strokes on the card alone by the
+  worker (`marks/bed.ts`); a photo asks its own bumps (`raytrace/matter/grip.ts`). What changes a drawing's ink later must change its grip too (`marks/gripParts.ts`).
+- **Dent.** The groove a ballpoint or pencil presses (`build/marks/dent.ts`) is in the third and fourth channel of the ink's map, a
+  height in two bytes; every view shades the paper by it. What erases or parts ink must write it with `setHeight` (0 is a pit).
 - **Guard.** `build/__tests__/drawing.test.ts`, `inkMix.test.ts`, `build/marks/__tests__/hand.test.ts`,
   `fonts/handwriting/__tests__/write.test.ts`.
 

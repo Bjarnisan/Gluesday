@@ -1,4 +1,4 @@
-import { TAPE_CHARS } from './newMarks';
+import { CLUMSY_CUTS, LIES_DOWN, PRINTED_CORE, STRONG_COLOURS, TAPE_CHARS, USED_PRINT } from './newMarks';
 import type {
   Background,
   Finish,
@@ -43,9 +43,9 @@ function styleFinishFor(styleId: string, skill: number = defaultsSkill({ styleId
 }
 
 /** The marks of a new card: how what is on it is drawn (model/types.ts says each). project/newestLook.ts gives them to an old card. */
-export const NEW_CARD_MARKS = { burnedAs: 3, edgeSeen: 1, foldedAs: 2, easedAs: 1, printedAs: 1, softFold: 1, finishedAs: 1, dustedAs: 2, curledAs: 1, rimmedAs: 2, mirroredAs: 2, fibredAs: 1, tracedAs: 1, foiledAs: 2, leggedAs: 2, creasedAs: 1, snippedAs: 1, measuredAs: 3, woodAs: 2, backedAs: 1, sheenAs: 1, crackedAs: 2 } as const;
-/** The marks of a new piece: `handV` of every kind made here, `drawV` of photos, lettering and shapes, `clipV` of lettering, `charV` of tape. */
-export const NEW_PIECE_MARKS = { handV: 3, drawV: 11, clipV: 2, charV: TAPE_CHARS } as const;
+export const NEW_CARD_MARKS = { burnedAs: 3, edgeSeen: 1, foldedAs: 2, easedAs: 1, printedAs: 1, softFold: 1, finishedAs: 1, dustedAs: 2, curledAs: 1, rimmedAs: 2, mirroredAs: 3, fibredAs: 1, tracedAs: 1, foiledAs: 2, leggedAs: 2, creasedAs: 1, crossedAs: 1, liesAs: LIES_DOWN, snippedAs: 1, measuredAs: STRONG_COLOURS, woodAs: 2, backedAs: 1, sheenAs: 1, crackedAs: 2 } as const;
+/** The marks of a new piece: `handV` of every kind made here, `drawV` of photos, lettering and shapes, `clipV` of lettering, `charV` of tape, `usedV` of shapes, `coreV` of photos, lettering and shapes. */
+export const NEW_PIECE_MARKS = { handV: 3, drawV: CLUMSY_CUTS, clipV: 2, charV: TAPE_CHARS, usedV: USED_PRINT, coreV: PRINTED_CORE } as const;
 
 /** project.json `format` id written by Gluesday (files from before the rename say 'xmascard'; both are read). */
 export const PROJECT_FORMAT = 'gluesday' as const;
@@ -220,6 +220,7 @@ export function createImageLayer(
     ...base(p, 'image', args.name ?? 'Cut-out'),
     kind: 'image',
     drawV: NEW_PIECE_MARKS.drawV,
+    coreV: NEW_PIECE_MARKS.coreV,
     sourceAssetId: args.sourceAssetId,
     maskAssetId: args.maskAssetId,
     crop: args.crop,
@@ -301,6 +302,7 @@ export function createTextLayer(p: Project, text?: string, opts: { balance?: boo
     ...base(p, 'text', letteringName(t)),
     kind: 'text',
     drawV: NEW_PIECE_MARKS.drawV,
+    coreV: NEW_PIECE_MARKS.coreV,
     clipV: NEW_PIECE_MARKS.clipV,
     text: t,
     fontId: style.fontId,
@@ -323,6 +325,8 @@ export function createShapeLayer(p: Project, shape: ShapeKind, color = PAPER.red
     ...base(p, 'shape', shape[0].toUpperCase() + shape.slice(1)),
     kind: 'shape',
     drawV: NEW_PIECE_MARKS.drawV,
+    coreV: NEW_PIECE_MARKS.coreV,
+    usedV: NEW_PIECE_MARKS.usedV,
     shape,
     width: size,
     height: size,

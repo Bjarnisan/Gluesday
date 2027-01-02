@@ -162,6 +162,8 @@ export function reliefVisibility(baseLinLuma: number): number {
 export type DetailClass = 'uncoated' | 'felt' | 'long-fibre' | 'coated' | 'metal' | 'none';
 const CLASS_OF: Record<PaperTypeId, DetailClass> = {
   cardstock: 'uncoated',
+  'cardstock-ribbed': 'uncoated',
+  'cardstock-canvas': 'uncoated',
   printer: 'uncoated',
   newspaper: 'uncoated',
   watercolor: 'uncoated',
@@ -261,6 +263,8 @@ export const PAPER_GAIN: Partial<Record<PaperTypeId, number>> = {
   construction: 1.6,
   felt: 1.4,
   cardstock: 0.67,
+  'cardstock-ribbed': 0.67,
+  'cardstock-canvas': 0.67,
   newspaper: 0.75,
   magazine: 0.64,
   'glossy-photo': 0.64,
@@ -348,7 +352,7 @@ const SIG_MACHINE = 0.51;
 const SIG_HAND = 0.95;
 const SIG_NONE = 3.0;
 /** Papers whose fibres follow the machine direction (the tooth is stretched along it too). */
-const MACHINE_GRAIN = new Set<PaperTypeId>(['printer', 'cardstock', 'newspaper', 'kraft']);
+const MACHINE_GRAIN = new Set<PaperTypeId>(['printer', 'cardstock', 'cardstock-ribbed', 'cardstock-canvas', 'newspaper', 'kraft']);
 
 export interface DetailInput {
   paperId: PaperTypeId;

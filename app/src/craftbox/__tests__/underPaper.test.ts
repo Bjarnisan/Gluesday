@@ -10,6 +10,7 @@ import { LIFE } from '../../raytrace/shape/life';
 import { buildScene3D, type Scene3D } from '../../three/scene3d';
 import { createCraftLayer, craftSpec } from '../model';
 import { yarnLines } from '../sprites';
+import { pressOf } from '../pressOver';
 import { paperOver, pressedLines, PRESSED, SNUG } from '../underPaper';
 
 let build: (p: Project) => Promise<RenderInput>;
@@ -22,13 +23,14 @@ beforeAll(async () => {
 }, 120_000);
 
 const DPI = 100, MM = DPI / 25.4, W = 80, H = 60;
-type How = { yarn?: 'cord' | 'wool'; marked?: boolean; paper?: 'over' | 'under' | 'pads' | 'none' | 'alone'; crossing?: boolean };
+type How = { yarn?: 'cord' | 'wool'; marked?: boolean; by?: 1 | 2; skill?: number; paper?: 'over' | 'under' | 'pads' | 'none' | 'alone'; crossing?: boolean };
 /** A strand straight across the card at 30 mm, and a square of paper of 30 mm in its middle. */
-function card({ yarn = 'cord', marked = true, paper = 'over', crossing = false }: How = {}): Project {
-  const made = createProject({ dpi: DPI }), p: Project = { ...made, id: 'pressed', pieceDefaults: { ...made.pieceDefaults, skill: 1 }, canvas: { ...made.canvas, widthPx: Math.round(W * MM), heightPx: Math.round(H * MM) } };
+function card({ yarn = 'cord', marked = true, by = 1, skill = 1, paper = 'over', crossing = false }: How = {}): Project {
+  const made = createProject({ dpi: DPI }), p: Project = { ...made, id: 'pressed', pieceDefaults: { ...made.pieceDefaults, skill }, canvas: { ...made.canvas, widthPx: Math.round(W * MM), heightPx: Math.round(H * MM) } };
   const line = crossing ? Array.from({ length: 61 }, (_, k): [number, number] => { const a = 2 * Math.PI * (1.5 * (k / 60) - 0.25); return [(40 + 50 * (k / 60 - 0.5) + 9 * Math.cos(a)) * MM - 40 * MM, 9 * Math.sin(a) * MM]; }) : Array.from({ length: 33 }, (_, k): [number, number] => [(k * 2 - 32) * MM, 0]);
   const l: CraftLayer = { ...createCraftLayer('yarn', 40 * MM, 30 * MM, { yarn, sizeMm: 3, color: '#b3262c', seed: 5, path: line }), id: 'strand' };
   if (!marked) delete l.underV;
+  else l.underV = by;
   // (its raised picture in 3D paper; a round one is asked in three/scene3d/__tests__/strand.test.ts)
   delete l.roundV;
   const s = createShapeLayer(p, 'rect', '#f4efe2'), sheet = { ...s, id: 'sheet', seed: 3, width: 30 * MM, height: 30 * MM, transform: { ...s.transform, x: 40 * MM, y: 30 * MM, rotation: 0 }, ...(paper === 'pads' ? { elevationMm: 2, look: { ...s.look, glue: { ...s.look?.glue, type: 'foam-pads' as const } } } : {}) } as typeof s;
@@ -155,8 +157,52 @@ describe('in a photo nothing of a strand comes through the paper over it', () =>
 });
 
 it('only new cord and wool have the mark, and only with the one it belongs to', () => {
-  expect((['cord', 'wool', 'pipe', 'tinsel'] as const).map((yarn) => createCraftLayer('yarn', 0, 0, { yarn }).underV)).toEqual([1, 1, undefined, undefined]);
+  expect((['cord', 'wool', 'pipe', 'tinsel'] as const).map((yarn) => createCraftLayer('yarn', 0, 0, { yarn }).underV)).toEqual([3, 3, undefined, undefined]);
   const p = card(), l = p.layers[0] as CraftLayer;
-  p.layers = [l, { ...l, id: 'b', cordSim: undefined }, { ...l, id: 'c', underV: 2 as unknown as 1 }];
-  expect(normalizeProject(JSON.parse(JSON.stringify(p))).layers.map((q) => (q as CraftLayer).underV)).toEqual([1, undefined, undefined]);
+  p.layers = [l, { ...l, id: 'b', cordSim: undefined }, { ...l, id: 'c', underV: 2 }, { ...l, id: 'd', underV: 3 }, { ...l, id: 'e', underV: 4 as unknown as 1 }];
+  expect(normalizeProject(JSON.parse(JSON.stringify(p))).layers.map((q) => (q as CraftLayer).underV)).toEqual([1, undefined, 2, 3, undefined]);
+});
+
+describe('pressed by a hand, here more and there less (underV 2)', () => {
+  const line = Array.from({ length: 121 }, (_, k): [number, number] => [0.5 * k, 0]), hand = { seed: 7, stiff: 0.45, thick: 0.25, half: 1.75 };
+  const spread = (v: ArrayLike<number>): number => Math.max(...Array.from(v)) - Math.min(...Array.from(v));
+
+  it('comes down near it here and far off there, not alike on both sides, and more evenly by a surer hand', () => {
+    const by = (skill: number) => [3, 7, 11, 19].map((seed) => pressOf(line, () => 1, { ...hand, seed, skill })[0]);
+    const uneven = [0, 0.5, 0.75, 1].map((skill) => by(skill).reduce((a, p) => a + spread(p.reach[0]) + spread(p.reach[1]), 0) / 8);
+    expect(uneven[0]).toBeGreaterThan(5); expect(uneven[1]).toBeGreaterThan(4); expect(uneven[2]).toBeLessThan(0.8 * uneven[1]); expect(uneven[3]).toBeLessThan(1.6);
+    for (const p of by(0.5)) {
+      let apart = 0;
+      for (let k = 0; k < p.much.length; k++) apart = Math.max(apart, Math.abs(p.reach[0][k] - p.reach[1][k]));
+      expect(apart).toBeGreaterThan(1.5);
+      expect(spread(p.much)).toBeGreaterThan(0.3);
+      // (never nearer than the strand is broad)
+      expect(Math.min(...p.reach[0], ...p.reach[1])).toBeGreaterThan(hand.half);
+    }
+  });
+  it('is the same every time, and another with another sheet', () => {
+    const at = (seed: number) => pressOf(line, () => 1, { ...hand, seed, skill: 0.4 });
+    expect(at(5)).toEqual(at(5)); expect(at(5)).not.toEqual(at(6));
+  });
+  it('felt and thin paper follow it closer than card, and only thick paper is creased', () => {
+    const of = (stiff: number) => Array.from({ length: 12 }, (_, seed) => pressOf(line, () => 1, { ...hand, seed, stiff, skill: 0.3 })[0]), mean = (stiff: number) => of(stiff).reduce((a, p) => a + p.reach[0].reduce((x, v) => x + v, 0) / p.much.length, 0) / 12;
+    expect(mean(0.15)).toBeLessThan(0.8 * mean(0.9));
+    expect(of(0.15).some((p) => p.crease.some((c) => c.some((v) => v > 0)))).toBe(false);
+    expect(of(0.9).some((p) => p.crease.some((c) => c.some((v) => v > 0)))).toBe(true);
+  });
+  it('a part that does not lie under the sheet is not pressed', () => {
+    const parts = pressOf(line, (x) => (Math.abs(x - 30) < 8 ? -1 : 1), { ...hand, skill: 0.5 });
+    expect(parts.length).toBe(2);
+    for (const p of parts) for (let k = 0; k < p.much.length; k++) expect(Math.abs(p.line[2 * k] - 30)).toBeGreaterThanOrEqual(8);
+  });
+
+  it('3D paper and photos lay the sheet alike, and not as the even press did', async () => {
+    const input = await build(card({ by: 2, skill: 0.4 })), even = await build(card({ by: 1, skill: 0.4 }));
+    const high = (i: RenderInput, photo: boolean) => { const q = buildScene3D(i, photo ? { photo: LIFE } : {}).sheets.find((s) => s.layerId === 'sheet')!.mesh; return heightOf({ positions: q.position.map((v, k) => (k % 3 === 1 ? -v : v)), indices: q.index }); };
+    const spots = Array.from({ length: 23 * 9 }, (_, k): [number, number] => [29 + (k % 23), 26 + Math.floor(k / 23)]);
+    const [live, photo, was] = [high(input, false), high(input, true), high(even, false)].map((h) => spots.map(([x, y]) => h(x, y)));
+    const off = (a: number[], b: number[]): number => { const d = a.map((v, k) => v - b[k]), m = d.reduce((s, v) => s + v, 0) / d.length; return Math.sqrt(d.reduce((s, v) => s + (v - m) ** 2, 0) / d.length); };
+    expect(off(live, was)).toBeGreaterThan(0.1);
+    expect(off(live, photo)).toBeLessThan(0.2);
+  }, 60_000);
 });

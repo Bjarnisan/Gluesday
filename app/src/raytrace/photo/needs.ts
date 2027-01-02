@@ -15,10 +15,11 @@ export const NEEDS = [
   'clear', // glue and tape with a body
   'crepe', // masking and washi tape
   'marks', // felt tip, crayon, pencil, paint on the paper
-  'grip', // writing that catches on the bumps of its sheet
+  'grip', // writing that catches on the bumps of its sheet, and the groove of its pen
   'chips', // glitter: card, poured, in glue
   'foil',
   'mirror', // foil that mirrors the room (cards with the mark mirroredAs)
+  'lone', // foil that leaves the light between other things alone (cards with the mark mirroredAs 3)
   'lain', // foil whose creases go with the piece (cards with the mark foiledAs 2)
   'coat', // glossy papers
   'dots', // printed as dots
@@ -48,11 +49,12 @@ export function needsOf(materials: readonly RtMaterial[]): Set<Need> {
       if (clear.kind === 'dye' || clear.kind === 'wax') out.add('marks');
       if (clear.kind === 'wool') out.add('wool');
       if (clear.kind === 'chips' || clear.kind === 'gel') out.add('chips');
-      if (m.grip) out.add('grip');
+      if (m.grip || m.dent) out.add('grip');
     } else if (m.body || m.gel || (m.opacity ?? 1) < 1) out.add('solid');
     if (m.paper && m.flakeMm) out.add('chips');
     else if (m.paper && (m.metal ?? 0) > 0) out.add('foil');
     if (m.mirrors) out.add('mirror');
+    if (m.mirrors === 3) out.add('lone');
     if (m.paper?.lain) out.add('lain');
     if (m.coat) out.add('coat');
     if (m.print?.kind === 'screen') out.add('dots');
@@ -97,10 +99,11 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
       add(WORDS[paper.type], WORDS[paper.printMode], glue.type === 'hot-glue' ? ['clear', 'solid'] : []);
       // (a sticker is printed on glossy photo paper, build/stickerSource.ts; a clear one is a film without its coat)
       if ('sticker' in l && l.sticker && l.sticker.backing !== 'clear') add(['coat']);
-      if (l.kind === 'text' && l.written) add(['clear', 'marks'], l.written.bite && grips(l.written.tool) ? ['grip'] : []);
+      if (l.kind === 'text' && l.written) add(['clear', 'marks'], (l.written.bite && grips(l.written.tool)) || l.written.strokes?.some((s) => s.dent || s.bite) ? ['grip'] : []);
     }
   }
   if (p.mirroredAs && out.has('foil')) out.add('mirror');
+  if (p.mirroredAs === 3 && out.has('foil')) out.add('lone');
   if (foil && p.foiledAs === 2) out.add('lain');
   return out;
 }

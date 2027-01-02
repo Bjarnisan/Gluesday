@@ -333,6 +333,8 @@ export function keptPieces(pieces: BuiltPiece[], o: KeptOpts): BuiltPiece[] {
           // (in G, below 0, as for any torn piece: build/rasterize.ts stampTornLine)
           const v = Math.min(fields[q] - rimWidthMm(by) * o.pxPerMm, 23);
           fields[q + 1] = Math.max(-p.pad, v) - TORN_LINE_BIAS;
+          // (what the blades left there is gone: below 0 now means a tear's own back skin)
+          if (p.look.cut.leans && fields[q + 2] < 0) fields[q + 2] = 0;
         }
       }
       // (a letter that did not come: nothing of it is left)

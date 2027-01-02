@@ -11,7 +11,7 @@ import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerClone
 import { getPaperType } from './papers';
 import { colouredThrough, hasSkin } from './paperSides';
 import { creaseView } from '../crumple/record';
-import { asCut, withLeaf } from './cardShapes';
+import { asCut, pastFoldPx, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
 import type { GroupSet } from './groups';
 import { mirrorBurn, type BurnMap } from './burn';
@@ -48,7 +48,7 @@ const WHOSE = {
   sewnBack: 'card', format: 'card', version: 'card', id: 'card', name: 'card', createdAt: 'card', updatedAt: 'card', styleId: 'card', canvas: 'card',
   lighting: 'card', finish: 'card', candle: 'card', opening: 'card', sheets: 'card', popup: 'card', show: 'card', puppet: 'card', advent: 'card',
   pieceDefaults: 'card', crease: 'card', dryFitMoves: 'card', editMode: 'card', desk: 'card', quick: 'card', burnedAs: 'card', edgeSeen: 'card',
-  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', crackedAs: 'card', leggedAs: 'card', creasedAs: 'card', snippedAs: 'card', measuredAs: 'card', woodAs: 'card', backedAs: 'card', sheenAs: 'card', assets: 'card', referenceAssetIds: 'card',
+  foldedAs: 'card', easedAs: 'card', printedAs: 'card', softFold: 'card', finishedAs: 'card', dustedAs: 'card', curledAs: 'card', rimmedAs: 'card', mirroredAs: 'card', fibredAs: 'card', tracedAs: 'card', foiledAs: 'card', crackedAs: 'card', leggedAs: 'card', creasedAs: 'card', crossedAs: 'card', liesAs: 'card', snippedAs: 'card', measuredAs: 'card', woodAs: 'card', backedAs: 'card', sheenAs: 'card', assets: 'card', referenceAssetIds: 'card',
 } as const satisfies Record<keyof Project, 'page' | 'mark' | 'card' | 'named'>;
 type Whose<W> = { [K in keyof typeof WHOSE]: (typeof WHOSE)[K] extends W ? K : never }[keyof typeof WHOSE];
 export type PagePart = Whose<'page' | 'mark'>;
@@ -261,8 +261,13 @@ export function pageProject(p: Project, page: PageId): Project {
   const shape = next.background.shape;
   if (shape) next.background = { ...next.background, shape: withLeaf(shape, { fold: p.opening.fold, page }) };
   else if (next.background.edge === 'torn' || next.background.edge === 'burned') next.background = { ...next.background, leaf: { fold: p.opening.fold, page } };
+  // (over the fold the sheet goes on: what lies there is not cut off)
+  else if (p.crossedAs && next.background.edge === 'clean' && pastFoldPx(next, { fold: p.opening.fold, page }) > 0) next.background = { ...next.background, past: { fold: p.opening.fold, page } };
   return asCut(next);
 }
+
+/** Does anything lie over the fold of this card, on any page? */
+export const overTheFold = (p: Project): boolean => !!p.opening && PAGE_IDS.some((page) => pastFoldPx(switchPage(p, page), { fold: p.opening!.fold, page }) > (0.5 * p.canvas.dpi) / 25.4);
 
 /** The pieces of every page. */
 export function allLayers(p: Pick<Project, 'layers' | 'opening'>): Layer[] {

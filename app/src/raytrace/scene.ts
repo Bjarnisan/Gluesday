@@ -45,7 +45,7 @@ export interface RtMaterial {
   /** 0..1: the sheen takes the colour of the material (foil). */
   metal?: number;
   /** Photo: foil that mirrors the room (matter/mirror.ts). 2: under clear tape too. */
-  mirrors?: 1 | 2;
+  mirrors?: 1 | 2 | 3;
   /** Photo: 0..1, the surface sheen of dark paper (materials.ts darkSheen). */
   sheen?: number;
   /** The colour is what a flat sheet LOOKS like, sheen included (as the app's colours are): the tracer takes the sheen out. */
@@ -55,6 +55,8 @@ export interface RtMaterial {
   varnish?: boolean;
   /** What it is made of, for photo quality (matter/table.ts). None: only its surface is known. */
   matter?: MatterId;
+  /** Felt: the face of a sheet that is bent, away from its outline. Where it is steep it is no cut side (matter/pile.ts). */
+  bentFace?: true;
   /** An old sheet (matter/age.ts). */
   age?: Age;
   /** Crumpled once and smoothed out again (smoothed.ts). */
@@ -87,6 +89,8 @@ export interface RtMaterial {
   };
   /** Writing that catches on the bumps of its sheet (matter/grip.ts, photo): the material of that sheet's face, the tool, and how rough the sheet is to it. */
   grip?: { on: number; tool: 'crayon' | 'pencil' | 'felt'; rough: number };
+  /** Ink whose pen pressed its sheet: its skin is the slope of the groove (skin.ts pressedTexel). */
+  dent?: true;
   print?: RtPrint;
   coat?: RtCoat;
   /** Size of the glitter flakes, mm; 0 or none = no glitter. */
@@ -167,6 +171,8 @@ export interface RtMesh {
   material: number;
   /** The sheet it is of ('card' for the card itself): for the photo's mask (photo/redraw/) and for holes (shape/poked.ts). */
   layerId?: string;
+  /** Of a body that is no sheet (yarn, a button, glue): the layer it is of, for where it lies on a folded card (shape/standing.ts bend). */
+  body?: string;
   /** The cut or torn side of a sheet, no face of it. */
   part?: 'side';
 }

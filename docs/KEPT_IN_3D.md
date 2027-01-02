@@ -50,5 +50,24 @@ and bends the points again where it is another (`bentAnew`), from the unrounded 
 bit: `burntHeld.test.ts` (it also counts the work: 1.7 million against 9.1), `samescene` with names, and 112 builds of four cards compared with the code before.
 Not so on a card that has a burnt hole as well: its mesh is bent round the hole first, with all that lies on it, and is another each time.
 
-**What is left:** about 260 of the 320 ms of every build of such a card, also of one where nothing near the edge moved, are the card's singed picture and that
-map (`build.ts` singedCard, firedBy). They go by the outline and the colour alone, and nothing keeps them. Not done here: another session works on that file.
+**What was left,** about 260 of the 320 ms of every build of such a card, also of one where nothing near the edge moved: the card's singed picture and that map. Kept since:
+
+## The card's burnt edge and its brown (1 Jan, `cloud/singed-kept`)
+`build.ts` Singed: how far all is from the card's burnt edge, and the card's picture with the brown along it.
+
+| Kept | Is made from | Is known by |
+|---|---|---|
+| the map of the edge (`cardEdge`) | size of the card, its outline, where the fold is | width and height in mm, the key of the outline (`cut/cardOutline.ts`; none for a plain rectangle), fold and page |
+| the picture (`singedCard`) | that map, the card's colour, whether it has a shape | the map's name, colour, shape |
+
+Neither reads what is glued on, nor holes and marks of a fire: those come on top (`firedBy`, films). Creases are painted on a copy (`pinched.ts`), the graphics card only reads.
+One set for each page that a builder has made meshes of; it goes when the card is not burnt any more, with the page, and with the card.
+
+| One build after a move (same card as above, two runs) | Before | Now |
+|---|---|---|
+| near the edge | 303, 318 ms | 84, 86 ms |
+| clear of it | 254, 283 ms | 59, 61 ms |
+| longest single step, near the edge | 55, 60 ms | 7, 8 ms |
+| memory of the page after it | 117 MB | 124 MB |
+
+`singedKept.test.ts`: 17 cards, each another in one thing, in one builder. That the shape is in the name of the picture no test can see: a card with a shape has another outline too.

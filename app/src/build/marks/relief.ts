@@ -5,7 +5,7 @@
  */
 import { getPaperSurface, getPaperType } from '../../model/papers';
 import type { PaperTypeId } from '../../model/types';
-import { paperTile, standardTile } from '../../three/material/paperTiles';
+import { paperTile, standardTile, standardTileScale } from '../../three/material/paperTiles';
 import { paperData } from './tooth';
 
 export interface SheetSpot {
@@ -42,7 +42,7 @@ export function reliefOf({ paper: id, spot, grain }: SheetSpot): (x: number, y: 
     d = owns.get(id) ?? standardTile(t);
     owns.set(id, d);
   }
-  const fs = paper.fiberScaleMm, tile = fs * 48, two = t?.single ? 0 : 1;
+  const fs = paper.fiberScaleMm, tile = standardTileScale(id) * 48, two = t?.single ? 0 : 1;
   // (Renderer.ts setPaper: hT, hF, hK, hC, without the strength of the Texture slider, which is the same for all four)
   const hT = surf.bump[0] * fs * (0.5 + paper.roughness), down = surf.matted ? 0.12 * hT : 0;
   const w = [hT, surf.bump[1] * fs * (0.2 + 0.5 * paper.fiberStrength) * (surf.matted ? 0 : 1) - down, surf.bump[2] * fs - down, surf.bump[3] * fs];

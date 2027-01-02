@@ -15,6 +15,7 @@
  * The paper height is the card sheet's own: the same two taps of u_paperTex with the card paper's amplitudes, offset and
  * grain as the card draw (PAPER_SURFACE paperSurf). Over another piece the mottle is the card's (same statistics).
  */
+import { standardTileScale } from '../three/material/paperTiles';
 import { getPaperSurface, getPaperType } from '../model/papers';
 import type { PaperParams } from '../model/types';
 import type { Program } from '../render/glkit';
@@ -227,7 +228,7 @@ export function underAmplitudes(paper: PaperParams, textureStrength: number): [n
 /** Sets FILM_CONTACT's uniforms. The program must have u_hread bound to the height of what is below. */
 export function setFilmContact(p: Program, u: FilmContactParams): void {
   const h = underAmplitudes(u.paper, u.textureStrength);
-  p.f('u_filmU', u.seedOff[0], u.seedOff[1], getPaperType(u.paper.type).fiberScaleMm, filmRoughness(h[0] + h[3]))
+  p.f('u_filmU', u.seedOff[0], u.seedOff[1], standardTileScale(getPaperType(u.paper.type).id), filmRoughness(h[0] + h[3]))
     .f('u_filmH', h[0], h[1], h[2], h[3])
     .f('u_filmG', u.grain[0], u.grain[1], Math.max(0, Math.min(1, u.skill)), u.filmMm)
     .f('u_filmS', u.centre[0], u.centre[1], u.half[0], u.half[1])

@@ -127,7 +127,7 @@ function meanDown(t: Float32Array, a: Float32Array, s: Float64Array, o: number, 
     s[x] = v + (t[come + x] - t[go + x]);
   }
 }
-function blur(a: Float32Array, w: number, h: number, r: number, passes = 2): void {
+export function blur(a: Float32Array, w: number, h: number, r: number, passes = 2): void {
   const t = new Float32Array(w * h), s = new Float64Array(w);
   for (let p = 0; p < passes; p++) {
     for (let y = 0; y < h; y++) meanRow(a, t, y * w, w, r);
@@ -145,7 +145,7 @@ function raise(t: Float32Array, o: number, q: number, n: number): void {
  * The largest within `r` of each number, along rows and then along columns. First the largest of 2, of 4, of 8 from each on, each made of two of those
  * before; two of the last cover all there is to see. (Beyond the border there is nothing: `t` has `r` places more on each side.)
  */
-function maxFilter(a: Float32Array, w: number, h: number, r: number): void {
+export function maxFilter(a: Float32Array, w: number, h: number, r: number): void {
   const wide = w + 2 * r, high = h + 2 * r, see = 2 * r + 1, line = new Float32Array(wide), t = new Float32Array(w * high).fill(-Infinity);
   let long = 1;
   while (2 * long <= see) long *= 2;
@@ -171,8 +171,8 @@ export function bendRadiusMm(stiffness: number): number {
  */
 export const drape = (support: Grid, radiusMm: number, reachMm: number): Grid => finish(drapeSteps(support, radiusMm, reachMm));
 
-/** drape() in small parts. */
-export function* drapeSteps(support: Grid, radiusMm: number, reachMm: number): Generator<void, Grid> {
+/** drape() in small parts. `rough`: so far, mm, the rounded high edges may be off before they are gone over again (what stands out is lifted in any case). */
+export function* drapeSteps(support: Grid, radiusMm: number, reachMm: number, rough = 0.002): Generator<void, Grid> {
   const { w, h, cell } = support;
   const s = support.z.slice();
   maxFilter(s, w, h, Math.max(1, Math.ceil(reachMm / cell)));
@@ -203,7 +203,7 @@ export function* drapeSteps(support: Grid, radiusMm: number, reachMm: number): G
       d[i] = s[i] > NONE / 2 ? Math.max(0, s[i] - b[i]) : 0;
       any = Math.max(any, d[i]);
     }
-    if (any < 0.002) break;
+    if (any < rough) break;
     maxFilter(d, w, h, r);
     yield;
     blur(d, w, h, r);

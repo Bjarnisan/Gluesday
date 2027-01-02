@@ -4,12 +4,14 @@
  * shoulder grows out of it), corners are rounded by the speed of the hand, neighbours are joined by a practised writer,
  * every letter is bent a little its own way, the line climbs and sinks, and each point carries how hard the tip bore down
  * and how broad it touched: heavier going down, turning and stopping, lighter going up and running off.
+ * Since flow 3 a child has shapes and ways of its own (child.ts).
  * Writing saved without the mark is laid out by write.ts, as it was. Pure (no DOM), lengths in mm.
  */
 import type { MarkStroke, MarkTool } from '../../build/marks/types';
 import { noise1 } from '../../build/marks/hand';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { expand, glyphFor } from './alphabet';
+import { atEdge, CAPITALS_TO, CHILD_TO, isKidKey, kid, kidGlyph, kidStroke, squeezed } from './child';
 import { HANDS, type Hand } from './hands';
 import { BAR, JOINED, joinsPair, O_ON, roomFor, sureOf, wayInto, type Way } from './joins';
 import type { HandId } from '../../model/types';
@@ -71,6 +73,11 @@ function at(k: keyof typeof HAND, skill: number): number {
   return v[i] + (v[i + 1] - v[i]) * (x - i);
 }
 
+/** A child's hand since flow 3 (child.ts). */
+const isKid = (o: WriteOptions): boolean => o.flow === 3 && o.skill < CHILD_TO;
+/** The values of this piece of writing: a child's where it has its own. */
+const valuesOf = (o: WriteOptions) => (k: keyof typeof HAND): number => (isKid(o) && isKidKey(k) ? kid(k, o.skill) : at(k, o.skill));
+
 /** Weight of a tip at rest [pressure, width it gains at a stop]. A wax stick is borne on lightly in small writing: the paper's tooth shows. */
 const PEN: Record<MarkTool, { p: number; pool: number; wide: number }> = {
   felt: { p: 0.72, pool: 0.08, wide: 1 },
@@ -103,6 +110,8 @@ interface Letter {
   unit: number;
   /** The pen goes on into the next letter (flow 2). */
   on?: boolean;
+  /** Turned down along the edge of the card: this far under its line, mm (child.ts). */
+  down?: number;
 }
 
 /** A glyph's stroke, followed closely (glyph units). */
@@ -129,8 +138,9 @@ function follow(part: string): Pt[] {
 /** The hand of this piece of writing. A child prints: of the hand it will have it shows only the lean and the width, but capitals it can write. */
 function handFor(o: WriteOptions): Hand | null {
   const h = o.hand && o.hand !== 'plain' ? HANDS[o.hand] : null;
-  if (!h || o.skill >= 0.35 || h.capitals) return h;
-  return { ...h, own: {}, slant: h.slant * 0.5, wide: 0.5 + 0.5 * h.wide, gap: 1, small: 1, tall: 1, join: 0, loose: 1, flick: undefined };
+  const child = isKid(o) && o.skill < CAPITALS_TO;
+  if (!h || (!child && (o.skill >= 0.35 || h.capitals))) return h;
+  return { ...h, own: {}, ...(child ? { capitals: undefined } : {}), slant: h.slant * 0.5, wide: 0.5 + 0.5 * h.wide, gap: 1, small: 1, tall: 1, join: 0, loose: 1, flick: undefined };
 }
 
 /** How this letter is joined (flow 2): whose hand it is, and whether the pen goes on into the next one. */
@@ -162,8 +172,9 @@ function parts(typed: string, hand: Hand | null, how?: Joining): { w: number; st
   return { w: g[0], strokes, main: Math.max(1, Math.min(later, own)), base, size };
 }
 
-function letter(ch: string, o: WriteOptions, index: number, capMm: number, m: number, hand: { slant: number; wide: number; whose: Hand | null }, how?: Joining): Letter | null {
-  const g = parts(ch, hand.whose, how), who = hand.whose;
+function letter(ch: string, o: WriteOptions, index: number, capMm: number, m: number, hand: { slant: number; wide: number; whose: Hand | null }, how?: Joining, first = false): Letter | null {
+  const child = isKid(o), kr = mulberry32(hashSeed(o.seed, ch, index, 'child')), v = valuesOf(o);
+  const g = child && o.skill < CAPITALS_TO ? kidGlyph(ch, o.skill, o.handSeed, first, kr) : parts(ch, hand.whose, how), who = hand.whose;
   if (!g) return null;
   const r = mulberry32(hashSeed(o.seed, ch, index, 'flow'));
   const s = o.skill;
@@ -172,15 +183,15 @@ function letter(ch: string, o: WriteOptions, index: number, capMm: number, m: nu
   const unit = (capMm * m * g.size) / 15;
   // (small letters of this hand are higher or lower than usual, and so is what stands up out of them)
   const low_ = who && /\p{Ll}/u.test(ch) && g.size === 1 ? who : null, top = low_ ? 10 * low_.small : 10;
-  const k = unit * (1 + two() * 2 * at('sizeVar', s));
-  const turn = two() * at('turn', s) * spread;
-  const seat = two() * at('seat', s) * spread * capMm * m;
-  const slant = at('slant', s) + hand.slant + two() * at('slantVar', s) * spread;
-  const mirrored = r() < level('mirror', s) && /[BCDEFGJKLNPRSZabdpqsz2345679?]/.test(ch);
-  const lift = level('lift', s);
-  const restarted = r() < level('restart', s);
+  const k = unit * (1 + two() * 2 * v('sizeVar'));
+  const turn = two() * v('turn') * spread;
+  const seat = two() * v('seat') * spread * capMm * m;
+  const slant = at('slant', s) + hand.slant + two() * v('slantVar') * spread;
+  const mirrored = child ? 'turned' in g && g.turned : r() < level('mirror', s) && /[BCDEFGJKLNPRSZabdpqsz2345679?]/.test(ch);
+  const lift = child ? kid('lift', s) : level('lift', s);
+  const restarted = r() < (child ? kid('restart', s) : level('restart', s));
   // this time's shape: a slow bend that leaves what was joined joined, its own width and height
-  const A = at('warp', s) * spread;
+  const A = v('warp') * spread;
   const ph = [r(), r(), r(), r(), r(), r()].map((v) => v * 6.28);
   const wx = 1 + two() * 0.16 * Math.min(1, A * 1.6), hi = 1 + two() * 0.18 * Math.min(1, A * 1.6), low = 1 + two() * 0.24 * Math.min(1, A * 1.6);
   const bend = (x: number, y: number): Pt => [
@@ -196,10 +207,11 @@ function letter(ch: string, o: WriteOptions, index: number, capMm: number, m: nu
   let main = 0;
   g.strokes.forEach((part, pi) => {
     const lx = two() * lift, ly = two() * lift;
-    const pts = follow(part).map(([x, y]) => {
+    const drawn = child ? kidStroke(follow(part), s, kr) : [follow(part)];
+    const [pts, again] = drawn.map((p) => p.map(([x, y]) => {
       const [bx, by] = bend(mirrored ? g.w - x : x, y);
       return place([bx + lx, by + ly]);
-    });
+    }));
     if (restarted && pi === 0 && pts.length > 1) {
       const off = 0.13 * capMm * m;
       strokes.push(pts.slice(0, Math.max(2, Math.ceil(pts.length * 0.3))).map(([x, y]) => [x - off, y - off * 0.4] as Pt));
@@ -207,6 +219,7 @@ function letter(ch: string, o: WriteOptions, index: number, capMm: number, m: nu
     }
     strokes.push(pts);
     if (pi < g.main) main++;
+    if (again) { strokes.push(again); main++; }
   });
   let lo = Infinity, hix = -Infinity;
   // (letters that lean stand as close as upright ones: their room is measured along the lean. The plain hand did not know.)
@@ -312,7 +325,7 @@ function join(a: Pt[], b: Pt[], way: Way): Pt[] {
 type Placed = { l: Letter; x: number; n: number; first: boolean };
 
 export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
-  const s = o.skill;
+  const s = o.skill, child = isKid(o), v = valuesOf(o);
   const capMm = o.sizeMm * level('size', s);
   const hr = mulberry32(o.handSeed >>> 0);
   const who = handFor(o), into = who?.in ?? IN, from_ = who?.out ?? OUT, far = who?.join === 1 ? 1.05 : 0.65;
@@ -322,7 +335,7 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
   const gr = mulberry32(hashSeed(o.seed, 'gaps', 'flow'));
   const jr = mulberry32(hashSeed(o.seed, 'joins'));
   // (since flow 2 a hand joins the same pairs every time: joins.ts. A less practised writer with no joined hand of their own does so with some pairs only, always the same)
-  const whose: HandId = o.hand ?? 'plain', byPair = o.flow === 2 && joins > 0;
+  const whose: HandId = o.hand ?? 'plain', byPair = (o.flow ?? 1) >= 2 && joins > 0;
   const base = (ch: string | undefined): string => (ch ?? ' ').normalize('NFD')[0];
   const paired = (a: string, b: string | undefined, i: number): boolean => {
     const from = base(a), into = base(b);
@@ -344,22 +357,51 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
     line = [];
     width = 0;
   };
+  const er = mulberry32(hashSeed(o.seed, 'edge')), final = words.flat().length;
+  let nth = 0;
   for (const paragraph of words) {
     for (const word of paragraph) {
+      nth++;
       const letters: Letter[] = [];
       word.forEach((ch, i) => {
-        m = sizeAt(index / total);
-        const on = paired(ch, word[i + 1], index), l = letter(ch, o, index++, capMm, m, hand, byPair ? { who: whose, on } : undefined);
+        // (a child begins large)
+        m = sizeAt(index / total) * (child ? 1 + kid('first', s) * Math.max(0, 1 - index / 3) : 1);
+        const on = paired(ch, word[i + 1], index), l = letter(ch, o, index++, capMm, m, hand, byPair ? { who: whose, on } : undefined, i === 0);
         if (l) letters.push(byPair ? { ...l, on } : l);
       });
       const gap = ((level('gap', s) * (who?.gap ?? 1) * capMm) / 15 + o.letterSpacing * capMm * 0.6) * m;
       const space = ((10 * capMm) / 15) * m;
       const long = letters.reduce((a, l) => a + l.width + gap, -gap);
-      if (width > 0 && width + space + long > o.maxWidthMm) flush();
-      if (width > 0) width += space * (1 + (gr() - 0.5) * (at('gapVar', s) + 0.1) * (s < 0.999 ? 1 : 0));
+      let close = 1, breakAt = -1, downAt = -1;
+      if (width > 0 && width + space + long > o.maxWidthMm) {
+        const room = o.maxWidthMm - width - space;
+        let fit = 0, used = 0;
+        while (fit < letters.length && used + letters[fit].width <= room) used += letters[fit++].width + gap;
+        const then = child ? atEdge(s, er(), room, long, fit, letters.length, nth === final) : null;
+        if (then === 'squeeze') {
+          const ks = squeezed(letters.map((l) => l.width), 0.7 * gap, room);
+          letters.forEach((l, i) => Object.assign(l, { strokes: l.strokes.map((st) => st.map(([x, y]): Pt => [x * ks[i], y * ks[i]])), width: l.width * ks[i], left: l.left * ks[i], unit: l.unit * ks[i] }));
+          close = 0.7 * ks[ks.length - 1];
+        } else if (then === 'broken') breakAt = fit;
+        else if (then === 'down') downAt = fit;
+        else flush();
+      }
+      // (a child's gaps are uneven; at Kindergarten a space stays wider than any gap between letters)
+      if (width > 0) width += close < 1 ? space : space * (child ? kid('space', s) : 1) * (1 + (child ? 0.5 * gr() * v('gapVar') : (gr() - 0.5) * (at('gapVar', s) + 0.1)) * (s < 0.999 ? 1 : 0));
       let previous: Letter | null = null;
-      for (const l of letters) {
-        const g = gap * (1 + (gr() - 0.5) * 2 * at('gapVar', s)) + (previous?.on ? roomFor(whose) * capMm * m : 0);
+      for (const [i, l] of letters.entries()) {
+        if (i === breakAt) {
+          flush();
+          previous = null;
+        }
+        if (downAt >= 0 && i >= downAt && previous) {
+          // (under the letter before, its middle under that one's)
+          const from: Placed = line[line.length - 1];
+          line.push({ l: { ...l, down: (from.l.down ?? 0) + capMm * m * 1.22 }, x: from.x + (from.l.width - l.width) / 2, n: written++, first: false });
+          previous = l;
+          continue;
+        }
+        const g = gap * close * (1 + (close < 1 ? 0 : (gr() - 0.5) * 2 * v('gapVar'))) + (previous?.on ? roomFor(whose) * capMm * m : 0);
         if (width > 0 && long > o.maxWidthMm && width + g + l.width > o.maxWidthMm) {
           flush();
           previous = null;
@@ -373,7 +415,7 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
     flush();
   }
 
-  const spacing = Math.max(o.lineSpacing, 1.15 + at('seat', s) + at('drift', s) * 0.6);
+  const spacing = Math.max(o.lineSpacing, 1.15 + v('seat') + v('drift') * 0.6);
   const tip = tipWidth(o.tool, capMm);
   const widest = Math.max(0, ...lines.map((l) => l.width));
   const reach = (ln: (typeof lines)[number], pick: (...v: number[]) => number) => pick(0, ...ln.items.flatMap(({ l }) => l.strokes.flatMap((st) => st.map((p) => p[1]))));
@@ -384,7 +426,9 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
   const top = -(baselines[baselines.length - 1] + cap0) / 2;
   const strokes: MarkStroke[] = [];
   const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-  const slope = Math.tan((at('uphill', s) * (0.5 + hr()) * Math.PI) / 180);
+  // (a child's line may as well sink, and each goes its own way)
+  const way = child && hashSeed(o.seed, 'sinks') % 10 < 3 ? -1 : 1, rise = v('uphill') * (0.5 + hr()) * way;
+  const slopeOf = (li: number): number => Math.tan(((rise + (child ? kid('lineOwn', s) * ((hashSeed(o.seed, li, 'rise') % 1000) / 500 - 1) : 0)) * Math.PI) / 180);
   const wave = noise1(hashSeed(o.seed, 'line')), lean = noise1(hashSeed(o.seed, 'lean'));
   const emit = (path: Path, unit: number) => {
     const span = Math.max(...path.pts.map((p) => Math.hypot(p[0] - path.pts[0][0], p[1] - path.pts[0][1])));
@@ -405,7 +449,7 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
       widthMm,
       points,
       skill: s,
-      shake: s >= 0.999 ? 0 : ((capMm * path.m) / 15) * at('tremor', s),
+      shake: s >= 0.999 ? 0 : ((capMm * path.m) / 15) * v('tremor'),
       seed,
       flow: true,
       ...(s >= 0.999 ? { clean: true } : {}),
@@ -413,8 +457,8 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
   };
   lines.forEach((ln, li) => {
     const x0 = o.align === 'left' ? -widest / 2 : o.align === 'right' ? widest / 2 - ln.width : -ln.width / 2;
-    const base = top + cap0 + baselines[li] + (ln.width / 2) * slope;
-    const drift = (x: number) => at('drift', s) * (who?.loose ?? 1) * capMm * wave(x / (3.2 * capMm) + li * 17.3 + 0.5);
+    const slope = slopeOf(li), base = top + cap0 + baselines[li] + (ln.width / 2) * slope;
+    const drift = (x: number) => v('drift') * (who?.loose ?? 1) * capMm * wave(x / (3.2 * capMm) + li * 17.3 + 0.5);
     // one word: what is written at once, then its dots and bars
     let down: (Path & { unit: number; base?: string })[] = [], after: (Path & { unit: number })[] = [], open: (Path & { unit: number; base: string }) | null = null, before: Letter | null = null;
     const word = () => {
@@ -429,8 +473,8 @@ export function layoutFlow(o: WriteOptions, q: Squeeze): Written {
       const color = o.colorOf(n);
       const slant = 0.07 * lean(x / (6 * capMm) + li * 7) * (s < 0.999 ? 1 - s : 0);
       const move = (p: Pt): Pt => {
-        const px = x0 + x + p[0] - l.left, py = p[1];
-        return [px - py * slant, base + py - x * slope + drift(px - x0)];
+        const px = x0 + x + p[0] - l.left, py = p[1] + (l.down ?? 0);
+        return [px - p[1] * slant, base + py - x * slope + drift(px - x0)];
       };
       l.strokes.forEach((st, si) => {
         const path = { pts: st.map(move), color, n, si, m: l.m, dot: false, unit: l.unit };

@@ -5,14 +5,41 @@
  */
 import type { GlueLayer, GlueTypeId } from './types';
 
+// ---- Looks that wait for the owner's answer: one line each. What the comment of a line calls "off" is what new cards had before; cards that have the look keep it. ----
+/** Strongly coloured card and paper darker, less even and without bright threads in photos (Project.measuredAs, PAP-077). Off: 3. */
+export const STRONG_COLOURS: 3 | 4 = 4;
+/**
+ * Writing and drawing that presses a groove into its sheet (build/marks/dent.ts): 1 the groove alone, 2 and on thin paper it is felt and faintly seen on the
+ * page behind (craftbox/backSide.ts). What is made from now on gets this (TXT-22, TXT-23). Off: 1 takes away only the page behind, 0 both.
+ */
+export const PEN_DENT: 0 | 1 | 2 = 2;
+/** Whether card stock is offered with ribs or a weave pressed in (papers.ts CARDSTOCKS). A card that has such a sheet shows it all the same (PAP-079). Off: false. */
+export const CARD_SURFACES: boolean = true;
+/** Glued pieces that lap lie down on the card beside the lap (Project.liesAs). Off: undefined. */
+export const LIES_DOWN: 1 | undefined = 1;
+/** Paper and felt glued over cord or wool are pressed close beside it (CraftLayer.underV 3, craftbox/pressClose.ts). Off: 2. */
+export const CLOSE_OVER_STRAND: 2 | 3 = 3;
+/** Crayon, pencil, felt-tip and ballpoint drawings take hold of the paper as writing does (StoredStroke.bite, build/settle.ts). Off: false. */
+export const DRAWN_BITE: boolean = true;
+/** Gift wrap with a print on it (ShapeLayer.usedV, PAP-078). Off: undefined. */
+export const USED_PRINT: 1 | undefined = 1;
+/** The white core of printed paper shows where the blades leaned, and worn print is lost in flakes (LayerBase.coreV, CUT-243). Off: undefined. */
+export const PRINTED_CORE: 1 | undefined = 1;
+/** Up to Kindergarten scissors leave no saw steps and tabs (drawV 12, CUT-241). Off: 11. */
+export const CLUMSY_CUTS: 11 | 12 = 12;
+/** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts);
+ * 3: and a child writes as children do (child.ts), from Weekend crafter up as with 2 (TXT-25). Off: 2. */
+export const WRITTEN_FLOW: 2 | 3 = 3;
+// ----
+
 /** An explicit Pressing also presses the edges down (glue/contact.ts). */
 export const PRESSING_V = 2 as const;
 /** Sewn flat, with thread as good as the hand; a careless hand's holes are torn; a sure hand's are filled by the thread (craftbox/thread.ts). */
 export const STITCH_MARKS = { sewV: 2, holeV: 2, fitV: 1 } as const;
 /** Yarn, of which only cord reads it: matt cotton string with fur and undone ends (CraftLayer.cordV). */
 export const CORD_MARK = { cordV: 2 } as const;
-/** Cord and wool: laid down they come to rest as a bundle of strands does, over themselves where they cross (CraftLayer.cordSim, craftbox/rest.ts); paper glued on over them presses them flat (underV, craftbox/underPaper.ts), and in 3D paper they are round (roundV, three/scene3d/strand.ts). */
-export const REST_MARK = { cordSim: 1, underV: 1, roundV: 1 } as const;
+/** Cord and wool: laid down they come to rest as a bundle of strands does, over themselves where they cross (CraftLayer.cordSim, craftbox/rest.ts); paper glued on over them presses them flat, here more and there less (underV, craftbox/underPaper.ts, pressOver.ts), and in 3D paper they are round (roundV, three/scene3d/strand.ts). */
+export const REST_MARK = { cordSim: 1, underV: CLOSE_OVER_STRAND, roundV: 1 } as const;
 /** ... and wool, over those: full cut ends, and down that lies along it (roundV 2; cord keeps its 1). */
 export const WOOL_MARK = { roundV: 2 } as const;
 /** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV); the fur of one that stands as dense as a real one (furV); one that lies is round in 3D paper (stemV). */
@@ -35,10 +62,12 @@ export const TAPE_EDGE = 1 as const;
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */
 export const WRITTEN_EDGE = 4 as const;
-/** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts). */
-export const WRITTEN_FLOW = 2 as const;
 /** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
 export const WRITTEN_BITE = 1 as const;
+/** The same of each stroke of a drawing (StoredStroke.bite). Paint covers its sheet and has none. */
+export const bites = (tool: string | undefined): boolean => tool === 'crayon' || tool === 'pencil' || tool === 'felt' || tool === 'ballpoint';
+/** The pens that do: a hard small tip. (Felt is soft, wax and paint lie on top.) */
+export const dents = (tool: string | undefined): boolean => tool === 'ballpoint' || tool === 'pencil';
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */
 export const PAINT_WAVE = 1 as const;
 /** A poked hole: the paper itself bent and torn (holes/form.ts). */

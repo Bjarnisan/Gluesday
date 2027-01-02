@@ -1,4 +1,4 @@
-/** No two strokes alike (edge 4, media.ts weigh and renderInk): the grain is the card's, the weight each stroke's own. */
+/** No two strokes alike (edge 4, media.ts weigh and renderInk; drawn before they took hold of their sheet, StoredStroke.bite): the grain is the card's, the weight each stroke's own. */
 import { describe, expect, it, vi } from 'vitest';
 
 // (the paper's tooth comes from the graphics card: here a fixed rough pattern stands in)
@@ -18,7 +18,7 @@ const { WRITTEN_EDGE } = await import('../../../model/newMarks');
 const PX = 300 / 25.4;
 /** A 40 mm line at height y (mm), as a mouse draws it: how much covers each dot along its middle. */
 function line(tool: 'crayon' | 'pencil', n: number, y: number, e: 3 | 4): number[] {
-  const stroke = { ...packStroke(tool, '#23232b', 2.4, Array.from({ length: 41 }, (_, i) => [i, y]), 0.5, 1000 + n * 7717), e };
+  const stroke = { ...packStroke(tool, '#23232b', 2.4, Array.from({ length: 41 }, (_, i) => [i, y]), 0.5, 1000 + n * 7717), e, bite: undefined };
   const r = runInk({ stroke, pxPerMm: PX, paper: 'printer', seed: 5 });
   const out: number[] = [];
   for (let x = Math.round(3 * PX); x < Math.round(37 * PX); x++)

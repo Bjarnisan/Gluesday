@@ -56,10 +56,10 @@ describe('glue stick by hand', () => {
   it('new pieces carry the mark, saved and read; earlier pieces do not get the new strokes', () => {
     const p = createProject();
     const l = createShapeLayer(p, 'rect', '#aa0000');
-    expect(l.drawV).toBe(11);
+    expect(l.drawV).toBe(12);
     expect(resolveLook(p, l).glue.v).toBe(3);
     expect(resolveLook(p, { ...l, drawV: 6 }).glue.v).toBe(2);
     expect(resolveLook(p, { ...l, drawV: undefined }).glue.v).toBeUndefined();
-    expect(normalizeProject({ ...p, layers: [l] }).layers[0]).toHaveProperty('drawV', 11);
+    expect(normalizeProject({ ...p, layers: [l] }).layers[0]).toHaveProperty('drawV', 12);
   });
 });

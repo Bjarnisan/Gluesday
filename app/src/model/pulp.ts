@@ -5,7 +5,7 @@
  * This is the one rule for all views: how strong and how large, per kind of paper and colour, and what this sheet is like. A sheet is what was
  * bought and cut up: pieces of one card with the same paper and colour come from the same sheet and share its nature.
  */
-import { getPaperType } from './papers';
+import { getPaperType, stockOf } from './papers';
 import type { PaperTypeId, RGB } from './types';
 import { hashSeed, mulberry32 } from '../util/random';
 
@@ -104,6 +104,7 @@ export function undyed([r, g, b]: Linear): number {
 }
 /** seed: of the piece. White paper comes from many places (a pad, a packet, the back of something): two pieces of it are rarely the same white, unlike a dyed sheet. */
 export function whiteOf(paper: string, colour: Linear, seed: number): White | undefined {
+  paper = stockOf(paper);
   const k = WHITES[paper], is = undyed(colour);
   if (!k || !(is > 0)) return undefined;
   const r = mulberry32(hashSeed(seed, paper, 'white')), [a, b] = k.shade;
@@ -116,6 +117,7 @@ const sheetKey = (c: Linear): number[] => c.map((v) => Math.round(24 * Math.sqrt
 
 /** (yellow and orange sheets were mostly smooth in the photos, green and blue ones mostly not) */
 export function characterOf(cardId: string, paper: string, colour: Linear): Character {
+  paper = stockOf(paper);
   const even = flocOf(colour), a = even < 0.55 ? 0.18 : even > 0.8 ? 0.5 : 0.38, b = even < 0.55 ? 0.38 : even > 0.8 ? 0.86 : 0.7;
   const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(colour), 'sheet'))();
   return r < a ? 'fibrous' : r < b ? 'cloudy' : 'smooth';
@@ -130,6 +132,7 @@ const LOOSE: Partial<Record<string, number>> = { construction: 1, handmade: 1, r
   watercolor: 0.4, 'watercolor-rough': 0.4, 'watercolor-smooth': 0.25, tissue: 0.4, laid: 0.3, crepe: 0.2, printer: 0.15 };
 /** How many lie on this sheet, 0..1.2 (1: as construction paper has on the whole). One sheet in eight has hardly any. */
 export function looseOf(cardId: string, paper: string, colour: Linear): number {
+  paper = stockOf(paper);
   const k = LOOSE[paper] ?? 0;
   if (!k) return 0;
   const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(colour), 'fibres'));
@@ -138,6 +141,7 @@ export function looseOf(cardId: string, paper: string, colour: Linear): number {
 
 /** What a sheet is like. colour: of the sheet, linear. Undefined: coated paper. The best hands (skill 1) use calmer paper: do not ask for theirs, it keeps the even clouds of its kind. */
 export function natureOf(cardId: string, paper: string, colour: Linear): Nature | undefined {
+  paper = stockOf(paper);
   const k = RANGE[paper], pulp = PULP[paper];
   if (!k) return undefined;
   const r = mulberry32(hashSeed(cardId, paper, ...sheetKey(colour), 'nature')), is = characterOf(cardId, paper, colour);
@@ -237,6 +241,8 @@ function ageing(paper: PaperTypeId): { to: Triple; yellow: number; fades: boolea
 /** The colour of this card's sheet of `colour` paper. */
 export function sheetColour(cardId: string, paper: PaperTypeId, colour: RGB, skill: number): RGB {
   const amount = sheetAmount(skill);
+  // (the same sheet, whatever is pressed into it)
+  paper = stockOf(paper);
   if (!(amount.L > 0) || !/^#[0-9a-f]{6}$/i.test(colour) || getPaperType(paper).metallic) return colour;
   const lin = [1, 3, 5].map((i) => linear(parseInt(colour.slice(i, i + 2), 16) / 255)) as Triple;
   // (how much of the difference this colour on this paper takes: white none)

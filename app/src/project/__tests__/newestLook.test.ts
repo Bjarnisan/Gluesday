@@ -29,7 +29,7 @@ const samples = fs.readdirSync(at('./samples/')).filter((f) => f.endsWith('.glue
 const sample = (f: string): Project => unpackProject(new Uint8Array(fs.readFileSync(at('./samples/') + f))).project;
 
 /** A card without any of the fields the walk may write, for comparing what was chosen. */
-const MARK_KEYS = new Set(['burnedAs', 'cordSim', 'edgeSeen', 'foldedAs', 'easedAs', 'printedAs', 'softFold', 'finishedAs', 'dustedAs', 'curledAs', 'rimmedAs', 'mirroredAs', 'creasedAs', 'snippedAs', 'onTape', 'bodyV', 'lit', 'hole', 'foot', 'stampFit', 'drawV', 'handV', 'clipV', 'charV', 'pressingV', 'sewV', 'holeV', 'cottonV', 'metal', 'e', 'wave', 'f', 'o', 'met', 'folds', 'over', 'meet', 'shade', 'gel', 'bridge', 'film', 'flow', 'bite', 'fibredAs', 'tracedAs', 'fitV', 'foiledAs', 'crackedAs', 'flakeV', 'furV', 'leggedAs', 'measuredAs', 'woodAs', 'backedAs', 'thread', 'sheenAs', 'edgeV', 'underV', 'across', 'roundV', 'stemV']);
+const MARK_KEYS = new Set(['burnedAs', 'cordSim', 'edgeSeen', 'foldedAs', 'easedAs', 'printedAs', 'softFold', 'finishedAs', 'dustedAs', 'curledAs', 'rimmedAs', 'mirroredAs', 'creasedAs', 'crossedAs', 'liesAs', 'snippedAs', 'onTape', 'bodyV', 'lit', 'hole', 'foot', 'stampFit', 'drawV', 'handV', 'clipV', 'charV', 'usedV', 'coreV', 'pressingV', 'sewV', 'holeV', 'cottonV', 'metal', 'e', 'wave', 'f', 'o', 'met', 'folds', 'over', 'meet', 'shade', 'gel', 'bridge', 'film', 'flow', 'bite', 'dent', 'fibredAs', 'tracedAs', 'fitV', 'foiledAs', 'crackedAs', 'flakeV', 'furV', 'leggedAs', 'measuredAs', 'woodAs', 'backedAs', 'thread', 'sheenAs', 'edgeV', 'underV', 'across', 'roundV', 'stemV']);
 // (the card's own "over the edge" is a mark while nobody was asked: absent. A chosen 'cut' is checked below)
 const chosen = (p: Project): unknown => JSON.parse(JSON.stringify({ ...p, background: { ...p.background, overEdge: undefined } }, (k, v) => (MARK_KEYS.has(k) ? undefined : k === 'v' && typeof v === 'number' && v > 1 ? undefined : v)));
 
@@ -325,6 +325,15 @@ it('a piece of the version before (drawV 10) looks older only where patterned sc
   const ten = (tool: 'scissors' | 'pinking' | 'deckle'): Project => ({ ...p, layers: [{ ...heart, drawV: 10, look: { ...heart.look, cut: { ...heart.look.cut, tool } } }] });
   for (const [tool, shows] of [['scissors', false], ['pinking', true], ['deckle', true]] as const) {
     expect(olderLook(ten(tool)).items.map((i) => i.id), tool).toEqual(shows ? ['cut'] : []);
-    expect(toNewestLook(ten(tool)).layers[0], tool).toHaveProperty('drawV', 11);
+    expect(toNewestLook(ten(tool)).layers[0], tool).toHaveProperty('drawV', 12);
+  }
+});
+
+it('a piece of drawV 11 looks older only where a hand up to Kindergarten cut it with scissors', () => {
+  const p = createProject(), heart = createShapeLayer(p, 'heart', '#c33');
+  const eleven = (tool: 'scissors' | 'pinking' | 'knife', skill: number): Project => ({ ...p, layers: [{ ...heart, drawV: 11, look: { ...heart.look, cut: { ...heart.look.cut, tool, skill } } }] });
+  for (const [tool, skill, shows] of [['scissors', 0, true], ['scissors', 0.25, true], ['scissors', 0.5, false], ['pinking', 0, false], ['knife', 0, false]] as const) {
+    expect(olderLook(eleven(tool, skill)).items.map((i) => i.id), `${tool} ${skill}`).toEqual(shows ? ['cut'] : []);
+    expect(toNewestLook(eleven(tool, skill)).layers[0]).toHaveProperty('drawV', 12);
   }
 });

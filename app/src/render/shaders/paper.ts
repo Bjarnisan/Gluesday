@@ -705,7 +705,10 @@ void cutEdge(int tool, float e, vec2 pmm, vec2 nOut, float pixMm, float tooth, v
   }
   // ---- SCISSORS (0) / KNIFE (1) / PINKING (5) / DECKLE (6): the crushed lip (mm) plus the wall as the camera sees it,
   // t tan(view): box-filtered over the paper in this pixel, so its light is right at every zoom
-  float bw = (tool == 1 ? 0.012 + 0.02 * sk : (0.03 + 0.09 * sk + 0.05 * u_cutRough) * (0.45 + 1.1 * n1)) * rimShare(pmm) + u_thick * wallT;
+  float bw = (tool == 1 ? 0.012 + 0.02 * sk : (0.03 + 0.09 * sk + 0.05 * u_cutRough) * (u_rimWander < 0.0 ? 0.7 + 0.6 * n1 : 0.45 + 1.1 * n1)) * rimShare(pmm);
+  // (a side that leans is never broader than the sheet is thick allows, however far the blades went over: thin paper has but a thread)
+  if (u_rimWander < 0.0) { float most = 1.3 * u_thick + 0.05; bw = most * (1.0 - exp(-bw / most)); }
+  bw += u_thick * wallT;
   lip = clamp((min(bw, e + aaW) - max(e - aaW, 0.0)) / (pixMm * max(alpha, 0.1)), 0.0, 1.0);
   bevel = lip * 0.3;
   if (u_lip > 0.0) {

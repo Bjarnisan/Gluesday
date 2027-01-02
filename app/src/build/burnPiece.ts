@@ -16,6 +16,8 @@ import { applyCrust, chromaOf, crustAt, type Crust } from '../burn/crust';
 import { ragAt } from '../burn/rag';
 import type { Sprite } from '../craftbox/canvas';
 import { finish } from '../util/steps';
+import { heightAt, setHeight } from './marks/dent';
+import { drawnGrip, gripAsInk, gripFrom } from './marks/gripParts';
 import type { BuiltPiece } from './types';
 import type { Vec2 } from '../model/types';
 
@@ -263,7 +265,7 @@ export interface BurnOpts {
   tag: string;
 }
 
-export const burnPieces = (pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] => pieces.flatMap((p) => withBurn(p, finish(burnPartsSteps(toBurn(p), o)), o.tag) ?? []);
+export const burnPieces = (pieces: BuiltPiece[], o: BurnOpts): BuiltPiece[] => pieces.flatMap((p) => { const grip = gripToBurn(p); return withGrip(withBurn(p, finish(burnPartsSteps(toBurn(p), o)), o.tag), grip && finish(burnPartsSteps(grip, o))) ?? []; });
 
 /** What fire reads of a piece: numbers only, so that a worker can be handed it. */
 export interface ToBurn {
@@ -277,12 +279,24 @@ export interface ToBurn {
   glue: Uint8ClampedArray | null;
   /** Of ink: its relief. */
   ink: Uint8ClampedArray | null;
+  /** ... and the pen pressed the sheet (BuiltPiece.ink.dent). */
+  dent?: boolean;
   metallic: boolean;
   dyedThrough: boolean;
 }
 export const toBurn = (p: BuiltPiece): ToBurn => ({
-  x: p.x, y: p.y, width: p.width, height: p.height, pad: p.pad, albedo: p.albedo.data, fields: p.fields, glue: p.glue, ink: p.ink?.map ?? null, metallic: !!p.paper.metallic, dyedThrough: p.paper.dyedThrough,
+  x: p.x, y: p.y, width: p.width, height: p.height, pad: p.pad, albedo: p.albedo.data, fields: p.fields, glue: p.glue, ink: p.ink?.map ?? null, ...(p.ink?.dent ? { dent: true } : {}), metallic: !!p.paper.metallic, dyedThrough: p.paper.dyedThrough,
 });
+
+/** The grip of a drawn stroke, for the same fire (marks/gripParts.ts). */
+export function gripToBurn(p: BuiltPiece): ToBurn | null {
+  const g = drawnGrip(p);
+  if (!g) return null;
+  const { albedo, map } = gripAsInk(g);
+  return { ...toBurn(p), albedo, ink: map, dent: false };
+}
+export const withGrip = (p: BuiltPiece | null, parts: BurntParts | 'same' | null): BuiltPiece | null =>
+  p && parts && parts !== 'same' && p.ink?.grip ? { ...p, ink: { ...p.ink, grip: gripFrom(p.ink.grip, parts.albedo, parts.ink!) } } : p;
 
 /** What fire made of it. */
 export interface BurntParts extends Pick<ToBurn, 'albedo' | 'fields' | 'glue' | 'ink'> {
@@ -344,7 +358,9 @@ export function* burnPartsSteps(p: ToBurn, o: BurnOpts, own = false): Generator<
         }
         if (gone > 0) {
           albedo[q + 3] *= 1 - gone;
+          const pressed = p.dent ? heightAt(ink, k) : 0;
           for (let c = 0; c < 4; c++) ink[q + c] *= 1 - gone;
+          if (p.dent) setHeight(ink, k, pressed * (1 - gone));
         }
         if (albedo[q + 3] > 20) paperLeft = true;
         colour(albedo, q, f, k, w, h, i, j, mx, my, false, o.pxPerMm, true);

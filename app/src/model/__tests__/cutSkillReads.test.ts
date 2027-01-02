@@ -55,6 +55,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   'desk/mend.ts': /const skill = look\.cut\.skill;/,
   // lifted corners: model/skillTasks.ts taskSkill takes the ladder value
   'build/cornerLift.ts': /taskSkill\(look\.cut\.skill, 'glue\.stick'\)/,
+  // how well a piece was pressed down beside what it laps over: a plain 0..1 of the ladder, no cutting table
+  'three/scene3d/lieDown.ts': /handOf = \(p: BuiltPiece\): number => Math\.min\(1, Math\.max\(0, p\.look\.cut\.skill\)\)/,
   // the cut edge in a ray traced photo: messOf (raytrace/shape/life.ts) looks its value up by ladder level
   'raytrace/shape/look.ts': /messOf\(s\.piece\?\.look\.cut\.skill \?\? 0\.5\)/,
   // handwriting and drawing: the hand (fonts/handwriting, build/marks) is calibrated on the ladder itself
@@ -90,6 +92,8 @@ const LADDER_PASS_THROUGH: Record<string, RegExp> = {
   // a sticker's slip as it is laid: its table has one entry per ladder level (sticker/laySlip.ts)
   'ui/menus/actions.ts': /laidTransform\(l\.transform, l\.id, look\.cut\.skill,/,
   'state/pieceDefaults.ts': /laidTransform\(.*effectiveLookOf\(project, l\)\.cut\.skill, project\.canvas\.dpi\)/,
+  // paper pressed down over a cord: how evenly goes by the ladder itself, from Daycare 0 to God-like 1 (craftbox/pressOver.ts knots)
+  'craftbox/underPaper.ts': /const handOf = \(p: BuiltPiece\): number => p\.look\.cut\.skill;/,
   // the craft box: the ladder value sets how neatly a thing is glued and sewn (craftbox/model craftSkill)
   'craftbox/model.ts': /return layer\.look\.cut\?\.skill \?\?/,
   // a mechanism: how it jams, catches or glides is told per ladder level (mech/physics.ts)

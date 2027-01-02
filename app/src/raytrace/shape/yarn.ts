@@ -187,11 +187,11 @@ export function laidLines(lines: readonly YarnLine[], sizeMm: number, to: (x: nu
   });
 }
 
-export interface Axis { at: V3[]; long: V3[]; side: V3[]; up: V3[]; s: number[]; r: number[]; /** How broad and how low its round section is there (YarnLine.rest). */ wide?: number[]; low?: number[] }
+export interface Axis { at: V3[]; long: V3[]; side: V3[]; up: V3[]; s: number[]; r: number[]; /** How broad and how low its round section is there (YarnLine.rest). */ wide?: number[]; low?: number[]; held?: number[] }
 
 /** The middle of the yarn, every STEP_MM: `to` puts a point of the line on the card, `ground` says how high that is. */
 function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, rnd: () => number, sewn = false, fit = false, apart = STEP_MM): Axis {
-  const flat = l.pts.map(([x, y]) => to(x, y)), at: V3[] = [], s: number[] = [], r: number[] = [], wide: number[] = [], low: number[] = [], high: number[] = [], rest = l.rest;
+  const flat = l.pts.map(([x, y]) => to(x, y)), at: V3[] = [], s: number[] = [], r: number[] = [], wide: number[] = [], low: number[] = [], high: number[] = [], rest = l.rest, held: number[] = [];
   let total = 0;
   for (let i = 1; i < flat.length; i++) total += Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]);
   const thick = waver(rnd, total, 2.6), fine = waver(rnd, total, 0.9), n = Math.max(6, Math.round(total / (sewn ? THREAD_STEP : apart))), step = total / n;
@@ -200,7 +200,7 @@ function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: numbe
     for (; k <= n && (k * step <= done + d || i === flat.length - 1); k++) {
       const t = d ? Math.min(1, (k * step - done) / d) : 0, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, rr = R * l.thin * (1 + wavers * thick(k * step) + 0.5 * wavers * fine(k * step));
       const own = l.lift[i - 1] + (l.lift[i] - l.lift[i - 1]) * t, up = ground(x, y) + (rest ? 0 : own);
-      if (rest) { wide.push(rest.wide[i - 1] + (rest.wide[i] - rest.wide[i - 1]) * t); low.push(rest.low[i - 1] + (rest.low[i] - rest.low[i - 1]) * t); high.push(own); }
+      if (rest) { wide.push(rest.wide[i - 1] + (rest.wide[i] - rest.wide[i - 1]) * t); low.push(rest.low[i - 1] + (rest.low[i] - rest.low[i - 1]) * t); high.push(own); if (rest.held) held.push(rest.held[i - 1] + (rest.held[i] - rest.held[i - 1]) * t); }
       // (a stitch says where its middle is, and ends in the paper; a cut end lies on it)
       const hole = sewn ? Math.max(0, 1 - Math.min(k * step, l.fray ? Infinity : total - k * step) / (fit ? FIT_MM : DOWN_MM)) ** 2 : 0;
       at.push([x, y, sewn ? up - (fit ? FIT_DOWN : DOWN) * R * hole : up + rr * (rest ? low[low.length - 1] : 1) * (1 - SUNK)]);
@@ -220,7 +220,7 @@ function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: numbe
     for (let i = 1; i < at.length; i++) s[i] = s[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1], at[i][2] - at[i - 1][2]);
   }
   const long = at.map((_, i) => unit(add(at[Math.min(at.length - 1, i + 1)], at[Math.max(0, i - 1)], -1))), side = long.map((t) => unit(cross([0, 0, 1], t))), up = long.map((t, i) => cross(t, side[i]));
-  return { at, long, side, up, s, r, ...(rest ? { wide, low } : {}) };
+  return { at, long, side, up, s, r, ...(rest ? { wide, low } : {}), ...(rest?.held ? { held } : {}) };
 }
 
 /** A point of its round section where it is pressed broad and low. */
@@ -278,7 +278,8 @@ export function twistOf(l: YarnLine, look: YarnLook, { Y, R, sewn, poor, cord }:
     // (each ply gives way in its own direction where the yarn was cut)
     const lean = 0.5 + rnd(), own = cord ? waver(rnd, long, 4) : null;
     mids.push(ax.at.map((c, i) => { const f = (q * 2 * Math.PI) / Y.plies + wound[i], off = Y.mid * ax.r[i] * (1 + (cord ? 0.7 : 0.9) * lean * coming(ax.s[i])) * (own ? 1 + 0.1 * own(ax.s[i]) : 1); // (a ply that has worked loose of a poor thread bows out on its own)
-      const astray = q === 0 ? 1 + 1.6 * poor * Math.max(0, Math.sin(ax.s[i] / 1.9 + start)) ** 6 : 1;
+      // (not where paper is pressed close over it)
+      const astray = q === 0 ? 1 + 1.6 * poor * (ax.held ? 1 - ax.held[i] : 1) * Math.max(0, Math.sin(ax.s[i] / 1.9 + start)) ** 6 : 1;
       return add(add(c, ax.side[i], astray * off * Math.cos(f)), ax.up[i], astray * off * Math.sin(f)); }));
   }
   return { ax, long, loose, start, mids, big, coming, gather };

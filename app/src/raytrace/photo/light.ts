@@ -90,15 +90,31 @@ export function glow(shape: number, a: number, b: number): number {
   return 1;
 }
 
+const spots = new Map<string, Float64Array>();
+/**
+ * Where a lamp is asked how bright it is, N x N spots of it, three numbers each: a, b (-1..1 across and up) and its glow there. They go by its shape alone, and a shot asks the
+ * same ones a hundred times. `askew`: each row a little further on.
+ */
+export function spotsOf(shape: number, N: number, askew = false): Float64Array {
+  const name = `${shape} ${N} ${askew}`;
+  let all = spots.get(name);
+  if (!all) {
+    spots.set(name, (all = new Float64Array(3 * N * N)));
+    for (let i = 0, k = 0; i < N; i++) for (let j = 0; j < N; j++, k += 3) {
+      const a = (askew ? ((i + 0.5) / N + (j * 0.618) / N) % 1 : (i + 0.5) / N) * 2 - 1, b = (askew ? ((j + 0.5) / N + (i * 0.618) / N) % 1 : (j + 0.5) / N) * 2 - 1;
+      all[k] = a; all[k + 1] = b; all[k + 2] = glow(shape, a, b);
+    }
+  }
+  return all;
+}
+
 /** What a flat white sheet at p shows of a lamp of radiance 1. */
 export function flatOf(l: Pick<RtLight, 'center' | 'u' | 'v' | 'dir' | 'shape'>, p: V3): number {
-  const N = 48, area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v);
+  const N = 48, area = 4 * Math.hypot(...l.u) * Math.hypot(...l.v), all = spotsOf(l.shape ?? 0, N), [cx, cy, cz] = l.center, [ux, uy, uz] = l.u, [vx, vy, vz] = l.v, [nx, ny, nz] = l.dir, [px, py, pz] = p;
   let e = 0;
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const a = ((i + 0.5) / N) * 2 - 1, b = ((j + 0.5) / N) * 2 - 1;
-    const d = [0, 1, 2].map((k) => l.center[k] + l.u[k] * a + l.v[k] * b - p[k]);
-    const r2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
-    e += (glow(l.shape ?? 0, a, b) * Math.max(0, d[2]) * Math.max(0, -(d[0] * l.dir[0] + d[1] * l.dir[1] + d[2] * l.dir[2]))) / (r2 * r2);
+  for (let k = 0; k < all.length; k += 3) {
+    const a = all[k], b = all[k + 1], x = cx + ux * a + vx * b - px, y = cy + uy * a + vy * b - py, z = cz + uz * a + vz * b - pz, r2 = x * x + y * y + z * z;
+    e += (all[k + 2] * Math.max(0, z) * Math.max(0, -(x * nx + y * ny + z * nz))) / (r2 * r2);
   }
   return (e * area) / (N * N) / Math.PI;
 }

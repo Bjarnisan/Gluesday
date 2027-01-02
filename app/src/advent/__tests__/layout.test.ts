@@ -130,7 +130,7 @@ describe('saved with the project', () => {
   it('writes a calendar made now as new writing is, and one saved before that with the pen it had', () => {
     const p = createProject();
     p.advent = { ...defaultAdvent(p), behind: { '1': { kind: 'words', text: 'Look up.' } } };
-    expect(p.advent.written).toEqual({ e: 4, flow: 2, bite: 1, hand: handOfCard(p.id) });
+    expect(p.advent.written).toEqual({ e: 4, flow: 3, bite: 1, dent: 2, hand: handOfCard(p.id) });
     const pen = (q: Project) => (slipLayers(q, adventOf(q), 'Look up.', 200, 200, 400, 300, 3)[1] as TextLayer).written;
     expect(pen(p)).toEqual({ v: 1, tool: 'felt', ...p.advent.written });
     // (a long text on a small slip: with a finer pen, or its letters fill up)
@@ -145,10 +145,10 @@ describe('saved with the project', () => {
     // made as things look now, when asked to; the hand stays the one it had
     expect(olderLook(old).items.map((i) => i.id)).toEqual(['pens']);
     const now = toNewestLook(old);
-    expect(now.advent).toEqual({ ...before, written: { e: 4, flow: 2, bite: 1 } });
+    expect(now.advent).toEqual({ ...before, written: { e: 4, flow: 3, bite: 1, dent: 2 } });
     expect(toNewestLook(now)).toBe(now);
     // (what this version does not know is left out)
-    const odd = { ...p, advent: { ...before, written: { e: 9, flow: 3, bite: 1, hand: 'nobody' } } } as unknown as Project;
+    const odd = { ...p, advent: { ...before, written: { e: 9, flow: 9, bite: 1, dent: 3, hand: 'nobody' } } } as unknown as Project;
     expect(unpackProject(packProject(odd, [])).project.advent!.written).toEqual({ bite: 1 });
   });
 });
