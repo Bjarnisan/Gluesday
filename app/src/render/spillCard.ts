@@ -16,6 +16,8 @@ in vec2 v_uv;
 uniform sampler2D u_tex;
 layout(location=0) out vec4 o;
 void main() { o = vec4(texture(u_tex, v_uv).rgb, 1.0); }`;
+/** Only some cards need it: render/rarePrograms.ts. */
+export const SPILL_CARD = ['render-spill-card', VS, FS] as const;
 
 interface Baked {
   map: SpillMap;
@@ -48,7 +50,7 @@ export class SpillCardPass {
   draw(map: SpillMap, o: { view: Mat3; widthPx: number; heightPx: number; pxPerMm: number }): void {
     const gl = this.kit.gl;
     const b = this.bake(map, o.widthPx, o.heightPx, o.pxPerMm);
-    const p = this.kit.program('render-spill-card', VS, FS);
+    const p = this.kit.program(...SPILL_CARD);
     p.use().mat3('u_view', o.view).f('u_size', o.widthPx, o.heightPx).tex('u_tex', b.mul);
     gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE);
     this.kit.drawQuad();

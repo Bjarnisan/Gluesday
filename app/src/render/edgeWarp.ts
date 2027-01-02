@@ -67,9 +67,12 @@ export function forFile(p: Project): Project {
 /** What was burnt out of the card, when one sees through it. */
 export type Holes = WebGLTexture | null;
 
+/** Only some cards need them: rarePrograms.ts. */
+export const CREASE_EDGE_SHEET = ['crease-edge-sheet', FULLSCREEN_VS, EDGE_SHEET_FS] as const, CREASE_EDGE_SCENE = ['crease-edge-scene', FULLSCREEN_VS, EDGE_SCENE_FS] as const;
+
 export class EdgeWarp {
   /** As CreasePass.soon. */
-  static soon = (kit: GLKit): Promise<unknown> => Promise.all([kit.programAsync('crease-edge-sheet', FULLSCREEN_VS, EDGE_SHEET_FS), kit.programAsync('crease-edge-scene', FULLSCREEN_VS, EDGE_SCENE_FS)]);
+  static soon = (kit: GLKit): Promise<unknown> => Promise.all([kit.programAsync(...CREASE_EDGE_SHEET), kit.programAsync(...CREASE_EDGE_SCENE)]);
 
   private map: { key: string; tex: WebGLTexture } | null = null;
   private copy: RenderTarget | null = null;
@@ -137,7 +140,7 @@ export class EdgeWarp {
     gl.colorMask(true, true, true, true);
     acc.bindDrawBuffers([true, true]);
     const z = Math.max(o.light[2], 0.2);
-    const p = this.common(this.kit.program('crease-edge-scene', FULLSCREEN_VS, EDGE_SCENE_FS), e, o.holes);
+    const p = this.common(this.kit.program(...CREASE_EDGE_SCENE), e, o.holes);
     o.tear(p);
     p
       .tex('u_pic', this.copy.textures[0]).tex('u_high', this.copy.textures[1]).tex('u_table', around.textures[0])
@@ -157,7 +160,7 @@ export class EdgeWarp {
   onDesk(e: CreaseEdge, o: { tex: WebGLTexture; moved: boolean; mips: boolean; exact: boolean; vp: [number, number]; view: { panX: number; panY: number; zoom: number; dpr: number }; pxPerMm: number; to: [number, number, number, number]; perMm: number; last: [number, number]; light: DeskLight; shade: number; holes: Holes }): void {
     const lum = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     const direct = lum(o.light.col) * o.light.dir[2], amb = lum(o.light.amb), all = direct + amb || 1;
-    this.common(this.kit.program('crease-edge-sheet', FULLSCREEN_VS, EDGE_SHEET_FS), e, o.holes)
+    this.common(this.kit.program(...CREASE_EDGE_SHEET), e, o.holes)
       .tex('u_tex', o.tex).f('u_file', 0).f('u_moved', o.moved ? 1 : 0).f('u_mips', o.mips ? 1 : 0).f('u_exact', o.exact ? 1 : 0)
       .f('u_vp', ...o.vp).f('u_pan', o.view.panX, o.view.panY).f('u_zoom', o.view.zoom).f('u_dpr', o.view.dpr).f('u_pxPerMm', o.pxPerMm)
       .f('u_to', ...o.to).f('u_perMm', o.perMm, o.perMm).f('u_last', ...o.last)
@@ -177,7 +180,7 @@ export class EdgeWarp {
       gl.disable(gl.BLEND);
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.DEPTH_TEST);
-      this.common(this.kit.program('crease-edge-sheet', FULLSCREEN_VS, EDGE_SHEET_FS), e, holes)
+      this.common(this.kit.program(...CREASE_EDGE_SHEET), e, holes)
         .tex('u_tex', src).f('u_file', 1).f('u_moved', moved ? 1 : 0).f('u_mips', 0).f('u_exact', 1)
         .f('u_to', 0, 0, 1, 1).f('u_perMm', w / e.widthMm, h / e.heightMm).f('u_last', w - 1, h - 1);
       this.kit.drawQuad();

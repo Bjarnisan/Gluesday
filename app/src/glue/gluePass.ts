@@ -50,7 +50,7 @@ import { tapeParts, tapePose } from './tapePose';
 import { TapeLight } from '../holes/tapeLight';
 import { seamInTopFrame, tapeOverlap, type StripFrame } from './tapeSeam';
 import type { Tent } from './tentShelf';
-import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, TAPE_OFF_FS, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
+import { COPY_FS, COPY_VS, GLUE_VS, SEAM_FS, GLUE_DOME, TAPE_OFF, TAPE_VS, TENT_FINAL_FS, TENT_INIT_FS, TENT_JFA_FS, TENT_STIFF_FS, glueFS, tapeFS } from './shaders';
 
 /** Size of the (reused) tent field textures. */
 const TENT_TEX = 512;
@@ -776,7 +776,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     // clear tape shows where it leaves the card (TAP-006): only on a card whose surroundings are seen
     const around = layoutOf(ctx.project).surround;
     if (spec.edge && spec.kind === 'clear' && !ctx.noTapeEdge && ctx.mirror !== 'map' && (around === 'cut' || around === 'table')) {
-      const q = kit.program('glue-tape-off', TAPE_VS, TAPE_OFF_FS).use()
+      const q = kit.program(...TAPE_OFF).use()
         .mat3('u_view', ctx.view)
         .mat3('u_mat', m)
         .f('u_quad', x0, y0, x1, y1)
@@ -1477,7 +1477,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       try {
         // multiply blend around 1 (result = 2 * source * destination): slopes facing the light brighten, the others darken
         gl.blendFunc(gl.DST_COLOR, gl.SRC_COLOR);
-        const p = kit.program('glue-dome', GLUE_VS, DOME_FS);
+        const p = kit.program(...GLUE_DOME);
         for (const d of list) {
           p.use()
             .mat3('u_view', ctx.view)
@@ -1621,24 +1621,6 @@ export function hotPress(ctx: Pick<PassContext, 'layers' | 'pxPerMm'> & { projec
   return { input, key };
 }
 
-/** The soft rise of paper over the glue under it, as a lighting factor around 0.5 (blended 2 * source * destination). */
-const DOME_FS = `#version 300 es
-precision highp float;
-in vec2 v_tex;
-uniform sampler2D u_map;
-uniform vec2 u_size;
-uniform float u_mmPerTexel, u_opacity;
-uniform mat2 u_rot;
-uniform vec3 u_L;
-out vec4 o;
-void main() {
-  vec2 t = 2.0 / u_size;
-  float gx = texture(u_map, v_tex / u_size + vec2(t.x, 0.0)).r - texture(u_map, v_tex / u_size - vec2(t.x, 0.0)).r;
-  float gy = texture(u_map, v_tex / u_size + vec2(0.0, t.y)).r - texture(u_map, v_tex / u_size - vec2(0.0, t.y)).r;
-  vec2 g = u_rot * (vec2(gx, gy) * 2.4 / (4.0 * u_mmPerTexel));
-  float k = clamp(-dot(g, u_L.xy) / max(u_L.z, 0.35) * 0.32, -0.12, 0.11) * u_opacity;
-  o = vec4(vec3(0.5 * (1.0 + k)), 0.5);
-}`;
 
 /**
  * Mess of a glue brush layer: its look override, else the project style's (0.5 if unknown).

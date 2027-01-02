@@ -37,6 +37,8 @@ void main() {
   float spec = m.g * pow(max(dot(n, h), 0.0), 22.0) * 0.3;
   o = vec4(ink.rgb * shade + spec * ink.a, ink.a) * u_opacity;
 }`;
+/** Only some cards need it: render/rarePrograms.ts. */
+export const INK = ['render-ink', PIECE_VS, INK_FS] as const;
 
 interface Tex {
   ink: WebGLTexture;
@@ -72,7 +74,7 @@ export class InkPass {
   draw(piece: BuiltPiece, m: ArrayLike<number> & Float32Array, view: Float32Array, light: LightInfo, pxPerMm: number, opacity: number): void {
     const gl = this.kit.gl;
     const t = this.textures(piece);
-    const p = this.kit.program('render-ink', PIECE_VS, INK_FS);
+    const p = this.kit.program(...INK);
     const sx = Math.hypot(m[0], m[1]) || 1, sy = Math.hypot(m[3], m[4]) || 1;
     const [lx, ly, lz] = light.dir;
     const multiply = piece.ink!.multiply;

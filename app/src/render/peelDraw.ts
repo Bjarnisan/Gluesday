@@ -31,9 +31,11 @@ export interface PeelCard {
   imgMap: readonly number[];
 }
 
+/** Only some cards need it: render/rarePrograms.ts. */
+export const PEEL = ['render-peel', PEEL_VS, PEEL_FS] as const;
 /** A card with marks was opened: their program is made beside the page. */
 export function peelsSoon(kit: GLKit): void {
-  kit.programAsync('render-peel', PEEL_VS, PEEL_FS).catch(() => {}); // (the draw that needs it says what is wrong)
+  kit.programAsync(...PEEL).catch(() => {}); // (the draw that needs it says what is wrong)
 }
 
 /**
@@ -74,7 +76,7 @@ export function drawPeels(
   }
   if (!cache.tex) return cache;
   try {
-    const p = kit.program('render-peel', PEEL_VS, PEEL_FS);
+    const p = kit.program(...PEEL);
     p.use()
       .tex('u_peel', cache.tex)
       .tex('u_image', card.image ?? dummy)

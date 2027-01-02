@@ -282,6 +282,8 @@ void main() {
   float base = mix(restMm(), underAt(v_canvas), u_drape);
   o = vec4((base + top) * a, 0.0, 0.0, a);
 }`;
+/** Only some cards need them: render/rarePrograms.ts. */
+export const CRAFT_SHADOW = ['craft-shadow', VS, SHADOW_FS] as const, CRAFT_LIT = ['craft-lit', VS, LIT_FS] as const, CRAFT_HEIGHT = ['craft-height', VS, HEIGHT_FS] as const;
 
 interface Entry {
   s: Sprite;
@@ -375,7 +377,7 @@ export class CraftPass {
       d.accDraw();
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
-      const p = kit.program('craft-shadow', VS, SHADOW_FS).use();
+      const p = kit.program(...CRAFT_SHADOW).use();
       relief(p).f('u_clip', d.clip[0], d.clip[1], d.clip[2]);
       for (let k = 0; k < Math.min(2, sh.n); k++) {
         p.f4v('u_sPos', sh.pos.subarray(4 * k, 4 * k + 4)).f4v('u_sPar', sh.par.subarray(4 * k, 4 * k + 4)).f3v('u_sTint', sh.tint.subarray(3 * k, 3 * k + 3)).f('u_contact', k === 0 ? 1 : 0).f('u_fluff', layer.craft === 'cotton' ? 1 : 0).f('u_strength', d.strength * layer.opacity * (k === 0 ? 1 : 0.4));
@@ -385,7 +387,7 @@ export class CraftPass {
     d.accDraw();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const lit = kit.program('craft-lit', VS, LIT_FS).use();
+    const lit = kit.program(...CRAFT_LIT).use();
     d.setLight(lit);
     relief(lit)
       .tex('u_alb', e.alb)
@@ -402,7 +404,7 @@ export class CraftPass {
     // (what is glued on later lies on the card, under the arch of a handle)
     if (layer.handle) return;
     d.heightBind();
-    const hp = kit.program('craft-height', VS, HEIGHT_FS).use();
+    const hp = kit.program(...CRAFT_HEIGHT).use();
     relief(hp).tex('u_alb', e.alb);
     quads(hp, e.near);
     d.accDraw();

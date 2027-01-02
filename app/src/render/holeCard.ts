@@ -53,6 +53,8 @@ void main() {
     o = u_pass == 3 ? under * t.b : vec4(under.rgb * t.b, t.b);
   }
 }`;
+/** Only some cards need it: render/rarePrograms.ts. */
+export const HOLE_CARD = ['render-hole-card', VS, FS] as const;
 
 /** Texels for one mm at the best; less where there are very many holes, or very big ones. */
 const BEST = 36;
@@ -231,7 +233,7 @@ export class HoleCardPass {
     const gl = this.kit.gl, m = this.make(map, o.project, o.edge, o.pxPerMm);
     if (!m.count) return;
     const core = tornRim(rgb01(cardSides(o.project.background).core));
-    const p = this.kit.program('render-hole-card', VS, FS);
+    const p = this.kit.program(...HOLE_CARD);
     p.use()
       .tex('u_rim', m.tex)
       .tex('u_under', o.inside ?? o.under ?? m.tex)
