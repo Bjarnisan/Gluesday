@@ -51,7 +51,7 @@ import { clampScale, groupPickedMessage, marqueePick, moveTo, rotateTo, scaleBou
 import { mmToPx, pxToMm } from '../../model/units';
 import { importPhotos } from '../../project/io';
 import { openCuttingMat } from '../ai/actions';
-import { Overlay, selectionFrame, type Preview, type OverlayProps } from './Overlay';
+import { Overlay, selectionFrame, Still, type Preview, type OverlayProps } from './Overlay';
 import { hitGlue, hitTestAll, layerFrame, layerWorldBox, pointInPoly, polygonArea, simplifyClosed, wrapAngle, cornersBox, boxesOverlap, deg, rad, type Box } from './geometry';
 import { cancelSmoothZoom, clampPan, fitKey, glideLanding, registerViewportElement, zoomSmoothBy, zoomToFit } from './viewActions';
 import { useWorkSurfaceSync } from './workSurfaceView';
@@ -70,6 +70,7 @@ import { moveCost, type Stuck } from '../../state/moveCost';
 import { foreseeMarks } from '../../render/peelBake';
 import { afterPaint } from '../../util/afterPaint';
 import { liftedBy } from '../../model/peelMarks';
+import { Spot } from './Spot';
 import { MoveSign } from './MoveSign';
 import { hideSign, showSign, tellMoveCost } from './moveWords';
 import { ViewControls } from './ViewControls';
@@ -1460,10 +1461,11 @@ export function Viewport() {
       <Surfaces />
       <MoveSign width={viewWidth} height={viewHeight} near={hud} />
       {hud && (
-        <div className="vp-sign-at" style={{ left: hud.x + 16, top: hud.y + 18 }}>
+        <Spot x={hud.x + 16} y={hud.y + 18}>
           <div className="vp-hud">{hud.text}</div>
-        </div>
+        </Spot>
       )}
+      <svg className="vp-floor" width="100%" height="100%" aria-hidden><Still /></svg>
       {/* (not while a drawing tool is in hand: the note would lie over the spot to draw on and swallow the click) */}
       {emptyNote && <EmptyState />}
       <OrbitLayer />

@@ -27,12 +27,14 @@ await S(() => {
   const T = (window.__t = { on: false, seen: [], at: null }), E = window.__engine, tell = E.drawing;
   let last = 0;
   E.chipBehind = () => { const now = performance.now(); if (now - last < 150) return true; last = now; return false; };
+  // (where it is on the screen: the sheet it is drawn on may have been moved along, Overlay.tsx Carried)
+  window.__line = () => { const e = document.querySelector('.vp-sel path'), r = document.querySelector('.viewport').getBoundingClientRect(), m = e?.getScreenCTM(); return m && { a: m.a, b: m.b, e: m.e - r.x, f: m.f - r.y }; };
   const place = (p) => { const l = p.layers.find((q) => q.id === T.id), t = l?.transform; return t && [t.x, t.y, t.rotation]; };
   E.drawing = (v, p) => { T.at = place(p ?? E.getProject()); tell(v, p); };
   // (after every animation frame callback of this frame, and what React does with them, just before it is painted)
   new ResizeObserver(() => {
     if (!T.on || !T.at) return;
-    const m = document.querySelector('.vp-sel path')?.transform.baseVal.consolidate()?.matrix, u = window.__store.getState().ui, now = place(window.__store.getState().project);
+    const m = window.__line(), u = window.__store.getState().ui, now = place(window.__store.getState().project);
     if (m) T.seen.push([Math.hypot(m.e - (T.at[0] * u.zoom + u.panX), m.f - (T.at[1] * u.zoom + u.panY)), Math.hypot(now[0] - T.at[0], now[1] - T.at[1]) * u.zoom, Math.abs(Math.atan2(m.b, m.a) - T.at[2])]);
   }).observe(document.querySelector('#__t') ?? Object.assign(document.body.appendChild(document.createElement('div')), { id: '__t', style: 'position:fixed;left:0;top:0;height:1px;width:1px;opacity:0' }));
   const tick = () => { requestAnimationFrame(tick); const d = document.querySelector('#__t'); d.style.width = d.style.width === '1px' ? '2px' : '1px'; };
@@ -54,7 +56,7 @@ const drag = async (name, from, to, turned = false) => {
 await drag('moved', star, [star[0] - 160, star[1] + 60]);
 const pin = await S(() => { const e = document.querySelector('[data-handle=rotate]') ?? document.querySelector('.vp-pin'); const r = e?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; });
 if (pin) await drag('turned', pin, [pin[0] + 60, pin[1] + 50], true);
-const rest = await S(() => { const s = window.__store.getState(), l = s.project.layers.find((q) => q.id === window.__t.id), m = document.querySelector('.vp-sel path').transform.baseVal.consolidate().matrix; return Math.hypot(m.e - (l.transform.x * s.ui.zoom + s.ui.panX), m.f - (l.transform.y * s.ui.zoom + s.ui.panY)); });
+const rest = await S(() => { const s = window.__store.getState(), l = s.project.layers.find((q) => q.id === window.__t.id), m = window.__line(); return Math.hypot(m.e - (l.transform.x * s.ui.zoom + s.ui.panX), m.f - (l.transform.y * s.ui.zoom + s.ui.panY)); });
 check('let go: the outline ends where the piece was put', rest < 0.6, `${rest.toFixed(2)} px`);
 check('no errors on the page', errors.length === 0, errors.join(' | '));
 await browser.close();
