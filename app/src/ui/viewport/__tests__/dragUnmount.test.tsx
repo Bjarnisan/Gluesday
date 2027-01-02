@@ -124,7 +124,7 @@ describe('a drag taken away while held ends with it', () => {
     open();
     const { Slider } = await import('../../kit/index');
     const s = await mount(<Slider label="Skill" value={0.5} min={0} max={1} onChange={() => {}} fx="skill" />, (n) => n.tag === 'input');
-    s.props.onPointerDown();
+    s.props.onPointerDown({ currentTarget: { closest: () => null } });
     setPieceDefault('skill', 0.3, { coalesce: true }); // the drag's edit (the panel's onChange)
     expect(st().past).toHaveLength(1);
     await s.unmount(); // the panel closes: no pointer up
