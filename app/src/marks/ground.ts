@@ -4,8 +4,9 @@ import { getPaperType } from '../model/papers';
 import type { Project } from '../model/types';
 import type { BuiltPiece } from '../build/types';
 import type { RenderLayer } from '../render/contracts';
+import { clamp01, noise2 } from '../glue/noise';
 import { roughOf } from '../build/marks/bite';
-import { reliefOf } from '../build/marks/relief';
+import { reliefOf, type SheetSpot } from '../build/marks/relief';
 import { cardSheet, sheetOf } from '../build/marks/sheets';
 
 export type V3 = [number, number, number];
@@ -41,6 +42,14 @@ export interface Lying {
 export interface Edge { at: P; /** Out of the paper. */ out: P; /** 0 a straight edge, 1 a sharp corner that sticks out. */ sticks: number }
 /** A sheet at a place: how rough it is to what goes over it, and how high it stands there (0 its deepest pit, 1 its highest bump). */
 export interface Tooth { rough: number; high: number }
+/** The bumps of a sheet; where the graphics card that bakes the paper is not to be had (gpu/loss.ts), ones of our own: no mark is worth a picture that fails. */
+function bumpsOf(s: SheetSpot): (x: number, y: number) => number {
+  try {
+    return reliefOf(s);
+  } catch {
+    return (x, y) => clamp01(0.5 + 1.6 * (0.6 * noise2(1.7 * (x + s.spot[0]), 1.7 * (y + s.spot[1]), 5) + 0.4 * noise2(3.9 * x, 3.9 * y, 6) - 0.5));
+  }
+}
 /** What is seen at a place: a piece, or the card itself (null); `color` of it. */
 export interface Seen { on: Lying | null; color: V3 }
 
@@ -117,7 +126,7 @@ export class Ground {
     let t = this.teeth.get(q);
     if (!t) {
       const s = q ? sheetOf(q.rl, q.piece) : cardSheet(this.project);
-      this.teeth.set(q, (t = { rough: roughOf(s.paper), high: reliefOf(s) }));
+      this.teeth.set(q, (t = { rough: roughOf(s.paper), high: bumpsOf(s) }));
     }
     const [u, v] = q ? put(q.from, x, y) : [x, y], k = q ? q.mm : 1;
     return { rough: t.rough, high: t.high(u * k, v * k) };
