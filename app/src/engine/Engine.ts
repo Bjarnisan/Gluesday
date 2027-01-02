@@ -228,6 +228,8 @@ export class Engine {
   private kit: GLKit | null = null;
   private renderer: EngineRenderer | null = null;
   private scenePose: ScenePose | null = null;
+  /** ... or one is being made ready. */
+  private posing = false;
   /** The render mode that draws (engine/renderModes.ts), the one being loaded, and why the last switch did not happen. */
   private mode: RenderModeId = DEFAULT_RENDER_MODE;
   private pendingMode: RenderModeId | null = null;
@@ -1019,7 +1021,10 @@ export class Engine {
   async poseSoon<T>(make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>, shown = false): Promise<T | undefined> {
     const p = this.project;
     if (!p || !this.renderer?.poseSoon) return undefined;
-    return this.renderer.poseSoon(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true), make, parts, shown);
+    this.posing = true;
+    let input: RenderInput;
+    try { input = this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true); } finally { this.posing = false; }
+    return this.renderer.poseSoon(input, make, parts, shown);
   }
 
   /** Render inputs for cards that are not on screen (the other pages of a folded card), their pieces built. */
@@ -1462,7 +1467,8 @@ export class Engine {
     const punct = punctureLayers(project);
     const torn = this.tearsPieces(project);
     if (onScreen) this.ownWaits = false;
-    const lying = project.opening ? withOver(project, project.opening.open, project.opening.fold, project.layers, overLayers(project)) : project.layers;
+    // (a view that puts all pages together has each piece on its own page, and bends it over the fold itself: the half that comes over would be there twice)
+    const lying = project.opening && !this.scenePose && !this.posing ? withOver(project, project.opening.open, project.opening.fold, project.layers, overLayers(project)) : project.layers;
     const ordered = lying.some(isPins) ? [...lying.filter(isPins), ...lying.filter((l) => !isPins(l))] : lying;
     // (the post came after everything: its ink and dirt lie on whatever stands highest, so it is drawn last)
     const posted: RenderLayer[] = [];
