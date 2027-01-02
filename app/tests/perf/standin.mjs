@@ -93,7 +93,7 @@ let failed = false;
 const card = async (name, wants) => {
   await still();
   // (asked for as a start does, by what the card needs: unasked, the drawing takes the largest that fits)
-  await p.evaluate(async () => { const r = window.__engine.renderer, was = r.wholeWait; r.wholeWait = Promise.resolve(); try { r.askStandIns(window.__store.getState().project, []); } finally { r.wholeWait = was; } await Promise.all([...r.ownWaits.values()]); });
+  await p.evaluate(async () => { const r = window.__engine.renderer, was = r.wholeWait, { atATime } = r.kit; r.wholeWait = Promise.resolve(); r.kit.atATime ??= 4; try { r.askStandIns(window.__store.getState().project, []); } finally { r.wholeWait = was; r.kit.atATime = atATime; } await Promise.all([...r.ownWaits.values()]); });
   const r = await compare(), only = Object.keys(r.smallBy);
   if (SHOTS) writeFileSync(path.join(SHOTS, `standin-${name.replace(/\W+/g, '-')}.png`), Buffer.from(r.shot, 'base64'));
   const wrong = [];
