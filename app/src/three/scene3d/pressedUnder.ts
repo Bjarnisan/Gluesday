@@ -58,6 +58,31 @@ function overRim(c: Cover, rings: Rings): boolean {
   return false;
 }
 
+/**
+ * In 3D paper: how much of the bow of a sheet is gone because others were glued over its rim, 0..1, by how much of its length they take up. In three steps, and for the whole sheet: one
+ * works there, and a sheet that went by each place of what lies on it was laid anew, with all that lies on it, whenever a piece was moved.
+ */
+export function flattened(covers: readonly Cover[], layer: number, piece: number, box: Box, rings: () => Rings): number {
+  const wide = box.x1 - box.x0 >= box.y1 - box.y0, [from, to]: readonly ['x0' | 'y0', 'x1' | 'y1'] = wide ? ['x0', 'x1'] : ['y0', 'y1'], parts: [number, number][] = [];
+  let own: Rings | null = null;
+  for (const c of covers) {
+    if (!(c.layer > layer || (c.layer === layer && c.piece > piece)) || !(c.box.x0 < box.x1 && box.x0 < c.box.x1 && c.box.y0 < box.y1 && box.y0 < c.box.y1)) continue;
+    if (overRim(c, (own ??= rings()))) parts.push([Math.max(box[from], c.box[from]), Math.min(box[to], c.box[to])]);
+  }
+  let taken = 0, at = -Infinity;
+  for (const [a, b] of parts.sort((p, q) => p[0] - q[0])) if (b > at) (taken += b - Math.max(a, at)), (at = b);
+  const share = taken / (box[to] - box[from]);
+  return share > 0.45 ? 1 : share > 0.15 ? 0.5 : 0;
+}
+
+/** So much of what its loose edges stand up is gone with the bow, where all of a sheet lies close to what is glued over it: on a strip, no wider than twice what is free beside a cover (FREE_MM). */
+export const RUBBED_FLAT = 0.9;
+export function isStrip(rings: Rings): boolean {
+  let area = 0, round = 0;
+  for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) (area += (r[k][0] * r[i][1] - r[i][0] * r[k][1]) / 2), (round += Math.hypot(r[i][0] - r[k][0], r[i][1] - r[k][1]));
+  return Math.abs(area) < FREE_MM * round;
+}
+
 /** Does one of them cover all of this outline: nothing of it is to be seen, and a snippet no thicker than paper lifts nothing that is pressed on it. */
 export const coveredBy = (covers: readonly Cover[], layer: number, piece: number, rings: Rings): boolean => covers.some((c) => (c.layer > layer || (c.layer === layer && c.piece > piece)) && rings.every((r) => r.every(([x, y]) => x > c.box.x0 && x < c.box.x1 && y > c.box.y0 && y < c.box.y1 && inRings(c.rings, x, y))));
 
