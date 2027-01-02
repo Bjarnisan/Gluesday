@@ -142,7 +142,7 @@ it cannot be parted), then none over 4.7 s. A limit of their own would help them
 
 (`dragStill` first did not: its clock stood still during the drag. Now 8 ms pass at every step.)
 
-## Found on the way: a fault in the program, not mended here
+## Found on the way: a fault in the program (mended since: `docs/KEPT_IN_3D.md`)
 A film of glue looks at the ground a little beyond its own box (`three/scene3d/build.ts`, `layDown`: `grow`), but its key names only what touches the box itself. A piece
 that is moved to within half a millimetre of that box leaves the film as it was, up to 0.32 mm wrong at its rim, until something else about it changes. To see it: in
 `three/scene3d/__tests__/keepEqual.test.ts` make the card half as wide and high; "star turned" then fails for `top/main#under`. (The test itself is unchanged.)

@@ -27,8 +27,8 @@ const made = (id: PaperTypeId, measured?: 1 | 2) => sheetMaterials(sheet(id), { 
 describe('measured coloured paper', () => {
   it('a new card has the mark, it is saved and opened, and an old card stays without it', () => {
     const p = createProject();
-    expect(p.measuredAs).toBe(2);
-    for (const mark of [2, 1] as const) {
+    expect(p.measuredAs).toBe(3);
+    for (const mark of [3, 2, 1] as const) {
       p.measuredAs = mark;
       expect(handled(p).measured).toBe(mark);
       expect(unpackProject(packProject(p, [])).project.measuredAs).toBe(mark);
@@ -72,12 +72,29 @@ describe('measured coloured paper', () => {
     p.background.paper.type = 'construction';
     expect(says(p)).toEqual(['strays']);
     expect(says({ ...p, background: { ...p.background, paper: { ...p.background.paper, type: 'greyboard' } } })).toEqual([]);
-    expect(toNewestLook(p).measuredAs).toBe(2);
+    expect(toNewestLook(p).measuredAs).toBe(3);
     expect(says(toNewestLook(p))).toEqual([]);
     // (and the photo is told so)
-    const told = (measured: 1 | 2) => (sheetMaterials(sheet('construction', black), { quality: 'photo', measured }).front.paper as { flecks: { orange: number } }).flecks.orange;
+    const told = (measured: 1 | 2 | 3) => (sheetMaterials(sheet('construction', black), { quality: 'photo', measured }).front.paper as { flecks: { orange: number } }).flecks.orange;
     expect(told(1)).toBeGreaterThan(0);
     expect(told(2)).toBe(0);
+    expect(told(3)).toBe(0);
+  });
+  it('the pale flecks of a bright sheet are as plain as measured on a card made since; one from before is told what it was told', () => {
+    const p = createProject(), of = (flecksFull: boolean) => matterRows([sheetMaterials(sheet('construction'), { quality: 'photo', measured: 2, flecksFull }).front], ['coarse', 'fine']), now = of(true), was = of(false);
+    const at = Array.from(now).flatMap((v, k) => (v === was[k] ? [] : [k]));
+    expect(at).toHaveLength(1);
+    expect(now[at[0]]).toBeCloseTo(was[at[0]] + 1, 5);
+    expect([handled(p).measured, handled(p).flecksFull]).toEqual([3, true]);
+    for (const measuredAs of [1, 2] as const) {
+    const old = { ...p, measuredAs, layers: [{ ...createShapeLayer(p, 'rect', '#f4c20d'), look: { paper: { type: 'construction' as const } } }] };
+    expect([handled(old).measured, handled(old).flecksFull]).toEqual([measuredAs, false]);
+    expect(unpackProject(packProject(old, [])).project.measuredAs).toBe(measuredAs);
+    expect(olderLook(old).items.map((i) => i.id)).toContain('flecks');
+    // (a colour somebody chose for grey board since is theirs)
+    const board = structuredClone(old); board.background.paper.type = 'greyboard'; board.background.paper.tint = null; board.background.color = getPaperType('greyboard').baseColor;
+    expect(toNewestLook(board).background.color).toBe(getPaperType('greyboard').baseColor);
+    }
   });
   it('a grey board piece of a new card is lighter, unless somebody chose its colour; of an old card it is as it was', () => {
     const p = createProject(), l = createShapeLayer(p, 'rect', '#000000');
@@ -98,7 +115,7 @@ describe('measured coloured paper', () => {
     p.background.color = getPaperType('greyboard').baseColor;
     expect(says(p)).toBe(true);
     const now = toNewestLook(p);
-    expect(now.measuredAs).toBe(2);
+    expect(now.measuredAs).toBe(3);
     expect(now.background.color).toBe(MEASURED_GREY_BOARD);
     expect(says(now)).toBe(false);
     expect(toNewestLook({ ...p, background: { ...p.background, color: '#445566' } }).background.color).toBe('#445566');

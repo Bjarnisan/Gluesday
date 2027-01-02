@@ -46,7 +46,7 @@ import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getAssetBlob } from '../assets/assetStore';
-import { asBackSide, creasesDrawn } from '../model/pages';
+import { allLayers, asBackSide, creasesDrawn } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
 import { setPieceOutlineSource } from '../model/peelMarks';
@@ -366,6 +366,8 @@ export class Engine {
         return Math.hypot(far[0] * kx, far[1] * ky) * (25.4 / Math.max(1, dpi));
       });
     this.builder.onBuilt((id, built) => {
+      const p = this.project, layer = !built.preview && p && this.renderer?.layerBuilt && allLayers(p).find((l) => l.id === id);
+      if (layer) this.renderer!.layerBuilt!({ layer, built, layerMatrix: layerMatrix(layer, built) }, p.canvas.dpi / 25.4);
       if (!this.burntAhead(id, built)) this.requestRender();
     });
     // (nothing more is being built: what 3D paper was kept from is shown)
@@ -1005,11 +1007,11 @@ export class Engine {
     this.requestRender();
   }
 
-  /** Makes ready what a pose needs of the card as it is now (EngineRenderer.poseSoon). `parts`: scenes whose programs and pictures are wanted with it. Undefined: given up, or this view makes it at its first picture. */
-  async poseSoon<T>(make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>): Promise<T | undefined> {
+  /** Makes ready what a pose needs of the card as it is now (EngineRenderer.poseSoon). `parts`: scenes whose programs and pictures are wanted with it (`shown`: the very one that the next picture shows). Undefined: given up, or this view makes it at its first picture. */
+  async poseSoon<T>(make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>, shown = false): Promise<T | undefined> {
     const p = this.project;
     if (!p || !this.renderer?.poseSoon) return undefined;
-    return this.renderer.poseSoon(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true), make, parts);
+    return this.renderer.poseSoon(this.renderInput(this.renderOn ? p : workingView(p), this.behindView, this.byLamp, true), make, parts, shown);
   }
 
   /** Render inputs for cards that are not on screen (the other pages of a folded card), their pieces built. */
@@ -1331,6 +1333,12 @@ export class Engine {
   /** Frees the GPU textures of every built piece (they upload again on the next draw). For an offscreen engine after a one-off render. */
   releaseGpu(): void {
     this.renderer?.gc(new Set());
+  }
+  /** After the last picture of an engine off screen for now: all that only this picture needed, the card in it too. The next one makes it anew. */
+  putAway(): void {
+    this.releaseGpu();
+    this.builder.prune(new Set());
+    this.renderer?.putAway?.();
   }
 
   /** The card is in the air (crumple/show): the viewport shows the bare desk where it lay. Exports are not touched. */
