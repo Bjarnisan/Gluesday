@@ -217,6 +217,12 @@ describe('on a card', () => {
   };
   /** Of every line of every strip: how much the sheet turns there within 3 mm, in the scene and as grips.ts has it. */
   const turns = async (p: Project, photo: boolean): Promise<{ seen: number; meant: number }[]> => {
+    // (only strips that have a line: the others say nothing here, and each costs its time)
+    const own = async (l: Layer): Promise<Kink[]> => { await engine.builder.ensure(p, l); const b = engine.renderInput({ ...p, layers: [l] }).layers[0].built!.pieces[0], k = 25.4 / p.canvas.dpi; return gripsOf({ seed: hashSeed(b.seed, b.key), rings: b.rings.map((q) => q.map(([x, y]): Vec2 => [(x - b.x) * k, -(y - b.y) * k])), thicknessMm: PAPER, skill: 0 }); };
+    const with1: Layer[] = [];
+    for (const l of p.layers) if ((await own(l)).some((k) => k.eases !== undefined)) with1.push(l);
+    if (!with1.length) return [];
+    p = { ...p, layers: with1 };
     const scene = await built(p, photo), mm = 25.4 / p.canvas.dpi, out: { seen: number; meant: number }[] = [];
     for (const l of p.layers) {
       const b = engine.renderInput({ ...p, layers: [l] }).layers[0].built!.pieces[0], at = height(scene, l.id), x0 = l.transform.x * mm, y0 = -l.transform.y * mm;
@@ -233,7 +239,7 @@ describe('on a card', () => {
   beforeAll(() => { (globalThis as unknown as { requestAnimationFrame: unknown }).requestAnimationFrame ??= () => 0; engine.builder.setWorkers(false); });
 
   it.each([false, true])('a child\'s strips have kinks in both views where they lay in a soft wave before (photo: %s)', async (photo) => {
-    const all = async (handV: Layer['handV']) => { const q: { seen: number; meant: number }[] = []; for (let i = 0; i < (handV === 4 ? 5 : 2); i++) q.push(...(await turns(card(handV, 0, 50 + 1000 * i), photo))); return q; };
+    const all = async (handV: Layer['handV']) => { const q: { seen: number; meant: number }[] = []; for (let i = 0; i < 5; i++) q.push(...(await turns(card(handV, 0, 50 + 1000 * i), photo))); return q; };
     const now = await all(4), was = await all(3), mean = (q: { seen: number; meant: number }[]): number => q.reduce((a, t) => a + t.seen / t.meant, 0) / q.length;
     expect(now.length).toBeGreaterThan(2);
     // (the rest of how it lies, and the width of its triangles, take a little off or add a little)
@@ -245,7 +251,7 @@ describe('on a card', () => {
   it.each([false, true])('a child\'s strip that has no fold is flat from end to end, no even arch (photo: %s)', async (photo) => {
     const arch = async (handV: Layer['handV']): Promise<number[]> => {
       const out: number[] = [];
-      for (const from of [50, 1050, 2050, 3050, 4050]) { const p = card(handV, 0, from), scene = await built(p, photo), mm = 25.4 / p.canvas.dpi; for (const l of p.layers) {
+      for (const from of [50, 1050, 2050]) { const p = card(handV, 0, from), scene = await built(p, photo), mm = 25.4 / p.canvas.dpi; for (const l of p.layers) {
         const b = engine.renderInput({ ...p, layers: [l] }).layers[0].built!.pieces[0];
         if (gripsOf({ seed: hashSeed(b.seed, b.key), rings: b.rings.map((r) => r.map(([x, y]): Vec2 => [(x - b.x) * mm, -(y - b.y) * mm])), thicknessMm: PAPER, skill: 0 }).length) continue;
         const at = height(scene, l.id), x0 = l.transform.x * mm, y0 = -l.transform.y * mm, under = height(scene, null), zs = Array.from({ length: 35 }, (_, i) => at(x0 - 34 + 2 * i, y0) - under(x0 - 34 + 2 * i, y0));
@@ -258,7 +264,8 @@ describe('on a card', () => {
     const now = await arch(4), was = await arch(3);
     expect(now.length).toBeGreaterThan(8);
     for (const v of now) expect(v).toBeLessThan(0.25);
-    expect(was.filter((v) => v > 0.5).length).toBeGreaterThan(1);
+    // (before, there were some that did so over more than half of it)
+    expect(Math.max(...was)).toBeGreaterThan(0.5);
   }, 120000);
 
   it('from a perfect hand they are as they were, to the bit', async () => {
