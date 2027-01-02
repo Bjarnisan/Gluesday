@@ -28,10 +28,11 @@ import { foldsOf } from './creases';
 import { tearOf } from './tear';
 import { squeezeAt } from './rims';
 import { holeOf } from './holes';
-import { cutKinks, creasesOfSteps, kinkHeight, kinkNear, kinksOf, type Handled, type CutFold } from './kinks';
+import { cutKinks, creasesOfSteps, kinkHeight, kinkNear, kinksOf, type Handled, type CutFold, type Kink } from './kinks';
 import { chamfer, tipsOf } from './tips';
 import { asPaper, gathered, layOn } from './plate';
 import { bendOf } from './bend';
+import { crispOf, gripsOn } from './grips';
 import { longFolds } from './wet';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { tapeReal } from '../../glue/tapeSkill';
@@ -119,6 +120,10 @@ function deepOf(p: BuiltPiece, mm: number): number {
   }
   return d > 0.95 * p.pad ? 1e3 : d * mm;
 }
+/** So many times as long as it is broad: a strip. */
+const BAND = 2.2;
+/** Pieces that a child held (grips.ts): flat but for their kinks. No broad bend of their own and no stretch of a side that stands clear: on a strip that was one even arch from end to end. */
+const evenOnly = new WeakSet<BuiltPiece>();
 /** Pieces with a bend of their own (bend.ts), and what is left there of the soft shapes of a loose sheet. */
 const folded = new WeakSet<BuiltPiece>(), CALM = 0.12;
 /** The same for a cut piece without one: with all of it, pieces at Weekend crafter were lit half as unevenly again as those of a real card, most of it as dark smudges along rims and in points. */
@@ -164,10 +169,12 @@ function upAt(p: BuiltPiece, c: Coarse, mm: number, skill: number): Up[] {
   return out;
 }
 
+/** Beside a kink of grips.ts both faces are flat: the mesh is fine only this close to the line, mm. */
+const GRIP_NEAR_MM = 0.45;
 /** Dents and creases of a sheet, `folds` those its cutting left; its top left corner at 0, 0. */
-function* keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>, folds: readonly CutFold[] = []): Generator<void, Kept | null> {
-  const kinks = [...cutKinks(seed, folds, o), ...kinksOf(seed, { ...o, box: [0, -H, W, 0] })], z = kinkHeight(kinks);
-  return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: kinkNear(kinks, 1.1), mm: 0.2, creases: yield* creasesOfSteps(kinks, W, H) } : null;
+function* keptBy(seed: number, W: number, H: number, o: Omit<Handled, 'box'>, folds: readonly CutFold[] = [], grips: readonly Kink[] = []): Generator<void, Kept | null> {
+  const own = [...cutKinks(seed, folds, o), ...kinksOf(seed, { ...o, box: [0, -H, W, 0] })], kinks = [...grips, ...own], z = kinkHeight(kinks), dents = kinkNear(own, 1.1), bent = kinkNear(grips, GRIP_NEAR_MM);
+  return kinks.length ? { key: `kept ${seed} ${o.wear}`, z, near: grips.length ? (u, v) => dents(u, v) || bent(u, v) : dents, mm: 0.2, creases: yield* creasesOfSteps(kinks, W, H) } : null;
 }
 /**
  * A sheet that was held, cut and glued is not one even bow: slow swells of these sizes (of the noise; a wave is twice as long) and heights, mm, which paper takes as flat faces. About
@@ -260,7 +267,7 @@ export const LIFE: PhotoShape = {
   // the grass, the tips of the triangles); the others lie down. Which place: the highest of the field that Standard draws, points before edges.
   comesUp(p, { mm, skill, peak, at: [u0, v0], edge }) {
     const lift = pressedLift(p.look);
-    if (!(lift > 0) || peak < 0.02 || p.look.glue.type === 'foam-pads' || folded.has(p) || loosened.get(p) === 'tips') return null;
+    if (!(lift > 0) || peak < 0.02 || evenOnly.has(p) || p.look.glue.type === 'foam-pads' || folded.has(p) || loosened.get(p) === 'tips') return null;
     // (a corner that Standard lifts too is always one of them)
     if (peak < 0.22 + 2 * lift && !loosened.has(p) && unit(p.seed, p.key, 'comes-up') > byLevel([0.62, 0.52, 0.34, 0.1, 0], skill)) return null;
     const some = byLevel([1.2, 1.1, 1, 0.55, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift);
@@ -325,7 +332,7 @@ export const LIFE: PhotoShape = {
     };
   },
   piece: (p, o) => finish(LIFE.pieceSteps(p, o)),
-  *pieceSteps(p, { mm, skill, grain }) {
+  *pieceSteps(p, { mm, skill, grain, gripped }) {
     const paper = p.paper, look = p.look, messy = messOf(skill), foam = look.glue.type === 'foam-pads';
     const c = coarseOf(p, mm);
     yield;
@@ -365,14 +372,17 @@ export const LIFE: PhotoShape = {
     // teeth, points and thin arms: the stick is run over the broad part, so nearly every tip is free, and each stands up by its own amount
     const some = (SLACK[look.glue.type] ?? 0) * byLevel([1.3, 1.2, 1, 0.5, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift) * yields;
     // here and there a piece that was folded and opened again (reference 08 kids-cutout-collage-flowers: 2 of its 5 triangles; how often by hand is chosen)
-    const roof = !foam && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'roof') < byLevel([0.22, 0.17, 0.11, 0.04, 0], skill);
+    // (a strip that a child held is not one of them: folded in half it stood up like a bridge, 3 mm high, from its one end to the other)
+    const along = Math.max(W, H) - 2 * p.pad * mm, over = Math.min(W, H) - 2 * p.pad * mm, strip = !!gripped && crispOf(skill) > 0.5 && along > BAND * over;
+    const roof = !strip && !foam && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'roof') < byLevel([0.22, 0.17, 0.11, 0.04, 0], skill);
     // (some pieces only, and not every tip of them: when all stood a little, a card looked lumpy; when none did, a tree looked printed on it)
     const isLoose = (by: typeof LOOSE | typeof LOOSE_LARGE | typeof LOOSE_ROW): boolean => some > 0 && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'loose-tips') < Math.max(byLevel(by, skill), smooth(0.1, 0.5, lift));
-    let unheld = !roof && isLoose(LOOSE), longest = -1;
+    // (nor does one end of it roll up as a whole, 4 mm over a third of its length: where it came loose its tip is bent, grips.ts)
+    let unheld = !roof && !strip && isLoose(LOOSE), longest = -1;
     const up = new Set<number>();
     const tips = some > 0 && !roof ? tipsOf(p, mm, (n, slim, all) => {
       if (n === 0) {
-        if (all.some((l) => l > LONG_TIP)) unheld = isLoose(LOOSE_LARGE);
+        if (!strip && all.some((l) => l > LONG_TIP)) unheld = isLoose(LOOSE_LARGE);
         const k = slim / all[0], free = all.map((_, i) => i).filter((i) => all[i] * k > SLIM || (all[i] > LONG_TIP && all[i] * k > BLUNT));
         const row = free.length >= ROW && Math.max(W, H) > STRIP * Math.min(W, H);
         if (row) unheld = isLoose(LOOSE_ROW);
@@ -399,11 +409,13 @@ export const LIFE: PhotoShape = {
     const much = foam || up.size ? 0 : Math.min(1.8, Math.max(byLevel([1.15, 0.95, 0.7, 0.25, 0], skill), asked)) * Math.sqrt(SLACK[look.glue.type] ?? 0);
     // (card stock is stiffer than school paper of the same thickness)
     // (its box without the padding round it, which is so many pixels: a preview and a photo are to have the same bend)
-    const rim = p.pad * mm, own = bendOf({ roof, seed: hashSeed(p.seed, p.key), W: W - 2 * rim, H: H - 2 * rim, thicknessMm: thick * Math.max(1, paper.stiffness / 0.5) ** 0.7, much, grain, deep: deepOf(p, mm), on: (u, v) => (at(c.deep, c, u + rim, rim - v) > 0.4 ? 1 : 0), bond: (u, v) => at(c.bond, c, u + rim, rim - v) });
+    const flat = !!gripped && unit(p.seed, p.key, 'no broad bend') < crispOf(skill);
+    if (flat) evenOnly.add(p); else evenOnly.delete(p);
+    const rim = p.pad * mm, own = flat && !roof ? null : bendOf({ roof, seed: hashSeed(p.seed, p.key), W: W - 2 * rim, H: H - 2 * rim, thicknessMm: thick * Math.max(1, paper.stiffness / 0.5) ** 0.7, much, grain, deep: deepOf(p, mm), on: (u, v) => (at(c.deep, c, u + rim, rim - v) > 0.4 ? 1 : 0), bond: (u, v) => at(c.bond, c, u + rim, rim - v) });
     const bend = own && { ...own, z: (u: number, v: number) => own.z(u - rim, v + rim), near: (u: number, v: number) => own.near(u - rim, v + rim) };
     // (then it is flat between its folds: soft swells and curled tips on top of them were smudges, where a real triangle has one clear border)
     // (a torn sheet keeps all of it: that lift was measured on real ones)
-    const calm = look.cut.tool === 'torn' ? 1 : bend ? CALM : SOFT, rimmed = look.cut.tool === 'torn' ? 1 : tips || roof ? RIM_TIPS : RIM;
+    const calm = look.cut.tool === 'torn' ? 1 : bend || gripped ? CALM : SOFT, rimmed = look.cut.tool === 'torn' ? 1 : tips || roof ? RIM_TIPS : RIM;
     if (bend && look.cut.tool !== 'torn') folded.add(p); else folded.delete(p);
     // how far it is to where the glue holds
     const from = (u: number, v: number): number => (foam ? 0 : Math.max(0, at(c.free, c, u, -v) - 0.4));
@@ -448,8 +460,11 @@ export const LIFE: PhotoShape = {
     if (strained > 0) lies.tears = tears;
     lies.held = (u, v) => (foam ? 0 : 1 - yields * smooth(HELD_MM, 9, from(u, v)));
     // (its Wrinkles setting: how much this piece was handled, on top of what this hand does to every piece. Nothing in the photo read it before)
+    // (and from handV 4 on what the hands that cut it left: kinks where it was held and turned, grips.ts)
+    const held = gripped && !foam ? gripsOn(p, mm, thick, skill) : [];
+    if (held.length) lies.grips = { key: `grips ${p.seed} ${p.key} ${skill}`, z: kinkHeight(held), near: kinkNear(held, GRIP_NEAR_MM), mm: 0.55, creases: null };
     const kept = foam ? null : yield* keptBy(hashSeed(p.seed, p.key, 'kept'), W, H, { thicknessMm: thick, wear: Math.min(2.2, (skill > 0.97 ? 0 : Math.min(1.3, 2 * (1 - skill))) + 2.2 * wrinkle), card: false },
-      p.creases?.map(({ a, b, strength }) => ({ a: [a[0] * mm, -a[1] * mm] as const, b: [b[0] * mm, -b[1] * mm] as const, strength })));
+      p.creases?.map(({ a, b, strength }) => ({ a: [a[0] * mm, -a[1] * mm] as const, b: [b[0] * mm, -b[1] * mm] as const, strength })), held);
     lies.bend = bend?.z;
     if (bend) {
       const dents = kept?.z, fine = kept?.near;

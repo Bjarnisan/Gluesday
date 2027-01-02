@@ -88,6 +88,8 @@ import { packRim, rimOf, unpackRim, type Rim } from './rim';
 import { cornerChance, knocked } from './corners';
 import { foldIn } from '../../raytrace/shape/creases';
 import { LIFE } from '../../raytrace/shape/life';
+import { crispOf, gripsOn } from '../../raytrace/shape/grips';
+import { nicked } from './nicks';
 import { effectiveDefault } from '../../state/pieceDefaults';
 import type { AreaLight3D, Decal, Ink3D, Mesh3D, Scene3D, Sheet3D, SheetMaterial, Solid3D } from './types';
 
@@ -111,7 +113,7 @@ export { PEELS_ID };
 export const PAGE_BEHIND_ID = 'page-behind';
 export const marksId = (page: PageId): string => `${PEELS_ID}|${page}`;
 /** (the builder runs on every change of the card; these take some ms a piece) */
-const HURT = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof knocked> }>(), BEND = new WeakMap<BuiltPiece, { key: string; value: Lies['bend'] }>(), CRINKLED = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof foilOutline> }>(),
+const HURT = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof knocked> }>(), BEND = new WeakMap<BuiltPiece, { key: string; value: Pick<Lies, 'bend' | 'grips'> }>(), CRINKLED = new WeakMap<BuiltPiece, { key: string; value: ReturnType<typeof foilOutline> }>(),
   PADS = new WeakMap<BuiltPiece, { key: string; value: Ring[] }>(), FLAPS = new WeakMap<BuiltPiece, { key: string; value: Ring[] }>();
 function remembered<T>(map: WeakMap<BuiltPiece, { key: string; value: T }>, piece: BuiltPiece, key: string, make: () => T): T {
   let hit = map.get(piece);
@@ -272,6 +274,8 @@ interface SheetSpec {
   handled?: (u: number, v: number, keeps: number) => number;
   /** (3D paper) How much of that bend, which `handled` has `keeps` of, is gone because others were glued over this sheet, 0..1 (pressedUnder.ts flattened). */
   flat?: number;
+  /** 3D paper: the kinks of the hands that cut it (pieces with layer.handV 4). A photo has them among what it kept (life.kept). */
+  grips?: Kept;
   /** (photo) How much wider than paper of this kind it bends, for its own thickness. */
   thicker?: number;
   /** It rests on what lies this far beyond its edge too (torn ends of tape reach there), mm. */
@@ -1347,9 +1351,10 @@ export class SceneBuilder {
 
   /** What bends the sheet by itself: a photo's dents, and its creases. The card's dents are not in `spec`. */
   private keptOf(spec: SheetSpec, own: boolean, play = 1) {
-    const base = !own ? null : spec.kind === 'card' ? this.kept : spec.life?.kept;
+    const base = !own ? null : spec.kind === 'card' ? this.kept : spec.life?.kept ?? spec.grips;
     if (base && spec.piece && this.overStrand.has(spec.piece)) return withMarks({ ...base, key: `${base.key}|rubbed`, z: (u: number, v: number) => RUBBED_BEND * base.z(u, v) }, spec.marks);
-    const { pressed, frame } = spec, calm = base && play < 1 ? { ...base, key: `${base.key}|play`, z: (u: number, v: number) => play * base.z(u, v) } : base;
+    // (what hands bent in it is in the paper: that stays wherever it is glued down, raytrace/shape/grips.ts)
+    const { pressed, frame } = spec, grips = spec.life?.grips ?? spec.grips, calm = base && play < 1 ? { ...base, key: `${base.key}|play`, z: grips ? (u: number, v: number) => play * base.z(u, v) + (1 - play) * grips.z(u, v) : (u: number, v: number) => play * base.z(u, v) } : base;
     return withMarks(calm && pressed ? { ...calm, z: (u: number, v: number) => heldUnder(pressed, ...toWorld(frame, u, v), calm.z(u, v)) } : calm, spec.marks);
   }
 
@@ -1861,10 +1866,16 @@ export class SceneBuilder {
     const marked = !!rl.layer.handV && !torn && !ripped && !look.paper.clearFilm && !snow && !stiffPrint;
     const wear = marked ? Math.min(1.5, Math.sqrt(this.handling / 0.25)) + 2 * Math.min(1, Math.max(0, look.paper.wrinkle ?? 0)) : 0;
     // (from mark 2 on the worn corners are in the piece itself, build/cornerPiece.ts; mark 1 keeps these)
+    // (from mark 4 on paper that a child held is kinked, not waved: raytrace/shape/grips.ts)
+    const gripped = marked && rl.layer.handV === 4 && !vinyl;
+    if (gripped) base.wave *= 1 - crispOf(look.cut.skill);
     const often = marked && rl.layer.handV === 1 ? cornerChance(look.cut.skill, wear) : 0;
     const wrinkles = sheetFolds(paper.id, look.paper, paperSpot(rl.layer.id, piece.key), piece.width * F.sx, piece.height * F.sy, [(piece.width * F.sx) / 2, -(piece.height * F.sy) / 2], grain, F);
     const hurt = often ? remembered(HURT, piece, `${F.sx}|${F.sy}|${often}`, () => knocked(rings, hashSeed(piece.seed, piece.key), often, (Math.min(piece.width, piece.height) - 2 * piece.pad) * Math.sqrt(F.sx * F.sy))) : null;
     if (hurt) rings = hurt.rings;
+    // (where a fold meets its edge the outline has a small kink)
+    const nick = gripped && look.glue.type !== 'foam-pads' ? nicked(rings, gripsOn(piece, mm, look.paper.thicknessMm ?? paper.thicknessMm, handOf(piece)), hashSeed(piece.seed, piece.key)) : null;
+    if (nick) rings = nick.rings;
     // (and its edge goes in and out with its own folds)
     if (wrinkles && ragMm(wrinkles.slope)) rings = rings.map((r) => ragged(r, wrinkles));
     const relief = foil ? this.reliefOf(rl, piece, F, grain) : null;
@@ -1872,10 +1883,10 @@ export class SceneBuilder {
     if (crinkled) rings = crinkled.rings;
     const { clipped, key: clipKey } = yield* this.trim(rings, F, W, H, over0);
     rings = clipped;
-    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}${relief ? `|foil ${look.cut.skill} ${relief.key}` : ''}`;
+    const shape = `${piece.version}|${F.sx}|${F.sy}|${clipKey}${hurt ? `|${hurt.key}` : ''}${wrinkles ? `|rag${wrinkles.slope.toFixed(4)} ${smoothedPicture()[0]}` : ''}${relief ? `|foil ${look.cut.skill} ${relief.key}` : ''}${gripped ? '|gripped' : ''}${nick ? `|${nick.key}` : ''}`;
     const out: SheetSpec[] = [];
     const uncut = (u: number, v: number) => fieldAt(piece, 0, u / F.sx, -v / F.sy) * mm;
-    const cutLine = hurt ? (u: number, v: number) => hurt.edge(uncut(u, v), u, v) : uncut;
+    const cutLine = nick ? (u: number, v: number) => nick.edge(uncut(u, v), u, v) : hurt ? (u: number, v: number) => hurt.edge(uncut(u, v), u, v) : uncut;
     const { rim, area } = this;
     const edge = (u: number, v: number) => {
       const d = cutLine(u, v);
@@ -1914,20 +1925,20 @@ export class SceneBuilder {
     const loosely = (u: number, v: number) => (corner ? fieldAt(corner, 0, u / F.sx, -v / F.sy) : field(3, u, v));
     const lift = (u: number, v: number) => (liftMm + stands) * Math.max(0, loosely(u, v)) * (flaps ? 1 - smooth(0.05, 0.6, field(1, u, v)) : 1) * onHot(u, v);
     const { photo } = this, later = vinyl || !photo ? undefined : function* (): Generator<void, Lies> {
-      const loose = yield* photo.pieceSteps(piece, { mm, skill: look.cut.skill, grain, spacing });
+      const loose = yield* photo.pieceSteps(piece, { mm, skill: look.cut.skill, grain, spacing, gripped });
       // (paper lace has no broad parts that could swell)
       return snow ? Object.assign((u: number, v: number, e: number) => snow.lift * loose(u, v, e), { held: loose.held }) : loose;
     };
     if (photo) yield* this.pause();
     // (3D paper: the bends a photo gives, for pieces made from now on)
-    const bend = marked && !this.photo && !vinyl ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}`, () => LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing }).bend) : undefined;
+    const own3d = marked && !this.photo && !vinyl ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}${gripped ? '|gripped' : ''}`, () => { const { bend, grips } = LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing, gripped }); return { bend, grips }; }) : undefined, bend = own3d?.bend;
     const handled = hurt || bend || corner ? (u: number, v: number, keeps: number) => (hurt?.up(u, v) ?? 0) + (bend && keeps ? keeps * bend(u, v) : 0) + (corner ? fieldAt(corner, 1, u / F.sx, -v / F.sy) : 0) : undefined;
     let pads: Ring[] | undefined;
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G
       pads = (yield* this.trim(remembered(PADS, piece, '', () => traced(piece, (i) => Math.max(piece.glue![4 * i], piece.glue![4 * i + 1]) / 255)).map((r) => toMm(r, 0, 0)), F, W, H)).clipped;
     }
-    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, later, ...(vinyl ? { wave: 0.015, stiffness: 0.1 } : {}),...(handled && !foam ? { handled } : {}), ...(this.hotRest.length ? { free: onHot } : {}), pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });
+    out.push({ ...base, id, kind: 'paper', rings, outlineKey: shape, edge, lift, later, ...(vinyl ? { wave: 0.015, stiffness: 0.1 } : {}),...(handled && !foam ? { handled } : {}), ...(own3d?.grips && !foam ? { grips: own3d.grips } : {}), ...(this.hotRest.length ? { free: onHot } : {}), pads, thicker: Math.min(4, Math.max(0.25, (full / paper.thicknessMm) ** 2)) });
     if (relief && crinkled) {
       const { z, rim } = foilLift(relief, edge, look.cut.skill);
       // (tape over an edge holds it down)

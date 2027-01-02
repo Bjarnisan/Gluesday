@@ -28,6 +28,7 @@ import { hexLinear } from '../three/scene3d/linear';
 import * as N from '../model/newMarks';
 import { getPaperType } from '../model/papers';
 import { finishingOf } from '../raytrace/photo/finish';
+import { showsGrips } from '../raytrace/shape/grips';
 import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
@@ -213,6 +214,7 @@ const s = (n: number, one: string, many: string): string => (n === 1 ? one : man
 
 const SAY = {
   cut: (n: number) => s(n, '1 piece is cut and handled more like a real hand does it.', '# pieces are cut and handled more like a real hand does it.'),
+  held: (n: number) => s(n, 'In 3D paper and photos 1 piece lies flat, or has a fold or a bent corner, where it was in one soft wave.', 'In 3D paper and photos # pieces lie flat, or have a fold or a bent corner, where they were in one soft wave.'),
   felt: (n: number) => s(n, 'In photos 1 piece of felt is shaded all the way round where it bends.', 'In photos # pieces of felt are shaded all the way round where they bend.'),
   clip: (n: number) => s(n, '1 line of clipped letters is cut out of print the way real scraps are.', '# lines of clipped letters are cut out of print the way real scraps are.'),
   paper: (n: number) => s(n, 'The paper of 1 thing wrinkles and creases a little differently.', 'The paper of # things wrinkles and creases a little differently.'),
@@ -328,9 +330,11 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
   const note = (kind: OlderKind): void => void (on && say(kind, l.id));
   // (the marks of the kinds the factories make: craft things and glitter carry neither)
   if (l.kind !== 'craft' && l.kind !== 'glitter') {
-    if (l.handV !== NEW_PIECE_MARKS.handV) {
+    if ((l.handV ?? 0) < NEW_PIECE_MARKS.handV) {
+      // (from handV 3 on only the folds of a hand that is not perfect are new: raytrace/shape/grips.ts)
+      const folds = l.handV === 3, shows = !folds || (isPiece(l) && showsGrips(resolveLook(d as Project, l as Layer).cut));
       l.handV = NEW_PIECE_MARKS.handV;
-      if (isPiece(l) && !written(l)) note('cut');
+      if (shows && isPiece(l) && !written(l)) note(folds ? 'held' : 'cut');
     }
     if (NEW_PIECE_MARKS.bentV && l.bentV !== NEW_PIECE_MARKS.bentV) {
       l.bentV = NEW_PIECE_MARKS.bentV;

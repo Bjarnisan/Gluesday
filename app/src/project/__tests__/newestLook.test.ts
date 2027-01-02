@@ -320,6 +320,15 @@ it('and every mark the program writes anywhere is one of them', () => {
   expect(written).toEqual([]);
 });
 
+it('a piece of handV 3 looks older where a hand that is not perfect cut it: it has kinks now', () => {
+  const p = createProject(), heart = createShapeLayer(p, 'heart', '#c33');
+  const three = (tool: 'scissors' | 'torn', skill: number): Project => ({ ...p, layers: [{ ...heart, handV: 3, look: { ...heart.look, cut: { ...heart.look.cut, tool, skill } } }] });
+  for (const [tool, skill, shows] of [['scissors', 0.25, true], ['scissors', 1, false], ['torn', 0.25, false]] as const) {
+    expect(olderLook(three(tool, skill)).items.map((i) => i.id), `${tool} ${skill}`).toEqual(shows ? ['held'] : []);
+    expect(toNewestLook(three(tool, skill)).layers[0]).toHaveProperty('handV', 4);
+  }
+});
+
 it('a piece of the version before (drawV 10) looks older only where patterned scissors cut it; all get the mark', () => {
   const p = createProject(), heart = createShapeLayer(p, 'heart', '#c33');
   const ten = (tool: 'scissors' | 'pinking' | 'deckle'): Project => ({ ...p, layers: [{ ...heart, drawV: 10, look: { ...heart.look, cut: { ...heart.look.cut, tool } } }] });

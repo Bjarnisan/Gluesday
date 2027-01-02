@@ -23,14 +23,14 @@ beforeAll(async () => {
 }, 120_000);
 
 const MM = 100 / 25.4, W = 148, H = 105, CX = 74, CY = 84, SHEET = 0.22;
-type How = { dpi?: number; marked?: boolean; paper?: string; glue?: GlueTypeId; skill?: number; foam?: number; seed?: number };
-function rainbow({ dpi = 100, marked = true, paper = 'construction', glue = 'pva', skill = 0.24, foam, seed = 11 }: How = {}): Project {
+type How = { dpi?: number; marked?: boolean; paper?: string; glue?: GlueTypeId; skill?: number; foam?: number; seed?: number; /** An older piece: with the wave and the bow that paper held by a small hand no longer has (LayerBase.handV). */ older?: boolean };
+function rainbow({ dpi = 100, marked = true, paper = 'construction', glue = 'pva', skill = 0.24, foam, seed = 11, older }: How = {}): Project {
   const MM = dpi / 25.4, made = createProject({ dpi }), p: Project = { ...made, id: 'rainbow', pieceDefaults: { ...made.pieceDefaults, skill }, canvas: { ...made.canvas, widthPx: Math.round(W * MM), heightPx: Math.round(H * MM) } };
   if (!marked) delete p.liesAs;
   p.layers = Array.from({ length: 6 }, (_, i) => {
     const R = 60 - 7 * i, r = 51.5 - 7 * i, arc = (q: number, way: 1 | -1): [number, number][] => Array.from({ length: 61 }, (_v, k) => { const a = (Math.PI * (way > 0 ? k : 60 - k)) / 60; return [-q * Math.cos(a) * MM, (R / 2 - q * Math.sin(a)) * MM]; });
     const s = createShapeLayer(p, 'polygon', '#c33') as ShapeLayer;
-    return { ...s, id: `band${i + 1}`, seed: seed + i, points: [...arc(R, 1), ...arc(r, -1)], width: 2 * R * MM, height: R * MM, transform: { ...s.transform, x: CX * MM, y: (CY - R / 2) * MM, rotation: 0 }, look: { ...s.look, cut: { ...s.look?.cut, skill }, paper: { ...s.look?.paper, type: paper }, glue: { ...s.look?.glue, type: i === foam ? 'foam-pads' : glue } } } as ShapeLayer;
+    return { ...s, ...(older ? { handV: 3 } : {}), id: `band${i + 1}`, seed: seed + i, points: [...arc(R, 1), ...arc(r, -1)], width: 2 * R * MM, height: R * MM, transform: { ...s.transform, x: CX * MM, y: (CY - R / 2) * MM, rotation: 0 }, look: { ...s.look, cut: { ...s.look?.cut, skill }, paper: { ...s.look?.paper, type: paper }, glue: { ...s.look?.glue, type: i === foam ? 'foam-pads' : glue } } } as ShapeLayer;
   });
   return p;
 }
@@ -91,8 +91,9 @@ describe('a rainbow of six bands that lap', () => {
     }
   }, 600_000);
 
+  // (pieces with a bow: one that a small hand cut from now on has none to keep)
   it('3D paper: a piece that nothing is glued over, and that lies on nothing, keeps its bow; without the mark all do', async () => {
-    const two = (gap: number, marked: boolean): Project => { const p = rainbow({ marked, skill: 0.3 }), put = (id: string, x: number, seed: number): ShapeLayer => { const s = createShapeLayer(p, 'rect', '#c33') as ShapeLayer; return { ...s, id, seed, width: 44 * MM, height: 50 * MM, transform: { ...s.transform, x: x * MM, y: 50 * MM, rotation: 0 }, look: { ...p.layers[0].look } } as ShapeLayer; }; return { ...p, layers: [put('a', 40, 5), put('b', 40 + gap, 6)] }; };
+    const two = (gap: number, marked: boolean): Project => { const p = rainbow({ marked, skill: 0.3 }), put = (id: string, x: number, seed: number): ShapeLayer => { const s = createShapeLayer(p, 'rect', '#c33') as ShapeLayer; return { ...s, handV: 3, id, seed, width: 44 * MM, height: 50 * MM, transform: { ...s.transform, x: x * MM, y: 50 * MM, rotation: 0 }, look: { ...p.layers[0].look } } as ShapeLayer; }; return { ...p, layers: [put('a', 40, 5), put('b', 40 + gap, 6)] }; };
     const mesh = async (gap: number, marked: boolean): Promise<Float32Array[]> => seen(await build(two(gap, marked)), false).sheets.filter((q) => q.layerId && q.kind === 'paper').map((q) => q.mesh.position as Float32Array);
     expect(await mesh(50, true)).toEqual(await mesh(50, false));
     const now = await mesh(36, true), was = await mesh(36, false), height = (m: Float32Array): number => { let lo = Infinity, hi = -Infinity; for (let i = 2; i < m.length; i += 3) (lo = Math.min(lo, m[i])), (hi = Math.max(hi, m[i])); return hi - lo; };
@@ -105,7 +106,7 @@ describe('a rainbow of six bands that lap', () => {
   }, 120_000);
 
   it('a card without the mark keeps them as they were: the sixth hangs more than 2 mm over it in a photo', async () => {
-    expect(high(seen(await build(rainbow({ marked: false })), true), 6)).toBeGreaterThan(2);
+    expect(high(seen(await build(rainbow({ marked: false, older: true })), true), 6)).toBeGreaterThan(2);
   }, 120_000);
 
   it('tissue comes down sooner than card, and where one stands on foam it stays up', async () => {

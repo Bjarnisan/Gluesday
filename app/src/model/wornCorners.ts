@@ -1,5 +1,5 @@
 /**
- * How likely a corner of a glued piece is worn (CUT-211), for pieces with layer.handV 2 or 3; the shapes are in build/cornerPiece.ts.
+ * How likely a corner of a glued piece is worn (CUT-211), for pieces with layer.handV 2 or more; the shapes are in build/cornerPiece.ts.
  * A child's cut-paper card: about two bent tips in some thirty corners, so a corner is worn now and then, never every piece.
  */
 import { handSkill } from './tasks';
@@ -18,7 +18,7 @@ export const wornChance = (skill: number, wear: number): number => {
 /** The chance for one corner of this layer's pieces; 0: none (every piece made before the mark, torn, sticker, snowflake). */
 export function layerWornChance(project: Project, layer: Layer, look: PieceLook): number {
   if (layer.kind !== 'image' && layer.kind !== 'text' && layer.kind !== 'shape') return 0;
-  if ((layer.handV !== 2 && layer.handV !== 3) || ('sticker' in layer && layer.sticker) || (layer.kind === 'shape' && layer.snow) || (layer.kind === 'text' && layer.written) || layer.fromDesk) return 0;
+  if (!((layer.handV ?? 0) >= 2) || ('sticker' in layer && layer.sticker) || (layer.kind === 'shape' && layer.snow) || (layer.kind === 'text' && layer.written) || layer.fromDesk) return 0;
   // (of the card's Handling only whether it was handled at all: how much must not cut every piece anew while its slider is dragged)
   if (!((project.finish.handling ?? 0) > 0.01)) return 0;
   const wear = 1 + 2 * Math.min(1, Math.max(0, look.paper.wrinkle ?? 0));
@@ -26,4 +26,4 @@ export function layerWornChance(project: Project, layer: Layer, look: PieceLook)
 }
 
 /** A knocked corner of this layer is pressed blunt; before, its tip was gone (build/cornerPiece.ts). */
-export const pressedCorners = (layer: Layer): boolean => layer.handV === 3;
+export const pressedCorners = (layer: Layer): boolean => (layer.handV ?? 0) >= 3;
