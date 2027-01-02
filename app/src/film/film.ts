@@ -31,8 +31,9 @@ import { getPaperType } from '../model/papers';
 import { asCut, asStraight } from '../model/cardShapes';
 import { layoutOf } from '../render/capture/caps';
 import { mat3Apply } from '../render/glkit';
-import { postMarks, END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
+import { postMarks, END_POSES, FPS, filmScript, filmSeconds, inLetters, INTRO_POSES, LAND, motionOf, onPage, PAGE_HOLD, penFrames, poseCost, rowPlan, traced, traceFrames, type Beat, type ScriptOptions } from './plan';
 import { filmHands } from './hands';
+import { changing, picturesOf, turnsOf } from './pens';
 import { benchY, boxOf, cardPlace, frameFor, H, handPx, holdIn, mustSee, PAD, seenBy, union, W, withHand, type Box, type Cam } from './camera';
 import { handShadow, makeProps, type Prop } from './props';
 import { videoSink, type Video } from './sink';
@@ -87,6 +88,8 @@ interface Way {
   thread?: string;
   lines: Pt[][];
   w: number;
+  /** Writing: the colour of its ink. */
+  ink?: string;
 }
 interface Letter {
   key: string;
@@ -326,7 +329,7 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
         const onCard = (pts: readonly number[][]): Pt[] => pts.map(([x, y]) => film(mat3Apply(m, x * perMm, y * perMm)));
         if (!l.written.strokes) {
           const { strokes } = layWrite(writeJob(p, l, resolveLook(p, l).cut.skill, perMm));
-          ways.set(l.id, strokes.map((s) => ({ lines: [onCard(s.points)], w: wide(s.widthMm) })));
+          ways.set(l.id, strokes.map((s) => ({ lines: [onCard(s.points)], w: wide(s.widthMm), ink: s.color })));
           continue;
         }
         ways.set(l.id, l.written.strokes.map((stored) => {
@@ -910,25 +913,25 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
     const lengthOf = (l: readonly Pt[]): number => l.reduce((n, p, i) => (i ? n + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
     /**
      * From `base` to `top` along the strokes, one after the other, the hand's shadow at the tip. Only what lies under the
-     * line so far is taken from `top`; the last frames show all of it.
+     * line so far is taken from `top`; the last frames show all of it. `change`: frames in which a pen is put away and the next one fetched, in all.
      */
-    const trail = async (base: Photo, top: Photo, ways: readonly Way[], frames: number, label: string, flecks?: string, desk?: Photo): Promise<void> => {
+    const trail = async (base: Photo, top: Photo, ways: readonly Way[], frames: number, label: string, flecks?: string, desk?: Photo, change = 0): Promise<void> => {
       const lengths = ways.map((w) => Math.max(4, lengthOf(w.lines[0] ?? [])));
-      const total = lengths.reduce((a, b) => a + b, 0);
       const [mask, mg] = canvasOf(cardW * RES, cardH * RES);
       const [part, pg] = canvasOf(cardW * RES, cardH * RES);
       let tip: Pt = [cardX + cardW / 2, cardY + cardH / 2];
-      for (let f = 1; f <= frames && ways.length; f++) {
-        let left = (total * f) / frames;
-        let needle: { line: readonly Pt[]; share: number; colour: string } | null = null;
+      const sewn: { needle: { line: readonly Pt[]; share: number; colour: string } | null } = { needle: null };
+      /** Takes what lies under so much of the line (film px) out of `top`, into `part`. */
+      const written = (left: number): void => {
+        sewn.needle = null;
         mg.setTransform(RES, 0, 0, RES, -cardX * RES, -cardY * RES);
         mg.clearRect(cardX, cardY, cardW, cardH);
         mg.lineCap = mg.lineJoin = 'round';
-        for (let i = 0; i < ways.length && left > 0; i++) {
+        for (let i = 0; i < ways.length && left > 1e-6; i++) {
           const share = Math.min(1, left / lengths[i]);
           left -= lengths[i];
           const colour = ways[i].thread;
-          if (colour) needle = { line: ways[i].lines[0], share, colour };
+          if (colour) sewn.needle = { line: ways[i].lines[0], share, colour };
           mg.lineWidth = ways[i].w;
           ways[i].lines.forEach((line, n) => {
             const upTo = lineUpTo(line, share);
@@ -944,6 +947,23 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
         pg.drawImage(top.img, 0, 0);
         pg.globalCompositeOperation = 'destination-in';
         pg.drawImage(mask, 0, 0);
+      };
+      let f = 0;
+      for (const at of picturesOf(lengths, ways.map((w) => w.ink), frames, pen ? change : 0)) {
+        written(at.left);
+        if ('to' in at) {
+          // one pen is put away, the next one fetched: the hand leaves with the one and comes back with the other
+          const { next, away } = changing(at.j, at.of), colour = ways[next ? at.to : at.to - 1].ink ?? pen!.colour, [x, y] = next ? (ways[at.to].lines[0]?.[0] ?? tip) : tip;
+          pose(desk ?? base, base);
+          g.drawImage(part, cardX, cardY, cardW, cardH);
+          if (hands) hands.tool(pen!.tool, colour, x, y, { away });
+          else finger(x, y, 1 - away);
+          await emit(label);
+          continue;
+        }
+        f++;
+        const { needle } = sewn;
+        if (pen) pen = { ...pen, colour: ways[at.on].ink ?? pen.colour };
         cue({ kind: flecks ? 'glitter' : tracing, key: label, x: tip[0] });
         pose(desk ?? base, base);
         g.drawImage(part, cardX, cardY, cardW, cardH);
@@ -1038,13 +1058,16 @@ async function filmOnce(o: FilmOptions): Promise<FilmResult> {
       const s = layer.kind === 'glitter' || layer.kind === 'craft' ? spriteOf(id, after, before) : null;
       let ways = waysOf(layer, after, s);
       if (strokes) ways = ways.slice(beat.from ?? 0, beat.upto);
+      // (writing in several colours: one pen after the other)
+      const writes = motionOf(layer) === 'write', turns = writes ? turnsOf(ways.map((w) => ({ color: w.ink ?? '' }))) : [];
+      if (turns.length > 1) ways = turns.flatMap((t) => t.strokes.map((i) => ways[i]));
       const at = boxOfWays(ways);
       // (a sewing hand has only the very ends of its fingers there)
       if (at) look([withHand(at, handMm, layer.kind === 'craft' && (layer.craft === 'thread' || layer.craft === 'yarn') ? 'hand' : 'tool')], CLOSER);
       const frames = beat.style === 'short' ? 5 : traceFrames(layer, strokes ? ways.length : undefined);
-      if (layer.kind === 'text' && layer.written) pen = { tool: penOf(layer.written.tool), colour: layer.written.strokes?.[beat.from ?? 0]?.c ?? layer.letterColors[0] ?? '#3a3a3a' };
+      if (layer.kind === 'text' && layer.written) pen = { tool: penOf(layer.written.tool), colour: layer.written.strokes?.[beat.from ?? 0]?.c ?? turns[0]?.colour ?? '#3a3a3a' };
       laid = layer.kind === 'craft';
-      await trail(before, after, ways, frames, label, s && layer.kind === 'glitter' ? s.colour : undefined);
+      await trail(before, after, ways, frames, label, s && layer.kind === 'glitter' ? s.colour : undefined, undefined, beat.style === 'short' ? 0 : penFrames(layer));
       pen = null;
       laid = false;
     };

@@ -1,5 +1,5 @@
 /**
- * The making-of film's camera in a real browser, on four cards (upright with many pieces, lying, square with few, folded):
+ * The making-of film's camera in a real browser, on five cards (upright with many pieces, lying, square with few, folded, big letters in three colours):
  * in every picture the whole card is in view, and so is what is being worked on with room for the fingers and the tool; the
  * last picture has the card with room round it. Writes a sheet of 16 pictures of each. Start the dev server first:
  *   node tests/film/camera.mjs <url> <out folder> [card names]
@@ -18,7 +18,7 @@ mkdirSync(out, { recursive: true });
 async function makeCard(name) {
   const f = await import('/src/model/factory.ts'), pages = await import('/src/model/pages.ts');
   const st = () => window.__store.getState();
-  const size = { upright: { presetId: '5x7-portrait' }, lying: { sizeMm: { w: 177.8, h: 127 } }, square: { sizeMm: { w: 120, h: 120 } }, folded: { presetId: '5x7-portrait' } }[name];
+  const size = { upright: { presetId: '5x7-portrait' }, lying: { sizeMm: { w: 177.8, h: 127 } }, square: { sizeMm: { w: 120, h: 120 } }, folded: { presetId: '5x7-portrait' }, letters: { presetId: '5x7-portrait' } }[name];
   st().setProject(f.createProject({ name, ...size }), { resetHistory: true });
   const W = st().project.canvas.widthPx, H = st().project.canvas.heightPx;
   const push = (l) => st().updateProject((d) => void d.layers.push(l), { label: 'Add piece' });
@@ -51,6 +51,10 @@ async function makeCard(name) {
     shape('star', '#f2bd2c', 0.12, 0.12, 0.86, 0.36);
     shape('gift', '#eeb42e', 0.13, 0.14, 0.87, 0.82);
     words('love, Sam', 9, 0.5, 0.91, { written: { v: 1, tool: 'felt' }, colorMode: 'single', palette: ['#f3ecd9'], letterColors: ['#f3ecd9'] });
+  } else if (name === 'letters') {
+    // (drawn round and coloured in, some of them in other colours: the hand changes pens)
+    st().updateProject((d) => void (d.background.color = '#f6f2e8'), { label: 'Card' });
+    words("HAPPY\nMOTHER'S\nDAY ♥", 30, 0.5, 0.5, { seed: 99, written: { v: 1, tool: 'crayon', e: 4, flow: 2, bite: 1, block: 1 }, colorMode: 'alternate', palette: ['#c8202c', '#1f7a4d', '#1d4e89'] });
   } else if (name === 'square') {
     shape('heart', '#c43a35', 0.7, 0.64, 0.5, 0.48);
     words('HI', 24, 0.5, 0.85, { palette: ['#f3ecd9'], colorMode: 'single' });
@@ -123,7 +127,7 @@ try {
   await page.getByText('Show me an example').click({ timeout: 180000 });
   await page.waitForFunction(() => window.__store.getState().project.layers.length > 3, null, { timeout: 120000 });
   await page.waitForTimeout(4000);
-  for (const name of only ?? ['upright', 'lying', 'square', 'folded']) {
+  for (const name of only ?? ['upright', 'lying', 'square', 'folded', 'letters']) {
     await page.evaluate(makeCard, name);
     await page.waitForTimeout(3000);
     const r = await page.evaluate(film);

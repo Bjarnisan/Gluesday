@@ -10,6 +10,7 @@ import { groupIndex } from '../model/groups';
 import { PAGE_IDS, pageContent, pageProject, withFace, withoutParts, type PageId } from '../model/pages';
 import type { ID, Layer, Project, Transform } from '../model/types';
 import type { Desk, DeskEvent } from '../desk/types';
+import { changeFrames, pensOf } from './pens';
 
 export const FPS = 12;
 export const INTRO_POSES = 6;
@@ -113,6 +114,9 @@ export function traceFrames(l: Layer, strokes?: number): number {
   return 10;
 }
 
+/** Frames in which the hand puts a pen away and fetches the next (writing in several colours; a drawing keeps the order it was drawn in). */
+export const penFrames = (l: Layer): number => (l.kind === 'text' && motionOf(l) === 'write' ? changeFrames(pensOf(l) - 1) : 0);
+
 /** Frames from the hand taking a piece of a row to the piece lying glued on its spot. */
 export const LAND = 3;
 
@@ -151,7 +155,7 @@ export const poseCost = (beat: Pick<Beat, 'kind' | 'style'> & Partial<Pick<Beat,
     const r = rowPlan(Math.max(many, letters(first)), beat.style === 'short', beat.style === 'full' && many === 1);
     return r.lead + r.frames;
   }
-  if (traced(motion)) return beat.style === 'short' ? 7 : traceFrames(first, beat.upto === undefined ? undefined : beat.upto - (beat.from ?? 0)) + 2;
+  if (traced(motion)) return beat.style === 'short' ? 7 : traceFrames(first, beat.upto === undefined ? undefined : beat.upto - (beat.from ?? 0)) + 2 + penFrames(first);
   // (a sticker still comes off its sheet and is pressed on, only quicker; glue is still squeezed out)
   if (beat.style === 'short') return motion === 'glue' ? 3 : 5;
   if (motion === 'whole') return 5;

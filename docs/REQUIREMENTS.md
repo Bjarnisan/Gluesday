@@ -6640,7 +6640,7 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Saved writing is as it was: the mark `written.block` is only on letters made this way. Like all writing the card keeps the words, the seed and the marks; the strokes are worked out from them, the same every time.
 - Source: owner, of a real card (HAPPY MOTHER'S DAY in red crayon): "That font is typical of children".
 - Check: `fonts/handwriting/__tests__/blocks.test.ts`, `ui/panels/__tests__/textWays.test.tsx`; harness scene writing-big.
-- Evidence: `app/src/fonts/handwriting/blocks.ts`. Seen in Standard and 3D paper without a graphics card. Missing: photos not looked at; the making-of film shows one pen for letters of several colours; the same for shapes (a sun, a flower) is not asked for yet.
+- Evidence: `app/src/fonts/handwriting/blocks.ts`. Seen in Standard and 3D paper without a graphics card. In the making-of film the hand has one pen at a time: everything of one colour, then it goes off with that pen and comes back with the next (`film/pens.ts`, `film/__tests__/pens.test.ts`; all changes together take a good second at most, and the letters are the same). Missing: photos not looked at; the same for shapes (a sun, a flower) is not asked for yet.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
