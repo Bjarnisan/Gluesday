@@ -262,9 +262,17 @@ export function pageProject(p: Project, page: PageId): Project {
   if (shape) next.background = { ...next.background, shape: withLeaf(shape, { fold: p.opening.fold, page }) };
   else if (next.background.edge === 'torn' || next.background.edge === 'burned') next.background = { ...next.background, leaf: { fold: p.opening.fold, page } };
   // (over the fold the sheet goes on: what lies there is not cut off)
-  else if (p.crossedAs && next.background.edge === 'clean' && pastFoldPx(next, { fold: p.opening.fold, page }) > 0) next.background = { ...next.background, past: { fold: p.opening.fold, page } };
+  if (goesOn(p) && pastFoldPx(next, { fold: p.opening.fold, page }) > 0) next.background = { ...next.background, past: { fold: p.opening.fold, page } };
   return asCut(next);
 }
+
+/**
+ * Does the sheet go on over the fold for paper that lies there, in 3D paper and photos? Of a plain rectangle since crossedAs 1, of a card with a shape or an edge of another kind since 2. Not
+ * of a rectangle cut with deckle or pinking scissors: it has that cut along its fold too.
+ */
+const goesOn = ({ crossedAs, background: { shape, edge } }: Project): boolean => !!crossedAs && ((!shape && edge === 'clean') || (crossedAs > 1 && (!!shape || (edge !== 'deckle' && edge !== 'pinking'))));
+/** Would crossedAs 2 lay anything of this card in another way than 1? */
+export const endsAtFold = (p: Project): boolean => !goesOn({ ...p, crossedAs: 1 }) && goesOn({ ...p, crossedAs: 2 }) && overTheFold(p);
 
 /** Does anything lie over the fold of this card, on any page? */
 export const overTheFold = (p: Project): boolean => !!p.opening && PAGE_IDS.some((page) => pastFoldPx(switchPage(p, page), { fold: p.opening!.fold, page }) > (0.5 * p.canvas.dpi) / 25.4);

@@ -7,7 +7,7 @@
  * at y = 0. The other pages are the same paper seen from its other side (cut/cardOutline.ts turns them).
  */
 import { bounds, pointInRing, signedArea, type Ring } from '../geometry/polygon';
-import { FOOTED, shapeBox, type CardShape, type DrawnShape } from '../model/cardShapes';
+import { foldSide, FOOTED, shapeBox, type CardShape, type DrawnShape, type Leaf } from '../model/cardShapes';
 
 export type Fold = 'side' | 'top';
 
@@ -129,6 +129,16 @@ export function unfolded(rings: readonly Ring[], fold: Fold): Ring[] {
     }
   }
   return out;
+}
+
+/**
+ * The outlines of both leaves as one, seen from the page whose outlines these are (W x H, y down, in any unit), and in its own place: what lies over the fold ends there, and at the
+ * fold there is no edge. Both leaves are one shape, for they were cut while the card was shut.
+ */
+export function bothLeaves(rings: readonly Ring[], leaf: Leaf, W: number, H: number): Ring[] {
+  // (from the fold on, and back: its own inverse)
+  const side = foldSide(leaf), turn = (r: Ring): Ring => r.map(([x, y]) => [side === 2 ? W - x : x, side === 3 ? H - y : y]);
+  return unfolded(rings.map(turn), leaf.fold).map(turn);
 }
 
 /** What of a ring lies at x >= 0: the largest piece, closed along the line. Null = nothing. */

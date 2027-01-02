@@ -5,8 +5,10 @@
  */
 import { cardEdgeAt, cardEdgeAtSteps, type FieldAt } from '../../build/cardEdgeAt';
 import { cardOutline, type CardOutline } from '../../cut/cardOutline';
+import { bothLeaves } from '../../cut/hinge';
 import { distanceTo, insideOf, keptInsideSteps, liesWithin } from '../../geometry/cutAway';
 import type { Ring } from '../../geometry/polygon';
+import { foldSide, type Leaf } from '../../model/cardShapes';
 import type { Project } from '../../model/types';
 import { mulberry32 } from '../../util/random';
 import type { SheetTear } from './types';
@@ -112,6 +114,16 @@ function cutRim(p: Project): Rim | null {
     }
     plain.set(key, (r = rimAt(key, [ring])));
   }
+  return r;
+}
+
+const wide = new WeakMap<Rim, { at: string; rim: Rim }>();
+/** The edge of both leaves of a card that opens, as one (cut/hinge.ts), seen from the page whose edge is `rim` (W x H mm): there ends what lies over the fold. */
+export function wideRim(rim: Rim, leaf: Leaf, W: number, H: number): Rim {
+  const side = foldSide(leaf), at = `${side}|${W}|${H}`, had = wide.get(rim);
+  if (had?.at === at) return had.rim;
+  const down = (q: Ring): Ring => q.map(([x, y]) => [x, -y]), r = rimAt(`${rim.key}|both ${at}`, bothLeaves(rim.rings.map(down), leaf, W, H).map(down));
+  wide.set(rim, { at, rim: r });
   return r;
 }
 

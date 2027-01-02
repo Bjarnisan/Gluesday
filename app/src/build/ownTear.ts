@@ -9,8 +9,10 @@
  * Only a card whose edge was torn; a cut or burnt edge goes through both as before, and a layer that sticks out is whole.
  */
 import { cardEdgeAt } from './cardEdgeAt';
-import { cardOutline } from '../cut/cardOutline';
-import { sticksOut } from '../model/cardShapes';
+import { cardOutline, type CardOutline } from '../cut/cardOutline';
+import { bothLeaves } from '../cut/hinge';
+import { distanceTo, type Distance } from '../geometry/cutAway';
+import { leafOf, sticksOut } from '../model/cardShapes';
 import { marchingSquares } from '../geometry/contour';
 import { fbm2D } from '../geometry/noise';
 import { mat3Apply, mat3Mul, mat3Scale, type Mat3 } from '../render/glkit';
@@ -80,6 +82,24 @@ export function ownBuilt(line: OwnLine, built: BuiltLayer, torn: readonly BuiltP
   return { built: { ...built, pieces: out, version: `${built.version}:${line.opts.tag}` }, runs: line.runs, key: line.key };
 }
 
+const wide = new WeakMap<CardOutline, { at: string; away: Distance }>();
+/**
+ * How far inside the card's torn edge a spot is, canvas px, for what lies on it. The line of the card runs along its fold as well, but there is no edge there: on a card with
+ * Project.crossedAs 2 it goes by the line of both leaves (on one from before, pieces near the fold are torn there too).
+ */
+function* edgeOf(project: Project, o: CardOutline): Generator<void, (x: number, y: number) => number> {
+  const leaf = project.crossedAs === 2 ? leafOf(project) : null, { widthPx: W, heightPx: H } = project.canvas, ppm = o.pxPerMm;
+  if (!leaf) { const at = cardEdgeAt(o); return (x, y) => at(0, x, y); }
+  const at = JSON.stringify(leaf);
+  let w = wide.get(o);
+  if (w?.at !== at) wide.set(o, (w = { at, away: distanceTo(bothLeaves(o.rings as Ring[], leaf, W, H).map((r) => r.map(([x, y]) => [x / ppm, y / ppm])), FAR_MM) }));
+  yield* w.away.soon();
+  const { away } = w;
+  return (x, y) => -away(x / ppm, y / ppm) * ppm;
+}
+/** (farther out it is all the same) */
+const FAR_MM = 12;
+
 export const ownLine = (project: Project, layer: Layer, built: BuiltLayer, m: Mat3): OwnLine | null => finish(ownLineSteps(project, layer, built, m));
 /** The same in steps: a large piece takes a tenth of a second. */
 export function* ownLineSteps(project: Project, layer: Layer, built: BuiltLayer, m: Mat3): Generator<void, OwnLine | null> {
@@ -96,7 +116,7 @@ export function* ownLineSteps(project: Project, layer: Layer, built: BuiltLayer,
   x0 -= pad, y0 -= pad, x1 += pad, y1 += pad;
   const w = Math.ceil((x1 - x0) / c) + 1, h = Math.ceil((y1 - y0) / c) + 1;
   // keep where the card is, moved by the wobble: + inside
-  const at = cardEdgeAt(o), ppm = o.pxPerMm;
+  const at = yield* edgeOf(project, o), ppm = o.pxPerMm;
   const skill = pieces[0].look.cut.skill, A = strayMm(skill), seed = hashSeed(layer.seed, 'own tear');
   const f = new Float32Array(w * h);
   let lo = Infinity, hi = -Infinity;
@@ -106,7 +126,7 @@ export function* ownLineSteps(project: Project, layer: Layer, built: BuiltLayer,
     for (let i = 0; i < w; i++) {
       const [X, Y] = mat3Apply(m, x0 + i * c, y0 + j * c);
       const n = Math.max(-1, Math.min(1, 1.6 * fbm2D(X / ppm, Y / ppm, seed, WAVE_MM, 3)));
-      const v = at(0, X, Y) / ppm + Math.max(-MOST_IN_MM, A * n);
+      const v = at(X, Y) / ppm + Math.max(-MOST_IN_MM, A * n);
       f[j * w + i] = v;
       lo = Math.min(lo, v), hi = Math.max(hi, v);
     }
@@ -202,7 +222,7 @@ export function tapeTear(project: Project, layer: TapeLayer, m: Mat3): { torn: O
   const hu = 0.5 * Math.max(1, layer.lengthMm) + TAPE_PAD_MM, hv = 0.5 * Math.max(1, layer.widthMm) + TAPE_PAD_MM;
   const q = [[-hu, -hv], [hu, -hv], [hu, hv], [-hu, hv]].map(([u, v]) => mat3Apply(t, u, v));
   const x0 = Math.min(...q.map((p) => p[0])), y0 = Math.min(...q.map((p) => p[1])), x1 = Math.max(...q.map((p) => p[0])), y1 = Math.max(...q.map((p) => p[1]));
-  const at = cardEdgeAt(o);
+  const at = finish(edgeOf(project, o));
   const c = (how ? TAPE_CELL_MM : 1) * ppm, w = Math.ceil((x1 - x0) / c) + 1, h = Math.ceil((y1 - y0) / c) + 1;
   const A = how ? how.k * strayMm(layer.laid?.skill ?? effectiveDefault(project, 'skill')) : 0, seed = hashSeed(layer.seed, 'own tear');
   const f = new Float32Array(w * h);
@@ -210,7 +230,7 @@ export function tapeTear(project: Project, layer: TapeLayer, m: Mat3): { torn: O
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const X = x0 + i * c, Y = y0 + j * c;
-      let v = at(0, X, Y) / ppm;
+      let v = at(X, Y) / ppm;
       if (how) v += Math.max(-MOST_IN_MM, A * Math.max(-1, Math.min(1, 1.6 * fbm2D(X / ppm, Y / ppm, seed, WAVE_MM, 3)))) + how.ragMm * fbm2D(X / ppm, Y / ppm, seed + 1, how.ragWaveMm, 2);
       f[j * w + i] = v;
       lo = Math.min(lo, v), hi = Math.max(hi, v);
@@ -219,7 +239,7 @@ export function tapeTear(project: Project, layer: TapeLayer, m: Mat3): { torn: O
   if (lo > 3 + TAPE_PAD_MM || hi < -TAPE_PAD_MM) return null;
   if (!how) return 'whole';
   const keep = marchingSquares(f, w, h, 0, { ox: x0, oy: y0, cell: c, minVertices: 4 });
-  return { torn: { x0, y0, cell: c, w, h, f, keep, key: `tape:${o.key}:${Array.from(m).map((v) => v.toFixed(3)).join(',')}:${A}:${layer.seed}:${layer.tape}` } };
+  return { torn: { x0, y0, cell: c, w, h, f, keep, key: `tape:${o.key}:${project.crossedAs === 2 ? 'fold:' : ''}${Array.from(m).map((v) => v.toFixed(3)).join(',')}:${A}:${layer.seed}:${layer.tape}` } };
 }
 
 /** The tape's line at a canvas point, mm, + where it stays (between the grid's points). */

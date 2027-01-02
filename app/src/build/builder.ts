@@ -27,6 +27,7 @@ import { AssetMissing } from '../assets/assetStore';
 import { handSkill } from '../model/tasks';
 import type { BuiltLayer, BuiltPiece, FillSpec, PieceSource, SourceContext } from './types';
 import type { Layer, Project, TextLayer } from '../model/types';
+import { homeOf } from '../model/overPage';
 import { resolveLook } from '../model/look';
 import { makerOf } from '../model/maker';
 import { sheetColour } from '../model/pulp';
@@ -568,7 +569,7 @@ export class LayerBuilder {
 
   isUpToDate(project: Project, layer: Layer): boolean {
     const d = this.done.get(layer.id);
-    return !!d && !d.preview && d.key === keyOf(project, layer);
+    return !!d && !d.preview && d.key === keyOf(...homeOf(project, layer));
   }
 
   /** Did the last try to make this layer go wrong (a picture that is not there)? Then nothing of it is on its way. */
@@ -593,6 +594,7 @@ export class LayerBuilder {
    */
   ensure(project: Project, layer: Layer): Promise<BuiltLayer | null> {
     if (!isBuiltLayer(layer)) return Promise.resolve(null);
+    [project, layer] = homeOf(project, layer);
     const key = keyOf(project, layer);
     const st = this.stateOf(layer.id);
     if (st.target !== key) {

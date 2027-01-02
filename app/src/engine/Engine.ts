@@ -47,6 +47,7 @@ import { getStyle } from '../model/styles';
 import { groupIndex } from '../model/groups';
 import { resolveLook } from '../model/look';
 import { getAssetBlob } from '../assets/assetStore';
+import { overLayers, withOver } from '../model/overPage';
 import { allLayers, asBackSide, creasesDrawn } from '../model/pages';
 import { getPaperType } from '../model/papers';
 import { pxPerMm } from '../model/units';
@@ -80,9 +81,9 @@ import { gpuSlow, isViewScale, nextGpuBusy, targetViewScale, viewScale, wholeSca
  * scale * aspect, the vertical one scale (Transform.aspect), both over the build scale of the pieces; the
  * rotation comes after the stretch, so the stretch follows the layer's own axes.
  */
-/** Layers that are drawn and built but are in no list: what shows through from behind, and the holes of pierced pieces. */
+/** Layers that are drawn and built but are in no list: what shows through from behind, what comes over the fold from the page beside it, and the holes of pierced pieces. */
 function extraLayers(p: Project): Layer[] {
-  return [...backLayers(p), ...punctureLayers(p).values()];
+  return [...backLayers(p), ...overLayers(p), ...punctureLayers(p).values()];
 }
 
 /** The layers whose pieces a card needs to be drawn (a piece hidden by its group is not built). */
@@ -1461,7 +1462,8 @@ export class Engine {
     const punct = punctureLayers(project);
     const torn = this.tearsPieces(project);
     if (onScreen) this.ownWaits = false;
-    const ordered = project.layers.some(isPins) ? [...project.layers.filter(isPins), ...project.layers.filter((l) => !isPins(l))] : project.layers;
+    const lying = project.opening ? withOver(project, project.opening.open, project.opening.fold, project.layers, overLayers(project)) : project.layers;
+    const ordered = lying.some(isPins) ? [...lying.filter(isPins), ...lying.filter((l) => !isPins(l))] : lying;
     // (the post came after everything: its ink and dirt lie on whatever stands highest, so it is drawn last)
     const posted: RenderLayer[] = [];
     for (const layer of ordered) {
@@ -1613,7 +1615,7 @@ export class Engine {
   private ownWaits = false;
   private ownName(project: Project, rl: RenderLayer): string {
     const l = rl.layer;
-    return `${cardOutline(project)?.key}|${l.seed}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+    return `${cardOutline(project)?.key}|${project.crossedAs === 2 ? 'fold|' : ''}${l.seed}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
   }
   /** The tearing of a layer beside the page: its line in steps, its pieces in a worker. Null: it is there, or has to be made here. */
   private ownSoon(project: Project, rl: RenderLayer, mk: string): Promise<void> | null {
@@ -1754,7 +1756,7 @@ export class Engine {
   private ownTape(project: Project, rl: RenderLayer, onScreen: boolean, torn: boolean): RenderLayer {
     const l = rl.layer;
     if (l.kind !== 'tape') return rl;
-    const mk = `${torn && cardOutline(project)?.key}|${l.seed}|${l.tape}|${l.lengthMm}|${l.widthMm}|${l.laid?.skill}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+    const mk = `${torn && cardOutline(project)?.key}|${project.crossedAs === 2 ? 'fold|' : ''}${l.seed}|${l.tape}|${l.lengthMm}|${l.widthMm}|${l.laid?.skill}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
     let hit = this.tapeCache.get(l);
     if (hit?.mk !== mk) {
       if (onScreen && torn) {

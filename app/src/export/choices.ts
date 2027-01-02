@@ -16,6 +16,7 @@ import { asCut, asStraight, beyondCard, boxPx, withLeaf } from '../model/cardSha
 import type { Project } from '../model/types';
 import { CANVAS_PRESETS, MM_PER_INCH, mmToPx, pxToMm } from '../model/units';
 import { exportSize, renderedCapture } from '../render/capture/caps';
+import { flatPage, isReached } from '../model/overPage';
 import { pageProject, SHEET, type PageId } from '../model/pages';
 import { BLEED_MM, foldLayout, SHEETS, type Face, type SheetId } from './fold';
 import { envelopeText, paperPlan, type PaperPlan } from './paperPlan';
@@ -230,6 +231,7 @@ export const canTilt = (project: Project, choice: ExportChoice, o: Pick<ExportOp
 /** Is there anything of its own on a page of a card that opens? (A page never used is not stored.) */
 function used(card: Project, page: PageId): boolean {
   const o = card.opening!;
+  if (isReached(card, page)) return true;
   if (page !== o.open) return !!o.parked[page];
   const front = o.parked.front?.face.color ?? card.background.color;
   return card.layers.length > 0 || !!card.background.imageAssetId || card.background.color !== front;
@@ -253,13 +255,14 @@ export function planExport(project: Project, choice: ExportChoice, options: Expo
     const { background: bg } = project, fold = bg.shape && foldLayout(...cardSizeMm(project.canvas), choice === 'home' ? options.sheet : null).fold;
     return planFolded(fold ? { ...project, background: { ...bg, shape: withLeaf(bg.shape!, { fold, page: 'front' }) } } : project, choice, options, fold);
   }
-  const front = throughHoles(pageProject(project, 'front'), project, 'front');
+  // (a kit has every piece once: the page it was put on)
+  const front = throughHoles((options.make === 'kit' ? pageProject : flatPage)(project, 'front'), project, 'front');
   const pictures = choice === 'send' || choice === 'post' || choice === 'picture';
   if (pictures && options.pages === 'all' && choice !== 'post') return { ...planOne(front, choice, options), zip: exportProject(project, choice, choice === 'send' ? { ...options, format: 'jpeg' } : options) };
   if (pictures && options.pages !== 'front') return planSpread(project, choice, options);
   if (!folded) return { ...planOne(front, choice, options), tilted };
   const own = OTHER_FACES.filter(([, page]) => used(project, page));
-  return planFolded(front, choice, options, opening.fold, own.map(([face, page]) => [face, throughHoles(pageProject(project, page), project, page)]));
+  return planFolded(front, choice, options, opening.fold, own.map(([face, page]) => [face, throughHoles(flatPage(project, page), project, page)]));
 }
 
 /** A folded card: its front, the pages it has, and on a coloured card the card's colour on the empty ones. */
@@ -277,7 +280,7 @@ function planFolded(front: Project, choice: ExportChoice, options: ExportOptions
 function planSpread(whole: Project, choice: ExportChoice, options: ExportOptions): ExportPlan {
   const side = whole.opening!.fold === 'side';
   const flat: ExportOptions = { ...options, table: false, look: 'plain' };
-  const pages = SHEET[whole.opening!.fold].inside.map((page) => exportProject(pageProject(straightEdge(asStraight(whole)), page), choice, flat)) as [Project, Project];
+  const pages = SHEET[whole.opening!.fold].inside.map((page) => exportProject(flatPage(straightEdge(asStraight(whole)), page), choice, flat)) as [Project, Project];
   const base = exportSize(pages[0], 1);
   const [cardW, cardH] = cardSizeMm(pages[0].canvas);
   const w = side ? 2 * base.w : base.w;

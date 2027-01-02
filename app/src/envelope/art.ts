@@ -9,7 +9,7 @@ import { straightEdge } from '../crumple/record';
 import { shoot } from '../export/shot';
 import { createProject, createTapeLayer, createTextLayer, DEFAULT_LIGHTING } from '../model/factory';
 import { groupIndex } from '../model/groups';
-import { pageProject } from '../model/pages';
+import { flatPage } from '../model/overPage';
 import { styleDefaultOf } from '../model/pieceDefaults';
 import type { Layer, PaperTypeId, Project, TapeKind } from '../model/types';
 import type { MarkTool } from '../build/marks/types';
@@ -232,7 +232,7 @@ const planOf = (p: Project, pages: 'front' | 'spread'): ExportPlan => planExport
 /** The finished pictures of the card's pages: the front, and (unless `frontOnly`) the inside and back of a card that opens. */
 export async function cardPictures(project: Project, frontOnly = false): Promise<{ id: PagePicture['id']; bmp: ImageBitmap }[]> {
   const plans: [PagePicture['id'], ExportPlan][] = [['front', planOf(project, 'front')]];
-  if (project.opening && !frontOnly) plans.push(['inside', planOf(project, 'spread')], ['back', planOf(pageProject(project, 'back'), 'front')]);
+  if (project.opening && !frontOnly) plans.push(['inside', planOf(project, 'spread')], ['back', planOf(flatPage(project, 'back'), 'front')]);
   const out: { id: PagePicture['id']; bmp: ImageBitmap }[] = [];
   for (const [id, plan] of plans) out.push({ id, bmp: await createImageBitmap((await makeFile(plan, 'card')).blob) });
   return out;
