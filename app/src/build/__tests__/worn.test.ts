@@ -110,9 +110,11 @@ describe('a print', () => {
       let white = 0, off = 0;
       for (let i = 0; i < (S * S) / 2; i++) { if (d[4 * i] > 170) { white++; expect(d[4 * i + 3]).toBeLessThan(150); } if (d[4 * i + 3] < 250) off++; }
       expect(split, type).toBe(true);
-      expect(white / ((S * S) / 2), type).toBeGreaterThan(0.002);
-      expect(white / ((S * S) / 2), type).toBeLessThan(0.03);
-      expect(off / ((S * S) / 2), type).toBeLessThan(0.06);
+      // (as on a photo of a real one, sheet/__tests__/coatCracks.test.ts: cracks all over, a twentieth or so strongly white, and yet most of the coat is whole and shines)
+      expect(white / ((S * S) / 2), type).toBeGreaterThan(0.01);
+      expect(white / ((S * S) / 2), type).toBeLessThan(0.07);
+      expect(off / ((S * S) / 2), type).toBeGreaterThan(0.05);
+      expect(off / ((S * S) / 2), type).toBeLessThan(0.25);
     }
     for (const { d, split } of [made('cardstock'), made('matte-photo'), made('glossy-photo', {}, { ...p, crackedAs: 1 })]) {
       expect(split).toBeUndefined();

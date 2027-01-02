@@ -8,7 +8,7 @@ import { cornersOf } from '../three/scene3d/corners';
 import { fbm2D } from '../geometry/noise';
 import { cutKinks } from '../raytrace/shape/kinks';
 import type { Ring } from '../geometry/polygon';
-import { crackedAt, cracksOf, PRESSED, STEP_MM, type Flake } from '../sheet/coatCracks';
+import { CARD, crackedAt, pressedCracks, STEP_MM, type Flake } from '../sheet/coatCracks';
 import { hashSeed, mulberry32 } from '../util/random';
 import type { PaperParams } from '../model/types';
 import type { CutResult } from './types';
@@ -90,7 +90,7 @@ export function paintRubbed(data: Uint8ClampedArray, w: number, h: number, ox: n
   // (where two folds meet they break each other's print)
   for (const f of bent) for (let k = 0; k < f.x.length; k++) for (const g of bent) if (g !== f) for (let q = 0; q < g.x.length; q += 2) { const d = Math.hypot(g.x[q] - f.x[k], g.y[q] - f.y[k]); if (d < 2.2) { f.hard[k] = Math.max(f.hard[k], f.ends[k] * (1 - 0.4 * d)); f.meets[k] = Math.max(f.meets[k], 1 - d / 2.2); } }
   if (!bent.length) return;
-  const flakes: Flake[] = [], split = crackedAt(cracksOf(bent, seed, PRESSED, flakes), (ox + w) / mm + 1, (oy + h) / mm + 1, flakes), pale = new Float32Array(w * h), near = new Uint8Array(w * h);
+  const flakes: Flake[] = [], split = crackedAt(pressedCracks(bent, seed, { ...CARD, rub: false }, flakes), (ox + w) / mm + 1, (oy + h) / mm + 1, flakes), pale = new Float32Array(w * h), near = new Uint8Array(w * h);
   /** Every dot within `far` mm of a spot. */
   const round = (x: number, y: number, far: number, each: (o: number, d: number) => void): void => {
     const u = x * mm - ox, v = y * mm - oy, r = far * mm;

@@ -151,8 +151,6 @@ export function foldLines(wrinkle: number, spot: readonly [number, number], picW
 }
 /** (the rubbed print and the cracks in its coat go by the same folds) */
 const nets = new Map<string, FoldLine[]>();
-/** How hard the sheet is bent along a fold, 0..1, for a coat that splits there (coatCracks.ts). */
-export const hardOf = (l: FoldLine): Float32Array => l.rubbed.map((v) => Math.min(1, v / PALE));
 function netOf(wrinkle: number, spot: readonly [number, number], picW: number, picH: number, box: Box): FoldLine[] {
   const [x0, y0] = box, wMm = box[2] - x0, hMm = box[3] - y0;
   const dense = DENSE(wrinkle);

@@ -1,4 +1,4 @@
-/** A glossy coat splits over sharp folds into white hairlines: fine, branched, broken, never straight or even, and only on the folds (CUT-248). */
+/** The coat of a crumpled glossy sheet is cracked all over, along every ridge, as a photo of a real one was measured; a pressed fold breaks the print in one crisp line (CUT-248). */
 import { describe, expect, it, vi } from 'vitest';
 import { decodeSmoothed } from '../../raytrace/smoothed';
 
@@ -6,71 +6,90 @@ import { decodeSmoothed } from '../../raytrace/smoothed';
 const fsName = 'node:fs', { readFileSync } = (await import(/* @vite-ignore */ fsName)) as { readFileSync(p: string): Uint8Array };
 const large = decodeSmoothed(new Uint8Array(readFileSync('src/raytrace/smoothed.png')));
 vi.mock('../../raytrace/smoothed', async (real) => ({ ...(await real<object>()), smoothedPicture: () => large }));
-const { foldLines, hardOf } = await import('../foldLines');
-const { crackedAt, cracksOf, PRESSED, STEP_MM } = await import('../coatCracks');
+const { coatNet } = await import('../coatNet');
+const { foldedAt } = await import('../foldLines');
+const { CARD, crackedAt, GLOSSY, pressedCracks, sheetCracks, STEP_MM } = await import('../coatCracks');
 const { paintRubbed } = await import('../../build/rubbed');
 const { pinchRidges } = await import('../pinch');
-type Crack = ReturnType<typeof cracksOf>[number];
+type Crack = ReturnType<typeof sheetCracks>[number];
+type Flakes = Parameters<typeof sheetCracks>[3];
 
-const W = 54, H = 40, SPOTS = Array.from({ length: 8 }, (_, s) => [s * 31.7 + 3, s * 77.1] as const);
-const on = (wrinkle: number, n: number): Crack[] => cracksOf(foldLines(wrinkle, SPOTS[n], W, H).map((l) => ({ x: l.x, y: l.y, hard: hardOf(l) })), 7 + n);
+const W = 56, H = 42, BOX = [0, 0, W, H] as const, SPOTS = Array.from({ length: 6 }, (_, s) => [s * 31.7 + 3, s * 77.1] as const);
+const on = (wrinkle: number, n: number, off: Flakes = []): Crack[] => sheetCracks(coatNet(wrinkle, SPOTS[n], W, H), 7 + n, BOX, off);
 const long = (c: Crack): number => c.x.reduce((n, x, i) => (i ? n + Math.hypot(x - c.x[i - 1], c.y[i] - c.y[i - 1]) : 0), 0);
-/** Share of the sheet that is white, %. */
-function white(cracks: Crack[], dot = 0.1): number {
-  const f = crackedAt(cracks, W, H);
-  let n = 0;
-  if (f) for (let y = dot / 2; y < H; y += dot) for (let x = dot / 2; x < W; x += dot) n += f(x, y, dot);
-  return (100 * n * dot * dot) / (W * H);
+const mean = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+/** Of a sheet, %: how much is clearly paler than the print, how much strongly white; and of its squares (1/14 of its height) how many have some of it, a good deal (a tenth), are full of it (a fifth). */
+function measured(wrinkle: number, n: number, dot = 0.1): { pale: number; white: number; some: number; much: number; full: number } {
+  const off: Flakes = [], f = crackedAt(on(wrinkle, n, off), W, H, off), side = H / 14, across = Math.round(W / side), cells = new Float32Array(14 * across);
+  let pale = 0, white = 0, all = 0;
+  for (let y = dot / 2; y < H; y += dot) for (let x = dot / 2; x < W; x += dot) { const v = f ? f(x, y, dot) : 0; all++; if (v > 0.55) white++; if (v > 0.2) { pale++; cells[Math.floor(y / side) * across + Math.floor(x / side)]++; } }
+  const of = (least: number): number => (100 * cells.filter((v) => v * dot * dot > least * side * side).length) / cells.length;
+  return { pale: (100 * pale) / all, white: (100 * white) / all, some: of(0.01), much: of(0.1), full: of(0.2) };
 }
-const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
 
-describe('a split coat', { timeout: 60000 }, () => {
-  it('has so much white: none at Wrinkles 30 % and where the sheet is flat, a little at 60 %, under 2 % at 100 %', () => {
-    const at = (w: number): number[] => SPOTS.map((_, n) => white(on(w, n)));
-    expect(Math.max(...at(0), ...at(0.3))).toBe(0);
-    expect(mean(at(0.6))).toBeGreaterThan(0.1);
-    expect(mean(at(0.6))).toBeLessThan(0.6);
-    expect(mean(at(1))).toBeGreaterThan(0.7);
-    expect(Math.max(...at(1))).toBeLessThan(2);
+describe('the coat of a crumpled sheet', { timeout: 120000 }, () => {
+  it('is cracked all over, as a real one: nearly every square has some, half a good deal, a fifth is full; none at Wrinkles 30 %', () => {
+    const at = (w: number, what: keyof ReturnType<typeof measured>): number => mean(SPOTS.map((_, n) => measured(w, n)[what]));
+    for (const w of [0, 0.3]) expect(at(w, 'pale')).toBe(0);
+    expect(at(0.8, 'some')).toBeGreaterThan(90);
+    expect(at(0.8, 'much')).toBeGreaterThan(38);
+    expect(at(0.8, 'much')).toBeLessThan(65);
+    expect(at(0.8, 'full')).toBeGreaterThan(10);
+    expect(at(0.8, 'full')).toBeLessThan(30);
+    expect(at(0.8, 'pale')).toBeGreaterThan(9);
+    expect(at(0.8, 'pale')).toBeLessThan(15);
+    expect(at(0.8, 'white')).toBeGreaterThan(3);
+    expect(at(0.8, 'white')).toBeLessThan(7);
+    // (fewer ridges crack where it is less crumpled)
+    expect(at(0.5, 'pale')).toBeGreaterThan(0.5);
+    expect(at(0.5, 'pale')).toBeLessThan(0.45 * at(0.8, 'pale'));
+    expect(at(1, 'pale')).toBeGreaterThan(at(0.8, 'pale'));
   });
 
-  it('is hairlines of 0.05 to 0.2 mm, of uneven width and never straight, broken into pieces, with short ones to the side', () => {
-    const all = SPOTS.flatMap((_, n) => on(0.8, n)), main = all.filter((c) => !c.side), side = all.filter((c) => c.side), wide = all.flatMap((c) => c.wide).sort((a, b) => a - b);
-    expect(wide[0]).toBeGreaterThanOrEqual(0.045);
-    expect(wide[wide.length - 1]).toBeLessThanOrEqual(0.25);
-    expect(wide[Math.floor(0.9 * wide.length)] / wide[Math.floor(0.1 * wide.length)]).toBeGreaterThan(1.8);
-    const runs = main.map(long).sort((a, b) => a - b);
-    expect(runs[Math.floor(0.5 * runs.length)]).toBeGreaterThan(0.8);
-    expect(runs[runs.length - 1]).toBeLessThan(9); // (with its zigzag)
-    expect(mean(side.map(long))).toBeLessThan(1.5);
-    expect(side.length).toBeGreaterThan(0.2 * main.length);
-    // (a line of some length strays from the straight one between its ends)
-    const astray = main.filter((c) => long(c) > 2).map((c) => { const n = c.x.length - 1, dx = c.x[n] - c.x[0], dy = c.y[n] - c.y[0], l = Math.hypot(dx, dy) || 1; return Math.max(...c.x.map((x, i) => Math.abs((x - c.x[0]) * dy - (c.y[i] - c.y[0]) * dx) / l)); });
-    expect(astray.filter((v) => v > 0.08).length / astray.length).toBeGreaterThan(0.95);
-  });
-
-  it('lies on the folds and close to them, and the coat between them is whole', () => {
-    for (const n of [0, 3, 6]) {
-      const lines = foldLines(0.8, SPOTS[n], W, H);
-      for (const c of on(0.8, n)) for (let i = 0; i < c.x.length; i++) {
-        let d = Infinity;
-        for (const l of lines) for (let k = 0; k < l.x.length; k++) d = Math.min(d, Math.hypot(l.x[k] - c.x[i], l.y[k] - c.y[i]));
-        expect(d).toBeLessThan(c.side ? 3.6 : 1.5);
-      }
+  it('runs straight along the ridges, from knot to knot', () => {
+    const astray: number[] = [], runs: number[] = [];
+    for (const n of SPOTS.keys()) for (const c of on(0.8, n)) if (!c.side && long(c) > 1.5) {
+      const e = c.x.length - 1, dx = c.x[e] - c.x[0], dy = c.y[e] - c.y[0], l = Math.hypot(dx, dy) || 1;
+      runs.push(l); astray.push(Math.max(...c.x.map((x, i) => Math.abs((x - c.x[0]) * dy - (c.y[i] - c.y[0]) * dx) / l)));
     }
+    expect(Math.max(...astray)).toBeLessThan(0.1);
+    expect(runs.sort((a, b) => b - a)[Math.floor(runs.length / 20)]).toBeGreaterThan(4);
+    // (and on them: the relief is bent there, far more than elsewhere on the sheet)
+    const { much, w, cell } = foldedAt(0.8, SPOTS[1], W, H, BOX), at = (x: number, y: number): number => { let v = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) v = Math.max(v, much[(Math.round(y / cell) + b) * w + Math.round(x / cell) + a] ?? 0); return v; }, here: number[] = [], any: number[] = [];
+    for (const r of coatNet(0.8, SPOTS[1], W, H).ridges) for (let k = 0; k + 1 < r.x.length; k++) here.push(at(0.5 * (r.x[k] + r.x[k + 1]), 0.5 * (r.y[k] + r.y[k + 1])));
+    for (let y = 1; y < H - 1; y += 0.7) for (let x = 1; x < W - 1; x += 0.7) any.push(at(x, y));
+    expect(mean(here)).toBeGreaterThan(1.25 * mean(any));
   });
 
-  it('splits along a crease made by hand: a line with gaps, not a row of dots', () => {
-    const ridge = pinchRidges([{ kind: 'crease', x: 4, y: 20, x2: 50, y2: 22, much: 0.9, skill: 0.5, n: 5 }], (x, y) => [x, y], STEP_MM), f = crackedAt(cracksOf(ridge, 3), W, H)!;
-    // (along it, half a mm to either side: where anything is white)
-    const open: boolean[] = [];
-    for (let s = 8; s < 46; s += 0.1) { let most = 0; for (let v = -1; v <= 1; v += 0.05) most = Math.max(most, f(s, 20.3 + (s - 8) * 0.043 + v, 0.05)); open.push(most > 0.5); }
-    const share = open.filter(Boolean).length / open.length, runs: number[] = [];
-    for (let i = 0, n = 0; i <= open.length; i++) { if (open[i]) n++; else { if (n) runs.push(n * 0.1); n = 0; } }
-    expect(share).toBeGreaterThan(0.4);
-    expect(share).toBeLessThan(0.97);
-    expect(runs.length).toBeGreaterThan(2);
-    expect(Math.max(...runs)).toBeGreaterThan(1.5);
+  it('is very uneven in strength: most cracks are hair-thin and half pale, few are full white', () => {
+    const all = SPOTS.flatMap((_, n) => on(0.8, n)).filter((c) => !c.side), strong = all.map((c) => mean(c.wide) * mean(c.white)).sort((a, b) => a - b), q = (t: number): number => strong[Math.floor(t * strong.length)];
+    expect(q(0.95) / q(0.15)).toBeGreaterThan(5);
+    expect(all.filter((c) => mean(c.white) > 0.9 && mean(c.wide) > 0.12).length / all.length).toBeLessThan(0.3);
+    expect(all.filter((c) => mean(c.wide) < 0.08).length / all.length).toBeGreaterThan(0.4);
+    expect(Math.max(...all.flatMap((c) => c.wide))).toBeLessThan(0.27);
+  });
+});
+
+/** Along a line from (x, y) in steps of 0.1 mm: is anything white within `far` mm of it? */
+const openAlong = (f: (x: number, y: number, dot: number) => number, x: number, y: number, slope: number, mm: number, far: number): boolean[] => Array.from({ length: Math.round(mm * 10) }, (_, i) => { for (let v = -far; v <= far; v += 0.05) if (f(x + i * 0.1, y + i * 0.1 * slope + v, 0.05) > 0.5) return true; return false; });
+const share = (o: readonly boolean[]): number => o.filter(Boolean).length / o.length;
+
+describe('a crease made by hand', { timeout: 60000 }, () => {
+  const line = (glossy: boolean, n: number): { cracks: Crack[]; f: NonNullable<ReturnType<typeof crackedAt>> } => { const off: Flakes = [], cracks = pressedCracks(pinchRidges([{ kind: 'crease', x: 4, y: 20, x2: 50, y2: 22, much: 0.9, skill: 0.5, n }], (x, y) => [x, y], STEP_MM), n, glossy ? GLOSSY : CARD, off); return { cracks, f: crackedAt(cracks, W, H, off)! }; };
+  it('is one crisp line: near unbroken in a glossy coat, with more gaps in card', () => {
+    const at = (glossy: boolean): number => mean([1, 2, 3, 4, 5, 6].map((n) => share(openAlong(line(glossy, n).f, 9, 20.2, 0.043, 36, 1.2))));
+    expect(at(true)).toBeGreaterThan(0.6);
+    expect(at(true)).toBeLessThan(0.92);
+    expect(at(false)).toBeGreaterThan(0.15);
+    expect(at(false)).toBeLessThan(0.45);
+  });
+  it('has only very short cracks across it, which stay close', () => {
+    for (const glossy of [true, false]) for (const n of [1, 2, 3]) {
+      const { cracks } = line(glossy, n), main = cracks.filter((c) => !c.side && c.wide[0] > 0), side = cracks.filter((c) => c.side);
+      expect(side.length).toBeGreaterThan(5);
+      expect(Math.max(...side.map(long))).toBeLessThan(0.5);
+      for (const c of main) for (const v of c.wide) expect(v).toBeLessThan(0.33);
+    }
   });
 });
 
@@ -85,7 +104,6 @@ describe('a fold that was pressed in a printed sheet', { timeout: 60000 }, () =>
   const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8], BARE = 0.6;
   /** Of every tenth of a mm of its length: is the core bare anywhere within a mm of it? */
   const open = (v: Float32Array): boolean[] => Array.from({ length: 440 }, (_, i) => { const x = Math.round((8 + i * 0.1) * K); for (let y = 11 * K; y < 13 * K; y++) if (v[y * w + x] > BARE) return true; return false; });
-  const share = (o: boolean[]): number => o.filter(Boolean).length / o.length;
 
   it('is bare for 15 to 40 % of its length, more of it where it is worn, in pieces of some mm with gaps', () => {
     const all = SEEDS.map((n) => share(open(sheet(0.5, 0.35, n)))), little = SEEDS.map((n) => share(open(sheet(0.2, 0.2, n)))), worn = SEEDS.map((n) => share(open(sheet(1, 0.6, n))));
@@ -116,7 +134,7 @@ describe('a fold that was pressed in a printed sheet', { timeout: 60000 }, () =>
 
   it('has flakes with corners, most of them under half a mm', () => {
     const off: { x: number[]; y: number[] }[] = [], n = 400;
-    cracksOf([{ x: Array.from({ length: n }, (_, i) => i * STEP_MM), y: new Array(n).fill(0), hard: new Array(n).fill(0.7) }], 9, PRESSED, off);
+    pressedCracks([{ x: Array.from({ length: n }, (_, i) => i * STEP_MM), y: new Array(n).fill(0), hard: new Array(n).fill(0.7) }], 9, CARD, off);
     const size = off.map((f) => Math.max(...f.x.flatMap((x, i) => f.x.map((u, k) => Math.hypot(u - x, f.y[k] - f.y[i])))));
     expect(off.length).toBeGreaterThan(20);
     expect(off.every((f) => f.x.length >= 3 && f.x.length <= 5)).toBe(true);
