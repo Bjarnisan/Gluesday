@@ -56,8 +56,9 @@ export const TAPE_EDGE = 1 as const;
 export const GLITTER_METAL = 2 as const;
 /** How hand-written and drawn lines are made (MarkStroke.edge). */
 export const WRITTEN_EDGE = 4 as const;
-/** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
-export const WRITTEN_BITE = 1 as const;
+/** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts); 2: and is gone where a hole was
+ * punched or burnt (marks/gripParts.ts) or was there already (build/overHoles.ts), and stained where cocoa ran. */
+export const WRITTEN_BITE = 2 as const;
 /** The pens that do: a hard small tip. (Felt is soft, wax and paint lie on top.) */
 export const dents = (tool: string | undefined): boolean => tool === 'ballpoint' || tool === 'pencil';
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */

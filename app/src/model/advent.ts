@@ -29,7 +29,7 @@ export interface AdventSettings {
   /** Doors dragged elsewhere: their middle, as fractions of the card. */
   at: Record<string, [number, number]>;
   /** How the words behind the doors are written, as for a TextLayer. Absent = a calendar from before this: a felt pen of the first kind. */
-  written?: { e?: 4; flow?: 1 | 2 | 3; bite?: 1; dent?: 1 | 2; hand?: HandId };
+  written?: { e?: 4; flow?: 1 | 2 | 3; bite?: 1 | 2; dent?: 1 | 2; hand?: HandId };
 }
 
 export const MAX_DOORS = 24;
@@ -98,7 +98,7 @@ export function normalizeAdvent(v: unknown, assets: Record<string, unknown>): Ad
   }
   if (isObj(v.written)) {
     const w = v.written;
-    out.written = { ...(w.e === 4 ? { e: 4 } : {}), ...(w.flow === 1 || w.flow === 2 || w.flow === 3 ? { flow: w.flow } : {}), ...(w.bite === 1 ? { bite: 1 } : {}), ...(w.dent === 1 || w.dent === 2 ? { dent: w.dent } : {}), ...(isHand(w.hand) ? { hand: w.hand } : {}) };
+    out.written = { ...(w.e === 4 ? { e: 4 } : {}), ...(w.flow === 1 || w.flow === 2 || w.flow === 3 ? { flow: w.flow } : {}), ...(w.bite === 1 || w.bite === 2 ? { bite: w.bite } : {}), ...(w.dent === 1 || w.dent === 2 ? { dent: w.dent } : {}), ...(isHand(w.hand) ? { hand: w.hand } : {}) };
   }
   return out;
 }

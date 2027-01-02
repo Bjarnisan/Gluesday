@@ -418,7 +418,11 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
       if (l.written.flow !== 2 || ladderToResearch(resolveLook(d as Project, l as Layer).cut.skill) < ladderToResearch(CHILD_TO)) newer = true;
       l.written.flow = N.WRITTEN_FLOW;
     }
-    if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) (l.written.bite = N.WRITTEN_BITE), (newer = true);
+    if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) {
+      // (from 1 to 2 only what was burnt, punched or stained looks another way, and what lies over a hole in the card)
+      if (!l.written.bite || l.burn || l.pokes || l.spill || [d, ...Object.values(d.opening?.parked ?? {})].some((q) => q.burn || q.pokes)) newer = true;
+      l.written.bite = N.WRITTEN_BITE;
+    }
     if (N.PEN_DENT && !l.written.strokes && (l.written.dent ?? 0) < N.PEN_DENT) { l.written.dent = N.PEN_DENT; if (N.dents(l.written.tool)) newer = true; }
     if (newer) note('pens');
   }
@@ -581,8 +585,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     }
     const w = d.advent && (d.advent.written ??= {});
     if (w && (w.e !== N.WRITTEN_EDGE || (w.flow ?? 0) < N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE || (w.dent ?? 0) < N.PEN_DENT)) {
+      // (nothing was burnt or punched in a slip: nothing to be seen of a bite from 1 to 2)
+      const seen = w.e !== N.WRITTEN_EDGE || (w.flow ?? 0) < N.WRITTEN_FLOW || !w.bite || (w.dent ?? 0) < N.PEN_DENT;
       Object.assign(w, { e: N.WRITTEN_EDGE, flow: w.flow === 3 ? 3 : N.WRITTEN_FLOW, bite: N.WRITTEN_BITE, ...((w.dent ?? 0) < N.PEN_DENT ? { dent: N.PEN_DENT as 1 | 2 } : {}) });
-      note('pens', 'advent');
+      if (seen) note('pens', 'advent');
     }
     if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
       if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note(d.woodAs ? 'woodWorn' : 'wood', 'card');

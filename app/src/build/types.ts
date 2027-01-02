@@ -187,6 +187,8 @@ export interface BuiltPiece {
     /** What the pen would leave before the paper is asked (build/marks/bite.ts). albedo and map show it on the paper under its middle, until
      *  build/settle.ts has laid it on the very sheets that are there; a photo asks its own bumps (raytrace/films.ts). */
     grip?: import('./marks/bite').Grip;
+    /** What is done to this ink later (a fire, a hole, cocoa) is done to its grip too (marks/gripParts.ts). */
+    goes?: true;
   };
 }
 

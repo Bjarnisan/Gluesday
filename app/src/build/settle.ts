@@ -13,9 +13,11 @@ import type { PaperTypeId, Project } from '../model/types';
 import { hashSeed } from '../util/random';
 import { fill } from './inkMix';
 import { heldInk, roughOf, type Grip } from './marks/bite';
+import { drawnGrip, gripOver } from './marks/gripParts';
 import { LEVEL, takes } from './marks/dent';
 import { noise2 } from './marks/media';
 import { reliefOf } from './marks/relief';
+import { holesOf, openUnder, type Open } from './overHoles';
 import type { BuiltPiece } from './types';
 
 interface Host {
@@ -136,13 +138,15 @@ export function settledInk(project: Project, rl: RenderLayer, below: readonly Re
   const built = rl.built!, had = built.pieces.map((p) => (p.ink?.grip ? settled.get(p) : undefined));
   if (!built.pieces.some((p) => p.ink?.grip)) return rl;
   if (keep) return had.some(Boolean) ? { ...rl, built: withPieces(built, built.pieces.map((p, i) => had[i]?.piece ?? p)) } : rl;
-  const pxPerMm = project.canvas.dpi / 25.4, bed = [project.id, project.background.paper.type, rl.layerMatrix.join(), ...below.map((q) => `${q.layer.id} ${q.built ? numberOf(q.built.pieces) : ''} ${q.layerMatrix.join()} ${q.elevationMm} ${q.layer.opacity}`)].join('|');
+  const holes = built.pieces.some(drawnGrip) && holesOf(project);
+  const pxPerMm = project.canvas.dpi / 25.4, bed = [holes ? numberOf(holes) : '', project.id, project.background.paper.type, rl.layerMatrix.join(), ...below.map((q) => `${q.layer.id} ${q.built ? numberOf(q.built.pieces) : ''} ${q.layerMatrix.join()} ${q.elevationMm} ${q.layer.opacity}`)].join('|');
   if (built.pieces.every((p, i) => !p.ink?.grip || had[i]?.asked === bed)) return { ...rl, built: withPieces(built, built.pieces.map((p, i) => had[i]?.piece ?? p)) };
   return { ...rl, built: withPieces(built, built.pieces.map((p, i) => {
     if (!p.ink?.grip) return p;
     const m = mat3Mul(rl.layerMatrix, mat3Translate(p.x, p.y)), hosts = hostsOf(below, p, m, pxPerMm);
-    const key = [project.id, project.background.paper.type, m.join(), ...hosts.map((q) => [q.paper, ...q.spot, ...q.grain, ...q.toMm, q.step, q.rings.length, q.rings[0]?.length].join())].join('|');
-    const piece = had[i]?.key === key ? had[i]!.piece : settle(project, p, m, hosts, pxPerMm, key);
+    const open = drawnGrip(p) && openUnder(project, below, m, p.width, p.height);
+    const key = [...(open ? [open.sign] : []), project.id, project.background.paper.type, m.join(), ...hosts.map((q) => [q.paper, ...q.spot, ...q.grain, ...q.toMm, q.step, q.rings.length, q.rings[0]?.length].join())].join('|');
+    const piece = had[i]?.key === key ? had[i]!.piece : settle(project, p, m, hosts, pxPerMm, key, open);
     settled.set(p, { asked: bed, key, piece });
     return piece;
   })) };
@@ -197,7 +201,7 @@ export function riddenInk(project: Project, rl: RenderLayer, all: readonly Rende
   return pieces.every((p, i) => p === built.pieces[i]) ? rl : { ...rl, built: withPieces(built, pieces) };
 }
 
-function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string): BuiltPiece {
+function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm: number, key: string, open: Open | null): BuiltPiece {
   const { width: w, height: h } = p, n = w * h, owner = new Uint8Array(n), top = Math.min(hosts.length, 254);
   for (let k = top - 1; k >= 0; k--) fill(owner, w, h, hosts[k].rings, top - k);
   const W = project.canvas.widthPx, H = project.canvas.heightPx;
@@ -206,7 +210,10 @@ function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm
     spot: [hash01(project.id, 'bx') * 300, hash01(project.id, 'by') * 300], grain: W >= H ? [1, 0] : [0, 1],
   };
   const sheets = [card, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
-  const own = p.ink!.grip!, grip = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step), hashSeed(p.seed, 'edge')) : own;
+  const own = p.ink!.grip!, laid = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step), hashSeed(p.seed, 'edge')) : own;
+  // (a hole in the card only where the card is what it lies on)
+  if (open) for (let i = 0; i < n; i++) if (owner[i]) open.at[i] = 0;
+  const grip = open ? gripOver(laid, open.at) : laid;
   const on = sheets.map((s) => ({ rough: roughOf(s.paper), high: reliefOf(s), t: s.toMm }));
   const at = { rough: 0, high: 0 }, press = own.dent && sheets.map((s) => takes(own.pen!, s.paper));
   const ink = heldInk(grip, n, (i) => {
