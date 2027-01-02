@@ -62,7 +62,7 @@ export function noise2(seed: number): (x: number, y: number) => number {
 }
 
 /** How deep the valleys are, for dry media: smooth stock lets wax cover nearly everything. */
-export const PAPER_ROUGH: Record<string, number> = { 'glossy-photo': 0.05, cardstock: 0.45, 'cardstock-ribbed': 0.8, 'cardstock-canvas': 0.85, printer: 0.4, construction: 0.85, kraft: 0.75, watercolor: 1, cardboard: 0.8, parchment: 0.6, newspaper: 0.55, recycled: 0.65, crepe: 1, washi: 0.6, laid: 0.45, linen: 0.6, greyboard: 0.7, 'watercolor-smooth': 0.5, 'watercolor-rough': 1.3 };
+export const PAPER_ROUGH: Record<string, number> = { 'glossy-photo': 0.05, cardstock: 0.45, 'cardstock-ribbed': 0.5, 'cardstock-canvas': 0.55, printer: 0.4, construction: 0.85, kraft: 0.75, watercolor: 1, cardboard: 0.8, parchment: 0.6, newspaper: 0.55, recycled: 0.65, crepe: 1, washi: 0.6, laid: 0.45, linen: 0.6, greyboard: 0.7, 'watercolor-smooth': 0.5, 'watercolor-rough': 1.3 };
 
 export interface Foot {
   x0: number;

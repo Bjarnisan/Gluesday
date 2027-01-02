@@ -58,3 +58,37 @@ it('leaves other writing alone', () => {
   delete (w.built!.pieces[0].ink as { grip?: unknown }).grip;
   expect(settledInk(project, w, [sheet(0.4)], false)).toBe(w);
 });
+
+it('a free drawing rides on ribs: crayon thins out over their hollows, along them, on the card and on a piece; felt pen and other paper as drawn', async () => {
+  const { riddenInk } = await import('../settle');
+  const n = 120, data = new Uint8ClampedArray(n * n * 4).fill(200), at = project.background.paper.type;
+  const drawn = (more: object): Layer => ({ layer: { id: 'd' }, layerMatrix: mat3Translate(30, 40), elevationMm: 0, built: { buildScale: 1, version: 'd', pieces: [{ key: 'ink', x: 0, y: 0, width: n, height: n, rings: [], paper: getPaperType('cardstock'), version: 'd', albedo: { width: n, height: n, data }, ink: { multiply: false, dry: true, map: new Uint8ClampedArray(n * n * 4).fill(90), ...more } }] } }) as never;
+  /** How much the mean of a row, and of a column, varies: along ribs that run across the card only the rows do. */
+  const varies = (l: Layer): { rows: number; columns: number; least: number } => {
+    const d = (l.built!.pieces[0] as unknown as { albedo: { data: Uint8ClampedArray } }).albedo.data, line = (f: (i: number, j: number) => number) => Array.from({ length: n }, (_, i) => { let s = 0; for (let j = 0; j < n; j++) s += d[f(i, j) * 4 + 3]; return s / n; }), spread = (v: number[]) => Math.max(...v) - Math.min(...v), rows = line((i, j) => i * n + j);
+    return { rows: spread(rows), columns: spread(line((i, j) => j * n + i)), least: Math.min(...rows) };
+  };
+  const wide = project.canvas.widthPx >= project.canvas.heightPx;
+  const host = (paper: string): Layer => ({ layer: { id: 's' }, layerMatrix: mat3Translate(0, 0), elevationMm: 0, built: { buildScale: 1, version: 's', pieces: [{ key: '0', x: 0, y: 0, width: 400, height: 400, rings: [[[0, 0], [400, 0], [400, 400], [0, 400]]], paper: getPaperType(paper as never), look: { paper: {} }, elevationMm: 0 }] } }) as never;
+  try {
+    const plain = drawn({});
+    project.background.paper.type = 'cardstock';
+    expect(riddenInk(project, plain, [], false)).toBe(plain);
+    const on = drawn({ on: { id: 's', m: [1, 0, 0, 0, 1, 0, 0, 0, 1] } });
+    expect(riddenInk(project, on, [host('construction')], false)).toBe(on);
+    const piece = varies(riddenInk(project, on, [host('cardstock-ribbed')], false));
+    expect(Math.max(piece.rows, piece.columns)).toBeGreaterThan(70);
+    project.background.paper.type = 'cardstock-ribbed';
+    const felt = drawn({ dry: undefined, multiply: true });
+    expect(riddenInk(project, felt, [], false)).toBe(felt);
+    const r = riddenInk(project, plain, [], false), v = varies(r), [across, along] = wide ? [v.rows, v.columns] : [v.columns, v.rows];
+    expect(across).toBeGreaterThan(70);
+    expect(along).toBeLessThan(0.5 * across);
+    expect(v.least).toBeGreaterThan(10);
+    // (worked out once, and not anew while a hand moves something)
+    expect(riddenInk(project, plain, [], false).built).toBe(r.built);
+    expect(riddenInk(project, { ...plain, layerMatrix: mat3Translate(33, 90) } as Layer, [], true).built!.pieces[0]).toBe(r.built!.pieces[0]);
+  } finally {
+    project.background.paper.type = at;
+  }
+});

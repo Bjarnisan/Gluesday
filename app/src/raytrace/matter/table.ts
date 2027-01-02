@@ -204,7 +204,7 @@ const DARK_F0 = 0.06;
 /** Light spreads inside the sheet and evens its clouds out by itself, but here they lie on real relief: a little weaker than in 3D paper is as much as Standard shows (measured: 1 to 2 % over 3 to 8 mm). */
 const CLOUDS = 0.8;
 /** Of a paper with a structure of its own, how much of its relief shows (a photo's lamp is harder than 3D paper's: washi looked like bark). */
-const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5, linen: 0.5, laid: 0.75, felt: 0.8 };
+const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5, linen: 0.5, laid: 0.75, felt: 0.8, 'cardstock-ribbed': 0.7, 'cardstock-canvas': 0.7 };
 /** A material in photo quality: what the fibre mat shows in truth is not painted on top as well. */
 export function photoMaterial(m: RtMaterial): RtMaterial {
   if (!m.matter || !m.paper) return m;

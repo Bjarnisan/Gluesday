@@ -15,7 +15,7 @@ import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDef
 import { followState, setFollow, type FollowState } from '../../state/pieceDefaults';
 import { useStore } from '../../state/store';
 import { CUT_TOOLS, getCutTool, formatMarginMm, MARGIN_MAX_MM, MARGIN_MIN_MM, marginValueText } from '../../model/cutTools';
-import { HANDMADE_PAPER, SHELF_PAPERS, getPaperType, isWatercolour, shelfPaperOf, WATERCOLOURS } from '../../model/papers';
+import { HANDMADE_PAPER, SHELF_PAPERS, getPaperType, isEmbossed, isWatercolour, shelfPaperOf, stockOf, surfacesOf } from '../../model/papers';
 import { GLUE_TYPES, getGlueType } from '../../model/glues';
 import { getStyle } from '../../model/styles';
 import { defaultPressing } from '../../glue/contact';
@@ -396,11 +396,11 @@ export function PaperSection(props: Props) {
           // your own sheets, made from the desk's scraps
           ...sheetsOf(project).map((h) => ({ value: `sheet:${h.id}`, label: sheetLabel(h).replace('Handmade', 'Own'), swatch: sheetSwatch(h), hint: `${sheetLabel(h)} paper: ${HANDMADE_PAPER.description}` })),
         ]}
-        // (already on watercolour paper: it keeps its surface)
-        onChange={(v) => (v === 'watercolor' && !mixed('type') && !look.sheet && isWatercolour(look.type) ? undefined : v.startsWith('sheet:') ? cutFrom(v.slice(6), ids()) : set({ type: v as PaperTypeId, ...(layers.some((l) => l.look.paper?.sheetId) ? UNDRESS : {}) }))}
+        // (already on watercolour paper or card stock: it keeps its surface)
+        onChange={(v) => (!mixed('type') && !look.sheet && surfacesOf(look.type) && v === shelfPaperOf(look.type) ? undefined : v.startsWith('sheet:') ? cutFrom(v.slice(6), ids()) : set({ type: v as PaperTypeId, ...(layers.some((l) => l.look.paper?.sheetId) ? UNDRESS : {}) }))}
       />
       <p className="pp-desc">{mixed('type') ? 'The selected pieces are on different papers: pick one for all of them.' : pt.description}</p>
-      {!mixed('type') && !look.sheet && isWatercolour(look.type) && <WatercolourSurface value={look.type} onChange={(type) => set({ type })} />}
+      {!mixed('type') && !look.sheet && isWatercolour(look.type) && <PaperSurfaceChoice value={look.type} onChange={(type) => set({ type })} />}
       {look.sheet && !mixed('sheetId') && (
         <div className="pp-actions">
           <Button size="sm" variant="plain" icon="trash" onClick={() => throwAway(look.sheet!.id)} title="Remove this sheet; what was cut from it goes back on ordinary paper">
@@ -409,6 +409,11 @@ export function PaperSection(props: Props) {
         </div>
       )}
       </Setting>
+      {!mixed('type') && !look.sheet && stockOf(look.type) === 'cardstock' && (
+        <Setting level="more" changed={isEmbossed(look.type)}>
+          <PaperSurfaceChoice value={look.type} onChange={(type) => set({ type })} />
+        </Setting>
+      )}
       {inkBleedSliderShown(hasPrint, look.type) && (
         <Setting level="more" changed={ovr('inkBleed')}>
         <Slider label={L('Water', 'inkBleed')} fx="colourBleed" value={look.inkBleed ?? 0.5} min={0} max={1} step={0.01} ends={['Dry', 'Wet']} {...fmt('inkBleed', pct, pctText)} hint="How much water the picture is painted with: to the right the colours run and mix more, all the way to the left it stays a crisp print" onChange={(v) => set({ inkBleed: v }, 'inkBleed')} />
@@ -432,16 +437,18 @@ export function PaperSection(props: Props) {
   );
 }
 
-/** Watercolour paper is one paper in the list; how rough it is, is chosen below it. */
-export function WatercolourSurface(props: { value: PaperTypeId; onChange: (v: PaperTypeId) => void }) {
+/** Watercolour paper and card stock are each one paper in the list; what their surface is like is chosen below it. */
+export function PaperSurfaceChoice(props: { value: PaperTypeId; onChange: (v: PaperTypeId) => void }) {
+  const kinds = surfacesOf(props.value);
+  if (!kinds) return null;
   return (
     <>
       <div className="pp-sub">Surface</div>
       <ChoiceChips<PaperTypeId>
-        ariaLabel="Surface of the watercolour paper"
+        ariaLabel={`Surface of the ${getPaperType(props.value).name.toLowerCase()}`}
         value={props.value}
         columns={3}
-        options={WATERCOLOURS.map((w) => ({ value: w.id, label: w.label, hint: getPaperType(w.id).description }))}
+        options={kinds.map((w) => ({ value: w.id, label: w.label, hint: getPaperType(w.id).description }))}
         onChange={props.onChange}
       />
     </>

@@ -62,6 +62,10 @@ export function paperSwatch(id: PaperTypeId): string {
     }
     case 'laid':
       return `linear-gradient(90deg, transparent 48%, rgba(120,100,60,.35) 50%, transparent 53%) 0 0 / 20px 100%, repeating-linear-gradient(0deg, rgba(120,100,60,.24) 0 1px, transparent 1px 3px), ${base}`;
+    case 'cardstock-ribbed':
+      return `repeating-linear-gradient(0deg, rgba(90,85,75,.2) 0 1px, rgba(255,255,255,.4) 1px 2px, transparent 2px 4px), ${base}`;
+    case 'cardstock-canvas':
+      return `repeating-linear-gradient(0deg, rgba(90,85,75,.18) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(90,85,75,.18) 0 1px, transparent 1px 4px), ${base}`;
     case 'linen':
       return `repeating-linear-gradient(0deg, rgba(90,85,75,.2) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(90,85,75,.16) 0 1px, transparent 1px 3px), ${base}`;
     case 'greyboard':

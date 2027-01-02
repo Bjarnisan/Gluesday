@@ -3321,6 +3321,16 @@ Paper types and how they look: texture, imperfections, light passing through, gr
 - Evidence: `model/measuredPaper.ts`, `raytrace/matter/table.ts` evened and board, `raytrace/matter/nature.ts` flecked; test `model/__tests__/measuredPaper.test.ts`; an older card's photo compared, identical.
 - Open: black has no grey sheen and comes out darker than the real sheet. The grain of pink and black is still above the real one. The grey board's colour is from one set of photos; in Standard and 3D paper only its colour changes.
 
+**PAP-078 · Card stock can have a surface: ribbed or canvas** — *Partly met* (a question to the owner; photos still to be seen on a graphics card) · from two real cards in the guessing game (2 Jan), believed for their paper
+
+- Under Cardstock, for the card and for pieces, from the level More: Surface smooth, ribbed or canvas. It is the same card stock in everything else: its cut edge, colour, bend, ageing, and which sheet of the card it is.
+- Ribbed: soft round ribs along the grain, some 0.6 to 1 mm apart, no two as wide or as high, not quite straight, and here and there one fades for a centimetre. Canvas: a plain weave, threads 0.5 to 0.8 mm apart, thick and thin, over one and under the next.
+- It is pressed height and no printed pattern: plain in light from the side, most of all across the ribs, and faint under the usual lamp. It turns with the piece. How deep it is, is a guess (no real card was measured): one number each, `EMBOSS_MM` in `model/papers.ts`, from which Standard, 3D paper and photos all take theirs.
+- Crayon and pencil ride on the tops and leave the hollows nearly bare, written (`build/settle.ts` settledInk, as on rough paper) and drawn (riddenInk, only on these sheets). Felt pen runs over both, paint fills them.
+- Saved as the kind of paper (`cardstock-ribbed`, `cardstock-canvas`), as watercolour paper has its three: a program from before opens such a card as smooth card stock.
+- Check: `three/material/__tests__/paperTiles.test.ts`, `build/__tests__/settle.test.ts`, `ui/panels/__tests__/simpleSweep.test.tsx`.
+- Evidence: `app/src/three/material/paperTiles.ts` ribbed and canvas, `app/src/model/papers.ts` CARDSTOCKS. Missing: in a photo a free drawing has the gaps of the right share and size but not on the very ribs drawn there (writing has).
+
 ### Superseded in PAP
 
 - **PAP-21 · Thin papers opaque by default** (deduced) — superseded by GLU-027. Was: Thin papers stay opaque by default (no show-through of what lies beneath). Source: work log 4 §7 (design decisions); work log 5 §7. Note: Check against U014 texture bleed-through via glue wetting, which may supersede this in part. GLU-027 (faint dry show-through) is designed, not built.

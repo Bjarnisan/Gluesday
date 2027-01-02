@@ -222,7 +222,7 @@ export const CARDSTOCKS: readonly { id: PaperTypeId; label: string }[] = [
   { id: 'cardstock-canvas', label: 'Canvas' },
 ];
 /** How deep a pattern is pressed into card stock, mm from a hollow to the top beside it. A GUESS: two real cards were seen in photos, none was measured. */
-export const EMBOSS_MM: Partial<Record<string, number>> = { 'cardstock-ribbed': 0.05, 'cardstock-canvas': 0.055 };
+export const EMBOSS_MM: Partial<Record<string, number>> = { 'cardstock-ribbed': 0.07, 'cardstock-canvas': 0.06 };
 export const isEmbossed = (id: string): boolean => id in EMBOSS_MM;
 /** The papers a surface can be chosen of, by the one on the shelf. */
 export const surfacesOf = (id: PaperTypeId): readonly { id: PaperTypeId; label: string }[] | null => (isWatercolour(id) ? WATERCOLOURS : CARDSTOCKS.some((c) => c.id === id) ? CARDSTOCKS : null);
