@@ -1,4 +1,4 @@
-/** An unpractised hand goes round a curve in a few soft sweeps with tighter turns between (cut/roundByHand.ts, CUT-243): no more polygons for circles, and nothing else changes. */
+/** An unpractised hand goes round a curve in a few soft sweeps with tighter turns between (cut/roundByHand.ts, CUT-246): no more polygons for circles, and nothing else changes. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cutPiece } from '..';
 import { turnedByHand } from '../roundByHand';

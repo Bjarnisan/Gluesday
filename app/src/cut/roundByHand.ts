@@ -1,5 +1,5 @@
 /**
- * How an unpractised hand cuts round a curve (CUT-243; pieces made from now on, drawV 13, scissors below Weekend crafter; from there up cut/steered.ts,
+ * How an unpractised hand cuts round a curve (CUT-246; pieces made from now on, drawV 13, scissors below Weekend crafter; from there up cut/steered.ts,
  * which the owner approved). cut/handSnips.ts laid straight snips round it, all about as long and with about the same turn between them: a circle was a polygon of
  * thirteen sides. A child does not cut corners into a circle. It turns the sheet in the scissors, too slowly, and then all at once:
  *

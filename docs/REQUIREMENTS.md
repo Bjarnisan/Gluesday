@@ -2203,7 +2203,7 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: `app/src/cut/clumsyJoins.ts`, `CutParams.clumsyJoins`. Tests: `cut/__tests__/clumsyJoins.test.ts`, `handSnips.test.ts` and `oldCuts.test.ts` (older pieces), `samples.test.ts`.
 - Open: how often and how big each mark is, is set by eye: no child's cut was measured.
 
-**CUT-243 · A hand that cuts badly goes round a curve in sweeps, not along a polygon** — *Partly met* (a question to the owner; looked at in Standard and 3D paper, not in photos) · user
+**CUT-246 · A hand that cuts badly goes round a curve in sweeps, not along a polygon** — *Partly met* (a question to the owner; looked at in Standard and 3D paper, not in photos) · user
 
 - On a piece made from now on (drawV 13), scissors below Weekend crafter cut a curve as somebody does who turns the sheet too slowly and then all at once: a few long soft sweeps with too little bend, of very uneven length, and between them a tighter turn of some mm, seldom a real corner; one or two flat places where the blades were closed to their tips; a small step where the cut comes round to its beginning; more paper left on one side of the piece than on the other. At a turn the blades run on now and then, or go into the paper and leave a slit, as in CUT-241.
 - What stays, to the last bit: squares, strips, stars and every straight side between two drawn corners (with the marks of CUT-241), small things that are mostly corners (a bow), lettering, other tools, older pieces, and every hand from Weekend crafter up (CUT-235, CUT-237). The hand gets steadier little by little from Daycare to there; before, a level between Kindergarten and Weekend crafter was half polygon.

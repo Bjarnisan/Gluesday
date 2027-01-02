@@ -21,7 +21,7 @@ export const LIES_DOWN: 1 | undefined = 1;
 export const USED_PRINT: 1 | undefined = 1;
 /**
  * 12: up to Kindergarten scissors leave no saw steps and tabs (CUT-241). 13: and below Weekend crafter they go round a curve in a few soft sweeps with tighter turns between, not in
- * straight sides (CUT-243). Off: 12 takes away only the round cuts, 11 both.
+ * straight sides (CUT-246). Off: 12 takes away only the round cuts, 11 both.
  */
 export const CLUMSY_CUTS: 11 | 12 | 13 = 13;
 /** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts);
