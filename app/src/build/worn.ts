@@ -24,7 +24,7 @@ import { paperSpot } from '../render/paperGrainAngle';
 import { hash01 } from '../render/util';
 import { place } from '../render/creaseDraw';
 import { cardPinches } from '../sheet/card';
-import { CARD, crackedAt, GLOSSY, pressedCracks, sheetCracks, STEP_MM, type Flake } from '../sheet/coatCracks';
+import { CARD, crackedAt, GLOSSY, pressedCracks, sheetCracks, STEP_MM, TO_THE_CORE, type Flake } from '../sheet/coatCracks';
 import { coatNet } from '../sheet/coatNet';
 import { foldWear, type Box } from '../sheet/foldLines';
 import { hasFolds } from '../sheet/folds';
@@ -215,9 +215,11 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
     // (a coat splits, and is rubbed beside that: sheet/coatCracks.ts)
     const coat = project.crackedAs === 2 && isCoated(p.paper, p.look.paper), folds = coat ? null : wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, paperIn(p, k)), to = (x: number, y: number): [number, number] => [(x * scale - p.x) * k, (y * scale - p.y) * k];
     const splits = coat ? coatSplits(p.paper, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, paperIn(p, k), layer.pinches?.list, to) : null;
-    const rubbed = folds && ((i: number, j: number): number => folds((i + 0.5) * k, (j + 0.5) * k)), pressed = coat || project.crackedAs !== 2 ? null : pressSplits(p.paper, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, layer.pinches?.list, to);
-    const here: Broken | null = coat ? null : pressed ? (x, y) => pressed(x, y, k) : pinchBreaks(layer.pinches?.list, to), fallen = crease ? crumpleBreaks(project, layer) : null;
-    if (!folds && !here && !fallen && !splits) return p;
+    const pressed = coat || project.crackedAs !== 2 ? null : pressSplits(p.paper, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, layer.pinches?.list, to);
+    const here: Broken | null = coat || pressed ? null : pinchBreaks(layer.pinches?.list, to), fallen = crease ? crumpleBreaks(project, layer) : null;
+    // (a fold pressed in card is open down to the core: the same white as at the cut edge and along the folds of a worn piece, build/rubbed.ts, with no dirt in it and no trace of the ink)
+    const rubbed = (folds || pressed) && ((i: number, j: number): number => { const x = (i + 0.5) * k, y = (j + 0.5) * k; return Math.max(folds?.(x, y) ?? 0, ((pressed?.(x, y, k) ?? 0) * TO_THE_CORE) / line.gone); });
+    if (!folds && !pressed && !here && !fallen && !splits) return p;
     const core = line.white ? [0.95, 0.955, 0.96] : sides.core;
     const broken = (i: number, j: number): number => {
       const x = i + 0.5, y = j + 0.5;

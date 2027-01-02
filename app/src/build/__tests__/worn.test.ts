@@ -14,6 +14,7 @@ vi.mock('../marks/tooth', () => {
   const n = 1024, tile = new Uint8Array(n * n * 4).fill(128), warp = new Uint8Array(16 * 16 * 4).fill(128);
   return { paperData: () => ({ tile, warp }), toothSampler: () => () => {} };
 });
+const { paintRubbed } = await import('../rubbed');
 const { crumpleBreaks, pinchBreaks, wornPiece, wrinkleBreaks } = await import('../worn');
 const { bedOf, settledInk } = await import('../settle');
 const { layGrip, onPaper } = await import('../marks/bite');
@@ -120,6 +121,18 @@ describe('a print', () => {
       expect(split).toBeUndefined();
       expect(bare(d)).toBeLessThan(0.002);
       for (let i = 3; i < d.length; i += 4) expect(d[i]).toBe(255);
+    }
+  });
+  it('is open to the same white along a fold that a hand pressed in printed card, along one of a worn piece, and at the cut edge: the core of that card', () => {
+    const p = card(), core = [1, 3, 5].map((i) => parseInt(getPaperType('cardstock').coreColor.slice(i, i + 2), 16)), rl = print(p, 'cardstock', { thicknessMm: 0.3 });
+    p.finish.handling = 1; // (a card that went through many hands)
+    (rl.layer as { pinches?: object }).pinches = { v: 1, list: [{ kind: 'crease', x: 20, y: 60, x2: 380, y2: 80, much: 0.9, skill: 0.4, n: 7 }] };
+    const pressed = picture(wornPiece(p, rl)), worn = new Uint8ClampedArray(4 * S * S).fill(20);
+    paintRubbed(worn, S, S, 0, 0, { rings: [], creases: [{ a: [20, 60], b: [380, 80], strength: 0.5 }] }, { mm: 10, much: 0.9, seed: 5, ridge: 6, core: core as [number, number, number], splits: true });
+    for (const d of [pressed, worn]) {
+      let best = 0;
+      for (let i = 0; i < (S * S) / 2; i++) if (d[4 * i] > d[4 * best]) best = i;
+      for (const c of [0, 1, 2]) { expect(d[4 * best + c]).toBeGreaterThan(core[c] - 16); expect(d[4 * best + c]).toBeLessThanOrEqual(core[c] + 1); }
     }
   });
   it('on a crumpled card breaks with it and takes its lines along when it is moved; what was laid on later is whole', () => {

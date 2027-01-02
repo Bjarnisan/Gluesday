@@ -20,6 +20,8 @@ export const STEP_MM = 0.25;
 export interface Crack { x: number[]; y: number[]; wide: number[]; white: number[]; side: boolean }
 /** A bit of the print that came off: its corners, mm. Never round: a coat breaks along straight lines. */
 export interface Flake { x: number[]; y: number[] }
+/** So much of the way from the ink to the core an open fold goes in printed card (the rest is what stays in the fibres). */
+export const TO_THE_CORE = 0.95;
 const BREAKS = 0.2, HAIR = 0.035;
 
 const flakeAt = (x: number, y: number, size: number, rnd: () => number): Flake => {

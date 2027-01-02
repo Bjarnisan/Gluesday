@@ -8,7 +8,7 @@ import { cornersOf } from '../three/scene3d/corners';
 import { fbm2D } from '../geometry/noise';
 import { cutKinks } from '../raytrace/shape/kinks';
 import type { Ring } from '../geometry/polygon';
-import { CARD, crackedAt, pressedCracks, STEP_MM, type Flake } from '../sheet/coatCracks';
+import { CARD, crackedAt, pressedCracks, STEP_MM, TO_THE_CORE, type Flake } from '../sheet/coatCracks';
 import { hashSeed, mulberry32 } from '../util/random';
 import type { PaperParams } from '../model/types';
 import type { CutResult } from './types';
@@ -108,7 +108,7 @@ export function paintRubbed(data: Uint8ClampedArray, w: number, h: number, ox: n
   }
   for (let o = 0; o < pale.length; o++) if (near[o]) {
     const x = ((o % w) + 0.5 + ox) / mm, y = (Math.floor(o / w) + 0.5 + oy) / mm, soft = pale[o] && pale[o] * (0.3 + 1.4 * Math.min(1, Math.max(0, grain(2.2 * x + 0.9 * y, 2.2 * y - 0.9 * x)))) * (0.7 + 0.6 * (0.5 + 0.5 * fbm2D(x, y, seed ^ 0x7d, 0.9, 2)));
-    off(o, 1 - (1 - soft) * (1 - 0.95 * (split?.(x, y, 1 / mm) ?? 0)));
+    off(o, 1 - (1 - soft) * (1 - TO_THE_CORE * (split?.(x, y, 1 / mm) ?? 0)));
   }
 }
 
