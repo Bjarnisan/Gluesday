@@ -1362,6 +1362,8 @@ export interface Project {
   foiledAs?: 1 | 2;
   /** A card made since: print and writing that were on a sheet when it was crumpled, wrinkled or creased by hand are broken along those very creases, and a little dirt stays there (build/worn.ts, CUT-245). Absent = only large coloured areas showed it, writing never. */
   crackedAs?: 1;
+  /** A card made since: print is rubbed off at the sharp corners of a piece and round the holes it had before it was glued, by the handling of the card and by the hand (build/edgeWear.ts, CUT-247). Absent = whole there. */
+  rubbedAs?: 1;
   /**
    * A card made since it stands on both its legs: a tent whose fold is askew gives a little, so that all four corners are on the table, and an
    * unevenly cut foot that would touch on too narrow a line is pressed down (ui/pages/card3d/legs.ts, raytrace/shape/standing.ts). Absent = as it stood.

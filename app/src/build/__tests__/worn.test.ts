@@ -28,7 +28,7 @@ const { olderLook, toNewestLook } = await import('../../project/newestLook');
 import type { Layer, PaperTypeId, Project } from '../../model/types';
 type Rl = Parameters<typeof wornPiece>[1];
 
-const card = (): Project => { const p = createProject({ dpi: 254, sizeMm: { w: 60, h: 84 } }); p.id = 'worn'; p.finish = { ...p.finish, handling: 0 }; return p; }; // (10 px a mm)
+const card = (): Project => { const p = createProject({ dpi: 254, sizeMm: { w: 60, h: 84 } }); p.id = 'worn'; p.crackedAs = 1; delete p.rubbedAs; p.finish = { ...p.finish, handling: 0 }; return p; }; // (10 px a mm)
 const S = 400;
 /** A printed sheet of 40 x 40 mm: black, with a white half below. */
 function print(p: Project, type: PaperTypeId = 'printer', paper: object = {}, at: [number, number] = [0, 0]): Rl {
@@ -115,6 +115,23 @@ describe('a print', () => {
     expect(wornPiece(p, { ...rl, built: { ...rl.built! } } as Rl).built!.version).toBe('b');
     expect(crumpleBreaks(p, rl.layer)).toBeNull();
   });
+  it('where a fold runs out at a rubbed corner (edgeWear.ts) the print is rubbed once: as much as the stronger of the two', () => {
+    const made = (crackedAs: 1 | undefined, rubbedAs: 1 | undefined, wrinkle: number): Uint8ClampedArray => {
+      const p = { ...card(), crackedAs, rubbedAs }, rl = print(p, 'printer', { wrinkle }); p.finish = { ...p.finish, handling: 0.25 };
+      const q = rl.built!.pieces[0], fields = new Float32Array(S * S * 4);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) fields[4 * (y * S + x)] = Math.min(40, x + 0.5, y + 0.5, S - x - 0.5, S - y - 0.5);
+      return picture(wornPiece(p, { ...rl, built: { ...rl.built!, pieces: [{ ...q, pad: 40, fields, look: { ...q.look, cut: { tool: 'scissors', skill: 0 } } }] } } as never));
+    };
+    const folds = made(1, undefined, 0.9), corners = made(1, 1, 0), both = made(1, 1, 0.9);
+    let met = 0;
+    for (let i = 0; i < (S * S) / 2; i++) { const most = Math.max(folds[4 * i], corners[4 * i]); expect(Math.abs(both[4 * i] - most)).toBeLessThan(3); if (Math.min(folds[4 * i], corners[4 * i]) > 26) met++; }
+    expect(met).toBeGreaterThan(10);
+    // (two marks: with the corners alone the folds of the same sheet leave nothing)
+    const alone = made(undefined, 1, 0), same = (a: Uint8ClampedArray, b: Uint8ClampedArray): boolean => a.every((v, i) => v === b[i]);
+    expect(same(made(undefined, 1, 0.9), alone)).toBe(true);
+    expect(same(alone, corners)).toBe(true);
+    expect(same(folds, both)).toBe(false);
+  });
   it('is left alone without the mark, and so is paper of one colour all through', () => {
     const p = card(), rl = print(p, 'printer', { wrinkle: 0.9 });
     delete p.crackedAs;
@@ -192,7 +209,7 @@ describe('writing', () => {
 });
 
 it('the mark: new cards have it, it is saved and opened, and an old card gets it by "Update the card", which says so where it shows', () => {
-  const p = card(), l = createShapeLayer(p, 'rect');
+  const p = { ...card(), crackedAs: createProject().crackedAs }, l = createShapeLayer(p, 'rect');
   expect(p.crackedAs).toBe(1);
   expect(unpackProject(packProject(p, [])).project.crackedAs).toBe(1);
   l.look = { ...l.look, paper: { ...l.look.paper, wrinkle: 0.8 } };
