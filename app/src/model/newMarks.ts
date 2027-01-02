@@ -26,6 +26,8 @@ export const HAND_MARKS: 1 | undefined = 1;
 /** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts); 2: and is gone where a hole was
  * punched or burnt (marks/gripParts.ts) or was there already (build/overHoles.ts), and stained where cocoa ran. Off: 1. */
 export const WRITTEN_BITE: 1 | 2 = 2;
+/** Cord and wool are tied in real knots and bows, and so is the thread of a button (CraftLayer.knotV, craftbox/knot.ts). Off: undefined. */
+export const TIED_KNOTS: 1 | undefined = 1;
 /** Gift wrap with a print on it (ShapeLayer.usedV, PAP-078). Off: undefined. */
 export const USED_PRINT: 1 | undefined = 1;
 /** A shape cut from a newspaper or a magazine has its page on it (ShapeLayer.pageV, PAP-080). Off: undefined. */
@@ -45,6 +47,8 @@ export const STITCH_MARKS = { sewV: 2, holeV: 2, fitV: 1 } as const;
 export const CORD_MARK = { cordV: 2 } as const;
 /** Cord and wool: laid down they come to rest as a bundle of strands does, over themselves where they cross (CraftLayer.cordSim, craftbox/rest.ts); paper glued on over them presses them flat, here more and there less (underV, craftbox/underPaper.ts, pressOver.ts), and in 3D paper they are round (roundV, three/scene3d/strand.ts). */
 export const REST_MARK = { cordSim: 1, underV: CLOSE_OVER_STRAND, roundV: 1 } as const;
+/** Where cord or wool is tied in a bow, or the thread of a button on top of it, there is a knot (CraftLayer.knotV, craftbox/knot.ts). */
+export const KNOT_MARK = { knotV: TIED_KNOTS } as const;
 /** ... and wool, over those: full cut ends, and down that lies along it (roundV 2; cord keeps its 1). */
 export const WOOL_MARK = { roundV: 2 } as const;
 /** A pipe cleaner or tinsel stem: crisp bundles, and a dyed film that flashes in its dye (CraftLayer.pipeV); the fur of one that stands as dense as a real one (furV); one that lies is round in 3D paper (stemV). */
