@@ -10,6 +10,7 @@ import type { CutParams, CutToolId, GlueParams, GlueTypeId, ID, ImageLayer, Laye
 import { STITCH_KINDS } from '../../craftbox/model';
 import { SEAM_THREAD } from '../../craftbox/stitches';
 import { isOverridden } from '../../model/look';
+import { USED_PRINT } from '../../model/newMarks';
 import { hasUsedPrint, USED_NAMES, USED_PRINTS, type UsedPrint } from '../../model/usedPrint';
 import { inkBleedSliderShown } from '../../build/watercolour';
 import { PIECE_DEFAULT_LOOK, type PieceDefaultField } from '../../model/pieceDefaults';
@@ -416,7 +417,7 @@ export function PaperSection(props: Props) {
         </Setting>
       )}
       {/* (the sheet was something else before: build/usedSheet.ts) */}
-      {!mixed('type') && !look.sheet && !hasPrint && hasUsedPrint(look.type) && (
+      {!mixed('type') && !look.sheet && !hasPrint && hasUsedPrint(look.type) && (USED_PRINT || look.used) && (
         <Setting level="more" changed={ovr('used')}>
         <Select<UsedPrint>
           label={L(mixed('used') ? 'Printed with (mixed)' : 'Printed with', 'used')}

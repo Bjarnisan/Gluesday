@@ -6684,6 +6684,19 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Check: `craftbox/__tests__/writtenThrough.test.ts`.
 - Missing: felt pen that bleeds through thin paper; a flat card's back, which is not shown anywhere.
 
+**TXT-24 · A child writes as children of 4 to 7 do** — *Partly met* (a question to the owner; not yet on main) · user
+
+- Written messages at Daycare and Kindergarten: capitals, with a small letter now and then (each child has its own few, never first in a word); every line of a letter drawn by itself, a little short or over; a ring that stays open, runs over its own beginning or is closed by a second try; now and then a corner taken as a curve; letters of uneven size that lean and sit each their own way; the first ones larger; lines that climb or, three times in ten, sink.
+- Where the room ends, a word is squeezed into what is left, broken without a hyphen (never one letter alone), its last letters turned down along the edge (the last word only), or it goes into the next line.
+- S, N, J, Z, 3 and 7 are turned round one time in eight at Daycare, one in twenty at Kindergarten, never from Weekend crafter up; no other letter is. **This is less than the owner asked for in TXT-17** (a quarter and a tenth of all letters that can be told apart), which stays for cut letters and for writing of before: to be asked.
+- A message must be readable at both levels. Kindergarten hardly trembles. From Weekend crafter up nothing changes, to the last point.
+- Source: 2 Jan, the owner about a real card in the guessing game: "That font is typical of children".
+- What is known. Read only as summaries in a search, for the papers could not be opened here: children of 5 and 6 turn round above all the characters that look to the left (3, Z, J, 1, 2, 7, 9), as if all writing looked to the right (Fischer and co-workers; McIntosh and others 2018, *Journal of Experimental Child Psychology*); nearly all of 356 children turned at least one of 33 characters when writing from memory, and hardly any when copying (the same group); it is seen from about 3 to 7 years and fades; a capital in the middle of a child's word is most often the first letter of its own name (Treiman and Kessler 2004, *Applied Psycholinguistics*). Teaching guides say that capitals come first, being made of simpler lines, and that even size and keeping to the line come late.
+- What is an estimate: every number in `fonts/handwriting/child.ts`, how rings and corners go wrong, and what is done at the edge. No samples were measured. S and N are turned because the request names them; the summaries name neither.
+- How: a step of its own of the mark (`written.flow` 3); older writing stays until Update card, which speaks of it only where a child writes. No setting: the skill decides. The name on an envelope and the words in a calendar are written so too.
+- Check: `fonts/handwriting/__tests__/child.test.ts`.
+- Missing: big drawn letters (block letters by hand), which are on another branch; photos.
+
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
 - Free drawing on the card and over pieces with crayon, felt-tip, coloured pencil or poster paint, in a chosen colour and tip width. One undo step per stroke; strokes stored compactly with a version field; a new stroke renders only itself. Crayon is dragged along the stroke, wax and paint relief follows the lamp.

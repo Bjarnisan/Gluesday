@@ -7,6 +7,7 @@
  * Opening a card never runs this.
  */
 import { snipsClumsily } from '../cut/steered';
+import { CHILD_TO } from '../fonts/handwriting/child';
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
@@ -318,14 +319,14 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
       if (isPiece(l) && !written(l)) note('cut');
     }
   }
-  if (isPiece(l) && l.drawV !== NEW_PIECE_MARKS.drawV) {
+  if (isPiece(l) && (l.drawV ?? 0) < NEW_PIECE_MARKS.drawV) {
     // (from drawV 10 on only patterned scissors cut another way, cut/seatedJoins.ts, and the threads of hot glue are others; from 11 on only the scissors of a hand up to Kindergarten, cut/clumsyJoins.ts)
     const look = resolveLook(d as Project, l as Layer), was = l.drawV ?? 0;
     const shows = was < 10 || (was === 10 && (['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue')) || (snipsClumsily(look.cut) && l.kind !== 'text');
     l.drawV = NEW_PIECE_MARKS.drawV;
     if (shows && !written(l)) note('cut');
   }
-  if (l.kind === 'shape' && l.usedV !== NEW_PIECE_MARKS.usedV) {
+  if (l.kind === 'shape' && NEW_PIECE_MARKS.usedV && l.usedV !== NEW_PIECE_MARKS.usedV) {
     // (nothing to be seen: gift wrap that was plain stays so)
     const { paper } = resolveLook(d as Project, l as Layer);
     if (hasUsedPrint(paper.type) && paper.used === undefined) l.look.paper = { ...l.look.paper, used: 'plain' };
@@ -411,7 +412,11 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
       if (N.PEN_DENT && N.dents(k.t) && (k.dent ?? 0) < N.PEN_DENT) (k.dent = N.PEN_DENT), (newer = true);
     }
     if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
-    if (!l.written.strokes && l.written.flow !== N.WRITTEN_FLOW) (l.written.flow = N.WRITTEN_FLOW), (newer = true);
+    if (!l.written.strokes && (l.written.flow ?? 0) < N.WRITTEN_FLOW) {
+      // (from 2 to 3 only a child writes another way)
+      if (l.written.flow !== 2 || resolveLook(d as Project, l as Layer).cut.skill < CHILD_TO) newer = true;
+      l.written.flow = N.WRITTEN_FLOW;
+    }
     if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) (l.written.bite = N.WRITTEN_BITE), (newer = true);
     if (N.PEN_DENT && !l.written.strokes && (l.written.dent ?? 0) < N.PEN_DENT) { l.written.dent = N.PEN_DENT; if (N.dents(l.written.tool)) newer = true; }
     if (newer) note('pens');
@@ -511,7 +516,7 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.fibredAs = NEW_CARD_MARKS.fibredAs;
       note('fibres', 'card');
     }
-    if (d.measuredAs !== NEW_CARD_MARKS.measuredAs) {
+    if ((d.measuredAs ?? 0) < NEW_CARD_MARKS.measuredAs) {
       // (2 and 3: only what becomes of coloured paper)
       const before: number | undefined = d.measuredAs, newest: number = NEW_CARD_MARKS.measuredAs, measured = (id: string): boolean => id === 'construction' || (!before && id === 'greyboard');
       d.measuredAs = NEW_CARD_MARKS.measuredAs;
@@ -538,7 +543,7 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.snippedAs = NEW_CARD_MARKS.snippedAs;
       if (d.background.shape && snipped(cardEdgeTool(d as Project)) && makerSkill(d as Project) < 1) note('snips', 'card');
     }
-    if (d.liesAs !== NEW_CARD_MARKS.liesAs) {
+    if (NEW_CARD_MARKS.liesAs && d.liesAs !== NEW_CARD_MARKS.liesAs) {
       d.liesAs = NEW_CARD_MARKS.liesAs;
       // (one piece alone lies as it did)
       if (lists(d as Project).some((list, _, all) => isPiece(list.layer) && all.some((o) => o.layer !== list.layer && isPiece(o.layer)))) note('lies', 'card');
@@ -574,8 +579,8 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
     }
     const w = d.advent && (d.advent.written ??= {});
-    if (w && (w.e !== N.WRITTEN_EDGE || w.flow !== N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE || (w.dent ?? 0) < N.PEN_DENT)) {
-      Object.assign(w, { e: N.WRITTEN_EDGE, flow: N.WRITTEN_FLOW, bite: N.WRITTEN_BITE, ...(N.PEN_DENT ? { dent: N.PEN_DENT } : {}) });
+    if (w && (w.e !== N.WRITTEN_EDGE || (w.flow ?? 0) < N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE || (w.dent ?? 0) < N.PEN_DENT)) {
+      Object.assign(w, { e: N.WRITTEN_EDGE, flow: w.flow === 3 ? 3 : N.WRITTEN_FLOW, bite: N.WRITTEN_BITE, ...((w.dent ?? 0) < N.PEN_DENT ? { dent: N.PEN_DENT as 1 | 2 } : {}) });
       note('pens', 'advent');
     }
     if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
