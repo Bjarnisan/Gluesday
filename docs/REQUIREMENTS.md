@@ -13422,6 +13422,7 @@ Tests: src/crumple/__tests__/rim.test.ts, src/engine tests.
 - Seen from arm's length (second round, 2 Jan: in photos of the first, before and after looked the same): on the three sample cards about 9 % of the card changes by more than 12 of 255 at Daycare, 4 % at Kindergarten, 0.7 % at Weekend crafter (flat colours, no light: `marks/__tests__/seen.ts`).
 - Few and uneven. Plenty at Daycare, some at Kindergarten, a hint at Weekend crafter, none from Master paper artist up. Never on a photo; beside letters only glue. An empty card has none.
 - New cards only (`Project.markedAs`); older ones get it with "Update card". In all three views and in files.
+- No older card is touched by the way its dried glue is drawn in photos (even, and glossy, where wax catches on the fibres): that holds only for the ink of these marks (`BuiltPiece.ink.gloss`), which a card without `markedAs` has none of. Its white glue, glue stick, wet and hot glue are other matters, crayon and paint keep the rule of before, and tape never comes there. Held by `raytrace/photo/__tests__/glueByMark.test.ts`.
 - Open: the sheet beside wet glue does not buckle of its own; a card with a shape, torn or burnt has no worn corners; photos not yet seen on a real graphics card.
 - Check: `app/src/marks/__tests__/handMarks.test.ts`, `app/src/raytrace/photo/__tests__/needsHands.test.ts`; harness scene `making-marks`.
 
