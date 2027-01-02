@@ -272,8 +272,6 @@ export interface LayerBase {
   drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
-  /** Render only, with `reverse`, of writing: where its middle is on the page it was written on, canvas px. */
-  writtenAt?: [number, number];
   kind: LayerKind;
   name: string;
   visible: boolean;

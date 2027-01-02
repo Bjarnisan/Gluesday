@@ -18,8 +18,6 @@ export const WRITTEN_WONKINESS = 0.4;
 
 /** The sheet the writing lands on: a paper shape under the middle of the text, else the card. */
 export function paperUnder(project: Project, layer: TextLayer): PaperTypeId {
-  // (seen from behind: it went through the card's own sheet, whatever lies on this page)
-  if (layer.reverse) return project.background.paper.type;
   let paper = asBackSide(project).background.paper.type;
   const { x, y } = layer.transform;
   const groups = groupIndex(project);
@@ -35,7 +33,7 @@ export function paperUnder(project: Project, layer: TextLayer): PaperTypeId {
 /** What the pixels of a written layer depend on besides the layer and its look (the builder's cache key). */
 export function writtenKey(project: Project, layer: TextLayer): unknown[] {
   const step = (2 * project.canvas.dpi) / 25.4; // the writing is nudged back onto the card: re-placed every 2 mm moved
-  const { scale } = layer.transform, [x, y] = layer.writtenAt ?? [layer.transform.x, layer.transform.y];
+  const { x, y, scale } = layer.transform;
   return [project.canvas.widthPx, project.canvas.heightPx, project.id, paperUnder(project, layer), scale, Math.round(x / step), Math.round(y / step)];
 }
 
@@ -63,9 +61,8 @@ export function writeJob(project: Project, layer: TextLayer, skill: number, pxPe
     single: layer.colorMode === 'single',
     cardW: project.canvas.widthPx / perMm,
     cardH: project.canvas.heightPx / perMm,
-    // (its reverse: laid out where it was written)
-    cx: (layer.writtenAt?.[0] ?? layer.transform.x) / perMm,
-    cy: (layer.writtenAt?.[1] ?? layer.transform.y) / perMm,
+    cx: layer.transform.x / perMm,
+    cy: layer.transform.y / perMm,
     scale: Math.max(0.05, layer.transform.scale),
     pxPerMm,
     paper,
