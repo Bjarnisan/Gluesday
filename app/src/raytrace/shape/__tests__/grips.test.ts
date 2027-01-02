@@ -94,7 +94,7 @@ describe('the kinks of a piece', () => {
     }
   });
 
-  it('on a strip it begins at an edge, slants, is straight but for a tenth of a mm or two, and runs out before the other edge', () => {
+  it('on a strip it begins at an edge, slants, and runs out before the other edge', () => {
     let long = 0, slant = 0;
     for (const k of many([strip(60, 11)], 0.25, 1500).flat()) if (k.eases && !down(k)) {
       const [a, b] = [k.at[0], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -104,11 +104,30 @@ describe('the kinks of a piece', () => {
       expect(kinkHeight([k])(b[0], b[1])).toBeLessThan(0.005);
       if (Math.abs(Math.asin((a[0] - b[0]) / l)) > 0.15) slant++;
       const off = k.at.map(([x, y]) => Math.abs((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / l);
-      expect(Math.max(...off)).toBeGreaterThan(0.005);
-      expect(Math.max(...off)).toBeLessThan(0.25);
+      expect(Math.max(...off)).toBeGreaterThan(0.08);
+      expect(Math.max(...off)).toBeLessThan(1.6);
     }
     expect(long).toBeGreaterThan(20);
     expect(slant / long).toBeGreaterThan(0.75);
+  });
+
+  it('no fold is ruled: over 30 mm it strays 0.5 to 1.5 mm from the straight way, in straight pieces of 5 to 15 mm with small corners between them', () => {
+    let seen = 0, short = 0;
+    for (const k of many([strip(70, 34)], 0, 900).flat()) {
+      const [a, b] = [k.at[0], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, off = k.at.map(([x, y]) => ux * (y - a[1]) - uy * (x - a[0])), far = Math.max(...off.map(Math.abs));
+      if (l < 12) continue;
+      if (l > 20) { seen++; expect(far).toBeGreaterThan(0.5 * (l / 30) ** 0.6 * 0.85); } else short++;
+      expect(far).toBeLessThan(1.55);
+      // where it turns: a corner, and between two of them nothing
+      const turns = off.slice(1, -1).map((v, i) => Math.abs(off[i] - 2 * v + off[i + 2]) / (l / (off.length - 1))), corners: number[] = [];
+      turns.forEach((v, i) => { if (v > 0.02 && (!corners.length || i - corners[corners.length - 1] > 2)) corners.push(i); });
+      expect(corners.length).toBeGreaterThan(0);
+      expect(corners.length).toBeLessThan(1 + l / 5);
+      expect(turns.filter((v) => v > 0.005).length).toBeLessThan(0.45 * turns.length);
+      expect(Math.max(...turns)).toBeLessThan(0.6);
+    }
+    expect(seen).toBeGreaterThan(20);
+    expect(short).toBeGreaterThan(20);
   });
 
   it('of 200 pieces 25 to 40 % have one at Daycare, about a quarter at Kindergarten, large or small; at Weekend crafter one on a whole card', () => {
@@ -139,6 +158,8 @@ describe('the kinks of a piece', () => {
     let long = 0, pale = 0, most = 0, runs = 0;
     for (const [rings, W, H] of [[[strip(60, 11)], 60, 11], [[star], 44, 44]] as const) for (const ks of many([...rings], 0, 200)) for (const k of ks) {
       const map = creasesOf([k], W, H)!;
+      // (on the line itself the map says what the runs say)
+      k.at.forEach(([x, y], i) => { const q = 4 * (Math.floor((-y / H) * map.height) * map.width + Math.floor((x / W) * map.width)), d = (i * k.long) / (k.at.length - 1); if (x > 0.5 && x < W - 0.5 && y < -0.5 && y > 0.5 - H && [-0.6, 0, 0.6].every((e) => paleAt(k, d + e) === 0)) expect(map.data[q]).toBeLessThan(40); });
       for (let q = 0; q < map.data.length; q += 4) if (map.data[q]) { most = Math.max(most, map.data[q] / 255); expect(map.data[q + 2]).toBe(255); }
       let run = 0;
       for (let d = 0; d < k.long; d += 0.1) { long++; if (paleAt(k, d) > 0.25) { pale++; run += 0.1; } else run = 0; expect(run).toBeLessThan(8); if (Math.abs(run - 0.9) < 1e-6) runs++; }

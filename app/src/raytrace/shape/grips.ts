@@ -100,11 +100,24 @@ export function gripsOf(o: Gripped): Kink[] {
   const gives = Math.sqrt(Math.min(1, givesWay(o.thicknessMm))), wide = YIELD.wide({ thicknessMm: o.thicknessMm }), mids: P[] = [];
   const corners = Array.from(turn.keys()).filter((i) => turn[i] > 38 * DEG && turn[i] >= turn[(i + 1) % n] && turn[i] > turn[(i + n - 1) % n]);
   const free = ([x, y]: P): boolean => mids.every(([a, b]) => Math.hypot(a - x, b - y) > APART_MM);
-  /** A line from `a` the way `d` goes, `long` mm. Paper folds along a straight one; but for a tenth of a mm, or it looked drawn. */
+  /**
+   * A line from `a` the way `d` goes, `long` mm. Paper folds in straight pieces of 5 to 15 mm with a small corner between two of them: no fold is ruled from side to side, and none is a soft bow.
+   * Over 30 mm it strays 0.5 to 1.5 mm from the straight way, a short one less. (`bend`: numbers of its own.)
+   */
   const line = (a: P, d: P, long: number): P[] => {
-    const steps = Math.max(3, Math.round(long / LINE_MM)), step = long / steps, far = (0.05 + 0.06 * r()) * Math.min(1, long / 12), [w1, w2] = [1.1 + 0.9 * r(), 2.3 + 1.4 * r()], [f1, f2] = [2 * Math.PI * r(), 2 * Math.PI * r()];
+    const q = mulberry32(hashSeed(o.seed, 'bend', out.length)), far = Math.min(1, long / 30) ** 0.6, knots: P[] = [[0, 0]];
+    let side = q() < 0.5 ? 1 : -1;
+    for (let s = 0; ; ) {
+      s += Math.min(5 + 10 * q(), Math.max(5, 0.62 * long));
+      if (s > long - 3) break;
+      knots.push([s, side * (0.5 + q()) * far]);
+      if (q() < 0.75) side = -side;
+    }
+    if (knots.length === 1) knots.push([long * (0.35 + 0.3 * q()), side * (0.5 + q()) * far]);
+    knots.push([long, 0]);
+    const steps = Math.max(3, Math.round(long / LINE_MM));
     return Array.from({ length: steps + 1 }, (_, i): P => {
-      const s = i * step, t = s / long, w = far * (Math.sin(w1 * Math.PI * t + f1) + 0.4 * Math.sin(w2 * Math.PI * t + f2));
+      const s = (i * long) / steps, k = Math.min(knots.length - 2, knots.findLastIndex((e) => e[0] <= s)), [s0, w0] = knots[k], [s1, w1] = knots[k + 1], w = w0 + ((w1 - w0) * (s - s0)) / (s1 - s0);
       return [a[0] + d[0] * s - d[1] * w, a[1] + d[1] * s + d[0] * w];
     });
   };
