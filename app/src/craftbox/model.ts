@@ -4,7 +4,7 @@
  * A layer's place, turn and flip are NOT part of the build: moving or turning a thing never builds it again.
  */
 import type { BurnMap } from '../model/burn';
-import { BODY_MARK, CORD_MARK, COTTON_MARK, ENDS_MARK, EYES_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS, TINSEL_MARK, WOOL_MARK } from '../model/newMarks';
+import { BODY_MARK, CORD_MARK, COTTON_MARK, ENDS_MARK, EYES_MARK, KNOT_MARK, PIPE_MARK, REST_MARK, STITCH_MARKS, TINSEL_MARK, WOOL_MARK } from '../model/newMarks';
 import { cardOutline } from '../cut/cardOutline';
 import { glueLocalBox, layerScaleXY, strokeOutline, type LocalBox } from '../engine/layerGeometry';
 import { marchingSquares } from '../geometry/contour';
@@ -13,6 +13,7 @@ import { groupIndex } from '../model/groups';
 import { getPaperType } from '../model/papers';
 import { resolveLook } from '../model/look';
 import type { CraftKind, CraftLayer, GoldMend, Layer, PipeHandle, Project, StitchKind, Vec2 } from '../model/types';
+import { tiesBows, tiesOnTop } from './knot';
 import { wordLines, threadMm } from './stitches';
 import { NEEDLE_DEFAULT } from './pins';
 import { HANDLE_MM, handleForm, handleTopMm, ROUND_EDGE_MM, STEP, type HandleLook } from './handle';
@@ -91,6 +92,7 @@ export function createCraftLayer(craft: CraftKind, x: number, y: number, opts: P
     ...(craft === 'yarn' ? { yarn: opts.yarn ?? 'wool', sewV: STITCH_MARKS.sewV, ...(opts.yarn === 'cord' ? CORD_MARK : {}), ...(opts.yarn === 'tinsel' ? TINSEL_MARK : isPipe(opts.yarn) ? PIPE_MARK : REST_MARK), ...((opts.yarn ?? 'wool') === 'wool' ? WOOL_MARK : {}) } : {}),
     ...(craft === 'pompom' ? { pom: opts.pom ?? 'tinsel' } : {}),
     ...(craft === 'cotton' ? COTTON_MARK : {}),
+    ...(craft === 'button' || (craft === 'yarn' && !isPipe(opts.yarn)) ? KNOT_MARK : {}),
     ...(craft === 'eyes' ? EYES_MARK : craft === 'pompom' || (craft === 'yarn' && opts.yarn === 'tinsel') ? BODY_MARK : {}),
     ...(opts.path ? { path: opts.path } : {}),
     ...(craft === 'thread' ? { stitch: opts.stitch ?? 'back', ...STITCH_MARKS } : {}),
@@ -152,6 +154,8 @@ export interface CraftSpec {
   cord?: 2;
   /** It comes to rest as a bundle of strands does (CraftLayer.cordSim, rest.ts); `held`: the strips of tape over it, build px. */
   rests?: 1;
+  /** Where it is tied there is a knot (CraftLayer.knotV, knot.ts). */
+  knot?: 1;
   held?: Vec2[][];
   /** Needle and thread: the holes fit (CraftLayer.fitV). */
   fitV?: 1;
@@ -229,6 +233,7 @@ export function craftSpec(project: Project, layer: CraftLayer, buildScale: numbe
   const t = layer.transform;
   const spec: CraftSpec = { kind: layer.craft, x: 0, y: 0, sizeMm: layer.sizeMm, color: layer.color, seed: layer.seed >>> 0, skill: craftSkill(project, layer) };
   if (layer.craft === 'yarn') spec.yarn = layer.yarn ?? 'wool';
+  if (layer.knotV === 1 && (layer.craft === 'button' || (layer.craft === 'yarn' && !isPipe(layer.yarn)))) spec.knot = 1;
   if (layer.craft === 'pompom') spec.pom = layer.pom ?? 'tinsel';
   if (layer.burn && staysBurnt(layer)) spec.fire = { map: layer.burn, pxPerMm: project.canvas.dpi / 25.4 };
   if (layer.craft === 'cotton' && layer.cottonV === 2) spec.cottonV = 2;
@@ -417,6 +422,12 @@ const circle = (cx: number, cy: number, r: number, n = 32): Vec2[] => Array.from
 
 /** Every line of a mend. */
 const goldLines = (l: CraftLayer): Vec2[][] => l.mend?.cracks.map((c) => c.line) ?? [l.path!];
+
+/** It is tied somewhere one sees it: it has bows, or the ends of its thread on top (knot.ts). */
+export function isTied(project: Project, l: CraftLayer): boolean {
+  const slop = 1 - craftSkill(project, l), mm = project.canvas.dpi / 25.4;
+  return l.craft === 'button' ? tiesOnTop(slop) : l.craft === 'yarn' && !isPipe(l.yarn) && tiesBows(slop, l.path && l.path.length > 1 ? l.path.reduce((a, [x, y], i) => (i ? a + Math.hypot(x - l.path![i - 1][0], y - l.path![i - 1][1]) / mm : 0), 0) : 50);
+}
 
 /** Half width (mm) of the band a drawn thing covers. */
 const bandMm = (l: CraftLayer): number => (l.craft === 'cotton' ? l.sizeMm * 0.3 : l.sizeMm * 0.6);

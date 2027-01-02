@@ -191,12 +191,12 @@ export interface Axis { at: V3[]; long: V3[]; side: V3[]; up: V3[]; s: number[];
 
 /** The middle of the yarn, every STEP_MM: `to` puts a point of the line on the card, `ground` says how high that is. */
 function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: number) => [number, number], ground: (x: number, y: number) => number, rnd: () => number, sewn = false, fit = false, apart = STEP_MM): Axis {
-  const flat = l.pts.map(([x, y]) => to(x, y)), at: V3[] = [], s: number[] = [], r: number[] = [], wide: number[] = [], low: number[] = [], high: number[] = [], rest = l.rest, held: number[] = [];
+  const flat = l.pts.map(([x, y]) => to(x, y)), rise = (i: number): number => (l.wound ? l.lift[i] - l.lift[i - 1] : 0), at: V3[] = [], s: number[] = [], r: number[] = [], wide: number[] = [], low: number[] = [], high: number[] = [], rest = l.rest, held: number[] = [];
   let total = 0;
-  for (let i = 1; i < flat.length; i++) total += Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]);
+  for (let i = 1; i < flat.length; i++) total += Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1], rise(i));
   const thick = waver(rnd, total, 2.6), fine = waver(rnd, total, 0.9), n = Math.max(6, Math.round(total / (sewn ? THREAD_STEP : apart))), step = total / n;
   for (let i = 1, k = 0, done = 0; i < flat.length; i++) {
-    const [ax, ay] = flat[i - 1], [bx, by] = flat[i], d = Math.hypot(bx - ax, by - ay);
+    const [ax, ay] = flat[i - 1], [bx, by] = flat[i], d = Math.hypot(bx - ax, by - ay, rise(i));
     for (; k <= n && (k * step <= done + d || i === flat.length - 1); k++) {
       const t = d ? Math.min(1, (k * step - done) / d) : 0, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, rr = R * l.thin * (1 + wavers * thick(k * step) + 0.5 * wavers * fine(k * step));
       const own = l.lift[i - 1] + (l.lift[i] - l.lift[i - 1]) * t, up = ground(x, y) + (rest ? 0 : own);
@@ -219,7 +219,10 @@ function axisOf(l: YarnLine, R: number, wavers: number, to: (x: number, y: numbe
     // (and its twist goes by the way along the risen line, not along the flat one: else a ply is drawn long where it climbs)
     for (let i = 1; i < at.length; i++) s[i] = s[i - 1] + Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1], at[i][2] - at[i - 1][2]);
   }
-  const long = at.map((_, i) => unit(add(at[Math.min(at.length - 1, i + 1)], at[Math.max(0, i - 1)], -1))), side = long.map((t) => unit(cross([0, 0, 1], t))), up = long.map((t, i) => cross(t, side[i]));
+  const long = at.map((_, i) => unit(add(at[Math.min(at.length - 1, i + 1)], at[Math.max(0, i - 1)], -1))), side = long.map((t) => unit(cross([0, 0, 1], t)));
+  // (wound round a knot it stands on end and comes back underneath: its sides are carried along it, or they would change places there)
+  if (l.wound) for (let i = 1; i < side.length; i++) side[i] = unit(add(side[i - 1], long[i], -dot(side[i - 1], long[i])));
+  const up = long.map((t, i) => cross(t, side[i]));
   return { at, long, side, up, s, r, ...(rest ? { wide, low } : {}), ...(rest?.held ? { held } : {}) };
 }
 
@@ -262,6 +265,9 @@ export interface Twist {
   /** How thick ply q is against the others at s mm, and how far it has come apart there, 0..1. */
   big(q: number, s: number): number;
   coming(s: number): number;
+  /** This end is inside a knot and not cut (YarnLine.shut). */
+  shut?: [boolean, boolean];
+  wound?: true;
   /** Cotton string: where its fur is thick and where thin. */
   gather: ((s: number) => number) | null;
 }
@@ -273,7 +279,7 @@ export function twistOf(l: YarnLine, look: YarnLook, { Y, R, sewn, poor, cord }:
   for (let i = 1; i < n; i++) wound.push(wound[i - 1] + turns * (1 + Y.drift * pull(ax.s[i])) * (ax.s[i] - ax.s[i - 1]));
   const grows = Array.from({ length: Y.plies }, () => waver(rnd, long, 6)), big = (q: number, s: number): number => 1 + Y.swell * grows[q](s);
   const mids: V3[][] = [];
-  const coming = (s: number): number => (sewn && !l.fray ? 0 : Math.max(0, 1 - (sewn ? long - s : Math.min(s, long - s)) / (sewn && look.sizeMm > 1.3 ? (2 + 2 * poor) * loose : loose)) ** 2);
+  const coming = (s: number): number => (sewn && !l.fray ? 0 : Math.max(0, 1 - (sewn ? long - s : Math.min(l.shut?.[0] ? Infinity : s, l.shut?.[1] ? Infinity : long - s)) / (sewn && look.sizeMm > 1.3 ? (2 + 2 * poor) * loose : loose)) ** 2);
   for (let q = 0; q < Y.plies; q++) {
     // (each ply gives way in its own direction where the yarn was cut)
     const lean = 0.5 + rnd(), own = cord ? waver(rnd, long, 4) : null;
@@ -282,7 +288,7 @@ export function twistOf(l: YarnLine, look: YarnLook, { Y, R, sewn, poor, cord }:
       const astray = q === 0 ? 1 + 1.6 * poor * (ax.held ? 1 - ax.held[i] : 1) * Math.max(0, Math.sin(ax.s[i] / 1.9 + start)) ** 6 : 1;
       return add(add(c, ax.side[i], astray * off * Math.cos(f)), ax.up[i], astray * off * Math.sin(f)); }));
   }
-  return { ax, long, loose, start, mids, big, coming, gather };
+  return { ax, long, loose, start, mids, big, coming, gather, ...(l.shut && { shut: l.shut }), ...(l.wound && { wound: l.wound }) };
 }
 
 /** A cut end of wool is a full tuft: its plies go apart only a little, and come together again at its very end. */
@@ -406,7 +412,7 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
       const a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a))), back = rnd() < 0.5 ? -1 : 1;
       strew(i, unit(add(add(mul(ax.long[i], back), up, 0.5 * rnd()), cross(ax.long[i], up), rnd() - 0.5)), add(ax.at[i], up, ax.r[i] * (0.86 + 0.1 * rnd())), up, mix(Y.hairMm, rnd() ** 2.2), Y.off * (0.3 + 1.4 * rnd()));
     }
-    for (const [i, back] of [[0, -1], [n - 1, 1]] as const) if (!sewn || (l.fray && i)) for (const mid of mids) for (let k = 0; k < (cord ? 46 : look.soft ? 26 : 14); k++) {
+    for (const [i, back] of [[0, -1], [n - 1, 1]] as const) if (!l.shut?.[i ? 1 : 0] && (!sewn || (l.fray && i))) for (const mid of mids) for (let k = 0; k < (cord ? 46 : look.soft ? 26 : 14); k++) {
       const a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a)));
       // (a cord's brush comes out from a little way inside it)
       const j = cord ? i - back * Math.floor(rnd() * 4) : i;
@@ -415,7 +421,7 @@ export function* yarnMeshesSteps(lines: readonly YarnLine[], look: YarnLook, to:
     if (!look.tuft) continue;
     // a cut end of wool is a tuft: short fibres close together, a quarter of them from its middle, that go on the way their ply went and spread a little
     const own = mulberry32(look.seed ^ 0x7af7), per = (n - 1) / Math.max(0.1, long), some_ = (): number => own() - 0.5;
-    for (const [i, back] of [[0, -1], [n - 1, 1]] as const) for (const mid of mids) {
+    for (const [i, back] of [[0, -1], [n - 1, 1]] as const) if (!l.shut?.[i ? 1 : 0]) for (const mid of mids) {
       yield;
       for (let k = 0; k < TUFT.fibres; k++) {
         const j = Math.min(n - 1, Math.max(0, i - back * Math.floor(TUFT.back * look.sizeMm * own() ** 1.5 * per))), heart = k % 4 === 0, a = own() * 2 * Math.PI, up = unit(add(mul(ax.side[j], Math.cos(a)), ax.up[j], Math.sin(a)));

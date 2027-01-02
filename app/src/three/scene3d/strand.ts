@@ -81,16 +81,18 @@ export function* strandSolids(o: StrandSite): Generator<void, Solid3D[]> {
   const length = lines.reduce((a, l) => a + l.pts.length, 0) * 0.5, apart = length > 160 ? 0.3 : 0.15;
   for (const l of lines) { const t = twistOf(l, look, make, to, o.ground, rnd, apart); if (tuft && make.Y.plies > 2) closed(t, make.Y.mid); twists.push(t); yield; }
   const whole = twists.reduce((a, t) => a + t.long, 0), kind = HAIRS[look.soft ? 'wool' : 'cord'], { Y } = make;
-  const many = Math.min(MOST_HAIRS[look.soft ? 'wool' : 'cord'], Math.round(whole * kind.mm)), brush = Math.max(1, Math.min(tuft ? TUFT.end : kind.end, Math.round((tuft ? TUFT.most : MOST_ENDS[look.soft ? 'wool' : 'cord']) / (2 * twists.length * Y.plies)))), ends = 2 * twists.length * Y.plies * brush, sides = SIDES[look.soft ? 'wool' : 'cord'][whole < SHORT_MM ? 1 : 0], tufts = twists.filter((t) => t.long >= FREE_MM).length, most = tuft ? mostFaces(whole) * (1 - TUFT_LESS / MOST_FACES) : mostFaces(whole);
-  const D = tuft ? DOWN : DOWN_FIRST, bands = 2 * D.at.length * Y.plies + (tuft ? 4 : 0), downMm = Math.max(D.mm, (bands * whole) / (D.share * most)), down = look.soft ? bands * (whole / downMm + twists.length) : 0;
-  const left = most - down - 2 * kind.parts * (many + ends) - (4 * twists.length + (look.soft ? 16 * tufts : 0)) * Y.plies * (sides + 1) - (tuft ? 2 * twists.length * HEART.faces : 0);
-  const far = Math.max(CLOSE_MM, APART[look.soft ? 'wool' : 'cord'] * look.sizeMm, (whole * 2 * (sides + 1) * Y.plies) / Math.max(1500, left));
+  // (inside a knot nothing was cut: no tuft there, no heart, no brush; and its bends are tight, so it has its rings where they are)
+  const cuts = Math.max(1, twists.reduce((a, t) => a + cutsOf(t), 0)), tied = twists.some((t) => t.wound), close = (t: Twist): number => (t.wound ? TIED.close : 1), shown = twists.reduce((a, t) => a + t.long / close(t), 0);
+  const many = Math.min(MOST_HAIRS[look.soft ? 'wool' : 'cord'], Math.round(whole * kind.mm)), brush = Math.max(1, Math.min(tuft ? TUFT.end : kind.end, Math.round((tuft ? TUFT.most : MOST_ENDS[look.soft ? 'wool' : 'cord']) / (cuts * Y.plies)))), ends = cuts * Y.plies * brush, sides = tied ? TIED.sides : SIDES[look.soft ? 'wool' : 'cord'][whole < SHORT_MM ? 1 : 0], tufts = twists.filter((t) => t.long >= FREE_MM).reduce((a, t) => a + cutsOf(t) / 2, 0), most = tuft ? mostFaces(whole) * (1 - TUFT_LESS / MOST_FACES) : mostFaces(whole);
+  const D = tuft ? DOWN : DOWN_FIRST, bands = 2 * D.at.length * Y.plies + (tuft ? 4 : 0), hasDown = (t: Twist): boolean => !(t.shut?.[0] && t.shut[1] && t.wound), downy = twists.reduce((a, t) => a + (hasDown(t) ? t.long : 0), 0), downMm = Math.max(D.mm, (bands * downy) / (D.share * (tied ? TIED.down : 1) * most)), down = look.soft ? bands * (downy / downMm + twists.filter(hasDown).length) : 0;
+  const left = most - down - 2 * kind.parts * (many + ends) - (4 * twists.length + (look.soft ? 16 * tufts : 0)) * Y.plies * (sides + 1) - (tuft ? cuts * HEART.faces : 0);
+  const far = Math.max(CLOSE_MM, APART[look.soft ? 'wool' : 'cord'] * look.sizeMm, (shown * 2 * (sides + 1) * Y.plies * (tied ? TIED.seen : 1)) / Math.max(1500, left));
   const own = mulberry32(look.seed ^ 0x51ed);
   for (const t of twists) {
     const thick = thickOf(t, make, own);
-    yield* plies(body, t, o, make, far, sides, thick, own);
+    yield* plies(body, t, o, make, far * close(t), sides, thick, own, tied);
     if (tuft) heartOn(body, t, o, make);
-    if (look.soft) { (tuft ? downOn : downFirst)(hairs, t, o, downMm, thick); yield; }
+    if (look.soft && hasDown(t)) { (tuft ? downOn : downFirst)(hairs, t, o, downMm, thick); yield; }
     yield* strew(hairs, t, o, make, kind, Math.round((many * t.long) / Math.max(1, whole)), brush, thick, own);
   }
   // (all of it was made for a card that lies flat: now it goes along with the card as that is bent, and is the same strand on either)
@@ -111,6 +113,12 @@ const lightAt = (t: Twist, i: number, v: V3, over: number): number => {
   return (0.42 + 0.58 * k * k * (3 - 2 * k)) * (0.5 + 0.5 * Math.sqrt(c));
 };
 
+/** A strand that is tied in a bow (craftbox/knot.ts) is three times as long as it looks: fewer faces round each ply, its rings so much closer on the bow than on the strand, and less down.
+ *  What nobody sees of it is left out (against the card, and where its plies lie against each other): that much of its plies is left. */
+const TIED = { sides: 5, close: 0.72, down: 0.6, seen: 0.8 } as const;
+/** How many of its two ends were cut. */
+const cutsOf = (t: Twist): number => 2 - (t.shut?.[0] ? 1 : 0) - (t.shut?.[1] ? 1 : 0);
+
 /** The rings along it, `far` mm apart: their numbers on its line. */
 function ringsOf(t: Twist, far: number): number[] {
   const n = t.ax.at.length, step = Math.max(1, (far * (n - 1)) / Math.max(far, t.long)), rings: number[] = [];
@@ -125,7 +133,7 @@ const TUFT_RINGS = [0.25, 0.6, 1.1, 1.8], FREE_MM = 25; // (the short lines are 
 function withEnds(rings: number[], t: Twist): number[] {
   const n = t.ax.at.length, per = (n - 1) / Math.max(0.1, t.long), all = new Set(rings);
   if (t.long < FREE_MM) return rings;
-  for (const mm of TUFT_RINGS) if (2.2 * mm < t.long) { all.add(Math.round(mm * per)); all.add(n - 1 - Math.round(mm * per)); }
+  for (const mm of TUFT_RINGS) if (2.2 * mm < t.long) { if (!t.shut?.[0]) all.add(Math.round(mm * per)); if (!t.shut?.[1]) all.add(n - 1 - Math.round(mm * per)); }
   return [...all].sort((a, b) => a - b);
 }
 
@@ -140,11 +148,12 @@ function thickOf({ ax, big, coming, long }: Twist, { Y, cord }: ReturnType<typeo
   };
 }
 
-function* plies(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeOf>, far: number, sides: number, thick: (q: number, i: number) => number, rnd: () => number): Generator<void, void> {
+function* plies(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeOf>, far: number, sides: number, thick: (q: number, i: number) => number, rnd: () => number, tied = false): Generator<void, void> {
   const { ax, mids, coming } = t, n = ax.at.length, { soft } = o.strand.look, rings = soft ? withEnds(ringsOf(t, far), t) : ringsOf(t, far), M = sides + 1;
   for (let q = 0; q < Y.plies; q++) {
     const mid = mids[q], first = b.p.length / 3, tone = toneOf(t.long, soft, rnd);
     let turned = 0;
+    const under: boolean[] = [];
     for (const [r, i] of rings.entries()) {
       if (r % 40 === 39) yield;
       const along = unit(add(mid[Math.min(n - 1, i + 1)], mid[Math.max(0, i - 1)], -1)), away = add(mid[i], ax.at[i], -1), e1 = unit(add(away, along, -dot(away, along))), e2 = cross(along, e1), s = ax.s[i], round = ROUND[soft ? 'wool' : 'cord'], half = Math.min(Math.PI, round + (Math.PI - round) * 12 * coming(s)), wide = thick(q, i), i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
@@ -158,12 +167,14 @@ function* plies(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeOf
         // (loose wool has no hard sides: its light goes half by the whole strand)
         const face = soft ? unit(add(out, unit(add(v, ax.at[i], -1)), 0.7 * Math.max(0, Math.cos(a)))) : out;
         const leans = unit(add(face, along, -slope));
+        if (tied) under.push(z - low < ax.r[i] && out[2] < -0.35);
         b.p.push(v[0], -v[1], z); b.n.push(leans[0], -leans[1], leans[2]); b.t.push((a - turned) / Math.PI, s / FIBRES_MM + 0.37 * q); b.s.push(light * tone(s, a), Math.min(1, 0.3 + Math.min(s, t.long - s) / ((o.strand.look.tuft ? 0.8 : 0.5) * ax.r[i])));
       }
       if (!r) continue;
       // (k = sides: the broad one, back to the first corner)
       for (let k = 0; k < M; k++) {
         const c = first + r * M + k, d = first + r * M + ((k + 1) % M), u = c - M, w = d - M;
+        if (tied && ((k === sides && Math.min(s, t.long - s) > 3 * ax.r[i]) || [c, d, u, w].every((v) => under[v - first]))) continue;
         b.i.push(u, d, w, u, c, d);
       }
     }
@@ -193,6 +204,7 @@ function heartOn(b: Buf, t: Twist, o: StrandSite, { Y }: ReturnType<typeof makeO
   const { ax } = t, n = ax.at.length, per = (n - 1) / Math.max(0.1, t.long), last = HEART.rings.length - 1;
   if (Y.plies < 3 || t.long < 5 * ax.r[0]) return;
   for (const [end, back] of [[0, 1], [n - 1, -1]] as const) {
+    if (t.shut?.[end ? 1 : 0]) continue;
     const first = b.p.length / 3, far = HEART.from * ax.r[end];
     for (let k = 0; k <= last; k++) {
       // (the last ring a little beyond its plies)
@@ -318,7 +330,7 @@ function* strew(b: Buf, t: Twist, o: StrandSite, { Y, cord }: ReturnType<typeof 
     const q = Math.floor(rnd() * mids.length), mid = mids[q], along = unit(add(mid[Math.min(n - 1, i + 1)], mid[Math.max(0, i - 1)], -1)), away = unit(add(mid[i], ax.at[i], -1)), aside = cross(along, away), b2 = 1.9 * (rnd() - 0.5), out = unit(add(mul(away, Math.cos(b2)), aside, Math.sin(b2)));
     wisp(i, pressedAt(ax, i, add(mid[i], out, 0.97 * thick(q, i))), unit(add(add(mul(along, rnd() < 0.5 ? -1 : 1), out, full ? 0.12 + 0.6 * rnd() ** 2 : 0.3 + 0.9 * rnd()), cross(along, out), (full ? 0.9 : 1.2) * (rnd() - 0.5))), out, long(), Math.PI * rnd(), kind.wide * (0.8 + 0.5 * rnd()));
   }
-  for (const [i, back] of [[0, -1], [n - 1, 1]] as const) for (const mid of mids) for (let k = 0; k < brush; k++) {
+  for (const [i, back] of [[0, -1], [n - 1, 1]] as const) if (!t.shut?.[i ? 1 : 0]) for (const mid of mids) for (let k = 0; k < brush; k++) {
     const a = rnd() * 2 * Math.PI, up = unit(add(mul(ax.side[i], Math.cos(a)), ax.up[i], Math.sin(a))), size = o.strand.look.sizeMm, per = (n - 1) / Math.max(0.1, t.long), back_ = Math.floor(full ? 0.5 * size * rnd() ** 2 * per : (cord ? 1.2 : 0.55 * size) * rnd() * per), j = Math.min(n - 1, Math.max(0, i - back * back_));
     if (cord) hair(j, add(mid[j], up, 0.7 * Y.ply * ax.r[i] * Math.sqrt(rnd())), unit(add(mul(ax.long[i], back), up, 0.55 * rnd())), up, 0.4 * size * (0.9 + 1.4 * rnd()), 0.3 * rnd());
     else if (!full) wisp(j, add(mid[j], up, 0.9 * thick(mids.indexOf(mid), j) * Math.sqrt(rnd())), unit(add(mul(ax.long[i], back), up, 0.7 * rnd())), up, size * (0.28 + 0.34 * rnd()), Math.PI * rnd(), 1.3 * kind.wide);

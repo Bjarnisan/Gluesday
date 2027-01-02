@@ -635,6 +635,8 @@ export interface CraftLayer extends LayerBase {
   underV?: 1 | 2 | 3;
   /** With cordSim: 1 = in 3D paper a round body of twisted plies (three/scene3d/strand.ts). Absent = a raised picture with upright sides, as before. 2 (wool only) = its cut ends are full tufts, there and in photos, and its down lies along it. */
   roundV?: 1 | 2;
+  /** Cord, wool and buttons: 1 = a bow, and the thread of a button whose ends are on top, is tied with a knot (craftbox/knot.ts). Absent = a flat coil on a bow, and two loose ends on a button, as before. */
+  knotV?: 1;
   /** Pipe cleaner and tinsel: 2 = the twist's bundles stand clear of one another, and red or blue film flashes red or blue (craftbox/pipe.ts). Absent = as before. */
   pipeV?: 2;
   /** The fur of a pipe cleaner that stands (model/newMarks.ts PIPE_MARK): broad enough to be dense in a photo. Absent = the thin fur of before 31 Dec 2026. */

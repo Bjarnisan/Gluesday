@@ -12,6 +12,7 @@ import { STITCH_MM } from './stitches';
 import { threadSprite } from './thread';
 import { pinSprite } from './pinSprite';
 import { kinked, paintPipe } from './pipe';
+import { bow, fromAbove, tiesBows, tiesOnTop } from './knot';
 import { comeToRest, type Rest } from './rest';
 import { pomFire } from './pompom';
 import { burntStem, paintTinsel } from './tinsel';
@@ -236,13 +237,13 @@ function button(it: CraftSpec, ppm: number): Sprite {
   // matching thread: the button's own colour, a shade apart so the stitch still reads
   const thread: Rgb = it.sewn ? hexRgb(it.sewn) : neat ? (colour.map((v) => v * (light ? 0.74 : 0.62)) as Rgb) : drawn;
   const lift = tilt + T * 0.6 + gap;
-  const sew = (ax: number, ay: number, bx: number, by: number, bow: number, h0: number, h1: number, width = 0.42, tied = false) => {
+  const sew = (ax: number, ay: number, bx: number, by: number, bow: number, h0: number, h1: number, width = 0.42, tied = false, calm = false) => {
     const dx = bx - ax, dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
-    const pts: number[] = [];
+    const pts: number[] = [], turns = calm ? (11 * len) / ppm : 26;
     for (let k = 0; k <= 12; k++) {
       const t = k / 12;
-      const b = Math.sin(Math.PI * t) * bow + (k % 12 ? (rand() - 0.5) * slop * 0.25 * ppm : 0);
+      const b = Math.sin(Math.PI * t) * bow + (k % 12 && !calm ? (rand() - 0.5) * slop * 0.25 * ppm : 0);
       pts.push(lerp(ax, bx, t) - (dy / len) * b, lerp(ay, by, t) + (dx / len) * b);
     }
     // the shade the thread lays on the button beside it
@@ -254,7 +255,7 @@ function button(it: CraftSpec, ppm: number): Sprite {
       const round = Math.sqrt(1 - across * across * 0.8);
       // darker where it dips into the hole, and the twist of the thread across it
       const dip = tied ? 0.45 + 0.55 * smooth(0, 0.24, Math.min(t, 1 - t)) : 0.66 + 0.34 * hump;
-      const shade = dip * (0.82 + 0.18 * Math.sin(t * 26 + across * 3.4)) * (0.8 + 0.2 * round);
+      const shade = dip * (0.82 + 0.18 * Math.sin(t * turns + across * 3.4)) * (0.8 + 0.2 * round);
       cv.put(i, cov, [thread[0] * shade, thread[1] * shade, thread[2] * shade], lerp(h0, h1, t) + 0.2 * hump + 0.12 * round, { gloss: 0.05, rough: 0.6, occ: 0.6 + 0.4 * round, op: 0.8 });
       cv.nx[i] = lerp(cv.nx[i], (dy / len) * across * 0.75, cov);
       cv.ny[i] = lerp(cv.ny[i], (-dx / len) * across * 0.75, cov);
@@ -270,8 +271,21 @@ function button(it: CraftSpec, ppm: number): Sprite {
   for (const [a, b] of pairs)
     if (plain) sew(holes[a][0], holes[a][1], holes[b][0], holes[b][1], (rand() - 0.5) * 0.25 * ppm, lift, lift, 0.62, true);
     else for (let strand = 0; strand < 2; strand++) sew(holes[a][0], holes[a][1], holes[b][0], holes[b][1], (strand - 0.5) * (neat ? 0.46 : 0.32 + slop * 0.9) * ppm, lift, lift);
+  // (where a careless hand tied its two ends off on top there is a knot, and they are cut short: two turns over each other, pulled askew)
+  if (tiesOnTop(slop) && it.knot) {
+    const at = rng(it.seed + 71), W = 0.46, [a, b] = [holes[0], holes[2]], f = 0.4 + 0.2 * at(), kx = lerp(a[0], b[0], f) + (at() - 0.5) * 0.4 * ppm, ky = lerp(a[1], b[1], f) + (at() - 0.5) * 0.4 * ppm, way = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    for (const h of [a, b]) sew(h[0], h[1], kx, ky, (at() - 0.5) * 0.4 * ppm, lift, lift + 0.3, W, false, true);
+    for (const side of [1, -1]) {
+      const to = way + side * (1.0 + 0.9 * at()), d = clamp(R * (0.34 + 0.24 * at()), 2 * ppm, 4.2 * ppm);
+      sew(kx, ky, kx + Math.cos(to) * d, ky + Math.sin(to) * d, (at() - 0.5) * 0.45 * d, lift + 0.45, lift + 0.05, W, false, true);
+    }
+    for (const [n, lean] of [0.6, -0.45].entries()) {
+      const to = way + Math.PI / 2 + lean + 0.3 * (at() - 0.5), c = Math.cos(to) * 0.85 * W * ppm, s = Math.sin(to) * 0.85 * W * ppm, off = (n - 0.5) * 0.9 * W * ppm, x = kx + Math.cos(way) * off, y = ky + Math.sin(way) * off;
+      sew(x - c, y - s, x + c, y + s, (at() - 0.5) * 0.3 * W * ppm, lift + 0.5 + 0.2 * n, lift + 0.5 + 0.2 * n, 1.35 * W, true, true);
+    }
+  }
   // the ends a careless hand did not trim
-  if (slop > 0.5)
+  else if (tiesOnTop(slop))
     for (let k = 0; k < 2; k++) {
       const h = holes[k * 2];
       const a = rand() * 6.283;
@@ -382,7 +396,7 @@ function resample(pathPx: [number, number][], ppm: number, step: number): [numbe
 
 /** Where yarn lies: the line of its middle, mm around its own origin, how high it stands off the card there, how thick it is (1: as thick as it says), and where
  *  glue came out beside it: at which point, in which direction, how much (0..1). */
-export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number; long?: number; lean?: number }[]; /** New white glue under it, dried clear (seep.ts); else the puddles of before. */ dried?: true; /** A thread: its last point is a cut end. */ fray?: boolean; /** It has come to rest (rest.ts): its half width and half height at each point, 1: round; `held`: how far paper pressed close over it holds its plies together there, 0..1 (underPaper.ts, underV 3). */ rest?: { wide: number[]; low: number[]; held?: number[] }; /** Tinsel that burnt (tinsel.ts burntStem): how far at each point, 0..1, how high its wires lie there, and how far along the stem that was, mm. */ burnt?: { char: number[]; rest: number[]; was: number[] } }
+export interface YarnLine { pts: [number, number][]; lift: number[]; thin: number; glue?: { at: number; way: number; much: number; long?: number; lean?: number }[]; /** New white glue under it, dried clear (seep.ts); else the puddles of before. */ dried?: true; /** A thread: its last point is a cut end. */ fray?: boolean; /** It has come to rest (rest.ts): its half width and half height at each point, 1: round; `held`: how far paper pressed close over it holds its plies together there, 0..1 (underPaper.ts, underV 3). */ rest?: { wide: number[]; low: number[]; held?: number[] }; /** This end of it is inside a knot (knot.ts), and not cut: nothing comes undone there. */ shut?: [boolean, boolean]; /** It is wound through a knot, up and down: its points are as far apart along that way, not as seen from above. */ wound?: true; /** Tinsel that burnt (tinsel.ts burntStem): how far at each point, 0..1, how high its wires lie there, and how far along the stem that was, mm. */ burnt?: { char: number[]; rest: number[]; was: number[] } }
 
 /** How a strand lies, by what it is made from: asked for its picture and for its lines. */
 const rested = new WeakMap<CraftSpec, { ppm: number; rest: Rest }>();
@@ -399,8 +413,8 @@ export function yarnLines(it: CraftSpec, ppm: number): YarnLine[] {
  * of the yarn further on. `r`: half its width, px, and mm. The view's own march through the relief would lay a hard-edged box there (its rays meet the
  * part above or they do not); light that goes round through the fibres (wrap) is what softens that, as in wool.
  */
-function underItself(cv: Canvas, where: readonly [number, number][], r: number, rMm: number): void {
-  const { w, h, top, a } = cv, was = top.slice(), near = new Uint8Array(w * h), FAR = Array.from({ length: 12 }, (_, k) => 0.08 + 0.165 * k), ways = Array.from({ length: 16 }, (_, k) => [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)]), room = 3.2 * r;
+function underItself(cv: Canvas, where: readonly [number, number][], r: number, rMm: number, few = false): void {
+  const { w, h, top, a } = cv, was = top.slice(), near = new Uint8Array(w * h), FAR = Array.from({ length: few ? 6 : 12 }, (_, k) => 0.08 + (few ? 0.33 : 0.165) * k), ways = Array.from({ length: few ? 10 : 16 }, (_, k) => [Math.cos((k * Math.PI) / (few ? 5 : 8)), Math.sin((k * Math.PI) / (few ? 5 : 8))]), room = (few ? 4.8 : 3.2) * r;
   for (const [px, py] of where) for (let y = Math.max(0, Math.floor(py - room)); y < Math.min(h, py + room); y++) near.fill(1, y * w + Math.max(0, Math.floor(px - room)), y * w + Math.max(0, Math.min(w, Math.ceil(px + room))));
   for (let i = 0; i < near.length; i++) {
     if (!near[i] || a[i] < 0.3) continue;
@@ -446,8 +460,13 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   const laid = rest ? rest.pts.map(([x, y]): [number, number] => [x * ppm, y * ppm]) : drawn, total = (laid.length - 1) * 0.5;
   const restAt = (v: readonly number[], s: number): number => { const f = clamp(s * 2, 0, v.length - 1), i = Math.max(0, Math.min(v.length - 2, Math.floor(f))); return v[i] + ((v[i + 1] ?? v[i]) - v[i]) * (f - i); };
   const liftAt = rest ? (s: number) => restAt(rest.lift, s) : liftAs;
-  const xs = laid.map((p) => p[0]), ys = laid.map((p) => p[1]);
-  const pad = Math.ceil(r * 3 + 5 * ppm + (slop <= 0.15 ? it.sizeMm * 3.4 * ppm : 0));
+  // (with a real knot, knot.ts: where its bows lie, px)
+  const tied = it.knot && !pipe && tiesBows(slop, total) ? ([[laid[0], laid[Math.min(6, laid.length - 1)]], [laid[laid.length - 1], laid[Math.max(0, laid.length - 7)]]] as const).map(([end, prev], e) => {
+    const d = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1;
+    return { end, all: bow([end[0] / ppm, end[1] / ppm], [(end[0] - prev[0]) / d, (end[1] - prev[1]) / d], (2 * r) / ppm, it.seed + 61 + e, 0.5) };
+  }) : null;
+  const all = [laid, ...(tied?.flatMap((b) => b.all.map((l) => l.pts.map(([x, y]): [number, number] => [x * ppm, y * ppm]))) ?? [])].flat(), xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const pad = Math.ceil(r * 3 + 5 * ppm + (slop <= 0.15 && !tied ? it.sizeMm * 3.4 * ppm : 0));
   const x0 = Math.floor(Math.min(...xs)) - pad, y0 = Math.floor(Math.min(...ys)) - pad;
   // (asked only where it lies, nothing is painted: a picture of one dot)
   const cv = new Canvas(x0, y0, lines ? 1 : Math.ceil(Math.max(...xs)) + pad - x0, lines ? 1 : Math.ceil(Math.max(...ys)) + pad - y0, ppm);
@@ -484,15 +503,15 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
   const zbuf = new Float32Array(cv.n).fill(-1), whose = rest ? { s: new Float32Array(cv.n), d: new Float32Array(cv.n).fill(-1) } : null;
   const pitch = it.sizeMm * (soft ? 2.5 : 1.4); // one ply ridge per this many mm
   const slant = it.sizeMm * (soft ? 1.0 : 0.62);
-  const strand = (pts: [number, number][], ox: number, oy: number, total: number, liftOf: (s: number) => number, thin: number, flat?: Rest | null) => {
+  const strand = (pts: [number, number][], ox: number, oy: number, total: number, liftOf: (s: number) => number, thin: number, flat?: (Pick<Rest, 'wide' | 'low'> & { solid?: true }) | null, shut?: [boolean, boolean], own = 0) => {
   // (the bows are drawn in the picture, the line around the origin)
-  if (lines) return void lines.push({ pts: pts.map(([x, y]) => [(x - ox + x0) / ppm, (y - oy + y0) / ppm]), lift: pts.map((_, i) => liftOf(i * 0.5)), thin, ...(flat ? { rest: { wide: flat.wide, low: flat.low } } : {}), ...(lines.length ? {} : { glue: squeezed, ...(dried ? { dried: true as const } : {}) }) });
+  if (lines) return void lines.push({ pts: pts.map(([x, y]) => [(x - ox + x0) / ppm, (y - oy + y0) / ppm]), lift: pts.map((_, i) => liftOf(i * 0.5)), thin, ...(flat ? { rest: { wide: flat.wide, low: flat.low } } : {}), ...(shut && { shut }), ...(own && { wound: true as const }), ...(lines.length ? {} : { glue: squeezed, ...(dried ? { dried: true as const } : {}) }) });
   for (let s = 0; s < pts.length - 1; s++) {
     const ax = pts[s][0] - ox, ay = pts[s][1] - oy, bx = pts[s + 1][0] - ox, by = pts[s + 1][1] - oy;
     const dx = bx - ax, dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
     const tx = dx / len, ty = dy / len;
-    const R = r * (flat ? 1.7 : 1.35);
+    const R = r * (own ? 1.35 * thin * 1.12 : flat ? 1.7 : 1.35);
     // a segment paints its own stretch (more where the line bends), not the whole round neighbourhood
     const spill = (a: number, b: number) => {
       if (a < 0 || b >= pts.length) return Infinity;
@@ -501,7 +520,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
       return (ux * tx + uy * ty) / l < 0.5 ? Infinity : ((R * Math.abs(ux * ty - uy * tx)) / l + 1.5) / len;
     };
     const before = spill(s - 1, s), after = spill(s + 1, s + 2);
-    const far = r * thin * (flat ? 2.1 : 1.75);
+    const far = r * thin * (own ? 1.45 : flat ? 2.1 : 1.75);
     for (let y = Math.max(0, Math.floor(Math.min(ay, by) - R)); y <= Math.min(cv.h - 1, Math.max(ay, by) + R); y++)
       for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - R)); x <= Math.min(cv.w - 1, Math.max(ax, bx) + R); x++) {
         const px = x + 0.5 - ax, py = y + 0.5 - ay;
@@ -511,13 +530,14 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         const ex = px - dx * t, ey = py - dy * t;
         const d = Math.sqrt(ex * ex + ey * ey);
         if (d > far) continue;
-        const sm = (s + t) * 0.5; // mm along the strand
+        const sm = (s + (flat?.solid && (s === 0 || s === pts.length - 2) ? along0 : t)) * 0.5; // mm along the strand
         const side = px * ty - py * tx > 0 ? 1 : -1;
-        const endThin = 0.7 + 0.3 * smooth(0, 3, Math.min(sm, total - sm));
+        const endThin = 0.7 + 0.3 * smooth(0, 3, Math.min(shut?.[0] ? 3 : sm, shut?.[1] ? 3 : total - sm));
         const rr = r * (1 + (soft ? 0.14 * noise(sm / 2.6, 0.5, it.seed + 3) + 0.06 * noise(sm / 0.9, 1.5, it.seed + 13) : 0.1 * noise(sm / 1.7, 0.5, it.seed + 3))) * endThin * thin * (flat ? restAt(flat.wide, sm) : 1);
         // (its half height: as it is broader it is lower)
         const hh = flat ? rr * restAt(flat.low, sm) ** 2 : rr;
-        const v = (d * side) / rr;
+        // (of a turn that goes down at its side the strand runs on over its round end)
+        const v = ((flat?.solid ? Math.abs(px * ty - py * tx) : d) * side) / rr;
         // the plies bulge past the round outline, so it scallops
         const ang = Math.asin(clamp(v, -1, 1));
         const ph = ((sm + ang * slant) / pitch + (cotton ? 0.22 * noise(sm / 4, 3.5, it.seed + 17) : 0)) * Math.PI;
@@ -529,6 +549,9 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         const u = turn - Math.floor(turn), ply = Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2));
         const ridge = four ? ply : Math.abs(Math.sin(ph));
         const reff = rr * (four ? 0.87 + 0.16 * ply : soft ? 0.86 + 0.19 * Math.sqrt(ridge) : cotton ? (0.86 + 0.18 * Math.sqrt(ridge)) * (1 + 0.09 * plyOwn) : 0.9 + 0.14 * Math.sqrt(ridge));
+        // (in a bend many places of it come over one spot: the nearest says how it looks there, or the plies break into patches)
+        const q = clamp(d / reff), i = y * cv.w + x, mine = !!whose && whose.d[i] >= 0 && Math.abs(whose.s[i] - sm - own) < 3 * it.sizeMm;
+        if (mine && q >= whose!.d[i]) continue;
         // fibres run along each ply, at a slant to the strand
         const across = sm - ang * slant, along = sm + ang * slant;
         const fibre = four
@@ -541,28 +564,25 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
         const fuzz = soft ? (noise((x0 + x + 0.5) / (0.22 * ppm), (y0 + y + 0.5) / (0.22 * ppm), it.seed + 15) * (four ? 0.06 : 0.2) + fibre * (four ? 0.03 : 0.12)) * rr : 0;
         const cov = soft ? clamp((reff + fuzz - d) / ((four ? 0.42 : 0.28) * rr) + 0.45) : clamp(reff + ragged - d + 0.5);
         if (cov <= 0) continue;
-        const i = y * cv.w + x;
-        const q = clamp(d / reff);
         const round = Math.sqrt(1 - q * q);
         const lift = liftOf(sm);
         const h = lift + (hh / ppm) * (0.85 + round * (0.75 + (four ? 0.07 * ply : (soft ? 0.18 : 0.35) * Math.pow(ridge, 0.5))));
         const z = h + cov * 0.001;
-        if (whose && whose.d[i] >= 0 && Math.abs(whose.s[i] - sm) < 3 * it.sizeMm) {
-          // (in a bend many places of it come over one spot: the nearest says how it looks there, or the plies break into patches)
-          if (q >= whose.d[i]) continue;
-        } else if (z <= zbuf[i] && cv.a[i] > 0.9) continue;
+        if (!mine && z <= zbuf[i] && cv.a[i] > 0.9) continue;
         zbuf[i] = z;
-        if (whose) { whose.s[i] = sm; whose.d[i] = q; }
+        if (whose) { whose.s[i] = sm + own; whose.d[i] = q; }
         // (each ply round from light to dark, a soft fold between, and no two quite one lightness)
         const tone = four ? (0.71 + 0.29 * smooth(0, 0.95, ply)) * (1 + 0.11 * fibre) * (1 + 0.09 * noise((((Math.floor(turn) % 4) + 4) % 4) * 3.3 + sm / 11, 0.5, it.seed + 19)) : soft ? (0.84 + 0.2 * Math.pow(ridge, 0.6)) * (1 + 0.2 * fibre) : cotton ? (0.86 + 0.19 * Math.pow(ridge, 0.5)) * (1 + 0.26 * fibre) * (1 + 0.08 * plyOwn + 0.07 * noise(sm / 3.5, 7.5, it.seed + 27)) : (0.9 + 0.13 * Math.pow(ridge, 0.4)) * (1 + 0.24 * fibre);
         const prev = cv.a[i];
         const k0 = cov / Math.max(cov, cov + prev * (1 - cov));
         // (new wool: under the plies' own shading the whole yarn is round, darkest on the side away from the lamp, upper left; and its dye is deep)
         const wide = clamp(v, -1, 1), body = four ? 0.9 * (1 - 0.22 * wide * wide + 0.24 * wide * (tx - ty) * 0.707) : 1;
-        for (let j = 0; j < 3; j++) cv.col[3 * i + j] = lerp(cv.col[3 * i + j], (four ? colour[j] ** 1.12 : colour[j]) * tone * body, k0);
+        // (a turn of a knot goes down at both its sides: it looks outward there, and is darker)
+        const down = flat?.solid ? smooth(0, 1, 1 - (ppm * Math.min(sm, total - sm)) / (1.05 * r)) : 0, under = 1 - 0.26 * down;
+        for (let j = 0; j < 3; j++) cv.col[3 * i + j] = lerp(cv.col[3 * i + j], (four ? colour[j] ** 1.12 : colour[j]) * tone * body * under, k0);
         cv.a[i] = Math.max(prev, cov);
         cv.top[i] = h;
-        cv.bot[i] = lift + (hh / ppm) * (1 - round) * 0.5;
+        cv.bot[i] = flat?.solid ? 0 : lift + (hh / ppm) * (1 - round) * 0.5;
         cv.op[i] = Math.max(cv.op[i], cov);
         cv.occ[i] = four ? 0.76 + 0.24 * smooth(0, 0.9, ply) : soft ? 0.6 + 0.4 * Math.pow(ridge, 0.6) * (0.4 + 0.6 * round) : cotton ? 0.68 + 0.32 * Math.pow(ridge, 0.5) * (0.5 + 0.5 * round) : 0.66 + 0.34 * Math.pow(ridge, 0.5) * (0.5 + 0.5 * round);
         cv.gloss[i] = soft || cotton ? 0 : 0.06;
@@ -578,6 +598,7 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
           nx = ty * ac + lean * (ga * tx + gc * ty);
           ny = -tx * ac + lean * (ga * ty - gc * tx);
         }
+        if (down) { const way = (sm < total / 2 ? -1 : 1) * 1.1 * down; nx += way * tx; ny += way * ty; }
         const nz = Math.max(0.3, round);
         const k = 1 / Math.hypot(nx, ny, nz);
         cv.nx[i] = nx * k;
@@ -588,11 +609,17 @@ function yarn(it: CraftSpec, ppm: number, fine: number, lines?: YarnLine[]): Spr
       }
   }
   };
-  strand(laid, x0, y0, total, liftAt, 1, rest);
-  if (rest) underItself(cv, laid.filter((_, i) => rest.lift[i] > 0.4 * it.sizeMm).map(([x, y]): [number, number] => [x - x0, y - y0]), r, r / ppm);
   // a master ties each end off in a small bow
-  const bows = slop <= 0.15 && total > 25;
-  if (bows)
+  const bows = tiesBows(slop, total);
+  strand(laid, x0, y0, total, liftAt, 1, rest, tied ? [true, true] : undefined);
+  if (rest) underItself(cv, laid.filter((_, i) => rest.lift[i] > 0.4 * it.sizeMm).map(([x, y]): [number, number] => [x - x0, y - y0]), r, r / ppm);
+  // (with a real knot, knot.ts)
+  if (tied)
+    for (const [e, { end, all }] of tied.entries()) {
+      for (const [k, l] of (lines ? all : [...all.slice(0, 2), ...fromAbove(all[2], 0.5)]).entries()) strand(l.pts.map(([x, y]) => [x * ppm - x0, y * ppm - y0]), 0, 0, (l.pts.length - 1) * 0.5, (s) => restAt(l.lift, s), l.thin, l, l.shut, 1e4 * (5 * e + k + 1));
+      if (!lines) underItself(cv, [[end[0] - x0, end[1] - y0]], r, r / ppm, true);
+    }
+  else if (bows)
     for (const [end, prev] of [[laid[0], laid[Math.min(6, laid.length - 1)]], [laid[laid.length - 1], laid[Math.max(0, laid.length - 7)]]] as const) {
       const d = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1;
       const dx = (end[0] - prev[0]) / d, dy = (end[1] - prev[1]) / d;
