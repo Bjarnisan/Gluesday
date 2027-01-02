@@ -30,12 +30,26 @@ export const PLAY = 0.5;
 /** How well it was pressed down everywhere, 0..1: the ladder itself, no cutting table. */
 export const handOf = (p: BuiltPiece): number => Math.min(1, Math.max(0, p.look.cut.skill));
 
+/**
+ * The steepest slope a sheet lies at where it was glued down over something. To go down into a hollow and up again it must be longer than the ground under it, by about half the square of
+ * its slope, and paper gives little before it tears: tissue some 6 in a hundred, printer paper and construction paper about 4, card stock 2; crepe and felt, which are soft cloths of fibres, 15.
+ * So 19 degrees for tissue, 17 and 16, 11, and 29. (Common figures for how far paper stretches, not measured on ours.) A step of one sheet's own thickness is flatter than that anyway.
+ */
+export const steepest = (stiffness: number, paper: string): number => Math.sqrt(2 * (paper === 'felt' || paper === 'crepe' ? 0.15 : 0.062 - 0.047 * Math.min(1, Math.max(0, stiffness))));
+/** Lifts `b` where it goes down steeper than that, from what stands beside it. */
+function notSteeper({ z, w, h, cell }: Grid, slope: number): void {
+  const a = slope * cell, d = a * Math.SQRT2, from = (q: number, p: number, mm: number): void => { if (z[q] > NONE / 2 && z[p] - mm > z[q]) z[q] = z[p] - mm; };
+  for (let j = 0, q = 0; j < h; j++) for (let i = 0; i < w; i++, q++) { if (i) from(q, q - 1, a); if (j) { from(q, q - w, a); if (i) from(q, q - w - 1, d); if (i < w - 1) from(q, q - w + 1, d); } }
+  for (let j = h - 1, q = w * h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--, q--) { if (i < w - 1) from(q, q + 1, a); if (j < h - 1) { from(q, q + w, a); if (i) from(q, q + w - 1, d); if (i < w - 1) from(q, q + w + 1, d); } }
+}
+
 /** The underside of `piece` on `support` (drape()'s, with its `reachMm`). Where it did not stick is the same in every view. */
 export function* lieDown(support: Grid, piece: BuiltPiece, stiffness: number, reachMm: number): Generator<void, Grid> {
   const r = bendMm(stiffness, piece.look.glue.type), tight = yield* drapeSteps(support, r, reachMm), poor = 1 - handOf(piece), left = LEFT * poor * poor;
-  if (left < 0.01) return tight;
   // (on a plain sheet there is nothing to come down from)
   if (!laps(support)) return tight;
+  const slope = steepest(stiffness, piece.paper.id);
+  if (left < 0.01) return notSteeper(tight, slope), tight;
   yield;
   const wide = yield* drapeSteps(support, SPANS * r, reachMm), spots = fbmAt(piece.seed ^ 0x3c91, SPOT_MM, 2), { w, h, x0, y0, cell } = support;
   // (the noise is about even between -0.5 and 0.5)
@@ -45,5 +59,6 @@ export function* lieDown(support: Grid, piece: BuiltPiece, stiffness: number, re
     const t = Math.min(1, Math.max(0, (spots(x0 + i * cell, y0 + j * cell) - from + 0.2) / 0.4));
     if (t > 0) tight.z[k] += t * t * (3 - 2 * t) * (wide.z[k] - tight.z[k]);
   }
+  notSteeper(tight, slope);
   return tight;
 }

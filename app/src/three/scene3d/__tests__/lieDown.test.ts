@@ -10,6 +10,7 @@ import { toNewestLook } from '../../../project/newestLook';
 import { LIFE } from '../../../raytrace/shape/life';
 import type { RenderInput } from '../../../render/contracts';
 import { restsOn, type Footprint, type Placed } from '../../../engine/stacking';
+import { heldUnder, pressedUnder, type Cover } from '../pressedUnder';
 import { buildScene3D, SceneBuilder, type Scene3D } from '..';
 
 let build: (p: Project) => Promise<RenderInput>;
@@ -22,9 +23,9 @@ beforeAll(async () => {
 }, 120_000);
 
 const MM = 100 / 25.4, W = 148, H = 105, CX = 74, CY = 84, SHEET = 0.22;
-type How = { marked?: boolean; paper?: string; glue?: GlueTypeId; skill?: number; foam?: number };
-function rainbow({ marked = true, paper = 'construction', glue = 'pva', skill = 0.24, foam }: How = {}): Project {
-  const made = createProject({ dpi: 100 }), p: Project = { ...made, id: 'rainbow', pieceDefaults: { ...made.pieceDefaults, skill }, canvas: { ...made.canvas, widthPx: Math.round(W * MM), heightPx: Math.round(H * MM) } };
+type How = { dpi?: number; marked?: boolean; paper?: string; glue?: GlueTypeId; skill?: number; foam?: number };
+function rainbow({ dpi = 100, marked = true, paper = 'construction', glue = 'pva', skill = 0.24, foam }: How = {}): Project {
+  const MM = dpi / 25.4, made = createProject({ dpi }), p: Project = { ...made, id: 'rainbow', pieceDefaults: { ...made.pieceDefaults, skill }, canvas: { ...made.canvas, widthPx: Math.round(W * MM), heightPx: Math.round(H * MM) } };
   if (!marked) delete p.liesAs;
   p.layers = Array.from({ length: 6 }, (_, i) => {
     const R = 60 - 7 * i, r = 51.5 - 7 * i, arc = (q: number, way: 1 | -1): [number, number][] => Array.from({ length: 61 }, (_v, k) => { const a = (Math.PI * (way > 0 ? k : 60 - k)) / 60; return [-q * Math.cos(a) * MM, (R / 2 - q * Math.sin(a)) * MM]; });
@@ -95,6 +96,32 @@ describe('a rainbow of six bands that lap', () => {
     if (photo) expect(await falls(false)).toBeLessThan(0.75 * now);
   }, 120_000);
 
+  it('what lies under is pressed flat by what is glued over it: a loose corner is no pebble under the paper', async () => {
+    // (thin paper, of which a corner or an edge stands up: the lower sheet of each pair from 5 to 31 mm, the upper from 21 to 47)
+    const pair = (seed: number): Project => {
+      const p = rainbow({ skill: 0.6, paper: 'printer', glue: 'glue-stick' }), rect = (id: string, x: number, h: number, n: number): ShapeLayer => { const s = createShapeLayer(p, 'rect', '#c33') as ShapeLayer; return { ...s, id, seed: n, width: 26 * MM, height: h * MM, transform: { ...s.transform, x: x * MM, y: 51 * MM, rotation: 0 }, look: { ...p.layers[0].look } } as ShapeLayer; };
+      return { ...p, layers: [rect('under', 18, 52, seed), rect('over', 34, 74, seed + 1)] };
+    };
+    let stood = 0;
+    for (const seed of [11, 15, 21, 33]) {
+      const both = await build(pair(seed)), most = (i: RenderInput): number => { const s = seen(i, true), z = topOf(s.sheets.find((q) => q.layerId === 'under' && q.kind === 'paper' && !q.material.decal)!.mesh), card = topOf(s.sheets[0].mesh); let m = 0; for (let x = 23; x < 31; x += 0.5) for (let y = 26; y < 77; y += 0.5) { const h = z(x, -y) - card(x, -y); if (h > m) m = h; } return m; };
+      // (the cover goes: then it stands up as it did)
+      stood = Math.max(stood, most({ ...both, layers: both.layers.slice(0, 1) }));
+      expect(most(both), `seed ${seed}`).toBeLessThan(0.1 + 0.35);
+    }
+    expect(stood).toBeGreaterThan(1);
+  }, 120_000);
+
+  it('a snippet that hangs at the cut below is no tent pole: the orange band has no hollow like a burn mark', async () => {
+    // (at the edge of the red one, by 85, 34, hangs a bit of paper that stood 1.3 mm high)
+    const i = await build(rainbow({ dpi: 200 })), steep = (q: RenderInput): number => {
+      const z = topOf(seen(q, true).sheets.find((g) => g.layerId === 'band2' && g.kind === 'paper' && !g.material.decal)!.mesh); let m = 0;
+      for (let x = 86; x < 97; x += 0.4) for (let y = 32; y < 41; y += 0.4) { const g = Math.hypot(z(x + 0.4, -y) - z(x - 0.4, -y), z(x, 0.4 - y) - z(x, -y - 0.4)) / 0.8; if (g > m) m = g; }
+      return (Math.atan(m) * 180) / Math.PI;
+    };
+    expect(steep(i)).toBeLessThan(16);
+  }, 120_000);
+
   it('two cards made by turns on one builder each keep their own way', async () => {
     const at = [await build(rainbow()), await build({ ...rainbow({ marked: false }), id: 'older' })], one = new SceneBuilder(), works = at.map((i) => one.buildSteps(i, { photo: LIFE })), got: Scene3D[] = [];
     while (got.filter(Boolean).length < 2) works.forEach((w, n) => { if (got[n]) return; const r = w.next(); if (r.done) got[n] = r.value; });
@@ -127,4 +154,17 @@ it('a layer rests on the sheets at one spot: laps in a row are one sheet high, a
   expect(restsOn([put(1), put(2), put(3)], meets([[1, 2], [2, 3], [1, 3]]))).toBe(3);
   expect(restsOn([put(1), put(2), put(3)], meets([[1, 2]]))).toBe(2);
   expect(restsOn([put(1, true, 4), put(2)], meets([[1, 2]]))).toBe(5);
+});
+
+it('only what was glued down flat later on presses a sheet down, and beside it the sheet rises gently', () => {
+  const ring: [number, number][] = [[10, -30], [30, -30], [30, -10], [10, -10]], cover = (layer: number): Cover => ({ layer, piece: 0, box: { x0: 10, y0: -30, x1: 30, y1: -10 }, rings: [ring], poor: 0, seed: 1 }), box = { x0: 0, y0: -40, x1: 50, y1: 0 }, sheet: [number, number][][] = [[[0, -40], [50, -40], [50, 0], [0, 0]]], under: [number, number][][] = [[[0, -40], [50, -40], [50, -15], [0, -15]]];
+  expect(pressedUnder([cover(1)], 2, 0, box, under, 0.3, 0.3)).toBeNull();
+  expect(pressedUnder([cover(1)], 0, 0, { x0: 40, y0: -40, x1: 50, y1: 0 }, under, 0.3, 0.3)).toBeNull();
+  // (wholly in the middle of a large sheet: it rides on its bow)
+  expect(pressedUnder([cover(1)], 0, 0, box, sheet, 0.3, 0.3)).toBeNull();
+  const p = pressedUnder([cover(1)], 0, 0, box, under, 0.3, 0.3)!, high = (x: number): number => heldUnder(p, x, -20, 2);
+  expect(high(20)).toBeLessThan(0.05);
+  expect(heldUnder(pressedUnder([cover(1)], 0, 0, box, under, 0.9, 0.2)!, 20, -20, 2)).toBeLessThan(0.2);
+  for (let x = 30; x < 49; x++) { expect(high(x + 1)).toBeGreaterThanOrEqual(high(x)); expect(high(x + 1) - high(x)).toBeLessThan(0.3); }
+  expect(high(49)).toBeGreaterThan(1.5);
 });

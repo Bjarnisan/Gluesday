@@ -3,6 +3,7 @@
  * The worker makes the sheet anew from its piece with the same builder (build.ts layApart), so there is one way to lay a sheet and not two; it only
  * gets no more of the card than the heights under this one sheet.
  */
+import type { Pressed } from './pressedUnder';
 import type { BuiltPiece } from '../../build/types';
 import type { CreasePart } from '../../crumple/heights';
 import type { Ring } from '../../geometry/polygon';
@@ -37,6 +38,8 @@ export interface LayAsk {
   outlineKey: string;
   raise: number;
   box: Box;
+  /** What is glued over it presses it down. */
+  pressed: Pressed | null;
   land: Cut;
   /** Of the builder: build.ts. */
   hand: { photoKey: string; strips: { id: string; key: string; F: LayAsk['frame']; hu: number; hv: number }[]; rimmed: 0 | 1 | 2; foiled: number | null; foilGoes: boolean; handling: number; cardMm: number; /** It is glued on over a cord or wool (craftbox/underPaper.ts). */ overStrand: boolean; /** Project.liesAs. */ stuck: boolean };
