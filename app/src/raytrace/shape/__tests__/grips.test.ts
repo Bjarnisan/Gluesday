@@ -6,7 +6,7 @@ import { hashSeed } from '../../../util/random';
 import { LIFE } from '../life';
 import { engine } from '../../../engine/Engine';
 import { pointInRings, type Ring } from '../../../geometry/polygon';
-import { createProject, createShapeLayer, NEW_PIECE_MARKS } from '../../../model/factory';
+import { createProject, createShapeLayer, DEFAULT_LIGHTING, NEW_PIECE_MARKS } from '../../../model/factory';
 import type { Layer, Project, Vec2 } from '../../../model/types';
 import { normalizeProject } from '../../../project/zip';
 import { SceneBuilder, type Scene3D } from '../../../three/scene3d';
@@ -21,10 +21,11 @@ const count = (q: ReturnType<typeof many>): number => q.reduce((s, k) => s + k.l
 describe('the kinks of a piece', () => {
   it('fewer from a surer hand, none from a perfect one', () => {
     for (const rings of [[strip(60, 11)], [star]]) {
-      const by = [0, 0.25, 0.5, 0.75, 1].map((s) => count(many(rings, s)));
-      for (let i = 1; i < by.length; i++) expect(by[i]).toBeLessThan(by[i - 1]);
-      expect(by[1]).toBeGreaterThan(0.5);
-      expect(by[3]).toBeLessThan(0.3);
+      const by = [0, 0.25, 0.5, 0.75, 1].map((s) => count(many(rings, s, 3000)));
+      for (let i = 1; i < 4; i++) expect(by[i]).toBeLessThan(by[i - 1]);
+      expect(by[1]).toBeGreaterThan(0.12);
+      expect(by[2]).toBeGreaterThan(0);
+      expect(by[3]).toBe(0);
       expect(by[4]).toBe(0);
     }
     expect(crispOf(1)).toBe(0);
@@ -32,7 +33,7 @@ describe('the kinks of a piece', () => {
   });
 
   /** Of each line that eases, on a strip and a star: heights across it where it is strongest, a tenth of a mm apart; 0 is the line itself. */
-  const across = (skill: number, n = 80): { k: Kink; at: (d: number) => number }[] => [[strip(60, 11)], [star]].flatMap((rings) => many(rings, skill, n).flat().filter((k) => k.eases !== undefined).map((k) => {
+  const across = (skill: number, n = 400): { k: Kink; at: (d: number) => number }[] => [[strip(60, 11)], [star]].flatMap((rings) => many(rings, skill, n).flat().filter((k) => k.eases !== undefined).map((k) => {
     const z = kinkHeight([k]), i = Math.min(k.at.length - 2, Math.max(1, Math.round(k.peak * (k.at.length - 1)))), [a, m, b] = [k.at[0], k.at[i], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return { k, at: (d: number): number => z(m[0] - ((b[1] - a[1]) / l) * d, m[1] + ((b[0] - a[0]) / l) * d) };
   }));
@@ -61,16 +62,37 @@ describe('the kinks of a piece', () => {
     }
   });
 
-  it('by a few degrees: most 5 to 9, none more than 13', () => {
-    const by = across(0.25).map(({ k }) => Math.atan(2 * k.high * (1 / k.left + 1 / k.right)) * (180 / Math.PI)).sort((a, b) => a - b);
-    expect(by[Math.floor(0.1 * by.length)]).toBeGreaterThan(4.5);
-    expect(by[Math.floor(0.8 * by.length)]).toBeLessThan(9);
-    expect(by[by.length - 1]).toBeLessThan(13);
+  it('most by 10 to 16 degrees at Daycare, by 8 to 12 at Kindergarten', () => {
+    for (const [skill, low, high] of [[0, 10, 16.5], [0.25, 8, 13]]) {
+      const by = across(skill).map(({ k }) => Math.atan(2 * k.high * (1 / k.left + 1 / k.right)) * (180 / Math.PI)).sort((a, b) => a - b);
+      expect(by[Math.floor(0.1 * by.length)]).toBeGreaterThan(low);
+      expect(by[by.length - 1]).toBeLessThan(high);
+    }
+  });
+
+  it('by the usual lamp the paper beside it is 6 to 18 % lighter on one side than on the other, be it a line or a bent tip', () => {
+    const { azimuthDeg, elevationDeg, ambient } = DEFAULT_LIGHTING, [A, E] = [(azimuthDeg * Math.PI) / 180, (elevationDeg * Math.PI) / 180];
+    for (const skill of [0, 0.25]) {
+      const tones = [[strip(60, 11)], [star]].flatMap((rings) => many(rings, skill, 300).flat().map((k) => {
+        const z = kinkHeight([k]), e = 0.15, all: number[] = [];
+        // (1: flat paper. The lamp is measured across the sheet, the light of the room comes from everywhere)
+        const tone = (x: number, y: number): number => { const gx = (z(x + e, y) - z(x - e, y)) / (2 * e), gy = (z(x, y + e) - z(x, y - e)) / (2 * e); return ambient + ((1 - ambient) * (Math.sin(E) - Math.cos(E) * (gx * Math.cos(A) + gy * Math.sin(A)))) / Math.hypot(gx, gy, 1) / Math.sin(E); };
+        for (let m = 1; m < k.at.length - 1; m++) {
+          const [a, c, b] = [k.at[m - 1], k.at[m], k.at[m + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
+          for (const d of [0.9, 1.5]) if (pointInRings(c[0] + nx * d, c[1] + ny * d, rings) && pointInRings(c[0] - nx * d, c[1] - ny * d, rings)) all.push(Math.abs(tone(c[0] + nx * d, c[1] + ny * d) - tone(c[0] - nx * d, c[1] - ny * d)));
+        }
+        // (where it is strongest, but for a few odd spots: it runs out towards its ends)
+        return all.sort((p, q) => q - p)[Math.floor(all.length / 8)];
+      })).filter((v) => v !== undefined).sort((a, b) => a - b);
+      expect(tones.length).toBeGreaterThan(80);
+      expect(tones[Math.floor(0.08 * tones.length)], `at ${skill}`).toBeGreaterThan(0.06);
+      expect(tones[tones.length - 1]).toBeLessThan(0.18);
+    }
   });
 
   it('on a strip it begins at an edge, slants, wanders a little, and runs out before the other edge', () => {
     let long = 0, slant = 0;
-    for (const k of many([strip(60, 11)], 0.25, 120).flat()) if (k.eases) {
+    for (const k of many([strip(60, 11)], 0.25, 600).flat()) if (k.eases) {
       const [a, b] = [k.at[0], k.at[k.at.length - 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       long++;
       expect(pointInRings(a[0], a[1], [strip(60, 11)])).toBe(false);
@@ -85,28 +107,41 @@ describe('the kinks of a piece', () => {
     expect(slant / long).toBeGreaterThan(0.75);
   });
 
-  it('of eight strips of a tree some three to five show one, the others are as they came', () => {
-    const tree = [62, 54, 46, 38, 30, 22].map((w) => strip(w, 9)), some = tree.flatMap((r) => many([r], 0.25, 50)), with1 = some.filter((k) => k.length).length / some.length;
-    expect(with1).toBeGreaterThan(3 / 8);
-    expect(with1).toBeLessThan(5.2 / 8);
+  it('of the strips of a tree about one in three shows one at Daycare, one in five at Kindergarten, and at Weekend crafter one on a whole card', () => {
+    const share = (skill: number): number => { const some = [62, 56, 50, 44, 38, 32, 26, 20].flatMap((w) => many([strip(w, 11)], skill, 250)); return some.filter((k) => k.length).length / some.length; };
+    const [day, kinder, week] = [0, 0.25, 0.5].map(share);
+    expect(Math.abs(day - 1 / 3)).toBeLessThan(0.07);
+    expect(Math.abs(kinder - 1 / 5)).toBeLessThan(0.05);
+    expect(8 * week).toBeLessThan(0.5);
+  });
+
+  it('of three folds two are a bent tip, and at Daycare it may stand 2 to 3 mm up', () => {
+    for (const skill of [0, 0.25]) {
+      const all = [[strip(60, 11)], [strip(36, 12)], [star]].flatMap((q) => many(q, skill, 400)).flat(), tips = all.filter((k) => k.rest).length / all.length;
+      expect(tips).toBeGreaterThan(0.56);
+      expect(tips).toBeLessThan(0.76);
+    }
+    const up = many([star], 0, 400).flatMap((ks) => { const z = kinkHeight(ks.filter((k) => k.rest)); return star.map(([x, y]) => z(x, y)); });
+    expect(Math.max(...up)).toBeGreaterThan(2);
+    expect(Math.max(...up)).toBeLessThan(3.1);
   });
 
   it('most of the sheet stays flat between them, and nothing stands up like a tent', () => {
     for (const rings of [[strip(60, 11)], [star], [strip(50, 40)]]) for (const skill of [0, 0.25]) {
       let flat = 0, all = 0, most = 0;
-      for (const ks of many(rings, skill, 30)) {
+      for (const ks of many(rings, skill, 120)) {
         const z = kinkHeight(ks);
         for (let u = 0.5; u < 60; u++) for (let v = -0.5; v > -44; v--) if (pointInRings(u, v, rings)) { const h = z(u, v); all++; if (h < 0.02) flat++; most = Math.max(most, h); expect(h).toBeGreaterThanOrEqual(0); }
       }
-      expect(flat / all).toBeGreaterThan(0.6);
-      expect(most).toBeLessThan(2.2);
+      expect(flat / all).toBeGreaterThan(0.8);
+      expect(most).toBeLessThan(3.1);
       expect(most).toBeGreaterThan(0.3);
     }
   });
 
   it('a bent tip is the tip, not the rest of the piece', () => {
     let bent = 0;
-    for (const ks of many([star], 0)) for (const k of ks) if (k.rest) {
+    for (const ks of many([star], 0, 200)) for (const k of ks) if (k.rest) {
       bent++;
       expect(kinkHeight([k])(22, -22)).toBe(0);
       const up = star.filter(([x, y], i) => i % 2 === 0 && kinkHeight([k])(x, y) > 0.1).length;
@@ -116,28 +151,28 @@ describe('the kinks of a piece', () => {
   });
 
   it('thick card gives way less; a crumb of paper has none; the same piece has the same ones', () => {
-    const high = (mm: number): number => Math.max(...many([strip(60, 11)], 0, 60, mm).flat().map((k) => Math.max(k.high, 4 * k.rest)));
+    const high = (mm: number): number => Math.max(...many([strip(60, 11)], 0, 300, mm).flat().map((k) => Math.max(k.high, 4 * k.rest)));
     expect(high(0.6)).toBeLessThan(0.7 * high(PAPER));
     expect(count(many([strip(20, 5)], 0))).toBe(0);
-    expect(many([star], 0.1, 5)).toEqual(many([star], 0.1, 5));
+    expect(many([star], 0.1, 15)).toEqual(many([star], 0.1, 15));
   });
 });
 
 describe('on a card', () => {
   const STRIPS = Array.from({ length: 8 }, (_, i) => i);
-  const card = (handV: Layer['handV'], skill: number): Project => {
+  const card = (handV: Layer['handV'], skill: number, seed = 50): Project => {
     const p = createProject({ dpi: 200, sizeMm: { w: 100, h: 150 } }), K = 200 / 25.4;
     p.id = 'gripped';
-    p.layers = [...STRIPS].map((i) => ({ ...createShapeLayer(p, 'rect', '#2f7d43'), id: `l${i}`, handV, seed: 50 + 17 * i, width: 80 * K, height: 12 * K, look: { cut: { tool: 'scissors', skill }, paper: { type: 'construction' } }, transform: { x: 50 * K, y: (12 + 18 * i) * K, rotation: 0, scale: 1, flipX: false } }) as Layer);
+    p.layers = [...STRIPS].map((i) => ({ ...createShapeLayer(p, 'rect', '#2f7d43'), id: `l${i}`, handV, seed: seed + 17 * i, width: 80 * K, height: 12 * K, look: { cut: { tool: 'scissors', skill }, paper: { type: 'construction' } }, transform: { x: 50 * K, y: (12 + 18 * i) * K, rotation: 0, scale: 1, flipX: false } }) as Layer);
     return p;
   };
   const built = async (p: Project, photo: boolean): Promise<Scene3D> => {
     for (const l of p.layers) await engine.builder.ensure(p, l);
     return new SceneBuilder().build(engine.renderInput(p), photo ? { photo: LIFE } : {});
   };
-  /** How high the face of a strip is at a place, mm of the card, by its triangles. */
-  const height = (s: Scene3D, id: string) => {
-    const q = s.sheets.find((m) => m.kind === 'paper' && m.layerId === id)!.mesh, { position: P, index: I, normal: N } = q;
+  /** How high the face of a strip is at a place, or of the card (null), mm, by its triangles. */
+  const height = (s: Scene3D, id: string | null) => {
+    const q = s.sheets.find((m) => (id === null ? m.kind === 'card' : m.kind === 'paper' && m.layerId === id))!.mesh, { position: P, index: I, normal: N } = q;
     return (x: number, y: number): number => {
       for (let t = 0; t < I.length; t += 3) {
         const [a, b, c] = [3 * I[t], 3 * I[t + 1], 3 * I[t + 2]];
@@ -153,7 +188,7 @@ describe('on a card', () => {
     const scene = await built(p, photo), mm = 25.4 / p.canvas.dpi, out: { seen: number; meant: number }[] = [];
     for (const l of p.layers) {
       const b = engine.renderInput({ ...p, layers: [l] }).layers[0].built!.pieces[0], at = height(scene, l.id), x0 = l.transform.x * mm, y0 = -l.transform.y * mm;
-      const kinks = gripsOf({ seed: hashSeed(b.seed, b.key), rings: b.rings.map((r) => r.map(([x, y]): Vec2 => [(x - b.x) * mm, -(y - b.y) * mm])), thicknessMm: PAPER, skill: 0.25 });
+      const kinks = gripsOf({ seed: hashSeed(b.seed, b.key), rings: b.rings.map((r) => r.map(([x, y]): Vec2 => [(x - b.x) * mm, -(y - b.y) * mm])), thicknessMm: PAPER, skill: 0 });
       for (const k of kinks) if (k.eases !== undefined) {
         const z = kinkHeight(kinks), i = Math.min(k.at.length - 2, Math.round(k.peak * (k.at.length - 1))), [m, e] = [k.at[i], k.at[k.at.length - 1]], d = Math.hypot(e[0] - k.at[0][0], e[1] - k.at[0][1]), nx = -(e[1] - k.at[0][1]) / d, ny = (e[0] - k.at[0][0]) / d;
         // (the sheet's own mm lie with the piece's picture: its corner is at b.x, b.y of the layer)
@@ -166,12 +201,32 @@ describe('on a card', () => {
   beforeAll(() => { (globalThis as unknown as { requestAnimationFrame: unknown }).requestAnimationFrame ??= () => 0; engine.builder.setWorkers(false); });
 
   it.each([false, true])('a child\'s strips have kinks in both views where they lay in a soft wave before (photo: %s)', async (photo) => {
-    const now = await turns(card(4, 0.25), photo), was = await turns(card(3, 0.25), photo), mean = (q: { seen: number; meant: number }[]): number => q.reduce((a, t) => a + t.seen / t.meant, 0) / q.length;
+    const all = async (handV: Layer['handV']) => { const q: { seen: number; meant: number }[] = []; for (let i = 0; i < 6; i++) q.push(...(await turns(card(handV, 0, 50 + 1000 * i), photo))); return q; };
+    const now = await all(4), was = await all(3), mean = (q: { seen: number; meant: number }[]): number => q.reduce((a, t) => a + t.seen / t.meant, 0) / q.length;
     expect(now.length).toBeGreaterThan(2);
     // (the rest of how it lies, and the width of its triangles, take a little off or add a little)
     expect(mean(now)).toBeGreaterThan(0.7);
     expect(mean(now)).toBeLessThan(1.4);
     expect(Math.abs(mean(was))).toBeLessThan(0.3);
+  }, 120000);
+
+  it.each([false, true])('a child\'s strip that has no fold is flat from end to end, no even arch (photo: %s)', async (photo) => {
+    const arch = async (handV: Layer['handV']): Promise<number[]> => {
+      const out: number[] = [];
+      for (const from of [50, 1050, 2050, 3050, 4050]) { const p = card(handV, 0, from), scene = await built(p, photo), mm = 25.4 / p.canvas.dpi; for (const l of p.layers) {
+        const b = engine.renderInput({ ...p, layers: [l] }).layers[0].built!.pieces[0];
+        if (gripsOf({ seed: hashSeed(b.seed, b.key), rings: b.rings.map((r) => r.map(([x, y]): Vec2 => [(x - b.x) * mm, -(y - b.y) * mm])), thicknessMm: PAPER, skill: 0 }).length) continue;
+        const at = height(scene, l.id), x0 = l.transform.x * mm, y0 = -l.transform.y * mm, under = height(scene, null), zs = Array.from({ length: 35 }, (_, i) => at(x0 - 34 + 2 * i, y0) - under(x0 - 34 + 2 * i, y0));
+        // (how much of its length stands clear of where it lies lowest. A lump of glue or a stretch of edge that the glue did not reach takes a third of it at most)
+        const low = Math.min(...zs);
+        out.push(zs.filter((z) => z > low + 0.15).length / zs.length);
+      } }
+      return out;
+    };
+    const now = await arch(4), was = await arch(3);
+    expect(now.length).toBeGreaterThan(8);
+    for (const v of now) expect(v).toBeLessThan(0.34);
+    expect(was.filter((v) => v > 0.5).length).toBeGreaterThan(1);
   }, 120000);
 
   it('from a perfect hand they are as they were, to the bit', async () => {

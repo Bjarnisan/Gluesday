@@ -120,6 +120,10 @@ function deepOf(p: BuiltPiece, mm: number): number {
   }
   return d > 0.95 * p.pad ? 1e3 : d * mm;
 }
+/** So many times as long as it is broad: a strip. */
+const BAND = 2.2;
+/** Pieces that a child held (grips.ts): flat but for their kinks. No broad bend of their own and no stretch of a side that stands clear: on a strip that was one even arch from end to end. */
+const evenOnly = new WeakSet<BuiltPiece>();
 /** Pieces with a bend of their own (bend.ts), and what is left there of the soft shapes of a loose sheet. */
 const folded = new WeakSet<BuiltPiece>(), CALM = 0.12;
 /** The same for a cut piece without one: with all of it, pieces at Weekend crafter were lit half as unevenly again as those of a real card, most of it as dark smudges along rims and in points. */
@@ -263,7 +267,7 @@ export const LIFE: PhotoShape = {
   // the grass, the tips of the triangles); the others lie down. Which place: the highest of the field that Standard draws, points before edges.
   comesUp(p, { mm, skill, peak, at: [u0, v0], edge }) {
     const lift = pressedLift(p.look);
-    if (!(lift > 0) || peak < 0.02 || p.look.glue.type === 'foam-pads' || folded.has(p) || loosened.get(p) === 'tips') return null;
+    if (!(lift > 0) || peak < 0.02 || evenOnly.has(p) || p.look.glue.type === 'foam-pads' || folded.has(p) || loosened.get(p) === 'tips') return null;
     // (a corner that Standard lifts too is always one of them)
     if (peak < 0.22 + 2 * lift && !loosened.has(p) && unit(p.seed, p.key, 'comes-up') > byLevel([0.62, 0.52, 0.34, 0.1, 0], skill)) return null;
     const some = byLevel([1.2, 1.1, 1, 0.55, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift);
@@ -368,7 +372,9 @@ export const LIFE: PhotoShape = {
     // teeth, points and thin arms: the stick is run over the broad part, so nearly every tip is free, and each stands up by its own amount
     const some = (SLACK[look.glue.type] ?? 0) * byLevel([1.3, 1.2, 1, 0.5, 0], skill) * Math.min(1, lift / 0.05) * (0.8 + 1.2 * lift) * yields;
     // here and there a piece that was folded and opened again (reference 08 kids-cutout-collage-flowers: 2 of its 5 triangles; how often by hand is chosen)
-    const roof = !foam && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'roof') < byLevel([0.22, 0.17, 0.11, 0.04, 0], skill);
+    // (a strip that a child held is not one of them: folded in half it stood up like a bridge, 3 mm high, from its one end to the other)
+    const along = Math.max(W, H) - 2 * p.pad * mm, over = Math.min(W, H) - 2 * p.pad * mm, strip = !!gripped && crispOf(skill) > 0.5 && along > BAND * over;
+    const roof = !strip && !foam && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'roof') < byLevel([0.22, 0.17, 0.11, 0.04, 0], skill);
     // (some pieces only, and not every tip of them: when all stood a little, a card looked lumpy; when none did, a tree looked printed on it)
     const isLoose = (by: typeof LOOSE | typeof LOOSE_LARGE | typeof LOOSE_ROW): boolean => some > 0 && look.cut.tool !== 'torn' && unit(p.seed, p.key, 'loose-tips') < Math.max(byLevel(by, skill), smooth(0.1, 0.5, lift));
     let unheld = !roof && isLoose(LOOSE), longest = -1;
@@ -402,7 +408,9 @@ export const LIFE: PhotoShape = {
     const much = foam || up.size ? 0 : Math.min(1.8, Math.max(byLevel([1.15, 0.95, 0.7, 0.25, 0], skill), asked)) * Math.sqrt(SLACK[look.glue.type] ?? 0);
     // (card stock is stiffer than school paper of the same thickness)
     // (its box without the padding round it, which is so many pixels: a preview and a photo are to have the same bend)
-    const rim = p.pad * mm, own = gripped && !roof && unit(p.seed, p.key, 'no broad bend') < crispOf(skill) ? null : bendOf({ roof, seed: hashSeed(p.seed, p.key), W: W - 2 * rim, H: H - 2 * rim, thicknessMm: thick * Math.max(1, paper.stiffness / 0.5) ** 0.7, much, grain, deep: deepOf(p, mm), on: (u, v) => (at(c.deep, c, u + rim, rim - v) > 0.4 ? 1 : 0), bond: (u, v) => at(c.bond, c, u + rim, rim - v) });
+    const flat = !!gripped && unit(p.seed, p.key, 'no broad bend') < crispOf(skill);
+    if (flat) evenOnly.add(p); else evenOnly.delete(p);
+    const rim = p.pad * mm, own = flat && !roof ? null : bendOf({ roof, seed: hashSeed(p.seed, p.key), W: W - 2 * rim, H: H - 2 * rim, thicknessMm: thick * Math.max(1, paper.stiffness / 0.5) ** 0.7, much, grain, deep: deepOf(p, mm), on: (u, v) => (at(c.deep, c, u + rim, rim - v) > 0.4 ? 1 : 0), bond: (u, v) => at(c.bond, c, u + rim, rim - v) });
     const bend = own && { ...own, z: (u: number, v: number) => own.z(u - rim, v + rim), near: (u: number, v: number) => own.near(u - rim, v + rim) };
     // (then it is flat between its folds: soft swells and curled tips on top of them were smudges, where a real triangle has one clear border)
     // (a torn sheet keeps all of it: that lift was measured on real ones)

@@ -4,7 +4,7 @@
  *   corner   a tip caught on a finger: bent over along a slanting line, pressed back, and never quite flat again. The most common one
  *   across   a strip or a petal gave way while the rest of it was turned in the blades: a line that begins at an edge, slants in and runs out before it reaches the other
  *   thumb    where the other hand held it near the edge while the blades closed: a short curved one
- * It is ONE line each time. At it the sheet turns sharply, by a few degrees, and from there it eases back to flat within some 5 to 15 mm, on one side sooner than on the other: the tone is
+ * It is ONE line each time. At it the sheet turns sharply, by some 8 to 16 degrees, and from there it eases back to flat within some 5 to 15 mm, on one side sooner than on the other: the tone is
  * a peak with a slope on either side. (Flat faces that end at a second and a third line looked like tape laid across.) Where the fingers were the fibres are broken for a few mm.
  * A surer hand makes fewer, a perfect one none. The lines are those of kinks.ts, so 3D paper and a photo have the same ones.
  * HOW MANY, HOW STEEP and HOW LONG are set BY EYE: nothing was measured on a child's paper. Pure; mm of the flat sheet, u right, v up.
@@ -12,16 +12,16 @@
 import { signedArea, type Ring } from '../../geometry/polygon';
 import { hashSeed, mulberry32 } from '../../util/random';
 import { givesWay } from './bend';
-import type { Kink } from './kinks';
+import { kinkHeight, type Kink } from './kinks';
 import { byLevel } from './mess';
 import { YIELD } from './yields';
 
 /** How many there are on 100 mm of outline: Daycare, Kindergarten, Weekend crafter, Master, God-like. */
-const MANY = [0.75, 0.52, 0.16, 0.04, 0];
+const MANY = [0.31, 0.155, 0.022, 0, 0];
 /** No piece has more. */
 const MOST = 7;
 /** How much of the soft even wave of an unhandled sheet goes, and how often the one broad bend of its own with it (bend.ts), by level. */
-const CRISP = [0.85, 0.8, 0.35, 0.1, 0];
+const CRISP = [1, 1, 0.35, 0.1, 0];
 export const crispOf = (skill: number): number => byLevel(CRISP, skill);
 /** A piece cut so looks otherwise with its kinks than without (a torn one has none: it was not turned in blades). */
 export const showsGrips = ({ tool, skill }: { tool: string; skill: number }): boolean => tool !== 'torn' && crispOf(skill) > 0;
@@ -29,10 +29,17 @@ export const showsGrips = ({ tool, skill }: { tool: string; skill: number }): bo
 const NARROW_MM = 24, LEAST_MM = 7;
 /** From one to the next, mm. */
 const APART_MM = 9;
-/** A bent tip stands no higher than this at its end, mm. */
-const TIP_MM = 1.3;
-/** By how much a sheet turns at a line: most of them 5 to 8 degrees, now and then a little more. */
-const turnBy = (r: () => number): number => (5 + 3.5 * r() + (r() < 0.15 ? 4 * r() : 0)) * DEG;
+/** How high a bent tip stands at its end at most, mm, by level. */
+const TIP_MM = [2.8, 2, 1.2, 1, 0];
+/** By how much a sheet turns at a line, degrees: from, to, by level; and at a bent tip, which nothing holds. */
+const TURN = [[13, 11, 6, 5, 5], [16, 12.5, 9, 7, 7]] as const, TIP_TURN = [[14, 11.5, 7, 5, 5], [17.3, 15, 10, 7, 7]] as const;
+/**
+ * A fold shows by the light that falls across it; one that runs along the light is there and nobody sees it. So as many as a child's paper should SHOW are asked for, and those that the usual lamp
+ * (from the upper left, model/factory.ts DEFAULT_LIGHTING) would not show are not made: LAMP is where it stands, as seen from above, and a line must lie at least so far across it
+ * (1: square). It goes by the piece as it is before it is turned: on a petal that is turned on the card, or by another lamp, the folds stay where they are in the paper and show as they fall.
+ */
+const LAMP = [Math.cos((120 * Math.PI) / 180), Math.sin((120 * Math.PI) / 180)] as const, ACROSS = 0.84;
+const shows = (dx: number, dy: number): boolean => Math.abs(dx * LAMP[1] - dy * LAMP[0]) >= ACROSS;
 const DEG = Math.PI / 180;
 /** A line that begins at an edge begins a little before it, mm: it runs out over it. */
 const BEYOND_MM = 1.5;
@@ -103,6 +110,7 @@ export function gripsOf(o: Gripped): Kink[] {
     out.push({ at: pts, long, peak: 0.5, wide, rest: 0, broken: 0.4, box: [a - e, b - e, c + e, d + e], ...k });
     mids.push(mid);
   };
+  const turnBy = ([from, to]: readonly (readonly number[])[] = TURN): number => { const a = byLevel(from, o.skill); return (a + (byLevel(to, o.skill) - a) * r()) * DEG; }, tipMm = byLevel(TIP_MM, o.skill);
   /** One line: where it is strongest the sheet turns by `turn`; near and far: where its two sides are flat again. */
   const eased = (turn: number, near: number, far: number, peak: number, begins: number, broken: number): Parameters<typeof add>[2] => {
     // (the height goes as the square of what is left of the way: the slope is twice height over reach at the line and fades evenly to nothing)
@@ -112,22 +120,23 @@ export function gripsOf(o: Gripped): Kink[] {
   /** It gives way where it is narrow: of a few places the narrowest. Seldom square across, and the line runs out on the way. */
   const fold = (): boolean => {
     let i = -1, width = NARROW_MM, way: P = [0, 0];
-    for (let k = 0; k < 5; k++) {
-      const q = Math.floor(n * r()), slant = (r() < 0.5 ? -1 : 1) * (0.2 + 0.65 * r()), c = Math.cos(slant), s = Math.sin(slant), d: P = [inward[q][0] * c - inward[q][1] * s, inward[q][0] * s + inward[q][1] * c];
-      if (Math.abs(turn[q]) > 0.5) continue;
+    for (let k = 0; k < 12; k++) {
+      const q = Math.floor(n * r()), slant = (r() < 0.5 ? -1 : 1) * (0.35 + 0.6 * r()), c = Math.cos(slant), s = Math.sin(slant), d: P = [inward[q][0] * c - inward[q][1] * s, inward[q][0] * s + inward[q][1] * c];
+      if (Math.abs(turn[q]) > 0.5 || !shows(d[0], d[1])) continue;
       const w = across(o.rings, at[q], d);
       if (w > 4 && w < width && free([at[q][0] + (d[0] * w) / 2, at[q][1] + (d[1] * w) / 2])) { i = q; width = w; way = d; }
     }
-    const k = eased(turnBy(r) * gives, 4 + 3 * r(), 8 + 7 * r(), 0.3 + 0.3 * r(), 0.5 + 0.4 * r(), 0.3 + 0.4 * r()), part = 0.7 + 0.25 * r();
+    const k = eased(turnBy() * gives, 4 + 3 * r(), 8 + 7 * r(), 0.3 + 0.3 * r(), 0.5 + 0.4 * r(), 0.3 + 0.4 * r()), part = 0.7 + 0.25 * r();
     if (i < 0) return false;
     const a: P = [at[i][0] - BEYOND_MM * way[0], at[i][1] - BEYOND_MM * way[1]];
     add(line(a, way, part * width + BEYOND_MM), [at[i][0] + (way[0] * width) / 2, at[i][1] + (way[1] * width) / 2], k);
     return true;
   };
   const corner = (): boolean => {
-    const c = corners.length ? corners[Math.floor(corners.length * r())] : -1, deep = Math.min(4 + 7 * r() ** 1.3, 0.55 * short), lean = 0.9 * (r() - 0.5), rest = (4 + 10 * r() ** 1.3) * DEG * gives, broken = 0.45 + 0.4 * r();
+    const c = corners.length ? corners[Math.floor(corners.length * r())] : -1, deep = Math.min(5 + 7 * r() ** 1.2, 0.72 * short), lean = 0.9 * (r() - 0.5), rest = turnBy(TIP_TURN) * gives, broken = 0.45 + 0.4 * r();
     if (c < 0 || deep < 2.5 || !free(at[c])) return false;
     const [ix, iy] = inward[c], q: P = [at[c][0] + ix * deep, at[c][1] + iy * deep], cs = Math.cos(lean), sn = Math.sin(lean), ux = -iy * cs - ix * sn, uy = ix * cs - iy * sn;
+    if (!shows(ux, uy)) return false;
     const one = across(o.rings, q, [ux, uy]), two = across(o.rings, q, [-ux, -uy]);
     // (the line runs so that the tip lies to its left; a tip so blunt that the line would go far into the piece stays as it is)
     if (!(one + two < 5 * deep)) return false;
@@ -135,13 +144,16 @@ export function gripsOf(o: Gripped): Kink[] {
     // (what bends is this tip alone: where the line, drawn on, would lift another part of the piece with it, as the next point of a star, the tip stays as it is)
     const room = one + two + deep, own = Math.max(one, two) + deep + 3;
     for (let j = 0; j < n; j++) { const x = at[j][0] - q[0], y = at[j][1] - q[1], way = Math.min((j - c + n) % n, (c - j + n) % n) * STEP_MM; if (way > own && d[0] * y - d[1] * x > 0.5 && Math.hypot(x, y) < room) return false; }
-    add(pts, at[c], { high: 0.015, left: 0.9, right: 0.9, rest: Math.min(Math.tan(rest), TIP_MM / deep), broken, even: true }, [at[c]]);
+    add(pts, at[c], { high: 0.015, left: 0.9, right: 0.9, rest: Math.min(Math.tan(rest), tipMm / deep), broken, even: true }, [at[c]]);
+    // (and the same by its height: of a star now and then the next point came up, too)
+    const z = kinkHeight(out.slice(-1));
+    if (corners.some((j) => Math.hypot(at[j][0] - at[c][0], at[j][1] - at[c][1]) > 1.6 * deep && z(at[j][0], at[j][1]) > 0.1)) { out.pop(); mids.pop(); return false; }
     return true;
   };
   const thumb = (): boolean => {
-    const i = Math.floor(n * r()), long = Math.min(5 + 6 * r(), 0.5 * short), into = 3 + 5 * r(), lean = 1.1 * (r() - 0.5), k = eased(turnBy(r) * gives, 2.5 + 1.5 * r(), 5 + 4 * r(), 0.35 + 0.3 * r(), 0, 0.15 + 0.25 * r());
+    const i = Math.floor(n * r()), long = Math.min(5 + 6 * r(), 0.5 * short), into = 3 + 5 * r(), lean = 1.1 * (r() - 0.5), k = eased(turnBy() * gives, 2.5 + 1.5 * r(), 5 + 4 * r(), 0.35 + 0.3 * r(), 0, 0.15 + 0.25 * r());
     const [ix, iy] = inward[i], m: P = [at[i][0] + ix * into, at[i][1] + iy * into], c = Math.cos(lean), s = Math.sin(lean), d: P = [-iy * c - ix * s, ix * c - iy * s];
-    if (across(o.rings, at[i], inward[i]) < 1.5 * into || !free(m)) return false;
+    if (!shows(d[0], d[1]) || across(o.rings, at[i], inward[i]) < 1.5 * into || !free(m)) return false;
     // (round towards the middle of the sheet, as a nail is)
     add(line([m[0] - (d[0] * long) / 2, m[1] - (d[1] * long) / 2], d, long, -0.9 / long ** 1.3), m, k);
     return true;
@@ -149,7 +161,8 @@ export function gripsOf(o: Gripped): Kink[] {
   const want = Math.min(MOST, Math.floor((per * n * STEP_MM) / 100 + r()));
   for (let k = 0; k < want; k++) {
     const what = r();
-    if (what < 0.45 ? !corner() : what < 0.9 ? !fold() : !thumb()) if (r() < 0.5) fold();
+    // (of three, two are a bent tip; a tip that cannot be bent leaves it to another one)
+    if (what < 0.67 ? !Array.from({ length: 8 }).some(corner) : what < 0.92 ? !fold() : !thumb()) fold();
   }
   return out;
 }

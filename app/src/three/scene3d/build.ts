@@ -1336,7 +1336,8 @@ export class SceneBuilder {
   private keptOf(spec: SheetSpec, own: boolean, play = 1) {
     const base = !own ? null : spec.kind === 'card' ? this.kept : spec.life?.kept ?? spec.grips;
     if (base && spec.piece && this.overStrand.has(spec.piece)) return withMarks({ ...base, key: `${base.key}|rubbed`, z: (u: number, v: number) => RUBBED_BEND * base.z(u, v) }, spec.marks);
-    const { pressed, frame } = spec, calm = base && play < 1 ? { ...base, key: `${base.key}|play`, z: (u: number, v: number) => play * base.z(u, v) } : base;
+    // (what hands bent in it is in the paper: that stays wherever it is glued down, raytrace/shape/grips.ts)
+    const { pressed, frame } = spec, grips = spec.life?.grips ?? spec.grips, calm = base && play < 1 ? { ...base, key: `${base.key}|play`, z: grips ? (u: number, v: number) => play * base.z(u, v) + (1 - play) * grips.z(u, v) : (u: number, v: number) => play * base.z(u, v) } : base;
     return withMarks(calm && pressed ? { ...calm, z: (u: number, v: number) => heldUnder(pressed, ...toWorld(frame, u, v), calm.z(u, v)) } : calm, spec.marks);
   }
 
