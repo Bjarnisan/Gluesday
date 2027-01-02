@@ -613,7 +613,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.fibredAs;
   if (json.fibredAs === 1) p.fibredAs = 1;
   delete p.measuredAs;
-  if (json.measuredAs === 1 || json.measuredAs === 2 || json.measuredAs === 3) p.measuredAs = json.measuredAs;
+  if (json.measuredAs === 1 || json.measuredAs === 2 || json.measuredAs === 3 || json.measuredAs === 4) p.measuredAs = json.measuredAs;
   delete p.tracedAs;
   if (json.tracedAs === 1) p.tracedAs = 1;
   delete p.foiledAs;

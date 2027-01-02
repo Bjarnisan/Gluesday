@@ -17,7 +17,8 @@ import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
 import { layoutOf } from '../render/capture/caps';
 import { cardPaperOf, resolveLook } from '../model/look';
 import { groupIndex } from '../model/groups';
-import { MEASURED_GREY_BOARD } from '../model/measuredPaper';
+import { dyedOf, MEASURED_GREY_BOARD } from '../model/measuredPaper';
+import { hexLinear } from '../three/scene3d/linear';
 import * as N from '../model/newMarks';
 import { getPaperType } from '../model/papers';
 import { finishingOf } from '../raytrace/photo/finish';
@@ -233,6 +234,7 @@ const SAY = {
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
+  strong: () => 'In photos strongly coloured card and paper is a little darker and less even, as real sheets are, and has no bright threads strewn over it.',
   strays: () => 'Coloured paper that is not blue has no stray orange fibres in photos.',
   flecks: () => 'In photos the pale flecks of bright yellow and orange paper are as plain as on real sheets.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
@@ -495,10 +497,12 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       const before = d.measuredAs, measured = (id: string): boolean => id === 'construction' || (!before && id === 'greyboard');
       d.measuredAs = NEW_CARD_MARKS.measuredAs;
       const g = d.background;
-      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) {
+      const used = [[g.paper.type, g.color], ...lists(was).flatMap(({ layer }) => (isPiece(layer) ? [[resolveLook(was, layer).paper.type, layer.kind === 'shape' && layer.fill.kind === 'color' ? layer.fill.color : layer.kind === 'text' ? layer.palette[0] : undefined]] : []))] as [string, string | undefined][];
+      if (before !== 3 && used.some(([id]) => measured(id))) {
         if (!before) note('sheets', 'card');
         else { if (before === 1) note('strays', 'card'); note('flecks', 'card'); }
       }
+      if (used.some(([id, colour]) => dyedOf(colour ? hexLinear(colour) : [0.9, 0.9, 0.9], id))) note('strong', 'card');
       // (a card of grey board keeps its colour in itself: the board's own goes along, a chosen one stays)
       if (!before && g.paper.type === 'greyboard' && !g.paper.tint && g.color === getPaperType('greyboard').baseColor) g.color = MEASURED_GREY_BOARD;
     }
