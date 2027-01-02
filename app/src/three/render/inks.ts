@@ -32,6 +32,34 @@ export function inkTextures(p: BuiltPiece): InkTextures {
 
 const uvMatrix = ([a, b, c, d, e, f]: Ink3D['toUv']) => new THREE.Matrix3().set(a, c, e, b, d, f, 0, 0, 1);
 
+/**
+ * Of a sheet, the triangles of its front that the picture of an ink reaches: the same points, a list of triangles of its own. Drawn whole, the card was
+ * laid down once more for every small mark on it, and all but the mark thrown away again, point by point.
+ */
+export function reached(sheet: THREE.BufferGeometry, [a, b, c, d, e, f]: Ink3D['toUv']): THREE.BufferGeometry {
+  const at = sheet.getAttribute('aInkXY') ?? sheet.getAttribute('position'), all = sheet.index!.array, front = sheet.groups[0] ?? { start: 0, count: all.length }, out = new Uint32Array(front.count);
+  let n = 0;
+  for (let i = front.start; i < front.start + front.count; i += 3) {
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (let k = 0; k < 3; k++) {
+      const x = at.getX(all[i + k]), y = at.getY(all[i + k]), u = a * x + c * y + e, v = b * x + d * y + f;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    if (u1 < -0.01 || u0 > 1.01 || v1 < -0.01 || v0 > 1.01) continue;
+    for (let k = 0; k < 3; k++) out[n++] = all[i + k];
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(sheet.attributes)) g.setAttribute(name, attribute);
+  g.setIndex(new THREE.BufferAttribute(out.slice(0, n), 1));
+  g.addGroup(0, n, 0);
+  return g;
+}
+/** (the points are the sheet's: three.js would take them off the graphics card with this list) */
+export function dropReached(g: THREE.BufferGeometry): void {
+  for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);
+  g.dispose();
+}
+
 /** `lit`: the material wants the lamps (litBy). `moved`: the mesh says where its points were (Mesh3D.inkXY). */
 const PLACE = /* glsl */ `uniform mat3 ikUv; varying vec2 vIk;
 #ifdef INK_XY

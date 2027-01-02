@@ -6,7 +6,7 @@ import { paperMaterialsForSheet } from '../material/fromSheet';
 import type { Decal3D } from './decals';
 import { litBy } from './litMaterial';
 import { casterFor, FILM_AT, glowFor, sharpUniforms, type FaceColour, type Look } from './look';
-import { inkMaterial, inkTextures, type InkTextures } from './inks';
+import { dropReached, inkMaterial, inkTextures, reached, type InkTextures } from './inks';
 import type { ProgramShelf } from './programShelf';
 import { park, solidGeometry, solidLook } from './solidLook';
 import type { LightUniforms } from './lighting';
@@ -159,7 +159,7 @@ export class SheetSet {
   /** All in one flat stack (Scene3D.flatGlow). */
   private flat = true;
   private entries = new Map<string, Entry>();
-  private inks = new Map<string, { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; material: THREE.Material; version: string; key: string }>();
+  private inks = new Map<string, { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; material: THREE.Material; version: string; key: string; /** The sheet its triangles are of. */ of: THREE.BufferGeometry }>();
   /** By piece version: writing across several sheets is one picture. */
   private inkTex = new Map<string, InkTextures>();
   private readonly nothing = new THREE.MeshBasicMaterial({ visible: false });
@@ -373,16 +373,17 @@ export class SheetSet {
         if (!t) this.inkTex.set(version, (t = inkTextures(q.piece)));
         const { material, lit } = inkMaterial(q, t, moved);
         if (lit) litBy(material as THREE.MeshPhysicalMaterial, this.u);
-        const mesh = new THREE.Mesh(host.mesh.geometry, [material, this.nothing, this.nothing]);
+        const mesh = new THREE.Mesh(reached(host.mesh.geometry, q.toUv), [material, this.nothing, this.nothing]);
         mesh.frustumCulled = false;
         mesh.matrixAutoUpdate = false;
         // (no part in the height picture, as the films)
         mesh.userData.film = true;
         this.group.add(mesh);
-        this.inks.set(q.id, (e = { mesh, material, version, key }));
+        this.inks.set(q.id, (e = { mesh, material, version, key, of: host.mesh.geometry }));
       }
-      if (e.mesh.geometry !== host.mesh.geometry) {
-        e.mesh.geometry = host.mesh.geometry;
+      if (e.of !== host.mesh.geometry) {
+        dropReached(e.mesh.geometry);
+        e.mesh.geometry = reached((e.of = host.mesh.geometry), q.toUv);
         changed = true;
       }
       // after its sheet and before the next one; later strokes over earlier ones
@@ -403,8 +404,9 @@ export class SheetSet {
     return changed;
   }
 
-  private dropInk(id: string, e: { mesh: THREE.Object3D; material: THREE.Material }): void {
+  private dropInk(id: string, e: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; material: THREE.Material }): void {
     this.group.remove(e.mesh);
+    dropReached(e.mesh.geometry);
     e.material.dispose();
     this.inks.delete(id);
   }
