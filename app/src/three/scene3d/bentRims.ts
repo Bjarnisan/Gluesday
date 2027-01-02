@@ -191,12 +191,18 @@ function taken(s: Sheet3D, parts: readonly { m: RtMesh; part: number }[], inked:
         if (inked) ink.push(...(own >= 0 ? (o.inkXY ? [o.inkXY[2 * own], o.inkXY[2 * own + 1]] : [o.position[3 * own], o.position[3 * own + 1]]) : rest));
         return at;
       };
-      for (const [I, to] of m.few ? [[m.indices, index], [m.few, cast]] as const : [[m.indices, null]] as const) for (let i = 0; i < I.length; i += 3) {
-        const a = vert(I[i]), b = vert(I[i + 1]), c = vert(I[i + 2]);
-        // (this view asks which way round a triangle is: the one its points look)
+      // (this view asks which way round a triangle is: the way its points look. A bent rim is one net, all of it the same way round: asked of each triangle
+      //  for itself, those of a tongue that is bent over sharply would turn by turns, and every second one be missing)
+      const looks = (a: number, b: number, c: number): number => {
         const ux = pos[3 * b] - pos[3 * a], uy = pos[3 * b + 1] - pos[3 * a + 1], uz = pos[3 * b + 2] - pos[3 * a + 2], wx = pos[3 * c] - pos[3 * a], wy = pos[3 * c + 1] - pos[3 * a + 1], wz = pos[3 * c + 2] - pos[3 * a + 2];
         const n = (e: number): number => true3[3 * a + e] + true3[3 * b + e] + true3[3 * c + e];
-        if ((uy * wz - uz * wy) * n(0) + (uz * wx - ux * wz) * n(1) + (ux * wy - uy * wx) * n(2) >= 0) put(to, a, b, c);
+        return (uy * wz - uz * wy) * n(0) + (uz * wx - ux * wz) * n(1) + (ux * wy - uy * wx) * n(2);
+      };
+      let net = 0;
+      if (m.was && !m.was.length) for (let i = 0; i < m.indices.length; i += 3) net += looks(vert(m.indices[i]), vert(m.indices[i + 1]), vert(m.indices[i + 2]));
+      for (const [I, to] of m.few ? [[m.indices, index], [m.few, cast]] as const : [[m.indices, null]] as const) for (let i = 0; i < I.length; i += 3) {
+        const a = vert(I[i]), b = vert(I[i + 1]), c = vert(I[i + 2]);
+        if ((net || looks(a, b, c)) >= 0) put(to, a, b, c);
         else put(to, a, c, b);
       }
     }

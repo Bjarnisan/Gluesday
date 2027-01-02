@@ -94,6 +94,22 @@ describe('bent rims in 3D paper', { timeout: 120000 }, () => {
     expect(off).toBeLessThan(0.3);
   });
 
+  it('is whole where a tongue is bent over sharply: no triangle the other way round than the one beside it', async () => {
+    let turned = 0, sides = 0;
+    /** mm2. (Where the flat sheet was cut round a hole it has splinters without any: they show nothing) */
+    const area = ({ position: P, index: I }: Mesh3D, i: number): number => { const [a, b, c] = [3 * I[i], 3 * I[i + 1], 3 * I[i + 2]], u = [0, 1, 2].map((e) => P[b + e] - P[a + e]), v = [0, 1, 2].map((e) => P[c + e] - P[a + e]); return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; };
+    for (let seed = 1; seed < 7; seed++) {
+      const m = meshOf(scene(await poke(await poke(bare(), 'pencil', 5, [[40, 40]], 0.15, seed), 'pencil', 5, [[44.6, 38.2]], 0.15, seed + 20)), 'card');
+      for (const g of m.groups) {
+        // (the side two triangles share is gone along in both directions when both look the same way)
+        const gone = new Set<string>();
+        for (let i = g.start; i < g.start + g.count; i += 3) if (area(m, i) > 1e-5) for (let k = 0; k < 3; k++) { const a = m.index[i + k], b = m.index[i + ((k + 1) % 3)], way = `${a},${b}`; sides++; if (a !== b && gone.has(way)) turned++; gone.add(way); }
+      }
+    }
+    expect(sides).toBeGreaterThan(10000);
+    expect(turned).toBe(0);
+  });
+
   it('lays nothing again that stays as it was: another piece is moved, the same card is asked for', async () => {
     const p = await poke(await poke(bare(), 'awl', 2.5, [[20, 40], [60, 40]]), 'punch', 4, [[32, 120]]), by = new SceneBuilder(), a = scene(p, true, by), again = scene(p, true, by);
     const q: Project = { ...p, layers: p.layers.map((l) => (l.id === 'whole' ? { ...l, transform: { ...l.transform, x: l.transform.x - 30 } } : l)) };
