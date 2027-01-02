@@ -610,13 +610,13 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.curledAs;
   if (json.curledAs === 1) p.curledAs = 1;
   delete p.rimmedAs;
-  if (json.rimmedAs === 1) p.rimmedAs = 1;
+  if (json.rimmedAs === 1 || json.rimmedAs === 2) p.rimmedAs = json.rimmedAs;
   delete p.mirroredAs;
-  if (json.mirroredAs === 1 || json.mirroredAs === 2) p.mirroredAs = json.mirroredAs;
+  if (json.mirroredAs === 1 || json.mirroredAs === 2 || json.mirroredAs === 3) p.mirroredAs = json.mirroredAs;
   delete p.fibredAs;
   if (json.fibredAs === 1) p.fibredAs = 1;
   delete p.measuredAs;
-  if (json.measuredAs === 1 || json.measuredAs === 2) p.measuredAs = json.measuredAs;
+  if (json.measuredAs === 1 || json.measuredAs === 2 || json.measuredAs === 3) p.measuredAs = json.measuredAs;
   delete p.tracedAs;
   if (json.tracedAs === 1) p.tracedAs = 1;
   delete p.foiledAs;
@@ -625,6 +625,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (json.leggedAs === 1 || json.leggedAs === 2) p.leggedAs = json.leggedAs;
   delete p.creasedAs;
   if (json.creasedAs === 1) p.creasedAs = 1;
+  delete p.crossedAs;
+  if (json.crossedAs === 1) p.crossedAs = 1;
   delete p.snippedAs;
   if (json.snippedAs === 1) p.snippedAs = 1;
   delete p.woodAs;
@@ -901,14 +903,14 @@ function sanitizeCraft(l: CraftLayer): void {
   l.v = 1;
   if (l.sewV !== undefined && ((l.craft !== 'thread' && l.craft !== 'yarn') || l.sewV !== 2)) delete l.sewV;
   if (l.cordSim !== undefined && (l.craft !== 'yarn' || l.cordSim !== 1)) delete l.cordSim;
-  if (l.underV !== undefined && (l.cordSim !== 1 || l.underV !== 1)) delete l.underV;
-  if (l.roundV !== undefined && (l.cordSim !== 1 || l.roundV !== 1)) delete l.roundV;
+  if (l.underV !== undefined && (l.cordSim !== 1 || (l.underV !== 1 && l.underV !== 2))) delete l.underV;
+  if (l.roundV !== undefined && (l.cordSim !== 1 || (l.roundV !== 1 && (l.roundV !== 2 || (l.yarn ?? 'wool') !== 'wool')))) delete l.roundV;
   if (l.cordV !== undefined && (l.craft !== 'yarn' || l.cordV !== 2)) delete l.cordV;
   if (l.pipeV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.pipeV !== 2)) delete l.pipeV;
   if (l.cottonV !== undefined && (l.craft !== 'cotton' || l.cottonV !== 2)) delete l.cottonV;
   if (l.bodyV !== undefined && ((l.craft !== 'eyes' && l.craft !== 'pompom' && (l.craft !== 'yarn' || l.yarn !== 'tinsel')) || (l.bodyV !== 1 && (l.craft !== 'eyes' || l.bodyV !== 2)))) delete l.bodyV;
   if (l.furV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.furV !== 1)) delete l.furV;
-  if (l.stemV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || l.stemV !== 1)) delete l.stemV;
+  if (l.stemV !== undefined && (l.craft !== 'yarn' || (l.yarn !== 'pipe' && l.yarn !== 'tinsel') || (l.stemV !== 1 && (l.yarn !== 'tinsel' || l.stemV !== 2)))) delete l.stemV;
   if (l.holeV !== undefined && (l.craft !== 'thread' || l.holeV !== 2)) delete l.holeV;
   if (l.fitV !== undefined && (l.craft !== 'thread' || l.fitV !== 1)) delete l.fitV;
   // (the kind of yarn first: a pipe cleaner is thicker than yarn may be)

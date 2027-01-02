@@ -6,6 +6,9 @@ import { RayTracer } from '../../tracer';
 import { refused } from '../ready';
 import { develop, RESTARTED } from '../take';
 
+// (this graphics card looks at no picture it is given: the fibres of the papers, seconds of work, are blank here)
+vi.mock('../../matter/fibres', async (orig) => ({ ...(await orig<typeof import('../../matter/fibres')>()), matTexels: (n: number) => new Uint8Array(4 * n * n) }));
+
 beforeEach(() => {
   vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4, UNIFORM: 8, MAP_READ: 16 });
   vi.stubGlobal('GPUTextureUsage', { RENDER_ATTACHMENT: 1, COPY_SRC: 2, TEXTURE_BINDING: 4, COPY_DST: 8 });

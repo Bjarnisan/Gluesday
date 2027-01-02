@@ -215,6 +215,8 @@ export function TextProps(props: { project: Project; layer: TextLayer }) {
   const tooWide = !!size && size.widthMm > cardWidthMm(project) + OVER_MM;
 
   const setText = (v: string) => {
+    // (the piece as it is by now: the panel may be a key behind, panelPick.ts)
+    const { project } = useStore.getState(), layer = (project.layers.find((l) => l.id === props.layer.id) ?? props.layer) as TextLayer;
     // lettering the owner has moved or resized before it ever needed a second line does not start breaking by itself
     const stopWrap = wasArranged(layer) && measureNow(project, layer)?.lines === layer.text.split('\n').length;
     edit(

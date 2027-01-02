@@ -172,9 +172,9 @@ page.K = K;
 /**
  * One number for all that is in a thing: every number as its 64 bits, every array with its kind, every name. A function of two numbers (how far it
  * is to fire, how high the paper lies) is asked at 900 places round the card. Left out: built pieces and pictures (they go in, they are not made
- * here) and how long something took.
+ * here) and how long something took. `numbers`: and what things are known by (a version, a key), for work that only gives them other names.
  */
-async function hash(v: unknown): Promise<string> {
+async function hash(v: unknown, numbers = false): Promise<string> {
   const parts: Uint8Array<ArrayBuffer>[] = [], seen = new Map<object, number>(), text = new TextEncoder(), f8: number[] = [];
   const put = (b: Uint8Array<ArrayBuffer>): void => void parts.push(b), flush = (): void => { if (f8.length) put(new Uint8Array(Float64Array.from(f8).buffer)), (f8.length = 0); };
   const say = (s: string): void => { flush(); put(text.encode(s)); };
@@ -186,6 +186,7 @@ async function hash(v: unknown): Promise<string> {
       for (let j = 0; j < 30; j++) for (let i = 0; i < 30; i++) { let r: any; try { r = x(-5 + i * 5.3, 5 - j * 7.1); } catch { r = 'no'; } if (typeof r === 'number') f8.push(r); else return say('function'); }
       return;
     }
+    if (numbers && typeof x === 'string' && /version|key$|^name$/i.test(name)) return;
     if (x === null || typeof x !== 'object') return say(typeof x + String(x) + ';');
     if (seen.has(x)) return say('again ' + seen.get(x));
     seen.set(x, seen.size);

@@ -13,7 +13,8 @@ vi.mock('../../../desk/ui/paint2d', () => ({
     dispose(): void {}
   },
 }));
-vi.mock('../../panels/historyEngine', () => ({ createLivePreviewEngine: () => ({ render: async () => ({}), dispose() {} }) }));
+const pictures = vi.hoisted(() => ({ made: 0 }));
+vi.mock('../../panels/historyEngine', () => ({ createLivePreviewEngine: () => ({ render: async () => (pictures.made++, {}), dispose() {} }) }));
 const looked = vi.hoisted(() => ({ older: false, asked: 0 }));
 vi.mock('../../../project/newestLook', async (real) => ({ ...(await real<object>()), hasOlderLook: () => (looked.asked++, looked.older) }));
 
@@ -27,19 +28,32 @@ import { mountCounted, textIn, type CountedPage } from '../../panels/__tests__/s
 
 const st = () => useStore.getState();
 let page: CountedPage;
-const wait = (ms: number) => page.act(() => new Promise((ok) => setTimeout(ok, ms)));
+// (a clock of its own, which goes on only when the test says so: on a busy computer a drag took so long that the card rested in the middle of it)
+const wait = (ms: number) => page.act(() => vi.advanceTimersByTimeAsync(ms));
+/** Until so many more small pictures of pages are there, and drawn. (They come one by one after a pause, pageThumbs.ts: four of them took just as long as the 1.1 s waited here before, and
+ *  on a busy computer the last one was made together with that of the piece that moved.) */
+async function untilMade(more: number): Promise<void> {
+  const goal = pictures.made + more;
+  for (let i = 0; i < 400 && pictures.made < goal; i++) await wait(25);
+  expect(pictures.made).toBe(goal);
+  await wait(25);
+}
 const ALL = ['DeskLayer', 'VersionLine', 'PageStrip', 'SiblingNote'];
 const drawn = () => ALL.filter((n) => page.drawn.get(n));
 const open = (p: Project) => page.act(() => st().setProject(p, { savedName: 'Crowded' }));
 const deskCanvas = () => page.find((p) => p['data-testid'] === 'desk-canvas')[0];
 
-/** Sixty steps of a drag, held open as one, and the rest after it. */
+/** Sixty steps of a drag, 8 ms apart and held open as one, and the rest after it. */
 async function drag(): Promise<void> {
-  for (let i = 0; i < 60; i++) await page.act(() => st().updateLayer(TOP, (l) => void (l.transform.x += 2), { label: 'Move', coalesce: 'm' }));
+  for (let i = 0; i < 60; i++) {
+    await page.act(() => st().updateLayer(TOP, (l) => void (l.transform.x += 2), { label: 'Move', coalesce: 'm' }));
+    await wait(8);
+  }
   await wait(320);
 }
 
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
   st().setProject(crowdedCard(), { savedName: 'Crowded' });
   const ring: [number, number][] = [[10, 10], [310, 10], [310, 310], [10, 310]];
   vi.spyOn(engine.builder, 'latest').mockReturnValue({ version: 'v', buildScale: 1, pieces: [{ key: 'p0', x: 0, y: 0, width: 320, height: 320, pad: 10, rings: [ring] }] } as never);
@@ -59,6 +73,7 @@ beforeAll(async () => {
   });
 }, 30_000);
 afterAll(async () => {
+  vi.useRealTimers();
   await page.unmount();
   vi.restoreAllMocks();
 });
@@ -132,13 +147,16 @@ describe('what they show draws them', () => {
   });
 
   it('the pages: a piece that moved gives a new small picture, once the card rests', async () => {
+    const before = pictures.made;
     await open(foldCard(st().project, 'side'));
-    await wait(1100);
+    await untilMade(4);
     page.zero();
     await page.act(() => st().updateLayer(TOP, (l) => void (l.transform.x += 30)));
     expect(page.drawn.get('PageStrip')).toBeUndefined();
-    await wait(1100);
+    await untilMade(1);
+    await wait(300);
     expect(page.drawn.get('PageStrip')).toBe(1);
+    expect(pictures.made).toBe(before + 5); // (and of no other page)
   });
 
   it('the note: another name, a piece that has gone', async () => {

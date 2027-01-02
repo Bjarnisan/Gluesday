@@ -4,6 +4,7 @@
  * property-style randomised checks, and speed sanity (the hard speed gates are tests/glitter/gates.mjs).
  */
 import { describe, expect, it, vi } from 'vitest';
+import { counted } from '../../util/__tests__/workOf';
 
 // several of these run a real blow over hundreds of thousands of flakes
 vi.setConfig({ testTimeout: 90000 });
@@ -545,15 +546,16 @@ describe('property: random pours and blows keep every invariant', () => {
 });
 
 describe('speed sanity (hard gates: node --import ./tests/glitter/register.mjs tests/glitter/gates.mjs)', () => {
-  it('a pour of 50 x 50 mm of glue and a blow of it stay far from the limits', () => {
+  it('a pour of 50 x 50 mm of glue and a blow of it stay far from the limits', async () => {
     const f = buildField({ wMm: A6.w, hMm: A6.h, layers: [{ kind: 'glue', grab: 0.95, strokes: [30, 36, 42, 48, 54, 60, 66, 72, 78, 84].map((y) => ({ pts: [20, y + 20, 75, y + 20], widthMm: 6 })) }] });
-    const t0 = performance.now();
-    const p = pourCover(f, 1);
-    const tp = performance.now() - t0;
-    const t1 = performance.now();
-    blow(cloneDeposit(p.deposit), f, 2, 0.5);
-    const tb = performance.now() - t1;
-    expect(tp).toBeLessThan(800); // gate 80 ms for 125,000 flakes on a quiet machine
-    expect(tb).toBeLessThan(6000); // gate 1.5 s
+    // (rounds of its loops, not milliseconds: util/__tests__/workOf.ts. 114 for each flake poured and 1,420 for each that is blown at when written; the gates are
+    // 80 ms for a pour of 125,000 flakes and 1.5 s for the blow)
+    await counted(() => import('./simHelpers'), (m, workOf) => {
+      let p!: ReturnType<typeof pourCover>;
+      const pour = workOf(() => (p = m.pourCover(f, 1))), wind = workOf(() => m.blow(cloneDeposit(p.deposit), f, 2, 0.5));
+      expect(p.stats.poured).toBeGreaterThan(100_000);
+      expect(pour / p.stats.poured).toBeLessThan(230);
+      expect(wind / p.stats.stuck).toBeLessThan(2900);
+    });
   });
 });

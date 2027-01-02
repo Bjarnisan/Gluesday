@@ -23,7 +23,8 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
   const oy = opts.oy ?? 0.5;
   const cell = opts.cell ?? 1;
   const minV = opts.minVertices ?? 3;
-  const W2 = w + 2, H2 = h + 2;
+  // (rows are as long as makes whole words of four: below they are passed over by words)
+  const W2 = Math.ceil((w + 2) / 4) * 4, H2 = h + 2;
   const outside = iso - 1;
   const val = (I: number, J: number): number => (I >= 1 && J >= 1 && I <= w && J <= h ? field[(J - 1) * w + (I - 1)] : outside);
   const NH = W2 * H2;
@@ -39,7 +40,7 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
     used.push(from);
   };
   // inside flags of the padded grid (border = outside)
-  const ins = new Uint8Array(NH);
+  const ins = new Uint8Array(NH), words = new Uint32Array(ins.buffer);
   for (let J = 1; J <= h; J++) {
     const row = (J - 1) * w, prow = J * W2 + 1;
     for (let I = 0; I < w; I++) ins[prow + I] = field[row + I] > iso ? 1 : 0;
@@ -47,10 +48,21 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
 
   for (let J = 0; J < H2 - 1; J++) {
     const rowT = J * W2, rowB = rowT + W2;
-    for (let I = 0; I < W2 - 1; I++) {
-      const a = ins[rowT + I], bq = ins[rowT + I + 1], cq = ins[rowB + I + 1], dq = ins[rowB + I];
-      const c = (a << 3) | (bq << 2) | (cq << 1) | dq;
-      if (c === 0 || c === 15) continue;
+    // (`c`: the corners of a square, 8 top left, 4 top right, 2 bottom right, 1 bottom left. Those on its left are the last one's on its right)
+    for (let I = 0, c = (ins[rowT] << 2) | (ins[rowB] << 1); I < W2 - 1; I++) {
+      c = ((c & 4) << 1) | ((c & 2) >> 1) | (ins[rowT + I + 1] << 2) | (ins[rowB + I + 1] << 1);
+      if (c === 0 || c === 15) {
+        // (most of a picture is all inside or all outside: on to the next corner that is not)
+        const v = c & 1, four = v * 0x01010101;
+        let n = I + 2;
+        while (n & 3 && ins[rowT + n] === v && ins[rowB + n] === v) n++;
+        if (!(n & 3)) {
+          while (n < W2 && words[(rowT + n) >> 2] === four && words[(rowB + n) >> 2] === four) n += 4;
+          while (n < W2 && ins[rowT + n] === v && ins[rowB + n] === v) n++;
+        }
+        I = n - 2;
+        continue;
+      }
       const t = rowT + I, b = rowB + I, l = NH + rowT + I, r = l + 1;
       switch (c) {
         case 1: link(l, b); break;
@@ -128,7 +140,7 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
   return rings.filter((r) => r.length >= minV);
 }
 
-function dedupeRing(r: Ring): Ring {
+export function dedupeRing(r: Ring): Ring {
   const out: Ring = [];
   for (const p of r) {
     const l = out[out.length - 1];

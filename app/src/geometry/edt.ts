@@ -183,84 +183,92 @@ function knownRow(j: number, slot: Int32Array, qx: Float32Array, qy: Float32Arra
   }
 }
 
-// (hand-inlined neighbour tests: these run over millions of cells. A row each, not all in one function: that one ran once for a piece and was never compiled whole)
+// (hand-inlined neighbour tests: these run over millions of cells. A row each, not all in one function: that one ran once for a piece and was never compiled whole.
+// Where the points are is carried along from cell to cell: fetched anew for each neighbour it was most of the time)
 
 /** Row `j` of the pass downwards: from the row above and the cell to the left, then back from the right. */
 function downRow(j: number, slot: Int32Array, qx: Float32Array, qy: Float32Array, d2: Float32Array, w: number, cell: number): void {
-  let s = 0, dx = 0, dy = 0, e = 0, best = 0, bs = 0;
-  const py = (j + 0.5) * cell;
-  const row = j * w;
+  const py = (j + 0.5) * cell, row = j * w, from = j > 0 ? row - w : -1;
+  // the three cells of the other row, and the cell just done in this one: what each knows, and where that is (`s` < 0: nothing)
+  let s1 = -1, x1 = 0, y1 = 0, s2 = -1, x2 = 0, y2 = 0, s3 = -1, x3 = 0, y3 = 0, s4 = -1, x4 = 0, y4 = 0;
+  if (from >= 0 && (s3 = slot[from + 0]) >= 0) (x3 = qx[s3]), (y3 = qy[s3]);
   for (let i = 0; i < w; i++) {
-    const c = row + i;
-    const px = (i + 0.5) * cell;
-    best = d2[c];
-    bs = slot[c];
-    if (j > 0) {
-      const up = c - w;
-      if (i > 0) {
-        s = slot[up - 1];
-        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-      }
-      s = slot[up];
-      if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-      if (i < w - 1) {
-        s = slot[up + 1];
-        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-      }
+    const c = row + i, px = (i + 0.5) * cell;
+    s1 = s2; x1 = x2; y1 = y2;
+    s2 = s3; x2 = x3; y2 = y3;
+    s3 = from >= 0 && i < w - 1 ? slot[from + i + 1] : -1;
+    if (s3 >= 0) {
+      if (s3 === s2) (x3 = x2), (y3 = y2);
+      else (x3 = qx[s3]), (y3 = qy[s3]);
     }
-    if (i > 0) {
-      s = slot[c - 1];
-      if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-    }
+    const own = slot[c];
+    let best = d2[c], bs = own, bx = 0, by = 0, dx = 0, dy = 0, e = 0;
+    if (s1 >= 0) { dx = px - x1; dy = py - y1; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s1; bx = x1; by = y1; } }
+    // (the same point again is no nearer)
+    if (s2 >= 0 && s2 !== s1) { dx = px - x2; dy = py - y2; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s2; bx = x2; by = y2; } }
+    if (s3 >= 0 && s3 !== s2) { dx = px - x3; dy = py - y3; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s3; bx = x3; by = y3; } }
+    if (s4 >= 0 && s4 !== s2) { dx = px - x4; dy = py - y4; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s4; bx = x4; by = y4; } }
+    if (bs === own && own >= 0) (bx = qx[own]), (by = qy[own]);
     d2[c] = best;
     slot[c] = bs;
+    s4 = bs; x4 = bx; y4 = by;
   }
-  // right-to-left sweep of the same row (helps along horizontal features)
+  // back along the same row (helps along horizontal features)
+  s4 = slot[row + w - 1];
+  if (s4 >= 0) (x4 = qx[s4]), (y4 = qy[s4]);
   for (let i = w - 2; i >= 0; i--) {
-    const c = row + i;
-    s = slot[c + 1];
-    if (s < 0) continue;
-    dx = (i + 0.5) * cell - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy;
-    if (e < d2[c]) { d2[c] = e; slot[c] = s; }
+    const c = row + i, own = slot[c];
+    if (s4 >= 0 && s4 !== own) {
+      const dx = (i + 0.5) * cell - x4, dy = py - y4, e = dx * dx + dy * dy;
+      if (e < d2[c]) { d2[c] = e; slot[c] = s4; continue; }
+    }
+    if (own !== s4) {
+      s4 = own;
+      if (own >= 0) (x4 = qx[own]), (y4 = qy[own]);
+    }
   }
 }
 
 /** Row `j` of the pass upwards: from the row below and the cell to the right, then back from the left. */
 function upRow(j: number, slot: Int32Array, qx: Float32Array, qy: Float32Array, d2: Float32Array, w: number, h: number, cell: number): void {
-  let s = 0, dx = 0, dy = 0, e = 0, best = 0, bs = 0;
-  const py = (j + 0.5) * cell;
-  const row = j * w;
+  const py = (j + 0.5) * cell, row = j * w, from = j < h - 1 ? row + w : -1;
+  // the three cells of the other row, and the cell just done in this one: what each knows, and where that is (`s` < 0: nothing)
+  let s1 = -1, x1 = 0, y1 = 0, s2 = -1, x2 = 0, y2 = 0, s3 = -1, x3 = 0, y3 = 0, s4 = -1, x4 = 0, y4 = 0;
+  if (from >= 0 && (s3 = slot[from + w - 1]) >= 0) (x3 = qx[s3]), (y3 = qy[s3]);
   for (let i = w - 1; i >= 0; i--) {
-    const c = row + i;
-    const px = (i + 0.5) * cell;
-    best = d2[c];
-    bs = slot[c];
-    if (j < h - 1) {
-      const dn = c + w;
-      if (i < w - 1) {
-        s = slot[dn + 1];
-        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-      }
-      s = slot[dn];
-      if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-      if (i > 0) {
-        s = slot[dn - 1];
-        if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-      }
+    const c = row + i, px = (i + 0.5) * cell;
+    s1 = s2; x1 = x2; y1 = y2;
+    s2 = s3; x2 = x3; y2 = y3;
+    s3 = from >= 0 && i > 0 ? slot[from + i - 1] : -1;
+    if (s3 >= 0) {
+      if (s3 === s2) (x3 = x2), (y3 = y2);
+      else (x3 = qx[s3]), (y3 = qy[s3]);
     }
-    if (i < w - 1) {
-      s = slot[c + 1];
-      if (s >= 0) { dx = px - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s; } }
-    }
+    const own = slot[c];
+    let best = d2[c], bs = own, bx = 0, by = 0, dx = 0, dy = 0, e = 0;
+    if (s1 >= 0) { dx = px - x1; dy = py - y1; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s1; bx = x1; by = y1; } }
+    // (the same point again is no nearer)
+    if (s2 >= 0 && s2 !== s1) { dx = px - x2; dy = py - y2; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s2; bx = x2; by = y2; } }
+    if (s3 >= 0 && s3 !== s2) { dx = px - x3; dy = py - y3; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s3; bx = x3; by = y3; } }
+    if (s4 >= 0 && s4 !== s2) { dx = px - x4; dy = py - y4; e = dx * dx + dy * dy; if (e < best) { best = e; bs = s4; bx = x4; by = y4; } }
+    if (bs === own && own >= 0) (bx = qx[own]), (by = qy[own]);
     d2[c] = best;
     slot[c] = bs;
+    s4 = bs; x4 = bx; y4 = by;
   }
+  // back along the same row (helps along horizontal features)
+  s4 = slot[row + 0];
+  if (s4 >= 0) (x4 = qx[s4]), (y4 = qy[s4]);
   for (let i = 1; i < w; i++) {
-    const c = row + i;
-    s = slot[c - 1];
-    if (s < 0) continue;
-    dx = (i + 0.5) * cell - qx[s]; dy = py - qy[s]; e = dx * dx + dy * dy;
-    if (e < d2[c]) { d2[c] = e; slot[c] = s; }
+    const c = row + i, own = slot[c];
+    if (s4 >= 0 && s4 !== own) {
+      const dx = (i + 0.5) * cell - x4, dy = py - y4, e = dx * dx + dy * dy;
+      if (e < d2[c]) { d2[c] = e; slot[c] = s4; continue; }
+    }
+    if (own !== s4) {
+      s4 = own;
+      if (own >= 0) (x4 = qx[own]), (y4 = qy[own]);
+    }
   }
 }
 

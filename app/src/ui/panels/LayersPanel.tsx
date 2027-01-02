@@ -467,6 +467,20 @@ export function LayersPanel() {
     };
   }, [updateDrag]);
 
+  // ---- between two rows there are 3 px that are no row: the line still shows where the piece goes, so there it goes ----
+  const onGapDragOver = (e: React.DragEvent) => {
+    if (e.defaultPrevented || !dragRef.current?.plan?.ok) return; // (a row under the pointer has answered, or nothing is shown)
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+  const onGapDrop = (e: React.DragEvent) => {
+    const d = dragRef.current;
+    if (e.defaultPrevented || !d?.plan?.ok || d.over === 'card') return;
+    e.preventDefault();
+    updateDrag(null);
+    if (!d.plan.noop) moveRelative([d.id], d.plan.target, d.plan.where);
+  };
+
   // ---- the Card row is a drop place too: "Behind everything" ----
   const onCardDragOver = (e: React.DragEvent) => {
     const d = dragRef.current;
@@ -613,6 +627,8 @@ export function LayersPanel() {
                 const far = (e.target as HTMLElement).closest('.lp-far')?.getAttribute('data-node-id');
                 if (far) handlers.pick(far, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
               }}
+              onDragOver={onGapDragOver}
+              onDrop={onGapDrop}
               onDragLeave={(e) => {
                 const d = dragRef.current;
                 if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && d && d.over !== 'card') updateDrag({ ...d, over: null, plan: null });

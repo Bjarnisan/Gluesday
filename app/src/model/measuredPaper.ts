@@ -8,7 +8,9 @@ type Rgb = readonly [number, number, number];
  *  orange: of them those of another fibre (the blue sheet has orange ones among its dark blue). */
 export interface Flecks { perCm2: number; paler: number; darker: number; share: number; orange: number;
   /** How much of the relief of its fibres it shows (1: as the matter it is made of). */
-  rough: number }
+  rough: number;
+  /** Cards with measuredAs 3: a paler fleck is as much paler as was measured also where the sheet is so bright that no more of its own colour fits in (yellow, orange). */
+  full?: true }
 
 /** The sheets that were measured: colour (linear, against white paper) and flecks. Contrasts a little over the photos': a lens takes some. */
 const SHEETS: readonly { at: Rgb; f: Flecks }[] = [
@@ -25,6 +27,7 @@ const SHEETS: readonly { at: Rgb; f: Flecks }[] = [
  * that are due. Shared out like the rest, every colour got a few: about one fleck in two hundred on black was a bright orange fibre, two pale dots on a whole black sheet.
  */
 const OTHER_FIBRE = [0.12, 0.5] as const;
+const NUMBERS = ['perCm2', 'paler', 'darker', 'share', 'orange', 'rough'] as const;
 /** The flecks of a sheet of this colour: the measured sheets, each by how near its colour is (nearest counts by far the most). `strays`: the orange fibres as cards with measuredAs 1 have them. */
 export function flecksOf(colour: Rgb, strays = false): Flecks {
   const out: Flecks = { perCm2: 0, paler: 0, darker: 0, share: 0, orange: 0, rough: 0 };
@@ -35,9 +38,9 @@ export function flecksOf(colour: Rgb, strays = false): Flecks {
     const w = 1 / (d * d + 1e-6);
     sum += w;
     if (s.f.orange) other += w;
-    for (const k of Object.keys(out) as (keyof Flecks)[]) out[k] += w * s.f[k];
+    for (const k of NUMBERS) out[k] += w * s.f[k];
   }
-  for (const k of Object.keys(out) as (keyof Flecks)[]) out[k] /= sum;
+  for (const k of NUMBERS) out[k] /= sum;
   if (strays) return out;
   const t = Math.min(1, Math.max(0, (other / sum - OTHER_FIBRE[0]) / (OTHER_FIBRE[1] - OTHER_FIBRE[0])));
   out.orange *= t * t * (3 - 2 * t);

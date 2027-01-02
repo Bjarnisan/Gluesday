@@ -1,5 +1,5 @@
 /** Work in steps: the same result as at once, a few milliseconds at a time, the most urgent first, dropped when useless. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { finish } from '../steps';
 import { afterPaint, IDLE, StepRunner, URGENT } from '../stepRunner';
 
@@ -55,10 +55,16 @@ describe('work in steps', () => {
     g.requestAnimationFrame = () => 1; // (never called back)
     g.document ??= { hidden: false };
     try {
-      const from = performance.now();
-      await afterPaint();
-      expect(performance.now() - from).toBeLessThan(2000);
+      // (on a clock of its own: how long it waits, not how long a busy computer takes)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let on = false;
+      const went = afterPaint().then(() => (on = true));
+      await vi.advanceTimersByTimeAsync(2000);
+      vi.useRealTimers();
+      await Promise.race([went, new Promise((r) => setTimeout(r, 1000))]);
+      expect(on).toBe(true);
     } finally {
+      vi.useRealTimers();
       g.requestAnimationFrame = had.raf;
       if (had.doc === undefined) delete g.document;
     }

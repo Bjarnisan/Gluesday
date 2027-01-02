@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createProject } from '../../model/factory';
 import { packProject, unpackProject } from '../../project/zip';
 import type { CraftLayer, Vec2 } from '../../model/types';
@@ -8,6 +8,19 @@ import { isDrawn, placeCraft } from '../place';
 import { type Sprite } from '../canvas';
 import { buildSprite } from '../sprites';
 import { spriteTiles } from '../tiles';
+
+// The form of a wad of cotton, its skin and its fibres are made in mm, whatever the picture's resolution: the full picture and the coarse one of the same
+// wad ask for the very same. It is made once for the two.
+vi.mock('../cotton', async (orig) => {
+  const real = await orig<typeof import('../cotton')>();
+  let of = '', last: ReturnType<typeof real.cottonRelief>;
+  return { ...real, cottonRelief: (...a: Parameters<typeof real.cottonRelief>) => {
+    const key = JSON.stringify(a);
+    if (key !== of) (last = real.cottonRelief(...a)), (of = key);
+    // (whoever asks puts the fibres in an order of its own)
+    return { ...last, fibres: [...last.fibres] };
+  } };
+});
 
 const project = createProject();
 const pick = (craft: CraftLayer['craft']) => ({ craft, sizeMm: CRAFT_DEFAULTS[craft].sizeMm, color: CRAFT_DEFAULTS[craft].color, yarn: 'wool' as const });
@@ -85,6 +98,8 @@ function visibleBox(s: Sprite, ppm: number): number[] {
   return box;
 }
 
+const SLOW = new Set<CraftLayer['craft']>(['cotton', 'pompom', 'thread', 'yarn']);
+
 describe('building', () => {
   // (the marks of the post are not a thing put down with the tool: post/__tests__/goldPost.test.ts)
   it('every craft-box thing is tried here or named as not one: a new one cannot slip past', () => {
@@ -104,10 +119,11 @@ describe('building', () => {
   // fixed seeds, so that a run tells the same thing every time: 25 of each kind at each level (default, Daycare,
   // Master paper artist, and God-like, where the yarn ends get their bows)
   for (const [level, skill] of [['the default hand', undefined], ['Daycare', 0], ['Master', 0.75], ['God-like', 1]] as const)
-    for (const craft of CRAFT_OFFERED)
-      it(`the coarse first look covers the same ground as the full build: ${craft}, ${level}`, () => {
+    // (the slow ones in fives, each a test with a time limit of its own)
+    for (const craft of CRAFT_OFFERED) for (const [from, to] of SLOW.has(craft) ? [[1, 5], [6, 10], [11, 15], [16, 20], [21, 25]] : [[1, 25]])
+      it(`the coarse first look covers the same ground as the full build: ${craft}, ${level}, ${from} to ${to}`, () => {
         const card = skill === undefined ? project : { ...project, pieceDefaults: { ...project.pieceDefaults, skill } };
-        for (let n = 1; n <= 25; n++) {
+        for (let n = from; n <= to; n++) {
           const l = { ...put(craft, craft === 'yarn' || craft === 'cotton' || craft === 'thread' ? line : [[0, 0]]), seed: n * 7919 };
           const seen = (scale: number) => visibleBox(buildSprite(craftSpec(card, l, scale), 8 * scale, scale), 8 * scale);
           const full = seen(1), coarse = seen(0.3);

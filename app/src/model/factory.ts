@@ -43,7 +43,7 @@ function styleFinishFor(styleId: string, skill: number = defaultsSkill({ styleId
 }
 
 /** The marks of a new card: how what is on it is drawn (model/types.ts says each). project/newestLook.ts gives them to an old card. */
-export const NEW_CARD_MARKS = { burnedAs: 3, edgeSeen: 1, foldedAs: 2, easedAs: 1, printedAs: 1, softFold: 1, finishedAs: 1, dustedAs: 2, curledAs: 1, rimmedAs: 1, mirroredAs: 2, fibredAs: 1, tracedAs: 1, foiledAs: 2, leggedAs: 2, creasedAs: 1, snippedAs: 1, measuredAs: 2, woodAs: 2, backedAs: 1, sheenAs: 1 } as const;
+export const NEW_CARD_MARKS = { burnedAs: 3, edgeSeen: 1, foldedAs: 2, easedAs: 1, printedAs: 1, softFold: 1, finishedAs: 1, dustedAs: 2, curledAs: 1, rimmedAs: 2, mirroredAs: 3, fibredAs: 1, tracedAs: 1, foiledAs: 2, leggedAs: 2, creasedAs: 1, crossedAs: 1, snippedAs: 1, measuredAs: 3, woodAs: 2, backedAs: 1, sheenAs: 1 } as const;
 /** The marks of a new piece: `handV` of every kind made here, `drawV` of photos, lettering and shapes, `clipV` of lettering, `charV` of tape. */
 export const NEW_PIECE_MARKS = { handV: 3, drawV: 11, clipV: 2, charV: TAPE_CHARS } as const;
 

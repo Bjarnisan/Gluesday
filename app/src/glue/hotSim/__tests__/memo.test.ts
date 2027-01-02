@@ -1,5 +1,5 @@
 // A press that reuses remembered parts (memo.ts) gives the same numbers as one worked out whole.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { PressPiece } from '../../hotPress';
 import { memoAll, memoOn, memoTake, type Memo } from '../memo';
 import { overGroup, type OverJob } from '../over';
@@ -25,17 +25,21 @@ const STEPS: OverJob[] = [
 
 const bytes = (g: PressedGroup) => [Array.from(g.part.shape.height), Array.from(g.over?.top ?? []), Array.from(g.over?.base ?? []), Array.from(g.under.mask), Array.from(g.under.gap), g.rests, g.spared, g.volumeIn, g.volumeOut];
 
+/** Each of them worked out whole, with nothing remembered: once, for both tests. */
+const known: unknown[] = [];
+const whole = (i: number) => (known[i] ??= bytes(overGroup(STEPS[i])));
+
 afterEach(() => memoOn(false));
 
 describe('a press with remembered parts', () => {
+  beforeAll(() => STEPS.forEach((_, i) => whole(i)), 60_000);
   it('is the press worked out whole, and works out less', () => {
-    const whole = STEPS.map((j) => bytes(overGroup(j)));
     let made: Memo[] = [];
     memoOn(true, (m) => made.push(m));
     const counts: number[] = [];
     STEPS.forEach((j, i) => {
       made = [];
-      expect(bytes(overGroup(j))).toEqual(whole[i]);
+      expect(bytes(overGroup(j))).toEqual(whole(i));
       counts.push(made.filter(([k]) => k.startsWith('level|')).length);
     });
     expect(counts[0]).toBeGreaterThanOrEqual(3);
@@ -45,17 +49,17 @@ describe('a press with remembered parts', () => {
     expect(counts[3]).toBe(0);
   });
 
-  it('is the same from parts another worker made, and for glue on level card', () => {
-    const level = () => pressGroup(laid, ON, 0, 0, 84, 90, 0.5, 3, false);
-    const whole = [bytes(overGroup(STEPS[0])), bytes(level())];
+  const level = () => bytes(pressGroup(laid, ON, 0, 0, 84, 90, 0.5, 3, false));
+  it.each([['glue over the edges of pieces', () => bytes(overGroup(STEPS[0])), () => whole(0)], ['glue on level card', level, level]] as const)('is the same from parts another worker made: %s', (_, press, anew) => {
+    const want = anew();
     memoOn(true);
-    overGroup(STEPS[0]); level();
+    press();
     const handed = structuredClone(memoAll());
     memoOn(false);
     let fresh = 0;
     memoOn(true, () => fresh++);
     memoTake(handed);
-    expect([bytes(overGroup(STEPS[0])), bytes(level())]).toEqual(whole);
+    expect(press()).toEqual(want);
     expect(fresh).toBe(0);
   });
 });

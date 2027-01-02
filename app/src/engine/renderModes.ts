@@ -147,8 +147,12 @@ export interface EngineRenderer {
   /** Is something that a picture did without still on its way (Renderer.lack)? Such a whole drawing waits for it: it would be drawn once more when it has come. */
   awaits?(): boolean;
   gc(keep: Set<string>): void;
+  /** Nothing is drawn for a while: what only the last picture needed goes. */
+  putAway?(): void;
   /** Uploads the pieces of a layer that is not on the card yet, in steps (Engine.readyAhead). Absent: they upload when they are drawn. */
   piecesAhead?(built: BuiltLayer, pxPerMm: number): Generator<void, void>;
+  /** A layer was built (whole, not a quick look): what this view will have to work out for it can be begun beside the page. */
+  layerBuilt?(rl: Pick<RenderLayer, 'layer' | 'built' | 'layerMatrix'>, pxPerMm: number): void;
   prefetchCapturePrograms(ahead?: boolean): void;
   primeGlitter(): Promise<void>;
   lookAnimates?(input: RenderInput): boolean;
@@ -173,7 +177,7 @@ export interface EngineRenderer {
    *  for every picture on screen, never for a file. */
   shownFor?(input: RenderInput): RenderInput;
   /** What a card that is shown standing open is made of, in steps beside the picture (ThreeRenderer). Undefined: given up for something newer. */
-  poseSoon?<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>): Promise<T | undefined>;
+  poseSoon?<T>(input: RenderInput, make: (open: Scene3D, input: RenderInput, light: LightInfo) => Generator<void, T>, parts?: (made: T) => Iterable<Scene3D>, shown?: boolean): Promise<T | undefined>;
   /** Modes whose picture comes later: the one on screen shows what was asked for last. Absent: always. */
   current?(): boolean;
   /** Progressive modes: how far the picture is; null = nothing to report. host.progressChanged() re-reads it between frames. */

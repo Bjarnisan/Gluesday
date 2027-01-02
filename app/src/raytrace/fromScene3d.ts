@@ -63,7 +63,7 @@ export interface AdapterOptions {
   /** The number it goes by; absent: `seed`. */
   dustSeed?: number;
   /** Photo: foil mirrors the room (matter/mirror.ts); absent: as on cards made before that. 2: under clear tape too. */
-  mirrors?: 1 | 2;
+  mirrors?: 1 | 2 | 3;
   /** Photo: dark paper shows the sheen of its surface (cards with the mark sheenAs). */
   sheen?: boolean;
   /** How much the card was handled (shape/outline.ts wearOf). */
@@ -562,7 +562,11 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
   yield* addInks(Infinity);
   // (hot glue that knows its own threads: not the live view's as well)
   const spun = new Set(photo ? sc.solids.flatMap((s) => (isGlueMesh(s.mesh) && s.mesh.look !== 'thread' && s.mesh.strands?.length ? [s.layerId] : [])) : []);
+  let bodies = out.length, whose: string | null | undefined;
+  /** All bodies made since the last time are of that layer. */
+  const named = (next?: string | null): void => { if (whose) for (let i = bodies; i < out.length; i++) out[i].body = whose; bodies = out.length; whose = next; };
   for (const s of sc.solids) {
+    named(s.layerId);
     yield;
     if (spun.has(s.layerId) && isGlueMesh(s.mesh) && s.mesh.look === 'thread') continue;
     if (s.skin && s.mesh.uv) {
@@ -616,6 +620,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (glue!.bubbles?.length) out.push(bubbleMesh(glue!.bubbles.map(([x, y, z, r]) => [x, -y, z, r]), materials.push({ ...materials[body.material], matter: 'glue-air' }) - 1));
   }
 
+  named();
   // (a trace of dust, where it would come to lie: matter/dust.ts)
   if (photo && o.dust) for (const d of yield* dustSteps(sc, o.dust, o.dustSeed ?? o.seed)) out.push({ ...d.mesh, material: materials.push(d.material) - 1, layerId: 'card' });
 

@@ -1,5 +1,5 @@
 /** A piece in the hand (3D paper): what is drawn in each picture from the press to the change-over after letting go. */
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { RenderInput } from '../../../render/contracts';
 import type { Project } from '../../../model/types';
 
@@ -74,6 +74,16 @@ const expectAt = (got: { x: number; drawn: number; of: number }, was: number, dx
   expect(got.drawn).toBe(got.of);
   expect(got.of).toBeGreaterThan(0);
 };
+
+it('put away after its last picture, a view keeps nothing of the card in it, and makes the next one as ever', async () => {
+  const h = (await HAND())(), was = h.picture(start), { scene } = h.r, gone: string[] = [], free = (name: string) => ({ empty: () => gone.push(name), dispose: () => gone.push(name), dropSpare: () => {} });
+  Object.assign(h.r, { sheets: h.set, decals: free('films'), flats: free('flat films'), sums: [{ mean: free('sum'), z: free('depth') }], one: null, three: { resetState: () => {} }, ahead: {} });
+  h.r.putAway();
+  expect([h.r.scene, h.r.ahead, h.r.sums]).toEqual([null, null, []]);
+  expect([gone.sort(), h.set.group.children.length, h.set.casters.children.length]).toEqual([['depth', 'films', 'flat films', 'sum'], 0, 0]);
+  h.r.scene = scene;
+  expect(h.picture(start)).toEqual(was);
+});
 
 describe('a piece in the hand', () => {
   it('a press with no move changes nothing', async () => {
@@ -236,7 +246,10 @@ describe('a piece in the hand', () => {
       hotGlue: (i: unknown) => (asked.push(i), null),
       dropHotGlue: (i: unknown) => void dropped.push(i),
     });
-    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    // (a clock of its own: on a busy computer a hand that moved was as slow as one that rests)
+    const wait = async (ms: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(ms));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    onTestFinished(() => void vi.useRealTimers());
     h.picture(start);
     h.state.holding = true;
     // (moving: a new place in every picture, sooner than the rest)

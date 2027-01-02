@@ -11,7 +11,7 @@ import { useStore } from '../../state/store';
 import { useRenderMode } from '../../state/renderMode';
 import { onLanded, withoutFlying } from '../flying';
 import type { Desk, DeskScene } from '../types';
-import { runInSteps, SOON, type StepJob } from '../../util/stepRunner';
+import { IDLE, runInSteps, SOON, type StepJob } from '../../util/stepRunner';
 import { onDeskWanted } from '../ready';
 import type { DeskTop } from '../top';
 import { deskTopSteps, type LyingSheet } from './deskTop';
@@ -75,11 +75,21 @@ export function useTiltedDesk(tilted: boolean, scene: DeskScene, desk: Desk | un
   const lighting = useStore((s) => s.project.lighting);
   const renderOn = useStore((s) => s.ui.renderOn);
   const now = useRef({ tilted, scene, desk, of: [] as readonly unknown[] }), job = useRef<StepJob<Made> | null>(null), ahead = useRef<{ made: Made | null; tell: (() => void)[] } | null>(null);
+  const waits = useRef<(() => void) | null>(null);
   now.current = { tilted, scene, desk, of: [scene, desk, sheets, lighting, renderOn, news] };
 
   /** Makes the desk as it is now, and again if it has changed by then. */
   const begin = useCallback((): void => {
     if (job.current) return;
+    // (the table that is there stays while pieces are still being made: each of them lets other scraps fall, and a table takes seconds to paint. It was painted
+    // for every one, and the pieces themselves waited behind it)
+    const there = now.current.tilted && !!engine.getView().desk;
+    if (there && engine.builder.isBusy()) return void (waits.current ??= engine.builder.onStatus(() => {
+      if (engine.builder.isBusy()) return;
+      waits.current?.();
+      waits.current = null;
+      if (now.current.tilted) begin();
+    }));
     const { scene, desk, of } = now.current, picture = copyOf(() => setNews((n) => n + 1));
     // (all prints are there before anything is laid: no scrap is blank first. When one comes this is asked again)
     const prints = scene.scraps.flatMap((s) => s.paper.pic?.a ?? []);
@@ -96,7 +106,7 @@ export function useTiltedDesk(tilted: boolean, scene: DeskScene, desk: Desk | un
       const r = steps.next();
       if (r.done) return came({ of, top: r.value, lying });
     }
-    const mine = (job.current = runInSteps((function* () { return { of, top: yield* steps, lying }; })(), { urgency: SOON }));
+    const mine = (job.current = runInSteps((function* () { return { of, top: yield* steps, lying }; })(), { urgency: there ? IDLE : SOON }));
     void mine.done.then((m) => {
       if (job.current !== mine) return;
       job.current = null;
@@ -133,6 +143,8 @@ export function useTiltedDesk(tilted: boolean, scene: DeskScene, desk: Desk | un
       onDeskWanted(null);
       job.current?.cancel();
       job.current = null;
+      waits.current?.();
+      waits.current = null;
       ahead.current?.tell.forEach((f) => f());
       ahead.current = null;
     };

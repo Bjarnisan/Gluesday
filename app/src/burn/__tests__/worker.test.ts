@@ -133,7 +133,7 @@ describe('the marks a fire leaves', () => {
     for (const skill of [0, 0.25, 0.5, 0.75, 1])
       for (const as of [1, 2, 3] as const) {
         n++;
-        const { name, project, shapes } = await cardToBurn({ seed: n, skill, as, sizeMm: n % 2 ? { w: 74, h: 105 } : { w: 120, h: 90 }, shape: n % 5 === 3, opens: n % 4 === 2, burnt: n % 3 === 0 ? 'old' : n % 3 === 1 ? 'new' : undefined });
+        const { name, project, shapes } = await cardToBurn({ seed: n, skill, as, sizeMm: n % 2 ? { w: 52, h: 74 } : { w: 84, h: 64 }, shape: n % 5 === 3, opens: n % 4 === 2, burnt: n % 3 === 0 ? 'old' : n % 3 === 1 ? 'new' : undefined });
         // the edges: singed by the worker itself, on a grid that knows nothing of how the paper burns
         const here = buildGrid(project, shapes);
         singeEdges(here, skill, n);
