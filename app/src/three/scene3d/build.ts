@@ -42,7 +42,7 @@ import { FACET_CELLS } from '../material/noise';
 import { paperPbr } from '../material/params';
 import { smoothedPicture } from '../../raytrace/smoothed';
 import { cardPaperOf } from '../../model/look';
-import { beyondCard, foldSide, pastFoldPx, sticksOut, leafOf } from '../../model/cardShapes';
+import { beyondCard, foldSide, pastFoldPx, spansGap, sticksOut, leafOf } from '../../model/cardShapes';
 import { layoutOf } from '../../render/capture/caps';
 import { wavyEdgeSteps } from '../../render/edgeWarp';
 import { cameraFor, resolvePrintMode } from '../../render/Renderer';
@@ -84,7 +84,7 @@ import type { Ask, Beside, Creases, Folds, Hole, Kept, Lies, PhotoShape, Tear } 
 import { Abreast, placeOf } from './abreast';
 import { cardEdgeTool } from '../../cut/cardOutline';
 import { singePieceSteps, singeSteps, type ToSinge } from './singed';
-import { packRim, rimOf, unpackRim, wideRim, type Rim } from './rim';
+import { gapRim, packRim, rimOf, unpackRim, wideRim, type Rim } from './rim';
 import { cornerChance, knocked } from './corners';
 import { foldIn } from '../../raytrace/shape/creases';
 import { LIFE } from '../../raytrace/shape/life';
@@ -575,6 +575,9 @@ export class SceneBuilder {
   private wide: Rim | null = null;
   /** The edge at which what lies on the page ends. */
   private get ends(): Rim | null { return this.wide ?? this.rim; }
+  /** The same for the layer that is being made: what is whole between the leaves ends farther out (cardShapes.ts asPage). */
+  private own: Rim | null = null;
+  private get cutAt(): Rim | null { return this.own ?? this.ends; }
   private size: [number, number] = [0, 0];
   /** Where paper and tape may lie, x0, y0, x1, y1 (y up): the card, and on a page with something over its fold the other leaf as well (Background.past). */
   private area: readonly [number, number, number, number] = [0, 0, 0, 0];
@@ -745,7 +748,8 @@ export class SceneBuilder {
     this.folds = folds && { sharp: (x, y) => folds.sharp(x, -y), z: bow, ...(shared && lies!.level && !own0 && !kept && !dents && folds.piece ? { piece: folds.piece } : {}) };
     const rim = (this.rim = rimOf(project)), leaf = project.background.past, room = 2 + Math.ceil(Math.max(beyondCard(project)?.px ?? 0, leaf ? pastFoldPx(project, leaf) + 3 * ppm : 0) / ppm);
     this.area = areaOf(leaf, W, H);
-    const wide = (this.wide = rim && leaf ? wideRim(rim, leaf, W, H) : null);
+    const wide = (this.wide = rim && leaf ? wideRim(rim, leaf, W, H) : null), gap = rim && leaf && input.layers.some((rl) => spansGap(project, rl.layer)) ? gapRim(rim, leaf, W, H) : null;
+    this.own = null;
     this.air = hasHoles(project.burn) ? { key: `air|${hashSeed(project.burn!.data)}|${rim?.key ?? ''}`, rings: this.cardRings(project, W, H), bare: layoutOf(project).surround === 'cut' } : null;
     const size = (this.size = [W, H] as [number, number]);
     if (this.air) yield* this.pause();
@@ -753,6 +757,7 @@ export class SceneBuilder {
       yield* this.pause();
       yield* this.inParts(rim.soon(!!photo));
       if (wide) yield* this.inParts(wide.soon(false));
+      if (gap) yield* this.inParts(gap.soon(false));
     }
     const inCard = rim ? (x: number, y: number) => rim.inside(x, y) > 0 : (x: number, y: number) => x >= -1e-6 && x <= W + 1e-6 && y <= 1e-6 && y >= -H - 1e-6;
     // (the room round the card for what sticks out grows by whole cells of one lattice. What lies within 2 mm of the card is laid on the
@@ -866,6 +871,7 @@ export class SceneBuilder {
       this.through = this.holes.filter((q) => n < q.at);
       if ((rl.layer.opacity ?? 1) <= 0.001) continue;
       const shaped = SHAPED.has(rl.layer.kind), out = sticksOut(project, rl.layer);
+      const cutAt = (this.own = gap && spansGap(project, rl.layer) ? gap : null) ?? this.ends;
       this.strips = this.strips.filter((s) => s.id !== rl.layer.id);
       for (const piece of rl.built && shaped ? rl.built.pieces : [null]) {
         if (piece?.ink) {
@@ -896,7 +902,7 @@ export class SceneBuilder {
           const posted = rl.layer.craft === 'post';
           if (posted) for (const f of films) stampAll(f.top, f.cover, knownOf(f.top));
           // (a button is not cut in two: beside a card with a shape it is not there, unless it may stick out)
-          if (rim && !out && this.ends!.inside(F.e, F.f) < 0) continue;
+          if (rim && !out && this.cutAt!.inside(F.e, F.f) < 0) continue;
           const cx = F.e, cy = F.f, far = Math.hypot(Math.max(-s.x0, s.x0 + s.w) * F.sx, Math.max(-s.y0, s.y0 + s.h) * F.sy);
           const over = paperOver(input.layers, rl, ppm), yarn = rl.layer;
           for (const q of over?.pieces ?? []) this.overStrand.set(q, [...(this.overStrand.get(q) ?? []), ...over!.presses(q)]);
@@ -966,7 +972,7 @@ export class SceneBuilder {
           if (hit?.cover && hit.key !== key && hit.rest === rest && hit.on === on) this.meshes.set(spec.id, (hit = { ...hit, key, version: hit.version ?? String(hashSeed(hit.key)) }));
           if (!hit || hit.key !== key || sunk) {
             const note: Laid | undefined = photo ? undefined : {}, swelling = spec.decal ? null : swell?.on(rl.layer.id), plain = piece && !swelling && !spec.decal && !spec.marks && asCut.has(spec) && !(specs.some((q) => q.kind === 'paper' && !q.decal && this.liesOnHot(q)));
-            const apart = plain ? yield* this.apart(spec, rl, piece, raise, land, box, out, trims) : null;
+            const apart = plain ? yield* this.apart(spec, rl, piece, raise, land, box, out, cutAt, trims) : null;
             const made = apart ? apart.laid : yield* this.layDown(spec, raise, land, box, !!crease?.creased(rl.layer), hairs, swelling, note), creases = apart ? apart.creases : spec.life?.kept?.creases ?? null;
             // (cut out with a flame: every side of it is char, or the core would show as a pale line all round)
             // (and a hole's sides are char, not the colour of the sheet's core)
@@ -1158,7 +1164,7 @@ export class SceneBuilder {
   private trims: Trimmed[] | null = null;
   private trimmed: Trimmed[] | null = null;
   private *trimNow(rings: Ring[], F: Frame, W: number, H: number, out: boolean): Generator<void, Trimmed> {
-    const rim = this.ends;
+    const rim = this.cutAt;
     if (out) return { clipped: rings, key: '' };
     if (!rim) return trimBox(rings, F, W, H, this.area);
     const left = yield* this.inParts(rim.cut(rings.map((r) => r.map(([u, v]) => toWorld(F, u, v)))));
@@ -1431,12 +1437,12 @@ export class SceneBuilder {
     yield* this.triFor(spec);
   }
   /** Asks a worker to lay this sheet, and waits for it. Null: nobody can, or the page has taken it over: then it lays it itself. */
-  private *apart(spec: SheetSpec, rl: RenderLayer, piece: BuiltPiece, raise: number, land: Land, box: Box, out: boolean, trims: Trimmed[] | undefined): Generator<void, LayGot | null> {
+  private *apart(spec: SheetSpec, rl: RenderLayer, piece: BuiltPiece, raise: number, land: Land, box: Box, out: boolean, rim: Rim | null, trims: Trimmed[] | undefined): Generator<void, LayGot | null> {
     const { beside, photo } = this;
     // (what has functions in it that a worker cannot be given: creases on a card that has other heights as well, a bit of foil folded over)
     const { crease, folds } = this;
     if (!beside?.lay || !photo || !trims || (crease && !folds?.piece) || this.dented || spec.foil?.bare || !photo.key.startsWith(LIFE.key)) return null;
-    const { strips, rimmed, foiled, foilGoes, handling, cardMm, size } = this, rim = this.ends, key = this.triKey(spec), had = this.tris.get(spec.id), tri = had?.key === key ? { value: had.value } : null;
+    const { strips, rimmed, foiled, foilGoes, handling, cardMm, size } = this, key = this.triKey(spec), had = this.tris.get(spec.id), tri = had?.key === key ? { value: had.value } : null;
     const bytes = piece.fields.byteLength + (piece.glue?.byteLength ?? 0) + (piece.worn?.byteLength ?? 0);
     const ask = beside.lay(() => ({
       id: spec.id, piece: bareOf(piece), layer: rl.layer, elevationMm: rl.elevationMm, frame: spec.frame, size, out, rings: spec.rings, outlineKey: spec.outlineKey, raise, box, pressed: spec.pressed ?? null, land: cutOut(land.ground, land.z, box),
@@ -1882,7 +1888,7 @@ export class SceneBuilder {
     const out: SheetSpec[] = [];
     const uncut = (u: number, v: number) => fieldAt(piece, 0, u / F.sx, -v / F.sy) * mm;
     const cutLine = hurt ? (u: number, v: number) => hurt.edge(uncut(u, v), u, v) : uncut;
-    const { area } = this, rim = this.ends;
+    const { area } = this, rim = this.cutAt;
     const edge = (u: number, v: number) => {
       const d = cutLine(u, v);
       if (!clipKey) return d;
@@ -2059,7 +2065,7 @@ export class SceneBuilder {
     const { clipped, key } = own
       ? { clipped: keptInside(own.keep.map((r) => r.map(([x, y]) => [x / ppm, -y / ppm]) as Ring), strip.map((r) => r.map(([u, v]) => toWorld(F, u, v)))).map((r) => r.map(([X, Y]) => toSheet(F, X, Y))), key: `own|${own.key}` }
       : yield* this.trim(strip, F, W, H, out);
-    const { area } = this, rim = this.ends;
+    const { area } = this, rim = this.cutAt;
     if (!clipped.length) return [];
     const thick = TAPE_MM[l.tape] ?? 0.1;
     const edge = (u: number, v: number) => {

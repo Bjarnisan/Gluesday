@@ -11,7 +11,7 @@ import { applyDeleteGroups, applyPaste, clipboardFor, planPaste, type LayerClone
 import { getPaperType } from './papers';
 import { colouredThrough, hasSkin } from './paperSides';
 import { creaseView } from '../crumple/record';
-import { asCut, pastFoldPx, withLeaf } from './cardShapes';
+import { asPage, pastFoldPx, withLeaf } from './cardShapes';
 import { backLayers } from '../craftbox/backSide';
 import type { GroupSet } from './groups';
 import { mirrorBurn, type BurnMap } from './burn';
@@ -256,21 +256,20 @@ export function pageProject(p: Project, page: PageId): Project {
   // (a page on its own still shows the back of what is sewn through it)
   const behind = backLayers({ ...next, opening: switchPage(p, page).opening });
   if (behind.length) next.sewnBack = behind;
-  // (all four pages are one paper: its shape is the front's, joined at the fold. What would stick out of it is cut off: folded shut, it
-  // would have to go through the other panel)
+  // (all four pages are one paper: its shape is the front's, joined at the fold. What would stick out of it is cut off, but for what
+  // spans from leaf to leaf: cardShapes.ts asPage)
   const shape = next.background.shape;
   if (shape) next.background = { ...next.background, shape: withLeaf(shape, { fold: p.opening.fold, page }) };
-  else if (next.background.edge === 'torn' || next.background.edge === 'burned') next.background = { ...next.background, leaf: { fold: p.opening.fold, page } };
+  else if (next.background.edge === 'torn' || next.background.edge === 'burned' || (p.crossedAs === 2 && (next.background.edge === 'deckle' || next.background.edge === 'pinking'))) next.background = { ...next.background, leaf: { fold: p.opening.fold, page } };
   // (over the fold the sheet goes on: what lies there is not cut off)
   if (goesOn(p) && pastFoldPx(next, { fold: p.opening.fold, page }) > 0) next.background = { ...next.background, past: { fold: p.opening.fold, page } };
-  return asCut(next);
+  return asPage(next);
 }
 
 /**
- * Does the sheet go on over the fold for paper that lies there, in 3D paper and photos? Of a plain rectangle since crossedAs 1, of a card with a shape or an edge of another kind since 2. Not
- * of a rectangle cut with deckle or pinking scissors: it has that cut along its fold too.
+ * Does the sheet go on over the fold for paper that lies there, in 3D paper and photos? Of a plain rectangle since crossedAs 1, of a card with a shape or an edge of another kind since 2.
  */
-const goesOn = ({ crossedAs, background: { shape, edge } }: Project): boolean => !!crossedAs && ((!shape && edge === 'clean') || (crossedAs > 1 && (!!shape || (edge !== 'deckle' && edge !== 'pinking'))));
+const goesOn = ({ crossedAs, background: { shape, edge } }: Project): boolean => !!crossedAs && (crossedAs > 1 || (!shape && edge === 'clean'));
 /** Would crossedAs 2 lay anything of this card in another way than 1? */
 export const endsAtFold = (p: Project): boolean => !goesOn({ ...p, crossedAs: 1 }) && goesOn({ ...p, crossedAs: 2 }) && overTheFold(p);
 

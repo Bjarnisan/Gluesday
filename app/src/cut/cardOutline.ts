@@ -15,7 +15,8 @@ import { drawnShape, leafOf, type CardShape } from '../model/cardShapes';
 import type { CutToolId, PieceLook, Project } from '../model/types';
 import { hashSeed, Rng } from '../util/random';
 import { cardTear, cardTearKey, cardTearSpec, makerSkill, type CardTear } from './cardTear';
-import { atHinge, overHinge, type Fold } from './hinge';
+import { atHinge, overHinge, spanned, type Fold } from './hinge';
+import { snippedRect } from './snippedRect';
 import { cutPiece } from './index';
 
 export interface CardOutline extends CardTear {
@@ -25,7 +26,7 @@ export interface CardOutline extends CardTear {
   torn: boolean;
 }
 
-type Card = Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'canvas' | 'background' | 'opening' | 'burnedAs' | 'snippedAs'>;
+type Card = Pick<Project, 'id' | 'styleId' | 'pieceDefaults' | 'canvas' | 'background' | 'opening' | 'burnedAs' | 'snippedAs' | 'crossedAs'>;
 
 /** A plain rectangle whose edge was burnt, on a card made since fire eats unevenly: it has an outline of its own. */
 const burnt = (p: Card): boolean => !p.background.shape && p.background.edge === 'burned' && !!p.burnedAs;
@@ -36,6 +37,9 @@ export const cardEdgeTool = (p: Pick<Project, 'background'>): CutToolId | 'clean
 /** Pinking shears and deckle scissors. */
 export const snipped = (tool: CutToolId | 'clean'): boolean => tool === 'pinking' || tool === 'deckle';
 
+/** A rectangle that opens, cut with one of those, since its fold is a fold (Project.crossedAs 2): it has an outline of its own, straight there and the same on both leaves. */
+export const snippedFold = (p: Card): boolean => p.crossedAs === 2 && !p.background.shape && snipped(p.background.edge) && !!leafOf(p);
+
 /** Inside pages and backs are seen from the other side of the paper: the outline is turned over with it. */
 function turned(p: Card): 'x' | 'y' | null {
   const leaf = leafOf(p);
@@ -44,10 +48,22 @@ function turned(p: Card): 'x' | 'y' | null {
   return null;
 }
 
+const gaps = new WeakMap<CardOutline, { at: string; out: CardOutline }>();
+/** The outline at which what is whole between the leaves ends on this page (model/cardShapes.ts asPage): the card's, with the gap beside the fold filled in. Cut, whatever the card's edge is. */
+export function gapOutline(p: Card): CardOutline | null {
+  const o = cardOutline(p), leaf = leafOf(p);
+  if (!o || !leaf) return null;
+  const at = `${leaf.fold}|${leaf.page}`;
+  let g = gaps.get(o);
+  if (g?.at !== at) gaps.set(o, (g = { at, out: { ...o, key: `${o.key}|gap`, torn: false, front: [], rings: spanned(o.rings as Ring[], leaf, o.widthPx, o.heightPx, o.pxPerMm) } }));
+  return g.out;
+}
+
 /** What tells the outline of this card from another, without making it. Null = the plain rectangle. */
 export function cardOutlineKey(p: Card): string | null {
   const s = p.background.shape, { widthPx: W, heightPx: H, dpi } = p.canvas;
   if (burnt(p)) return ['burnt', W, H, dpi, p.id, p.burnedAs, makerSkill(p), p.background.paper.type, turned(p) ?? '', leafOf(p)?.fold ?? ''].join('|');
+  if (snippedFold(p)) return ['snipped', p.background.edge, W, H, dpi, turned(p) ?? '', leafOf(p)!.fold].join('|');
   if (!s) {
     const key = cardTearKey(p), turn = turned(p);
     return key && turn ? `${key}|${turn}` : key;
@@ -75,6 +91,10 @@ export function cardOutline(p: Card): CardOutline | null {
   let made: CardOutline;
   if (p.background.shape) made = shaped(p, p.background.shape, key);
   else if (burnt(p)) made = burntRect(p, key);
+  else if (snippedFold(p)) {
+    const { widthPx: W, heightPx: H, dpi } = p.canvas, mm = dpi / 25.4, line = snippedRect(p.background.edge as 'deckle' | 'pinking', W / mm, H / mm, leafOf(p)!.fold).map(([x, y]): [number, number] => [x * mm, -y * mm]);
+    made = { key, widthPx: W, heightPx: H, pxPerMm: mm, ...turnedOver({ rings: [line], front: [], thin: [] }, turned(p), W, H), inMm: Math.min(W, H) / 2 / mm, shaped: true, torn: false };
+  }
   else {
     const t = cardTear(p)!;
     made = { ...t, ...turnedOver(t, turned(p), t.widthPx, t.heightPx), key, shaped: false, torn: true };

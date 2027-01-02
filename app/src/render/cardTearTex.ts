@@ -58,10 +58,10 @@ export class CardTearTex {
   }
 
   /** An outline made elsewhere (burntShape.ts), for a shadow: small and quick, because it changes while a match burns. */
-  shadowOf(o: CardOutline): CardTearOn | null {
+  shadowOf(o: CardOutline, most = SHADOW_MOST): CardTearOn | null {
     if (this.made?.tear.key === o.key) return this.made;
     this.rest();
-    return this.draw(o, SHADOW_MOST);
+    return this.draw(o, most);
   }
 
   private draw(tear: CardOutline | null, most?: number): CardTearOn | null {

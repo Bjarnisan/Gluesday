@@ -162,6 +162,12 @@ export function overFold(b: Book, page: PageId, bridge: number, own: Map3, other
   };
 }
 
+/** What lies under an open card is pressed flat on the table, which is at `table` (Book.pressed), and does not go down into it with the fold. */
+export function onTable(b: Book, page: PageId, lies: boolean, table: number, f: Map3): Map3 {
+  if (!b.pressed || !lies || page.startsWith('inside')) return f;
+  return (x, y, z, nx, ny, nz, p, n) => { f(x, y, z, nx, ny, nz, p, n); p[2] = Math.max(p[2], table + 0.02); };
+}
+
 /** How high what is glued on a page stands over its face, mm, softly: what comes over the fold from the other page lies on that. Once for a page. */
 const reliefs = new WeakMap<Scene3D, (x: number, y: number) => number>();
 const CELL = 1;

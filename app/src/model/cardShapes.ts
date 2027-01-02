@@ -423,12 +423,36 @@ export function asStraight(p: Project): Project {
 const unseen = new WeakMap<Project, Project>();
 /** The card with its shape, but nothing sticking out of it: for a view that lays its own pictures exactly over the card. */
 export function asCut(p: Project): Project {
-  if (p.background.overEdge !== 'out' && !p.layers.some((l) => l.overEdge === 'out')) return p;
+  if (!over(p.background) && !p.layers.some(over)) return p;
   let r = trimmed.get(p);
   if (!r) trimmed.set(p, (r = { ...asRectangle(p), background: { ...p.background, overEdge: undefined } }));
   return r;
 }
+const over = (o: { overEdge?: Background['overEdge'] }): boolean => o.overEdge === 'out' || o.overEdge === 'gap';
 const trimmed = new WeakMap<Project, Project>();
+/**
+ * A page of a card that opens, as every view draws it (Project.crossedAs 2). What may stick out of a card with a shape is whole between the two leaves, where they part above and below the
+ * fold, and is cut off everywhere else, as on every other card that opens. From leaf to leaf it lies on both and bends in the fold; what hung out beside them would go through the table when
+ * the card stands. (Its edge is seen as it was: asCut forgets edgeSeen.)
+ */
+export function asPage(p: Project): Project {
+  if (p.crossedAs !== 2) return asCut(p);
+  if (p.background.overEdge !== 'out' && !p.layers.some((l) => l.overEdge === 'out')) return p;
+  let r = paged.get(p);
+  if (!r) {
+    const to = p.background.shape ? 'gap' : undefined, turn = p.background.shape ? spanning : plainPiece;
+    paged.set(p, (r = { ...p, background: p.background.overEdge === 'out' ? { ...p.background, overEdge: to } : p.background, layers: p.layers.some((l) => l.overEdge === 'out') ? p.layers.map((l) => (l.overEdge === 'out' ? turn(l) : l)) : p.layers }));
+  }
+  return r;
+}
+const paged = new WeakMap<Project, Project>(), spans = new WeakMap<Layer, Layer>();
+function spanning(l: Layer): Layer {
+  let r = spans.get(l);
+  if (!r) spans.set(l, (r = { ...l, overEdge: 'gap' }));
+  return r;
+}
+/** Is this piece whole between the leaves? (asPage) */
+export const spansGap = (p: Card, l: Pick<Layer, 'kind' | 'overEdge'>): boolean => canStickOut(l) && (l.overEdge ?? p.background?.overEdge) === 'gap';
 const plain = new WeakMap<Project, Project>();
 const bare = new WeakMap<object, object>();
 /** The card without its outline and with nothing sticking out. (The same object every time: the views keep what they made for it.) */

@@ -31,7 +31,7 @@ import { burntOver, underChar } from '../burn/layered';
 import { fireOf, hasHoles } from '../model/burn';
 import { GLKit, type Hand, mat3Apply, mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type Mat3 } from '../render/glkit';
 import { Renderer, type RenderResult, type ViewState } from '../render/Renderer';
-import { asCut, asRectangle, canStickOut, reachesEdge, wholeInHand } from '../model/cardShapes';
+import { asPage, asRectangle, canStickOut, reachesEdge, wholeInHand } from '../model/cardShapes';
 import { withFire, withHoles } from '../holes/drawn';
 import { exportSize, layoutOf, screenRect } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
@@ -1575,14 +1575,14 @@ export class Engine {
 
   /**
    * The card as this engine draws it. Some of what draws with an engine of its own does not know shapes yet: there the card is its
-   * rectangle (the interface says so, ui/cardShape/words.ts). From a card that opens nothing sticks out: it could not be shut.
+   * rectangle (the interface says so, ui/cardShape/words.ts). From a card that opens nothing sticks out (asPage).
    */
   asDrawn(p: Project): Project {
     // (creases that came through from the other pages)
     p = creasesDrawn(p);
     // (holes poked through the card: every way of drawing it looks through them, holes/drawn.ts)
     // (last, the inside of a gold card: its holes go by the sheet's own paper, model/pages.ts)
-    return asBackSide(withHoles(!this.shapes ? asRectangle(p) : p.opening ? asCut(p) : p));
+    return asBackSide(withHoles(!this.shapes ? asRectangle(p) : p.opening ? asPage(p) : p));
   }
   /** Draws cards with a shape, and pieces that stick out. An engine off screen only when its owner is ready for such pictures. */
   shapes = true;

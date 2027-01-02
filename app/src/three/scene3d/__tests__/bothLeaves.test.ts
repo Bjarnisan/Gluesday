@@ -21,7 +21,7 @@ beforeAll(async () => {
 }, 120_000);
 
 const MM = 100 / 25.4, W = 80, H = 90;
-const EDGES: Record<string, Partial<Background>> = { heart: { shape: { v: 1, kind: 'heart' } as Background['shape'] }, stamp: { shape: { v: 1, kind: 'stamp' } as Background['shape'] }, torn: { edge: 'torn' }, burnt: { edge: 'burned' }, scissors: { edge: 'scissors' }, clean: {} };
+const EDGES: Record<string, Partial<Background>> = { heart: { shape: { v: 1, kind: 'heart' } as Background['shape'] }, stamp: { shape: { v: 1, kind: 'stamp' } as Background['shape'] }, torn: { edge: 'torn' }, burnt: { edge: 'burned' }, scissors: { edge: 'scissors' }, clean: {}, deckle: { edge: 'deckle' }, pinking: { edge: 'pinking' } };
 /** A wide sheet and a strip of tape over the fold of one page, and a small sheet that ends before it. `far`: the sheet reaches so far over, mm. */
 function card(edge: string, fold: FoldKind, page: PageId, marked: 0 | 1 | 2 = 2, far = 24): Project {
   const made = createProject({ dpi: 100 });
@@ -70,7 +70,7 @@ it('it ends at the edge of the other leaf, in 3D paper and in photos', async () 
 
 it('a card on which nothing goes over is as it was; on one saved before (crossedAs 1, and none) paper ends at the fold there, and goes over it on a plain card only', async () => {
   const most = (s: Scene3D, id: string): number => { const P = of(s, id).mesh.position; let m = -Infinity; for (let i = 0; i < P.length; i += 3) m = Math.max(m, -P[i]); return m; };
-  for (const edge of ['heart', 'stamp', 'torn', 'burnt', 'scissors']) {
+  for (const edge of ['heart', 'stamp', 'torn', 'burnt', 'scissors', 'deckle', 'pinking']) {
     const one = card(edge, 'side', 'inside-right'), q = { ...one, layers: one.layers.filter((l) => l.id === 'near') };
     expect(pageProject(q, 'inside-right').background.past).toBeUndefined();
     for (const mark of [1, 0] as const) {
@@ -81,7 +81,6 @@ it('a card on which nothing goes over is as it was; on one saved before (crossed
   }
   expect(most(buildScene3D(await build(pageProject(card('clean', 'side', 'inside-right', 1), 'inside-right')), { flat: true }), 'over')).toBeGreaterThan(23);
   expect(most(buildScene3D(await build(pageProject(card('clean', 'side', 'inside-right', 0), 'inside-right')), { flat: true }), 'over')).toBeLessThan(0.5);
-  for (const edge of ['deckle', 'pinking'] as const) { const c = card('scissors', 'side', 'inside-right'); expect(pageProject({ ...c, background: { ...c.background, edge } }, 'inside-right').background.past, edge).toBeUndefined(); }
 }, 240_000);
 
 it('a torn card saved before tears what lies near its fold as it did, and a new one does not', async () => {

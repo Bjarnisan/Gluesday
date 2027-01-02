@@ -45,7 +45,7 @@ function halfOf(l: Layer, key: string, lay: () => Layer): Layer {
 function laidOver(l: Layer, here: 'left' | 'right' | 'top' | 'bottom', there: 'left' | 'right' | 'top' | 'bottom', W: number, H: number): Layer {
   const t = l.transform, at = here === there ? { x: W - t.x, y: (here === 'top' ? 0 : 2 * H) - t.y, rotation: t.rotation + Math.PI }
     : here === 'left' ? { x: t.x - W, y: t.y } : here === 'right' ? { x: t.x + W, y: t.y } : here === 'top' ? { x: t.x, y: t.y - H } : { x: t.x, y: t.y + H };
-  return { ...l, transform: { ...t, ...at }, overEdge: undefined, moves: undefined } as Layer;
+  return { ...l, transform: { ...t, ...at }, overEdge: l.overEdge === 'out' ? 'gap' : l.overEdge, moves: undefined } as Layer;
 }
 
 const made = new WeakMap<readonly Layer[], { key: string; groups: unknown; out: Layer[] }>();

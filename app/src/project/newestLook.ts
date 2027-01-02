@@ -246,6 +246,7 @@ const SAY = {
   lies: () => 'Glued pieces that lap over each other lie down on the card beside the lap.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
   overFold: () => 'What lies over the fold bends with the card.',
+  foldWhole: () => 'The card was cut while it was shut: its fold is straight, and both leaves have the same edge.',
   overLeaf: () => 'Paper that lies over the fold goes on to the edge of the other leaf.',
   foldCreases: () => 'In 3D paper the creases of a crumpled card run right up to its fold and over it.',
   snips: () => 'The cuts of the decorative scissors round the card go on from each other.',
@@ -594,6 +595,7 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.crossedAs = NEW_CARD_MARKS.crossedAs;
       if (d.opening && !had && overTheFold(was)) note('overFold', 'card');
       else if (d.opening && had && endsAtFold(was)) note('overLeaf', 'card');
+      if (d.opening && !d.background.shape && snipped(d.background.edge)) note('foldWhole', 'card');
     }
     for (const q of [d.pinches, ...Object.values(d.opening?.parked ?? {}).map((c) => c.pinches)])
       for (const one of q?.list ?? []) if (one.kind === 'crease' && one.across !== N.CREASE_ACROSS) {

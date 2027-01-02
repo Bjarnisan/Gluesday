@@ -141,6 +141,39 @@ export function bothLeaves(rings: readonly Ring[], leaf: Leaf, W: number, H: num
   return unfolded(rings.map(turn), leaf.fold).map(turn);
 }
 
+/** A line that turns back by no more than this (mm) on its way along the fold is only cut by hand. */
+const WOBBLE_MM = 1.5;
+/**
+ * The outlines of a page (as bothLeaves takes them) with the gap filled in that is between it and the other leaf: on both sides of where they hang together the line goes away from the fold,
+ * and as long as it runs on along the fold there is the other leaf across from it. What spans from leaf to leaf is whole there.
+ */
+export function spanned(rings: readonly Ring[], leaf: Leaf, W: number, H: number, perMm: number): Ring[] {
+  const side = foldSide(leaf), k = side % 2 ? 0 : 1, far = (p: readonly [number, number]): number => (side === 0 ? p[0] : side === 1 ? p[1] : side === 2 ? W - p[0] : H - p[1]);
+  return rings.map((r, n): Ring => {
+    const on = r.flatMap((p, i) => (far(p) < 1e-6 ? [i] : []));
+    if (n || on.length < 2) return r.map(([x, y]) => [x, y]);
+    // from the last point on the fold on either side: on along the ring, until the line comes back
+    const ends = ([-1, 1] as const).map((sign) => {
+      const from = on.reduce((a, b) => (sign * r[b][k] > sign * r[a][k] ? b : a)), next = far(r[(from + 1) % r.length]) > 1e-6 ? 1 : -1;
+      let best = from;
+      for (let i = 1, at = from; i < r.length; i++) {
+        at = (at + next + r.length) % r.length;
+        if (far(r[at]) < 1e-6) break;
+        if (sign * r[at][k] > sign * r[best][k]) best = at;
+        else if (sign * (r[best][k] - r[at][k]) > WOBBLE_MM * perMm) break;
+      }
+      return { best, next };
+    });
+    const [a, b] = ends, foot = (i: number): [number, number] => (side === 0 ? [0, r[i][1]] : side === 1 ? [r[i][0], 0] : side === 2 ? [W, r[i][1]] : [r[i][0], H]);
+    if (a.next === b.next) return r.map(([x, y]) => [x, y]);
+    // (away from the fold, from one peak to the other, and back along the fold)
+    const out: Ring = [];
+    for (let i = a.best; ; i = (i + a.next + r.length) % r.length) { out.push([r[i][0], r[i][1]]); if (i === b.best || out.length > r.length) break; }
+    out.push(foot(b.best), foot(a.best));
+    return a.next > 0 ? out : out.reverse();
+  });
+}
+
 /** What of a ring lies at x >= 0: the largest piece, closed along the line. Null = nothing. */
 function clipped(r: Ring): Ring | null {
   const n = r.length, first = r.findIndex((p, i) => p[0] < 0 && r[(i + 1) % n][0] >= 0);

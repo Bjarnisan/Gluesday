@@ -324,8 +324,8 @@ export interface LayerBase {
   pinches?: import('./pinches').Pinches;
   /** It was thrown away and fetched back from the desk (model/fromDesk.ts): torn, one part only, or crumpled. */
   fromDesk?: import('./fromDesk').FromDesk;
-  /** Where it reaches over the card's edge: cut off there, or left to stick out. Absent = as the card says (Background.overEdge). */
-  overEdge?: 'cut' | 'out';
+  /** Where it reaches over the card's edge: cut off there, or left to stick out. Absent = as the card says (Background.overEdge). 'gap': never saved (cardShapes.ts asPage). */
+  overEdge?: 'cut' | 'out' | 'gap';
   /** Glued behind the card (model/candle.ts): seen when the candle is lit. Absent = on the front. */
   behind?: true;
   /** Added by the little sibling (src/sibling). The value is the version. Taking its things off removes exactly these. */
@@ -736,7 +736,7 @@ export interface Background {
    * saved before there was the choice: "Update card" lets its pieces stick out; 'cut' it leaves alone). A piece can say otherwise
    * (LayerBase.overEdge).
    */
-  overEdge?: 'cut' | 'out';
+  overEdge?: 'cut' | 'out' | 'gap';
   /** What the card lies on when the table is shown (Finish showSurface, see model/captureLayout.ts). */
   surface: SurfaceKind;
 }

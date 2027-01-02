@@ -130,8 +130,8 @@ import { AT_REST_MAX_BYTES, cutBelow, keepsUnder, sameBelow, UNDER_LINGER_MS, UN
 import { CORNER_KEEP_FS, CornerKeep, dotsOnCard, type Box4, type OwnLineTex } from './cornerKeep';
 import type { OwnEdge } from '../build/ownTear';
 import { endsOnItsLine } from '../build/tapeHoles';
-import { cardEdgeTool, type CardOutline } from '../cut/cardOutline';
-import { sticksOut } from '../model/cardShapes';
+import { cardEdgeTool, gapOutline, snippedFold, type CardOutline } from '../cut/cardOutline';
+import { spansGap, sticksOut } from '../model/cardShapes';
 import { CutSheet } from './cutSheet';
 import { CardTearTex, setTear, type CardTearOn } from './cardTearTex';
 import { hasSpill } from '../model/spill';
@@ -363,6 +363,8 @@ const SURFACE_ID: Record<string, number> = { none: 0, wood: 1, 'cutting-mat': 2,
 const LIFT_MM = 3.0;
 /** Drawing parts of a picture is worth it up to this share of the whole (fewer pixels, and the layers beside it are left out). */
 const PATCH_MOST = 0.8;
+/** Texels of the outline at which what is whole between the leaves of a card ends. */
+const GAP_MOST = 2e6;
 /** For so many parts what lies under the moved piece is kept. */
 const PARTS_KEPT = 4;
 /** Largest diffusion radius (mm) of what is seen through a translucent paper. */
@@ -559,6 +561,12 @@ export class Renderer {
   protected cardScissor: () => void = () => {};
   /** Before something is drawn that must stay on the card: keeps the table beside a corner that stands up. Call what it gives afterwards. */
   private holdCorner: (box: Box4 | null, gone?: WebGLTexture | null, air?: boolean, own?: OwnLineTex | null) => () => void = NO_RIM;
+  /** The same for the card's edge, while `holdCorner` is another's: glue lies on the card only. */
+  private holdCard: Renderer['holdCorner'] | null = null;
+  /** ... and made for an outline. */
+  private holdAt: ((tear: CardTearOn | null) => Renderer['holdCorner']) | null = null;
+  /** The outline at which what is whole between the leaves of a card with a shape ends (model/cardShapes.ts asPage). */
+  private gapTears: CardTearTex | null = null;
   /** Tape lines across a torn edge as textures, newest last (a few: they are small). */
   private ownLines: { edge: OwnEdge; tex: OwnLineTex }[] = [];
   private cornerKeep: CornerKeep | null = null;
@@ -2032,7 +2040,7 @@ export class Renderer {
     }
     f.under.at = at;
     f.under.tape = this.glue.tapeSoFar?.(ctx) ?? null;
-    f.under.card = { corner: this.corner, tear: this.tear, fireAt: this.fireAt, clip: this.clip, holdCorner: this.holdCorner };
+    f.under.card = { corner: this.corner, tear: this.tear, fireAt: this.fireAt, clip: this.clip, holdCorner: this.holdCorner, holdAt: this.holdAt };
     f.under.cardOf = this.cardCount;
     const there: Box = [x, y, x + f.w, y + f.h], here: Box = [0, 0, f.w, f.h];
     f.under.colour.bind();
@@ -3189,6 +3197,8 @@ export class Renderer {
     this.tears = null;
     this.fireTears?.rest();
     this.fireTears = null;
+    this.gapTears?.rest();
+    this.gapTears = null;
     this.tear = null;
     this.holdCorner = NO_RIM;
     for (const q of this.ownLines) gl.deleteTexture(q.tex.tex);
@@ -3632,7 +3642,7 @@ export class Renderer {
     this.corner = bgp.shape ? null : cornerOf(sheet, project.lighting.rig?.unevenness ?? 1);
     // (it bends as much as a rectangle does, and stands off the table by the mean of that all round)
     const rim = bgp.shape && sheet ? { ...sheet, rim: sheet.rim.map(() => sheet.rim.reduce((a, b) => a + b, 0) / sheet.rim.length) } : sheet;
-    this.tear = onSurface && (bgp.shape || cardTool === 'torn' || (cardTool === 'burned' && project.burnedAs)) ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece && !this.outlineNow) : null;
+    this.tear = onSurface && (bgp.shape || cardTool === 'torn' || (cardTool === 'burned' && project.burnedAs) || snippedFold(project)) ? (this.tears ??= new CardTearTex(kit)).of(project, this.deferFullPiece && !this.outlineNow) : null;
     // (an older tear for now: draw again when the new one is there, and a file waits for it: missedFullPiece)
     if (this.tear && this.tears!.wait && !this.tearWait) {
       const wait = (this.tearWait = this.tears!.wait.then(() => {
@@ -3839,9 +3849,10 @@ export class Renderer {
       // (under a hole burnt through lies the table: glue on the card ends there too, but not on a piece that lies over it)
       const hole = burntThrough && !open ? this.seenThrough({ ...input, underImage: null }) : null;
       if (onSurface && (this.corner || this.tear || open || hole)) {
-        const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner, tear = this.tear;
-        this.holdCorner = (box, gone, air, own) =>
+        const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets)), corner = this.corner;
+        this.holdAt = (tear) => (box, gone, air, own) =>
           keep.keep({ own, acc: f.acc, x0: reg.cx0, y0: reg.cy0, scale, view, noise: this.noise, corner, tear, dummy, gone, size: [W, H], pxPerMm, tool: this.clip[3], open, air: air && open && burntThrough, hole: air && hole ? { gone: hole, heights: f.hread.textures[0], top: cardThick + 0.02 } : null }, box) ?? (() => {});
+        this.holdCorner = this.holdAt(this.tear);
       } else if (input.layers.some(endsOnItsLine)) {
         // (tape with holes in it, or that burnt, build/tapeHoles.ts: only along its own line, whatever is around the card)
         const keep = (this.cornerKeep ??= new CornerKeep(kit, this.floatTargets));
@@ -3992,7 +4003,17 @@ export class Renderer {
     const creases = this.creasesFor(project, input, f, view, pxPerMm, rig, restore);
     if (plan.from >= 0) this.restoreUnder(keeper, ctx, f, atX, atY);
     let laidOver = false;
+    // (what is whole between the leaves of a card that opens ends at an outline of its own)
+    const edge = this.tear, held = this.holdCorner, hold = this.holdAt;
+    const gap = edge && hold && input.layers.some((rl) => spansGap(project, rl.layer)) ? (this.gapTears ??= new CardTearTex(kit)).shadowOf(gapOutline(project)!, GAP_MOST) : null;
+    const endAt = (own: boolean): void => {
+      if (own === (this.holdCard !== null)) return;
+      this.tear = own ? gap : edge;
+      this.holdCorner = own ? hold!(gap) : held;
+      this.holdCard = own ? held : null;
+    };
     for (let i = Math.max(0, plan.from); i < input.layers.length; i++) {
+      endAt(!!gap && spansGap(project, input.layers[i].layer) && i !== plan.keepAt);
       if (making && (i === making.from || i === making.lo)) {
         restore();
         const clear = ha!.mark(i, f.acc);
@@ -4015,6 +4036,7 @@ export class Renderer {
         this.keepUnder(keeper, i, ctx, f, atX, atY);
       }
       const rl = input.layers[i];
+      if (i === plan.keepAt) endAt(!!gap && spansGap(project, rl.layer));
       creases?.(i);
       if (this.reaches && !this.reaches(i)) continue;
       const layer = rl.layer;
@@ -4108,6 +4130,7 @@ export class Renderer {
         drawInk(ink.piece, mat3Mul(mat3Mul(toHost, mat3Scale(1 / ink.scale, 1 / ink.scale)), mat3Translate(ink.piece.x, ink.piece.y)), ink.opacity, sticksOut(project, rl.layer));
       }
     }
+    endAt(false);
     creases?.(input.layers.length);
     // (made too, into what lies above onto 0 and onto 1: both multiply what is there, so they multiply a picture put together from those;
     // laid over, they are in it already)
@@ -4461,7 +4484,7 @@ export class Renderer {
     // 1. glue on the surface below
     try {
       restore();
-      const back = this.holdCorner(reach, null, true);
+      const back = (this.holdCard ?? this.holdCorner)(reach, null, true);
       this.cardScissor();
       this.glue.drawGlueUnderlay(ctx, piece, gpu, rl);
       restore();

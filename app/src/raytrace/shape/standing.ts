@@ -26,7 +26,7 @@ import type { Folds } from '../../three/scene3d/photo';
 import { alongFold, asDrawn, behind, bookSize, CLOSE_MM, DENT_MM, dentSlope, ease, GIVES, heldAt, leafPanel, middleOf, runOut, liftOf, onPage, panelSpan, placedPages, putDown, slopeAt, type Book, type Move, type Map3, type V3 } from '../../ui/pages/card3d/book';
 import { bookFrom, nominalTarget, opened, pageSize, reachOf } from '../../ui/pages/card3d/folded';
 import { pageDents } from '../../ui/pages/card3d/dents';
-import { ACROSS, beforeCrease, bendsAt, overFold } from '../../ui/pages/card3d/overFold';
+import { ACROSS, beforeCrease, bendsAt, onTable, overFold } from '../../ui/pages/card3d/overFold';
 import { foldShape } from '../../ui/pages/foldLine';
 import { hashSeed } from '../../util/random';
 import type { RtMaterial, RtMesh, RtScene, RtTexture } from '../scene';
@@ -486,7 +486,7 @@ function stoodAt(project: Project, card: FoldedCard, shot: CardShot, lampAz: num
   const seen = (['front', 'back', 'inside-left', 'inside-right'] as const).map((page): [V3, V3] => { const p: V3 = [0, 0, 0], m: V3 = [0, 0, 1], [mx, my] = middleOf(b, page); place[page](mx, -my, b.t, 0, 0, 1, p, m); return [p, m]; });
   // (corners and the middle of the sides are enough to frame it; of a card with a shape its whole outline)
   const points = moved.filter((_, k) => { if (rim.size) return rim.has(k); const j = Math.floor(k / 25) % 41, i = k % 25; return j % 20 === 0 && (i === 0 || i === 24); }).map((p): V3 => [p[0] - x0, p[1] - y0, p[2] + TABLE_Z]);
-  return { shot, w: x1 - x0, h: y1 - y0, top: top + TABLE_Z, points, face, seen, yaw, place, ...(b.bridges ? { over: (page, bridge) => put(overFold(b, page, bridge, raw[page], raw[ACROSS[page]], b.t)) } : {}) };
+  return { shot, w: x1 - x0, h: y1 - y0, top: top + TABLE_Z, points, face, seen, yaw, place, ...(b.bridges ? { over: (page, bridge) => onTable(b, page, !up, TABLE_Z, put(overFold(b, page, bridge, raw[page], raw[ACROSS[page]], b.t))) } : {}) };
 }
 
 /**

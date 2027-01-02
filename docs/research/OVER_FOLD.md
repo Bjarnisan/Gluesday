@@ -49,8 +49,15 @@ printed at home and the one for a print shop are made of the same pages: each pi
 - It is drawn only: it is in no list, and cannot be picked there. A page that has nothing of its own is printed if something comes over. A kit has each piece once.
 - It costs no picture more: some pieces more are drawn in the one there is (1.26 s instead of 1.24 without a graphics card, within what it differs by itself), and only on a card that has any.
 
+## Between the leaves, and fancy scissors (`crossedAs` 2)
+
+- The two leaves of a heart part above and below the fold. What may stick out (`background.overEdge` 'out', as new cards have it) is whole there, in Standard, in the picture of the open card, in 3D paper and in photos: from leaf to leaf it lies on both and bends in the fold. The page is handed on with `overEdge` 'gap' (`model/cardShapes.ts` asPage); what has that ends at the card's outline with the gap filled in (`cut/hinge.ts` spanned): the line from the fold to the nearest peak on either side is left out.
+- Through the gap one sees what is glued on the outside. Under an open card it was pushed down through the table at the fold; now it is pressed flat on it (`overFold.ts` onTable).
+- A rectangle cut with deckle or pinking scissors had their teeth along its fold too, so nothing could go over it. It was cut while it was shut: its fold is straight now and both leaves have the same line (`cut/snippedRect.ts`), and it has an outline of its own as a burnt card has.
+- A view that puts all pages together takes the open page as the flat view has it. With the half that comes over in it, a piece of the page beside it was there twice, and standing its own half was gone (only on `cloud/over-fold-2` and -3, never released): that half is left out there (`Engine.renderInput`).
+
 ## Not done
 
-- Rectangles cut with deckle or pinking scissors: 3D paper cuts their fold as well, so paper still ends there.
+- What sticks out of a card with a shape anywhere but between its leaves is trimmed: a card stands on its edge, and what hung down there would go through the table. On paper the line to cut runs along the card itself, so what spans the gap is cut there.
 - Glue, glitter, paint and what is written end at the page, as they do at the edge of any card; so does the glue under a piece.
 - On the screen each page has its own light, so the two halves differ by what the bare pages differ by; printed they do not.

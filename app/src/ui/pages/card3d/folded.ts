@@ -20,6 +20,7 @@ import { leafBend } from './leafBend';
 import { alongFold, bentOf, CLOSE_MM, crumpleOf, fromFold, placedPages, putDown, restAngle, type Book, type Crease, type V3 } from './book';
 import { byTheFold, type Foot } from './legs';
 import { bridgesOf } from './overFold';
+import { snippedFold } from '../../../cut/cardOutline';
 
 export type CardPose = 'closed' | 'open' | 'standing';
 
@@ -110,7 +111,7 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   // the same crease the flat spread draws; `at` is measured across the middle of the sheet, towards the resting page
   const { off, slope } = foldedAt(of.front);
   const crease = { off, skew: Math.atan(fold === 'side' ? -slope : slope) };
-  const rims = of.front.background.shape || of.front.background.edge === 'torn' || of.front.background.edge === 'burned' ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
+  const rims = of.front.background.shape || of.front.background.edge === 'torn' || of.front.background.edge === 'burned' || snippedFold(of.front) ? PAGE_IDS.map((page) => rimOf(of[page])) : [];
   const cut = rims.length && rims.every((r) => r) ? { rims: Object.fromEntries(PAGE_IDS.map((page, i) => [page, rims[i]])) as Record<PageId, Rim> } : {};
   const burnt = burntOf(of, fold, W, H), shape = of.front.background.shape, legs = !!of.front.leggedAs && fold === 'top', rests = (!!cut.rims && !!shape && (!!shape.foot || shape.kind === 'star')) || (legs && !shape);
   const poked = PAGE_IDS.flatMap((page) => { const d = pokedEdge(of[page]); return d ? [[page, d] as const] : []; });
@@ -121,6 +122,7 @@ export function bookFrom(of: Record<PageId, Project>, fold: FoldKind, pages: Rec
   const foot = legs && of.front.leggedAs! >= 2 ? narrowFoot(book) : undefined;
   if (foot) book.foot = foot;
   if (of.front.crossedAs) book.bridges = Object.fromEntries(PAGE_IDS.map((page) => [page, bridgesOf(of[page])])) as Book['bridges'];
+  if (of.front.crossedAs === 2 && book.rims) book.pressed = true;
   if (legs) book.legs = legsOf(book);
   return book;
 }
