@@ -1507,7 +1507,7 @@ export class SceneBuilder {
           const stays = new Float32Array(b.z.length);
           for (let i = 0; i < stays.length; i++) stays[i] = Math.min(down, Math.max(0, support.z[i] + SETTLED_MM - (bends?.[i] ?? 0) - (b.z[i] - down)));
           runOut(stays, b.w, b.h, RUNS_OUT * b.cell);
-          yield;
+          yield* this.pause();
           for (let i = 0; i < stays.length; i++) b.z[i] += stays[i] - down;
         } else for (let i = 0; i < b.z.length; i++) b.z[i] -= down;
       }
