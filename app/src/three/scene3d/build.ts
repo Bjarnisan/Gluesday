@@ -68,8 +68,8 @@ import { liesOnHotGlue } from '../../glue/onHot';
 import { craftSolidsSteps, raiseOnCraft, type CraftSite } from './craft';
 import { roundStrand } from './strand';
 import { isStuckDown } from '../../glue/stuckDown';
-import { handOf, laps, lieDown, PLAY, steepest } from './lieDown';
-import { coversOf, heldUnder, pressedUnder, pressFlat, type Pressed } from './pressedUnder';
+import { handOf, laps, lieDown, oneWay, RUBBED_DOWN, steepest } from './lieDown';
+import { inRings, coveredBy, coversOf, heldUnder, pressedUnder, pressFlat, type Pressed } from './pressedUnder';
 import { bendOver, lowUnder, paperOver, RUBBED, RUBBED_BEND } from '../../craftbox/underPaper';
 import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
@@ -969,8 +969,20 @@ export class SceneBuilder {
           if (spec.decal && (onHot || (smear ? smear.length > 0 : isSolidGlue(rl, piece, spec.decal.what)))) continue;
           const box = worldBox(spec);
           if (!box || (!spec.out && (box.x1 <= 0 || box.y0 >= 0 || box.x0 >= W || box.y1 <= -H))) continue;
+          const outline = spec.rings;
+          // (a snippet that something is glued over was squashed flat and is not to be seen: it lifts nothing)
+          if (spec.kind === 'flap' && piece && covers.length && rl.elevationMm + piece.elevationMm < RAISED_MM) {
+            const at = rl.built!.pieces.indexOf(piece), seen = spec.rings.filter((g) => !coveredBy(covers, n, at, [g.map(([u, v]) => toWorld(spec.frame, u, v))]));
+            if (!seen.length) continue;
+            if (seen.length < spec.rings.length) {
+              // (nor the ground for what comes next: that goes by its edge, and a little beyond it)
+              const gone = spec.rings.filter((g) => !seen.includes(g)), { edge } = spec;
+              spec.edge = (u, v) => (GONE_BY.some(([a, b]) => inRings(gone, u + a, v + b)) ? -9 : edge(u, v));
+              (spec.outlineKey += `|seen ${spec.rings.map((g) => (seen.includes(g) ? 1 : 0)).join('')}`), (spec.rings = seen);
+            }
+          }
           used.add(spec.id);
-          if (abreast) yield* abreast.add({ box, ...(spec.kind === 'film' ? { reads: true } : { place: placeOf(spec.rings.map((r) => r.map(([u, v]) => toWorld(spec.frame, u, v))), spec.over), ahead: () => this.ahead(spec) }) }, this.hand(), (about) => layOne.call(this, spec, box, about));
+          if (abreast) yield* abreast.add({ box, ...(spec.kind === 'film' ? { reads: true } : { place: placeOf(outline.map((r) => r.map(([u, v]) => toWorld(spec.frame, u, v))), spec.over), ahead: () => this.ahead(spec) }) }, this.hand(), (about) => layOne.call(this, spec, box, about));
           else take(yield* layOne.call(this, spec, box));
         }
         // what comes later lies on the glue (but glue squeezed out from under a piece does not lift that piece)
@@ -1449,8 +1461,10 @@ export class SceneBuilder {
     const paper = this.photo && spec.piece && !raised && !creased && !this.crease ? { thicknessMm: spec.thickness(100), seed: spec.waveSeed, beside: this.beside, ...(this.overStrand.has(spec.piece) ? { rubbed: RUBBED } : {}), held: (X: number, Y: number) => { const [u, v] = toSheet(F, X, Y); return Math.max(spec.life?.held?.(u, v) ?? 1, spec.free ? 1 - spec.free(u, v) : 0); } } : null;
     // (glued down: on whatever is there, spot by spot. Over a cord it has a way of its own)
     const stuck = this.stuck && spec.piece && spec.kind === 'paper' && !raised && !creased && !this.crease && !this.overStrand.has(spec.piece) && isStuckDown(spec.piece);
-    const calm = stuck && laps(flat) ? PLAY : 1;
+    // (pressed down over the edge of another and stuck there it has no waves and no bow of its own left: it lay on nothing that asked for them)
+    const over = stuck && laps(flat), calm = over ? 0 : 1;
     const b = stuck ? yield* this.inParts(lieDown(flat, spec.piece!, spec.stiffness, spec.spacing * 0.5)) : paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : spec.piece && this.overStrand.has(spec.piece) ? Math.min(bendOver(spec.stiffness), bendRadiusMm(spec.stiffness)) : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5));
+    if (over && paper) yield* this.inParts(oneWay(b, yield* this.inParts(this.photo!.lay(flat, { ...paper, rubbed: RUBBED_DOWN })), flat));
     if (bent && !same) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     const pressed = raised ? null : spec.pressed, laid = pressed ? b.z.slice() : null;
     yield* this.pause();
@@ -2102,6 +2116,8 @@ function trimBox(rings: Ring[], F: Frame, W: number, H: number): { clipped: Ring
 
 const toWorld = (F: Frame, u: number, v: number): [number, number] => [F.a * u + F.c * v + F.e, F.b * u + F.d * v + F.f];
 
+/** A snippet that is left out is left out so far round its outline too, mm. */
+const GONE_BY = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.35, 0.35], [-0.35, 0.35], [0.35, -0.35], [-0.35, -0.35]] as const;
 /** Presses a sheet down where something was glued over it, and the crinkled edge of foil with it. */
 function pressSheet(s: SheetSpec, pressed: Pressed | null): void {
   s.pressed = pressed;

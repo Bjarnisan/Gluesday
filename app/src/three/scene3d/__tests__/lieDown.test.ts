@@ -122,6 +122,21 @@ describe('a rainbow of six bands that lap', () => {
     expect(steep(i)).toBeLessThan(16);
   }, 120_000);
 
+  it('bends one way at a time: no soft round hollows, which paper would have to stretch for', async () => {
+    // (the root of the Gaussian curvature, 1/mm, of each band's top over 3 mm: nothing for a sheet that only bends, however sharply; its worst twentieth)
+    const s = seen(await build(rainbow({ dpi: 200 })), true), worst: number[] = [];
+    for (const band of [2, 3, 4, 5, 6]) {
+      const z = topOf(s.sheets.find((q) => q.layerId === `band${band}` && q.kind === 'paper' && !q.material.decal)!.mesh), d = 1.5, v: number[] = [];
+      // (the mean of nine spots: not the grain of the mesh)
+      const m = (x: number, y: number): number => { let a = 0; for (const i of [-0.7, 0, 0.7]) for (const j of [-0.7, 0, 0.7]) a += z(x + i, y + j); return a / 9; };
+      for (let k = 6; k <= 174; k += 2) { const q = 55.75 - 7 * (band - 1), t = (Math.PI * k) / 180, x = CX - q * Math.cos(t), y = -(CY - q * Math.sin(t)), o = m(x, y), xx = (m(x + d, y) + m(x - d, y) - 2 * o) / d ** 2, yy = (m(x, y + d) + m(x, y - d) - 2 * o) / d ** 2, xy = (m(x + d, y + d) + m(x - d, y - d) - m(x + d, y - d) - m(x - d, y + d)) / (4 * d * d), g = Math.sqrt(Math.abs(xx * yy - xy * xy)); if (g === g) v.push(g); }
+      worst.push(v.sort((p, q) => p - q)[Math.floor(0.95 * v.length)]);
+    }
+    // (before: 0.019 to 0.039, 0.029 in the mean)
+    expect(worst.reduce((p, v) => p + v, 0) / worst.length, worst.map((v) => v.toFixed(4)).join(' ')).toBeLessThan(0.018);
+    expect(Math.max(...worst)).toBeLessThan(0.025);
+  }, 120_000);
+
   it('two cards made by turns on one builder each keep their own way', async () => {
     const at = [await build(rainbow()), await build({ ...rainbow({ marked: false }), id: 'older' })], one = new SceneBuilder(), works = at.map((i) => one.buildSteps(i, { photo: LIFE })), got: Scene3D[] = [];
     while (got.filter(Boolean).length < 2) works.forEach((w, n) => { if (got[n]) return; const r = w.next(); if (r.done) got[n] = r.value; });

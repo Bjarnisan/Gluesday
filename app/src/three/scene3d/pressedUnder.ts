@@ -26,7 +26,7 @@ const BEGINS_MM = 2, GENTLY = 0.55;
 /** From here on it is as free as without a cover: so a piece that is put down changes nothing further off. */
 const FREE_MM = 15, FREE = 99;
 /** The worst hand leaves up to so much more, mm, over spots of about this size. */
-const MISSED_MM = 0.5, SPOT_MM = 10;
+const MISSED_MM = 0.2, SPOT_MM = 10;
 
 /** All pieces that were glued down flat and press on what lies under them; `raisedMm`: one that stands so high stands on something. */
 export function coversOf(layers: readonly RenderLayer[], ppm: number, raisedMm: number): Cover[] {
@@ -44,7 +44,7 @@ export function coversOf(layers: readonly RenderLayer[], ppm: number, raisedMm: 
 
 type Rings = readonly (readonly (readonly [number, number])[])[];
 /** Is this place inside these rings (even-odd)? */
-function inside(rings: Rings, x: number, y: number): boolean {
+export function inRings(rings: Rings, x: number, y: number): boolean {
   let c = false;
   for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) if (r[i][1] > y !== r[k][1] > y && x < r[i][0] + ((r[k][0] - r[i][0]) * (y - r[i][1])) / (r[k][1] - r[i][1])) c = !c;
   return c;
@@ -53,10 +53,13 @@ function inside(rings: Rings, x: number, y: number): boolean {
 function overRim(c: Cover, rings: Rings): boolean {
   for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) {
     const [ax, ay] = r[k], [bx, by] = r[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)));
-    for (let q = 0; q < n; q++) { const x = ax + ((bx - ax) * q) / n, y = ay + ((by - ay) * q) / n; if (x > c.box.x0 && x < c.box.x1 && y > c.box.y0 && y < c.box.y1 && inside(c.rings, x, y)) return true; }
+    for (let q = 0; q < n; q++) { const x = ax + ((bx - ax) * q) / n, y = ay + ((by - ay) * q) / n; if (x > c.box.x0 && x < c.box.x1 && y > c.box.y0 && y < c.box.y1 && inRings(c.rings, x, y)) return true; }
   }
   return false;
 }
+
+/** Does one of them cover all of this outline: nothing of it is to be seen, and a snippet no thicker than paper lifts nothing that is pressed on it. */
+export const coveredBy = (covers: readonly Cover[], layer: number, piece: number, rings: Rings): boolean => covers.some((c) => (c.layer > layer || (c.layer === layer && c.piece > piece)) && rings.every((r) => r.every(([x, y]) => x > c.box.x0 && x < c.box.x1 && y > c.box.y0 && y < c.box.y1 && inRings(c.rings, x, y))));
 
 /** What presses on the sheet in `box`, with this outline, that is piece `piece` of layer `layer`. Null: nothing does. */
 export function pressedUnder(covers: readonly Cover[], layer: number, piece: number, box: Box, rings: Rings, stiffness: number, steep: number): Pressed | null {
