@@ -1,11 +1,11 @@
 /**
  * The finished picture on screen drawn by the stand-ins of a first start (src/render/standIns.ts), against the whole piece program's.
  *
- *   node tests/perf/standin.mjs --base http://127.0.0.1:8795 [--warp] [--shots <folder>] [--soft] [--exe <a Chromium in place of Edge>] [--cards wrinkled|knife|flat]
+ *   node tests/perf/standin.mjs --base http://127.0.0.1:8795 [--warp] [--shots <folder>] [--soft] [--exe <a Chromium in place of Edge>] [--cards wrinkled|knife|flat|table]
  *
  * For a program built with `vite build --mode testbuild` and served by the helper. Cards: empty, a star cut by hand, a photo, the sample card, and
  * six with a wrinkled sheet (new ones have their wrinkles as folds, those of earlier versions another way; --cards wrinkled: these only), and four with
- * pieces cut with a craft knife (--cards knife). The same still card is drawn whole, whole again (the control), by the stand-ins, and whole at last.
+ * pieces cut with a craft knife (--cards knife), and five on a table (--cards table). The same still card is drawn whole, whole again (the control), by the stand-ins, and whole at last.
  * Allowed for the stand-ins (the owner, 29 Dec: "Yes, use the small programs at the start", told: 2 steps, about 200 of 3 million values): at most
  * 2 steps of 255, in at most 70 of a million values. The whole program against itself is held to the same. An exported picture made while the stand-ins are on
  * must be equal to one made without. Ends with 1 otherwise. On an RTX 3080 the whole program itself now and then draws up to 200 values
@@ -92,6 +92,8 @@ const compare = () => p.evaluate(async () => {
 let failed = false;
 const card = async (name, wants) => {
   await still();
+  // (asked for as a start does, by what the card needs: unasked, the drawing takes the largest that fits)
+  await p.evaluate(async () => { const r = window.__engine.renderer, was = r.wholeWait; r.wholeWait = Promise.resolve(); try { r.askStandIns(window.__store.getState().project, []); } finally { r.wholeWait = was; } await Promise.all([...r.ownWaits.values()]); });
   const r = await compare(), only = Object.keys(r.smallBy);
   if (SHOTS) writeFileSync(path.join(SHOTS, `standin-${name.replace(/\W+/g, '-')}.png`), Buffer.from(r.shot, 'base64'));
   const wrong = [];
@@ -134,12 +136,13 @@ const drop = async (bytes, like) => {
   await there.catch(async (e) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'standin-stuck.png') }); throw e; });
 };
 /** The plain card with one photo of the sample card, cut with scissors (or none), on a sheet like this. */
-const onSheet = async (paper, folds, photos = 1, pieces = null) => {
+const onSheet = async (paper, folds, photos = 1, pieces = null, table = false, edge = 'clean') => {
   const z = unzipSync(new Uint8Array(readFileSync(SAMPLE))), project = JSON.parse(strFromU8(z['project.json']));
   const photo = project.layers.find((l) => l.kind === 'image');
   photo.look = { ...photo.look, cut: { ...photo.look?.cut, tool: 'scissors' } };
   project.layers = pieces ? pieces(project.layers) : photos ? [photo] : [];
-  project.finish.showSurface = false;
+  project.finish.showSurface = table;
+  project.background.edge = edge;
   project.background.paper = { ...project.background.paper, ...paper };
   project.background.color = paper.tint ?? '#f5f5f5';
   if (folds) project.foldedAs = folds;
@@ -155,10 +158,19 @@ if (!ONLY) {
 }
 if (!ONLY || ONLY === 'flat') for (const [name, paper] of [['a flat sheet as in Cartoon', { type: 'construction', tint: '#86b7dc', wrinkle: 0, aging: 0.05 }], ['an old sheet of kraft paper', { type: 'kraft', tint: null, wrinkle: 0, aging: 0.3 }], ['an aged sheet of plain card', { type: 'cardstock', tint: '#f1e9d6', wrinkle: 0, aging: 0.15 }]]) {
   await onSheet(paper, 2, 0);
-  // (nobody asked for its own here, so the drawing asks for the largest that fits; a start asks for render-piece-card)
-  await card(name, ['render-piece-card-8']);
+  await card(name, ['render-piece-card']);
 }
-if (ONLY !== 'knife' && ONLY !== 'flat') for (const [name, paper, folds, photos] of [
+if (!ONLY || ONLY === 'table') for (const [name, paper, photos, wants, edge] of [
+  ['a card on a table', { type: 'cardstock', tint: null, wrinkle: 0 }, 1, ['render-piece-card-8']],
+  ['a green one, empty, on a table', { type: 'construction', tint: '#2f6d3f', wrinkle: 0 }, 0, ['render-piece-card-8']],
+  ['a wrinkled one on a table', { type: 'construction', tint: '#2f6d3f', wrinkle: 0.1 }, 1, ['render-piece-wrinkled-8']],
+  ['a torn one on a table, as in Rustic', { type: 'kraft', tint: null, wrinkle: 0.1 }, 1, ['render-piece-wrinkled-2'], 'torn'],
+  ['one cut with deckle scissors, as in Scrapbook', { type: 'kraft', tint: null, wrinkle: 0.1 }, 1, ['render-piece-wrinkled-6'], 'deckle'],
+]) {
+  await onSheet(paper, 2, photos, null, true, edge);
+  await card(name, wants);
+}
+if (!ONLY || ONLY === 'wrinkled') for (const [name, paper, folds, photos] of [
   ['a sheet as in Kindergarten', { type: 'construction', tint: '#2f6d3f', wrinkle: 0.1 }, 2, 0],
   ['the same with a photo', { type: 'construction', tint: '#2f6d3f', wrinkle: 0.1 }, 2, 1],
   ['a sheet as in Matisse', { type: 'watercolor', tint: '#f5f1e6', wrinkle: 0.03 }, 2, 1],

@@ -38,6 +38,7 @@ export { CRAFT_LIMITS } from './paperCraft';
 import { PaperSelect } from './PaperSelect';
 import { PAPER } from '../../model/paperColours';
 import { beginDrag, endDrag } from '../../project/history/coalesce';
+import { atPageStart, notAnyMore } from './sizeAtStart';
 export { PaperSelect, type PaperSelectOption } from './PaperSelect';
 
 type Children = { children?: React.ReactNode };
@@ -125,10 +126,10 @@ export function PaperSheet(props: {
       const h = el.offsetHeight;
       setSize((s) => (s && s[0] === w && s[1] === h ? s : [w, h]));
     };
-    measure();
+    if (!atPageStart(el, measure)) measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => (notAnyMore(el), ro.disconnect());
   }, []);
 
   const edges: EdgeSet = props.edges && props.edges !== 'auto' ? props.edges : themedEdges(theme.edges.main, theme.edges.tornChance, seed);

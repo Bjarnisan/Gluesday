@@ -7,13 +7,15 @@ import { Activity, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { nextToWarm, registerSwap, swapDirection, type SwapClock } from '../kit/tabSwap';
 import { engine } from '../../engine/Engine';
+import { onItsWay } from '../../project/onItsWay';
 import { useStore } from '../../state/store';
 import { PaperSheet, Tabs } from '../kit';
 import { useUiTheme } from '../theme/useUiTheme';
 import { boardEdgeKind } from '../theme/themes';
 import { LayersPanel } from './LayersPanel';
+import { notLaidOut } from '../kit/sizeAtStart';
 import { PaneActiveContext } from './paneActive';
-import { PropertiesPanel } from './PropertiesPanel';
+import { PropertiesPanel, PropsPane } from './PropsPane';
 import { warmPanel } from './panelPick';
 import { noteSlotRef, toolSlotRef } from './panelSlots';
 import { later, type Later } from '../../util/later';
@@ -147,6 +149,7 @@ export function RightPanel() {
       cancelIdleCallback?: (h: number) => void;
     };
     let h = 0;
+    let late = 0;
     let down = false;
     const onDown = () => (down = true);
     const onUp = () => (down = false);
@@ -159,7 +162,10 @@ export function RightPanel() {
     const run = () => {
       // a drag in progress: try again later instead of competing with it
       if (down) return schedule();
-      // (a piece is clicked sooner than another pane is opened)
+      // (nor with a card that somebody waits for)
+      if (onItsWay()) return void (late = window.setTimeout(schedule, 50));
+      // (a piece is clicked sooner than another pane is opened. Its panel's program first: it is put together in one go here)
+      if (!PropertiesPanel.there()) return void PropertiesPanel.load().then(schedule, () => {});
       if (warmPanel()) return schedule();
       const n = nextToWarm(TAB_IDS, mountedRef.current);
       if (!n) return;
@@ -200,6 +206,7 @@ export function RightPanel() {
       stopListening();
       window.clearTimeout(first);
       window.clearTimeout(rest);
+      window.clearTimeout(late);
       if (w.cancelIdleCallback && w.requestIdleCallback) w.cancelIdleCallback(h);
       else window.clearTimeout(h);
       window.removeEventListener('pointerdown', onDown, true);
@@ -221,7 +228,8 @@ export function RightPanel() {
     setUi({ rightTab: id });
   };
   useLayoutEffect(() => {
-    if (body.current) body.current.scrollTop = scrolls.current[tab] ?? 0;
+    const to = scrolls.current[tab] ?? 0;
+    if (body.current && (to || !notLaidOut())) body.current.scrollTop = to; // (to put it where it is makes the browser lay out the page all the same)
   }, [tab]);
   // dev / link parameter ?tab=scene (also accepts 'render'), read once
   useEffect(() => {
@@ -270,7 +278,7 @@ export function RightPanel() {
             </div>
             <Splitter listH={listH} onChange={setListH} bodyRef={body} />
             <div className="rp-props">
-              <PropertiesPanel />
+              <PropsPane />
             </div>
           </>,
         )}

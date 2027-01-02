@@ -286,10 +286,10 @@ export interface GluePassApi {
   drawGlitterLayer?(ctx: PassContext, layer: GlitterLayer, rl: RenderLayer): void;
   /**
    * Compile/prime the glue programs ahead of the first frame (Renderer.warmUp awaits it). `part`: only the small ones ('first'), or
-   * only the large ones that a card without that tape or glue does not need ('later'). Absent: all. `steps`: drawing in software, the
-   * later ones go through it.
+   * only the large ones that a card without that tape or glue does not need ('later'). Absent: all. The small ones in two halves: what every card needs
+   * ('small'), and the glues among them, each for itself ('surfaces'): a card waits only for those it has (stillFor). `steps`: the later ones go through it.
    */
-  warmUp?(part?: 'first' | 'later', steps?: ProgramSteps): Promise<void>;
+  warmUp?(part?: 'first' | 'small' | 'surfaces' | 'later', steps?: ProgramSteps): Promise<void>;
   /** The programs warmUp() makes: name, and the texts of its two halves. */
   programs?(): readonly (readonly [string, string, string, ...unknown[]])[];
   /**

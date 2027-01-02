@@ -115,7 +115,7 @@ function wave(n: number, t0: number, t1: number, f: (q: number) => Partial<HandS
 }
 
 /** For everything that is squeezed out: hot glue gun, white glue bottle, glitter glue. */
-export const FLOW_CASES: GlueCase[] = [
+export const FLOW_CASES: GlueCase[] = /* @__PURE__ */ (() => [
   {
     name: 'line',
     what: 'A straight line with one steady squeeze, let go before the end',
@@ -173,7 +173,7 @@ export const FLOW_CASES: GlueCase[] = [
     hand: handFrom([{ t: 0, x: 10, y: 8 }, { t: 0.1, trigger: 0.6 }, { t: 1.4, x: 48, y: 10 }, { t: 2.8, x: 11, y: 20 }, { t: 4.2, x: 49, y: 30 }, { t: 5.6, x: 12, y: 41, trigger: 0.6 }, { t: 5.65, trigger: 0 }, { t: 6, x: 11, z: 20 }]),
     press: { t: 8.6, over: 0.8, gap: 0.3 },
   },
-];
+])(); // (pure: only tests ask for them, the program is built without)
 
 /** For everything that is rubbed or spread on: glue stick, brush, finger. Force 2 to 8 N is a normal hand. */
 export const RUB_CASES: GlueCase[] = [

@@ -59,6 +59,18 @@ export function signFor(env: ScreenEnv, before: ShownBefore): () => boolean {
 }
 
 const KEY = 'gluesday.screenShownBefore';
+const before = ((): boolean => {
+  try {
+    return localStorage.getItem(KEY) === '1';
+  } catch {
+    return false; // (no storage, or none at all: tests)
+  }
+})();
+const shownBefore = (): boolean => before;
+let kept = before;
+/** Does the browser have the drawing programs from an earlier start? Not in a new one, nor where the program was updated since (the renderer says that: programsAnew). */
+export const programsKept = (): boolean => kept;
+export const programsAnew = (): void => void (kept = false);
 let sign: (() => boolean) | null = null;
 
 /** In a page: has the sign come? Anywhere else (a worker, the tests) there is nothing to wait for. */
@@ -66,13 +78,7 @@ export function screenShown(): boolean {
   if (sign) return sign();
   if (typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined' || typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('paint')) return true;
   const store: ShownBefore = {
-    get: () => {
-      try {
-        return localStorage.getItem(KEY) === '1';
-      } catch {
-        return false;
-      }
-    },
+    get: shownBefore,
     set: () => {
       try {
         localStorage.setItem(KEY, '1');

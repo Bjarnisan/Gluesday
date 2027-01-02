@@ -26,8 +26,9 @@ export class SheetSoon {
 
   /** A card was opened: its sheet is made while its pieces are cut. */
   foresee(p: Project, underLid: boolean): void {
-    this.ahead = null;
     const spec = cardSheetSpec(p, underLid);
+    if (spec && this.ahead?.key === sheetKey(spec)) return; // (while it was asked about)
+    this.ahead = null;
     if (spec && !cardPinches(p)) void this.soon({ what: 'sheet', spec })?.then((r) => void (r?.what === 'sheet' && (this.ahead = sheetFrom(spec, r))));
   }
 

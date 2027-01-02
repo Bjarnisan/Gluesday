@@ -43,6 +43,8 @@ void main() {
     o = vec4(vec3(t.b * on), 0.0);
   }
 }`;
+/** Only some cards need it: render/rarePrograms.ts. */
+export const HOLE_TAPE = ['hole-tape', VS, FS] as const;
 
 /** Texels a mm at the best, a side at the most, and for all holes of a strip. */
 const BEST = 36, SIDE = 230, ROOM = 3_000_000, WIDE = 2048;
@@ -108,7 +110,7 @@ export class TapeLight {
     const gl = this.kit.gl, m = this.make(ctx, l, rl), kind: TapeKind = l.tape;
     ctx.target.bindDrawBuffers([true, false]);
     gl.enable(gl.BLEND);
-    const p = this.kit.program('hole-tape', VS, FS);
+    const p = this.kit.program(...HOLE_TAPE);
     p.use().tex('u_pic', m.tex).mat3('u_view', ctx.view).f('u_atlas', ...m.size).f('u_half', l.lengthMm / 2, l.widthMm / 2 - 0.02).f('u_opacity', l.opacity ?? 1).f('u_edge', ...(color.map((v) => v + 0.35 * (1 - v)) as [number, number, number]));
     gl.bindVertexArray(m.vao);
     for (const pass of kind === 'clear' ? [2] : kind === 'masking' || kind === 'washi' || kind === 'glitter' ? [0, 1] : [0, 2]) {

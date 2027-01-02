@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'react';
 import { checkLastCard, openLastCard, startNew, useLastCard } from '../../project/lastCardQuestion';
 import type { LastCard } from '../../project/lastCard';
+import { questionThere } from '../../project/onItsWay';
 import { useStore } from '../../state/store';
+import { afterPaint } from '../../util/afterPaint';
 import { Button, CutoutTitle, Panel } from '../kit';
 import { timeAgo } from '../project/overlays';
 
@@ -13,8 +15,9 @@ export const aboutLastCard = (c: LastCard): string => (c.at ? `Last changed ${ti
 export function useLastCardCheck(on: boolean): void {
   useEffect(() => {
     if (!on) return;
+    const said = afterPaint(questionThere);
     let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => void checkLastCard())));
-    return () => cancelAnimationFrame(frame);
+    return () => (said(), cancelAnimationFrame(frame));
   }, [on]);
 }
 

@@ -888,8 +888,9 @@ per tick as there is time for). It begins before React puts the page together (`
 on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first, and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
 warm-up settles. **In a browser that has not made these programs yet** (`render/madeBefore.ts`: a note tied to their
-texts, so an update counts as new) table, tape and glue that the card is not drawn with are handed over once its picture is out, or at once
-when a card, a tool or a file wants them (`render/programSteps.ts`, `BESIDE`); at every later start all go in one go. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
+texts, so an update counts as new) the whole piece program and the table, tape and glue that the card is not drawn with are handed over once its picture is out, or at once
+when a card, a tool or a file wants them (`render/programSteps.ts`, `BESIDE`), the small ones that only some cards need right before (`render/rarePrograms.ts`);
+a card that is only asked about yet counts as one that is opened (`Engine.expectCard`), and at a later start the small ones that only it needs are begun then and waited for (`Renderer.rareSoon`); at every later start all go in one go, in the same order as ever, but a card waits only for the glue that is on it, and those of `BARE` are asked about before all others (`GLKit.first`). Whoever sends something that takes long there says so (`GLKit.sent`), and nobody asks the graphics process anything before it is through with that (`through`): the page would stand still for it (NFR-210). **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
 programs are handed over at once; table, tape and glue follow one at a time with a rest between, once the picture is out and
 nothing has gone on for 3 s (`render/programSteps.ts`), or at once if somebody waits (a card that has them, the tool in hand, a
 file). There the tiny first draw (`prime`) is left out where the browser makes a program anew for its real draw. What is asked
@@ -899,9 +900,11 @@ one back, and the page stands still that long. The log gets `[renderer] shaders 
 Render tab's gallery tiles show "Preparing..." until their idle program is ready (`CAPTURE_CAPS.ready`).
 
 **What the start reads.** The windows, the closed panes on the right, what leaves and arrives and the folded card's 3D view are parts that come
-`later` (`util/later.tsx`): fetched one after the other once the card stands there, or when they are opened. Not React's `lazy`, which keeps back for
+`later` (`util/later.tsx`): fetched one after the other once the card stands there, or when they are opened. So is the program of the properties panel, and code the page runs only after a press or when a
+worker has failed (`laterCode`). None of it while a card that was said yes to is on its way (`project/onItsWay.ts`, only where the drawing programs are kept). Not React's `lazy`, which keeps back for
 0.3 s what has come once its empty place was shown. The first thing on the screen (the start question, the quick card) is there before React begins.
-`util/__tests__/later.test.tsx` follows every import from `main.tsx` and names the road by which one of them comes in again. The build takes
+`util/__tests__/later.test.tsx` follows every import from `main.tsx` and names the road by which one of them comes in again. The page's own script is `start.ts`, which only begins
+`main.tsx`: at once, or one screen frame on where `frame.js` has put up the frame of the last start. What asks for its size on the page while that is first put together does so through `ui/kit/sizeAtStart.ts`, or the browser lays out the whole page in the middle of it (NFR-210). The program is one file, which `index.html` names with its styles (`firstPlugin.ts`). The build takes
 the comments out of the shaders' texts (`glslPlugin.ts`).
 
 **Rules** (`render/contracts.ts`, requirements NFR-093 to NFR-099):

@@ -41,7 +41,8 @@ import { cleanStoredBlob } from '../assets/cleanImage';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
 import { normalizeProject, referencedAssetIds } from './zip';
 import { handMoves, watchHand } from './hand';
-import { letGo, openingNow, workAhead } from './openAhead';
+import { cardComes, openingEnded, questionComes } from './onItsWay';
+import { letGo, openingNow, tellEngine, workAhead } from './openAhead';
 import { canvasTooLarge, tooHeavy } from './limits';
 import { allLayers } from '../model/pages';
 import type { AutosaveHistoryV1, RecoverySummary } from './history/format';
@@ -863,6 +864,7 @@ export function workAheadOnOffered(): void {
   if (!rec) return;
   workAhead({
     key: `record ${rec.project.id} ${rec.savedAt}`,
+    card: () => normalizeProject(structuredClone(rec.project)),
     async read(signal) {
       const project = normalizeProject(structuredClone(rec.project));
       const pictures: [AssetMeta, Blob][] = [];
@@ -1059,6 +1061,7 @@ export async function offerRestoreNote(): Promise<boolean> {
 async function restoreNoteFlow(): Promise<{ restored: boolean; keptCurrent: boolean }> {
   const rec = await prepareRecovery();
   if (!rec) return { restored: false, keptCurrent: false };
+  questionComes();
   const choice = await showRestoreNote({ name: rec.project.name, savedAt: rec.savedAt, layers: rec.project.layers.length });
   log.info('autosave', `restore note answered: ${choice}`);
   if (choice === 'restore') {
@@ -1067,7 +1070,10 @@ async function restoreNoteFlow(): Promise<{ restored: boolean; keptCurrent: bool
       return { restored: false, keptCurrent: true };
     }
     openingNow();
-    return { restored: await restoreRecoveryNow(), keptCurrent: false };
+    const main = offered?.main;
+    if (main) tellEngine(() => normalizeProject(structuredClone(main.project)));
+    cardComes(useStore.getState().project.id);
+    return { restored: await restoreRecoveryNow().finally(() => openingEnded(useStore.getState().project.id)), keptCurrent: false };
   }
   letGo();
   if (choice === 'discard') await discardRecovery();

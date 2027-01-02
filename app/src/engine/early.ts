@@ -26,5 +26,6 @@ export function takeCanvas(className: string): HTMLCanvasElement {
   const c = early && !early.getContext('webgl2')?.isContextLost() ? early : document.createElement('canvas');
   early = null;
   c.className = className;
+  if (c.dataset) c.dataset.blank = ''; // (nothing is drawn on it yet: the engine, which takes it over a turn later, says the same)
   return c;
 }

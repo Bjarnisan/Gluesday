@@ -25,12 +25,18 @@ const m = vi.hoisted(() => ({
   marks: [] as (string | null)[],
   stopped: [] as string[],
   canMark: true,
+  /** The cards whose drawing programs were asked for, and whether the first picture was there by then. */
+  expected: [] as [Project, boolean][],
+  /** The cards whose first picture was prepared beside their pieces. */
+  foreseen: [] as Project[],
 }));
 vi.mock('../../build/worker/pool', async (orig) => ({ ...(await orig<object>()), getPiecePool: () => m.pool }));
 vi.mock('../../engine/Engine', () => ({
   layersToBuild: (p: Project) => p.layers,
   engine: {
     hasDrawn: () => m.drawn,
+    expectCard: (c: () => Project) => void m.expected.push([c(), m.drawn]),
+    foreseeCard: (p: Project) => void m.foreseen.push(p),
     getStatus: () => ({ warming: false, building: m.building }),
     onFrame: (f: () => void) => {
       m.frames.add(f);
@@ -258,6 +264,50 @@ describe('when nothing is made ahead', () => {
     await until(() => read.mock.calls.length === 1);
   });
 
+  it('its drawing programs do not wait for the first picture: a card at hand tells them at once, one that is read first when it is read', async () => {
+    m.drawn = false;
+    const p = card(), q = card();
+    m.expected.length = 0;
+    workAhead(ask(p, { card: () => p }));
+    await vi.waitFor(() => expect(m.expected).toEqual([[p, false]]));
+    letGo();
+    m.drawn = true;
+    workAhead(ask(q));
+    await vi.waitFor(() => expect(m.expected).toHaveLength(2));
+    expect(m.expected[1]).toEqual([q, true]);
+    letGo();
+    m.stopped = ['x'];
+    workAhead(ask(p, { key: 'x', card: () => p }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(m.expected).toHaveLength(2);
+    m.stopped = [];
+  });
+  it('what its first picture is made of beside the pieces is prepared too, once the card has been read', async () => {
+    m.foreseen.length = 0;
+    const p = card(1);
+    workAhead(ask(p));
+    await vi.waitFor(() => expect(m.foreseen).toEqual([p]));
+    letGo();
+  });
+  it('a press in the moment the question comes: the yes itself says which card it is, and once at most', async () => {
+    m.expected.length = 0;
+    vi.resetModules();
+    const fresh = await import('../openAhead'), p = card(1);
+    fresh.tellEngine(() => p);
+    fresh.tellEngine(() => p);
+    await vi.waitFor(() => expect(m.expected).toHaveLength(1));
+    expect(m.expected[0][0]).toBe(p);
+    // (asked about first: the question has said it)
+    vi.resetModules();
+    m.expected.length = 0;
+    const other = await import('../openAhead');
+    other.workAhead(ask(p, { card: () => p }));
+    await vi.waitFor(() => expect(m.expected).toHaveLength(1));
+    other.tellEngine(() => p);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(m.expected).toHaveLength(1);
+    other.letGo();
+  });
   it('a card that cannot be read, no workers, no place for the mark', async () => {
     await none(ask(card(), { read: async () => Promise.reject(new Error('damaged')) }));
     expect(m.marks.at(-1)).toBeNull();

@@ -57,10 +57,11 @@ describe('the small stand-ins for the piece program', () => {
     expect(pick({ ...CARD, u_foldAmt: [0.04, 0.2, 0] })).toBe('render-piece-wrinkled');
   });
 
-  it('are not used where none is right: clear film, foil or crepe for a card, and a wrinkled one whose cut edge is seen', () => {
+  it('are not used where none is right: clear film, foil or crepe for a card', () => {
     expect(pick({ ...ORDINARY, u_clear: 1 })).toBeNull();
     for (const w of [{ u_wrinkle: 0.2 }, { u_foldAmt: [0.04, 0.2, 0] }] as Record<string, number | number[]>[]) {
-      expect(pick({ ...CARD, ...w, u_clip: [1500, 2100, 1, 8] })).toBeNull();
+      // (one whose cut edge is seen has its own)
+      expect(pick({ ...CARD, ...w, u_clip: [1500, 2100, 1, 8] })).toBe('render-piece-wrinkled-8');
       for (const rare of ['u_foil', 'u_crinkle', 'u_clear', 'u_char', 'u_hasGlue']) expect(pick({ ...CARD, ...w, [rare]: 1 })).toBeNull();
     }
   });

@@ -55,6 +55,8 @@ void main() {
   // (the groove shades the line and the bare paper in and beside it alike)
   if (u_dent > 0.0) o = vec4(o.rgb * dent, 1.0 - (1.0 - o.a) * dent);
 }`;
+/** Only some cards need it: render/rarePrograms.ts. */
+export const INK = ['render-ink', PIECE_VS, INK_FS] as const;
 
 interface Tex {
   ink: WebGLTexture;
@@ -90,7 +92,7 @@ export class InkPass {
   draw(piece: BuiltPiece, m: ArrayLike<number> & Float32Array, view: Float32Array, light: LightInfo, pxPerMm: number, opacity: number): void {
     const gl = this.kit.gl;
     const t = this.textures(piece);
-    const p = this.kit.program('render-ink', PIECE_VS, INK_FS);
+    const p = this.kit.program(...INK);
     const sx = Math.hypot(m[0], m[1]) || 1, sy = Math.hypot(m[3], m[4]) || 1;
     const [lx, ly, lz] = light.dir;
     const multiply = piece.ink!.multiply;

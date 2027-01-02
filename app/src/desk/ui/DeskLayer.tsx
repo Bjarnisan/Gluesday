@@ -35,6 +35,7 @@ import { around, DESK_MARGIN, deskMove, farView, reachesFurther, reaching, scrap
 import { useTake, type Held } from './useTake';
 import { useTiltedDesk } from './useTiltedDesk';
 import type { BroomHand, TakingHand } from './deskHands';
+import { atPageStart, notLaidOut } from '../../ui/kit/sizeAtStart';
 
 /** View > Show hands: loaded when it is on, never otherwise. */
 const deskHands = lazyHands(() => import('./deskHands'));
@@ -277,6 +278,8 @@ export function DeskLayer() {
       j.raf = requestAnimationFrame(go);
     };
     const show = (): void => {
+      // (the page waits at the copy for all that stands before it in the graphics process: in a new browser the first drawings of the card)
+      if (!engine.atRest()) return void (j.raf = requestAnimationFrame(show));
       el.width = on.width;
       el.height = on.height;
       el.getContext('2d')?.drawImage(on, 0, 0);
@@ -392,7 +395,7 @@ export function DeskLayer() {
   paint.current = (draft = false) => {
     const r = st.current;
     const el = canvas.current;
-    if (!el) return;
+    if (!el || (!r.size && notLaidOut())) return; // (the first picture is begun when the page has its measures)
     // (a new look of the same scraps is made behind the card, unless a hand wants the desk now)
     if (r.behind && !r.motion && !r.broom && !r.taking && !held.current && !tiltedNow.current) return remake(false, true);
     r.behind = false;
@@ -506,7 +509,8 @@ export function DeskLayer() {
       r.desk = card.desk;
       r.card = card.id;
       r.behind = true;
-      remake(false, true);
+      const begin = (): void => remake(false, true);
+      if (!el?.parentElement || !atPageStart(el.parentElement, begin)) begin(); // (it asks for its room on the page)
       return;
     }
     const begin = (): void => {

@@ -593,8 +593,52 @@ export class EnvironmentMaps {
     return sh;
   }
 
+  private asked: { id: EnvironmentId; sync: WebGLSync; buf: WebGLBuffer; n: number } | null = null;
+  /**
+   * The same, asked for before a picture needs it: the page waits at the reading back until the graphics process is through with all that was sent before, and the first picture
+   * of a card did so in the middle of being drawn. Here the numbers are fetched when they lie ready. (A picture that comes first reads them itself.)
+   */
+  ahead(id: EnvironmentId): void {
+    const gl = this.kit.gl, def = environmentDef(id);
+    if (!def || this.roomSH.has(id) || this.asked?.id === id || gl.isContextLost()) return;
+    this.drop();
+    this.drawSH(def);
+    const buf = gl.createBuffer(), n = ENV_SH_RES * ENV_SH_RES * 4, fl = this.kit.colorBufferFloat;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, fl ? n * 4 : n, gl.STREAM_READ);
+    gl.readPixels(0, 0, ENV_SH_RES, ENV_SH_RES, gl.RGBA, fl ? gl.FLOAT : gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    if (!sync || !buf) return void (buf && gl.deleteBuffer(buf));
+    const mine = (this.asked = { id, sync, buf, n }), from = performance.now();
+    const look = (): void => {
+      if (this.asked !== mine) return;
+      if (gl.isContextLost() || this.roomSH.has(id) || performance.now() - from > 5000) return this.drop();
+      // (nor while something heavier has been sent since: fetching them is a question like any other)
+      if (gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED || !this.kit.through()) return void setTimeout(look, 4);
+      const raw = fl ? new Float32Array(n) : new Uint8Array(n);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, raw);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      this.drop();
+      this.stats.shReads++;
+      this.roomSH.set(id, projectSH9(raw instanceof Float32Array ? raw : Float32Array.from(raw, (v) => v / 255), ENV_SH_RES));
+    };
+    setTimeout(look, 0);
+  }
+  private drop(): void {
+    const a = this.asked, gl = this.kit.gl;
+    this.asked = null;
+    if (!a || gl.isContextLost()) return;
+    gl.deleteSync(a.sync);
+    gl.deleteBuffer(a.buf);
+  }
+
   dispose(): void {
     const gl = this.kit.gl;
+    this.drop();
     if (this.tex) gl.deleteTexture(this.tex);
     if (this.fbo) gl.deleteFramebuffer(this.fbo);
     this.shRT?.dispose();
@@ -678,10 +722,9 @@ export class EnvironmentMaps {
     this.stats.lastTexMs = performance.now() - t0;
   }
 
-  private bakeSH(def: EnvironmentDef): Float64Array {
-    const t0 = performance.now();
-    const gl = this.kit.gl;
-    const fl = this.kit.colorBufferFloat;
+  /** The room as the numbers are taken from it: drawn, and bound for reading. */
+  private drawSH(def: EnvironmentDef): void {
+    const gl = this.kit.gl, fl = this.kit.colorBufferFloat;
     this.shRT ??= this.kit.target(ENV_SH_RES, ENV_SH_RES, [
       fl ? { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT } : { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE },
     ]);
@@ -690,6 +733,13 @@ export class EnvironmentMaps {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
     this.setBake(this.prog('render-env-bake'), packBake(def, { lamps: [], yawRad: 0, fairyLights: 0, palette: 'warm', photographer: false, forSH: true }), ENV_SH_RES);
     this.kit.drawQuad();
+  }
+
+  private bakeSH(def: EnvironmentDef): Float64Array {
+    const t0 = performance.now();
+    const gl = this.kit.gl;
+    const fl = this.kit.colorBufferFloat;
+    this.drawSH(def);
     const n = ENV_SH_RES * ENV_SH_RES * 4;
     let px: Float32Array;
     if (fl) {

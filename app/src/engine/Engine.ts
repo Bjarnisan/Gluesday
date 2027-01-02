@@ -37,6 +37,7 @@ import { withFire, withHoles } from '../holes/drawn';
 import { exportSize, layoutOf, screenRect } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
 import { sameButPlace } from '../render/heldAbove';
+import { firstPictureWaits } from '../project/onItsWay';
 import { createGluePass } from '../glue/gluePass';
 import type { CandleInput, HandMark, RenderInput, RenderLayer, LightInfo } from '../render/contracts';
 import type { Scene3D } from '../three/scene3d/types';
@@ -1057,7 +1058,7 @@ export class Engine {
     const another = p.id !== this.project?.id;
     if (another) this.shown.clear();
     this.project = p;
-    if (another && this.opts.viewport !== false) this.renderer?.foresee?.(this.renderOn ? p : workingView(p));
+    if (another && this.opts.viewport !== false) this.renderer?.foresee?.(this.renderOn ? p : workingView(p), extraLayers(p));
     // (opened in the first seconds of a first start: it is shown when it can be shown whole)
     if (another && !this.warming && this.renderer?.warmFor && this.renderer.stillFor?.(this.renderOn ? p : workingView(p), extraLayers(p)).length) {
       this.warming = this.first = true;
@@ -1111,6 +1112,18 @@ export class Engine {
     // (a piece that reaches over the edge is whole in the hand, and the frame is then cut round the card: CutSheet)
     if (p.layers.some((l) => canStickOut(l) && reachesEdge(p, l))) void this.renderer?.cutSoon?.()?.catch(() => {});
     if (p.layers.some((l) => l.kind === 'glue' && l.glue === 'hot-glue' && l.laid?.over)) this.gluePass?.prepareOver?.('hot-glue');
+  }
+
+  /** "Restore it?" is being asked: the programs of that card are begun, all of them where this start makes them for the first time, else the few that no start makes. */
+  expectCard(card: () => Project): void {
+    if (!this.renderer?.expect) return;
+    const p = card();
+    this.renderer.expect?.(this.renderOn ? p : workingView(p), extraLayers(p));
+  }
+
+  /** ... and what its first picture is made of beside its pieces (the marks where something was peeled off, the bend of its sheet, its glue) is made while the question stands. */
+  foreseeCard(p: Project): void {
+    this.renderer?.foresee?.(this.renderOn ? p : workingView(p), extraLayers(p));
   }
 
   /** The standard renderer's glue pass (compileAhead asks it). */
@@ -1367,6 +1380,11 @@ export class Engine {
   landing: (() => Landing | null) | null = null;
   /** Told the view of a picture while it is drawn (state/shownView.ts): what the page lays over it moves in the same frame. */
   drawing: ((v: Readonly<ViewState>, of: Project) => void) | null = null;
+  /** Has the graphics process got through what was sent for the card? Only where programs are made for the first time is there a wait worth asking about (GLKit.sent). */
+  atRest(): boolean {
+    return this.kit?.through?.() ?? true;
+  }
+
   /** Do pictures come when they are asked for? */
   canDraw(): boolean {
     return !!this.renderer && !!this.project && !!this.canvas && !this.warming;
@@ -1416,6 +1434,7 @@ export class Engine {
   private placeFence(gl: WebGL2RenderingContext): void {
     this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     this.fenceSeen = false;
+    this.kit?.sent?.();
     if (!this.fence) return;
     gl.flush?.();
     this.queued.push({ sync: this.fence, at: performance.now() });
@@ -1877,17 +1896,21 @@ export class Engine {
     if (!this.renderer || !this.project || !this.canvas) return;
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
+    // (nor an empty card for somebody who has just asked for theirs: it took the page's time from that one)
+    if (!this.lastResult && !this.project.layers.length && this.opts.viewport !== false && firstPictureWaits()) return void setTimeout(() => this.requestRender(), 30);
     // (nor without the table that it lies on, or its own sheet: the picture before this one stays until that is there)
     const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project), this.project.layers.length ? undefined : extraLayers(this.project), this.view.zoom * (window.devicePixelRatio || 1));
     if (sheet) return void sheet.then(() => this.requestRender());
-    this.drawing?.(this.view, this.project);
-    this.swapRoom = this.first ? Infinity : SWAP_TEXELS;
-    this.first = false;
     const c = this.canvas;
-    if (c.dataset?.blank !== undefined) delete c.dataset.blank;
     const dpr = window.devicePixelRatio || 1;
     const W = Math.round(c.clientWidth * dpr);
     const H = Math.round(c.clientHeight * dpr);
+    // (in a new browser: a canvas takes its size when the graphics process is through with what was sent before, and the page waits for it)
+    if (!this.lastResult && (c.width !== W || c.height !== H) && !this.atRest()) return void setTimeout(() => this.requestRender(), 4);
+    this.drawing?.(this.view, this.project);
+    this.swapRoom = this.first ? Infinity : SWAP_TEXELS;
+    this.first = false;
+    if (c.dataset?.blank !== undefined) delete c.dataset.blank;
     if (c.width !== W || c.height !== H) {
       c.width = W;
       c.height = H;

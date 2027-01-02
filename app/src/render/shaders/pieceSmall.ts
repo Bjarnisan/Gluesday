@@ -44,6 +44,7 @@ export function smallPieces(tool: number): SmallPiece[] {
     { name: 'render-piece-card', fixed: { ...SHEET, 'u_clip.z': 0 } }, // nothing around the card: it has no cut edge
     { name: 'render-piece-wrinkled', fixed: { ...(WRINKLED as Fixed), 'u_clip.z': 0 } },
     { name: `render-piece-card-${tool}`, fixed: { ...SHEET, u_tool: tool } },
+    { name: `render-piece-wrinkled-${tool}`, fixed: { ...(WRINKLED as Fixed), u_tool: tool } },
     { name: `render-piece-plain-${tool}`, fixed: { ...RARE, ...RARE_GLUE, u_card: 0, u_tool: tool } },
     { name: `render-piece-extras-${tool}`, fixed: { u_card: 0, u_tool: tool, u_clear: 0 } },
   ];

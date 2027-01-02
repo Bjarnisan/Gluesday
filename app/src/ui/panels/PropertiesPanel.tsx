@@ -31,6 +31,7 @@ import { PostRow } from '../../post/PostRow';
 import { editLayers, effectiveLook, KIND_LABEL, sameLayerExceptTransform } from './layerOps';
 import { GroupCard, GroupPosition } from './GroupCard';
 import { HoldNote } from './HoldNote';
+import { NothingPicked } from './PropsPane';
 import { CostZone } from './CostZone';
 import { COST_WORDS, moveCost, type MoveCost } from '../../state/moveCost';
 import { BehindSection } from '../candle/CandleControls';
@@ -415,11 +416,7 @@ export function PropertiesPanel() {
     return (
       <>
         {marker}
-        <Panel tone="note" className="pp-none" seed="pp-none">
-          <p>Click a piece on the card (or in the list) to change how it is cut, printed and glued.</p>
-          <p className="pp-soft">Shift-click picks several — changes then apply to all of them. Drag on empty card to lasso-select. Right-click a piece for more.</p>
-          <GroupCard project={project} selection={selection} />
-        </Panel>
+        <NothingPicked project={project} selection={selection} />
       </>
     );
   }

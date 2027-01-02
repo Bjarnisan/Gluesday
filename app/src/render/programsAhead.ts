@@ -2,8 +2,7 @@
  * Programs asked for after the start (glitter, the Render tab's, the fuller piece program). Our own context has the extension on by
  * then, and what it links the browser does not keep on disk (glkit.ts, parallel()). So such a program is made in a second, unseen
  * canvas first, whose context has the extension off while it links; ours then gets it from the browser's memory in some ms.
- * Two such canvases at most, one for what somebody waits for: a browser allows about 16 contexts and takes the oldest away, which
- * would be the card's.
+ * A few such canvases at most (glkit.ts): a browser allows about 16 contexts and takes the oldest away, which would be the card's.
  * What nobody waits for is made a few at a time, with a rest between, and only while the page is in sight; after `pagehide` nothing is
  * begun at all (pageSight.ts): a page that is left is gone when what it has handed over is made.
  */
@@ -28,7 +27,14 @@ export class ProgramsAhead {
     private readonly free: (surely: boolean) => boolean = () => true,
     /** So many of what nobody waits for at a time: one where every program is made on the processor. */
     private readonly atATime = 2,
+    /** What is asked for while a picture is drawn: that picture goes out before a canvas is opened, which waits behind it in the graphics process. */
+    private readonly calm = false,
   ) {}
+
+  /** Something is being made, or waits for its turn. */
+  get busy(): boolean {
+    return this.running;
+  }
 
   /** Resolves when the browser has the program (or could not make it: then our own context says why). `ahead`: nobody waits for it yet. */
   make(name: string, vs: string, fs: string, ahead = false): Promise<void> {
@@ -60,6 +66,7 @@ export class ProgramsAhead {
   }
 
   private async run(): Promise<void> {
+    if (this.calm) await new Promise((r) => setTimeout(r, 0));
     while (this.waiting.length && !this.ended) {
       const wanted = () => this.waiting.some((w) => !w.ahead);
       // (opening the canvas and closing it stop the page too)

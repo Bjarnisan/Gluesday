@@ -17,7 +17,7 @@ import { looksOlder } from './older';
 import './version.css';
 
 // (only once there is a newer version, and never at the start: updates.ts asks long after the card stands there)
-const UpdateSlip = later(() => import('../update/UpdateSlip').then((m) => m.UpdateSlip), true);
+const UpdateSlip = later(() => import('../update/UpdateSlip').then((m) => m.UpdateSlip), 'asked');
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 

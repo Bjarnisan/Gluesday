@@ -2,12 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGluePass, glueProgramList } from '../../glue/gluePass';
 import { glueNeeds } from '../../glue/needs';
-import { createProject, createShapeLayer, createTapeLayer } from '../../model/factory';
+import { createProject, createShapeLayer, createTapeLayer, createTextLayer } from '../../model/factory';
 import type { Layer, Project } from '../../model/types';
 import type { GLKit } from '../glkit';
 import { BARE, RENDER_PROGRAMS, Renderer } from '../Renderer';
-import { KNIFE_PIECE, sheetNeeds } from '../standIns';
-import { BESIDE } from '../programSteps';
+import { bareCard, edgedSheet, KNIFE_PIECE, ownSheet, sheetNeeds } from '../standIns';
+import { RARE_PROGRAMS, rareFor } from '../rarePrograms';
+import { BESIDE, CARD_KNOWN_MS } from '../programSteps';
 
 /** A kit that makes a program when it is told to. */
 function fakeKit(software: 'per draw' | 'at once' | null = null) {
@@ -26,6 +27,7 @@ function fakeKit(software: 'per draw' | 'at once' | null = null) {
     texture: () => ({}),
     target: () => ({ bind() {}, bindDrawBuffers() {}, dispose() {}, textures: [{}] }),
     gpuIdle: () => Promise.resolve(),
+    sent() {},
   };
   const finish = async (which: (n: string) => boolean): Promise<void> => {
     for (const [n, f] of end) if (which(n)) f();
@@ -36,7 +38,7 @@ function fakeKit(software: 'per draw' | 'at once' | null = null) {
 /** `app`: as in the program, with stand-ins for the whole piece program. */
 function rig(app = false, software: 'per draw' | 'at once' | null = null) {
   const k = fakeKit(software), glue = createGluePass(k.kit);
-  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, deferFullPiece: app, steps: null, wholeWait: null, sheetWait: null, cutWait: null, ownWaits: new Map(), askOwn: null, bridge: null, onScreen: false, leftOut: false, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, bareDone: false, bareWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
+  const r = Object.assign(Object.create(Renderer.prototype), { kit: k.kit, glue, deferFullPiece: app, steps: null, wholeWait: null, sheetWait: null, cutWait: null, ownWaits: new Map(), rareWaits: new Map(), askOwn: null, bridge: null, onScreen: false, leftOut: false, cache: { dummyTex: () => null }, warming: null, warmDone: false, firstDone: false, firstWarm: null, bareDone: false, bareWarm: null, tableWait: null, laterCame: null, glitterThere: false, warmTimes: {}, invalidate: vi.fn(), prime: vi.fn(), paper() {}, paper2() {}, wear() {}, crumple() {}, optical: () => ({ grainTexture() {} }), prefetchFullPiece() {} }) as Renderer;
   return { ...k, glue, r };
 }
 const LATER = /^(render-table|render-piece|glue-tape-\d|glue-surface-[56])$/;
@@ -46,6 +48,34 @@ const shown = (r: Renderer, project: Project): { yet: boolean } => {
   void r.warmFor(() => ({ project, beside: [] })).then(() => (s.yet = true));
   return s;
 };
+
+describe('the programs of a later start', () => {
+  const five = (n: string): boolean => /^glue-surface-\d$/.test(n) && !LATER.test(n);
+  it('are handed over in the same order as ever, and a card waits for the glue that is on it, not for five kinds', async () => {
+    const { r, asked, finish } = rig(true), old = rig(), base = card(), star = createShapeLayer(base, 'star');
+    const with_ = (type: 'none' | 'glue-stick'): Project => card({ ...star, look: { ...star.look, glue: { ...star.look.glue, type } } });
+    const without = shown(r, with_('none')), glued = shown(r, with_('glue-stick')), own = [...glueNeeds(with_('glue-stick')).glues];
+    void old.r.warmUp();
+    expect(asked.filter(five)).toEqual(old.asked.filter(five));
+    expect(asked.filter(five)).toHaveLength(5);
+    expect(asked.indexOf(asked.filter(five)[4])).toBeLessThan(asked.indexOf('render-piece'));
+    await finish((n) => !five(n));
+    expect([without.yet, glued.yet]).toEqual([true, false]);
+    expect(own).toEqual(['glue-stick']);
+    await finish((n) => n === 'glue-surface-1');
+    expect(glued.yet).toBe(true);
+  });
+
+  it('first it is asked whether what every card needs is there; in software the order is another', () => {
+    const first = (software: 'at once' | null): ((n: string) => boolean) | undefined => {
+      const { r, kit } = rig(true, software);
+      void r.warmUp();
+      return (kit as { first?: (n: string) => boolean }).first;
+    };
+    expect(['render-capture', 'render-piece'].map(first(null)!)).toEqual([true, false]);
+    expect(first('at once')).toBeUndefined();
+  });
+});
 
 describe('the programs of a first start', () => {
   it('are all asked for in one go (or the browser would not keep them), those of every card first', () => {
@@ -109,25 +139,101 @@ describe('with a graphics card, in a browser that has not made these programs ye
     return { ...base, background: { ...base.background, paper: { ...base.background.paper, type: 'construction' } }, layers: [{ ...star, look: { ...star.look, glue: { ...star.look.glue, type: 'pva' } } }] };
   };
 
-  it('a card stands behind nothing that it is not drawn with: its sheet, its glue and the piece programs are handed over, the rest once it is seen', async () => {
+  it('a card stands behind nothing that it is not drawn with: its sheet, its glue and its piece are handed over, the rest once it is seen', async () => {
     const { r, asked, finish } = rig(true), p = flat(), s = shown(r, p), glue = [...glueNeeds(p).glues];
     expect(glue).toEqual(['pva']);
-    expect(asked).toEqual(expect.arrayContaining(['render-piece-card', 'render-piece-extras-0', 'render-piece']));
+    expect(asked).toEqual(expect.arrayContaining(['render-piece-card', 'render-piece-extras-0']));
+    // (the whole piece program takes one of about three places at the driver for 11 s)
+    expect(asked).not.toContain('render-piece');
     expect(asked.filter((n) => waits.test(n))).toHaveLength(1);
-    await finish((n) => n !== 'render-piece');
+    await finish(() => true);
     expect(s.yet).toBe(true);
     await new Promise((res) => setTimeout(res, BESIDE.quietMs + 400));
     expect(asked.filter((n) => waits.test(n)).sort()).toEqual([...glueProgramList().map(([n]) => n), 'render-table'].filter((n) => waits.test(n)).sort());
+    expect(asked.indexOf('render-piece')).toBeLessThan(asked.indexOf('render-table'));
     expect(store.size).toBe(0); // (not all are made yet)
     await finish(() => true);
     expect(store.size).toBe(1);
+  });
+
+  const cutWith = (tool: 'scissors' | 'knife' | 'pinking'): Project => { const p = flat(), [l] = p.layers as Extract<Layer, { kind: 'shape' }>[]; return { ...p, layers: [{ ...l, look: { ...l.look, cut: { ...l.look!.cut, tool } } } as Layer] }; };
+  it('a card cut with a craft knife does not stand behind the scissors: they come when it is seen; one that needs the whole program has it at once', async () => {
+    const { r, asked, finish } = rig(true);
+    shown(r, cutWith('knife'));
+    await new Promise((res) => setTimeout(res, CARD_KNOWN_MS + 100));
+    expect(asked).toContain(KNIFE_PIECE.name);
+    expect(asked).not.toContain('render-piece-extras-0');
+    await finish(() => true);
+    await new Promise((res) => setTimeout(res, BESIDE.quietMs + 400));
+    expect(asked).toEqual(expect.arrayContaining(['render-piece-extras-0', 'render-piece']));
+    const whole = rig(true);
+    shown(whole.r, cutWith('pinking'));
+    expect(whole.asked).toContain('render-piece');
+    // (on a table it has the table at once, and the stand-in for a sheet whose edge is seen)
+    const table = rig(true), p = flat();
+    shown(table.r, { ...p, finish: { ...p.finish, showSurface: true } });
+    expect(table.asked).toEqual(expect.arrayContaining([edgedSheet('clean').name, 'render-table']));
+    expect(table.asked).not.toContain('render-piece');
+  });
+  it('the small ones that only some cards need are never made at a draw: a card waits for its own, the rest come before the large ones', async () => {
+    const { r, asked, finish } = rig(true), base = flat(), word = { ...createTextLayer(base, 'hi'), written: { v: 1, tool: 'felt' } } as Layer, s = shown(r, { ...base, layers: [...base.layers, word] });
+    const small = RARE_PROGRAMS.map(([n]) => n);
+    expect(asked.filter((n) => small.includes(n))).toEqual(['render-ink']);
+    await finish((n) => n !== 'render-ink');
+    expect(s.yet).toBe(false);
+    await finish((n) => n === 'render-ink');
+    expect(s.yet).toBe(true);
+    await new Promise((res) => setTimeout(res, BESIDE.quietMs + 400));
+    expect(asked.filter((n) => small.includes(n)).sort()).toEqual([...small].sort());
+    expect(Math.max(...small.map((n) => asked.indexOf(n)))).toBeLessThan(asked.indexOf('render-piece'));
+  });
+  it('which those are: each thing that can be on a card, and nothing for a plain one', () => {
+    const base = card(), tape = (kind: 'clear' | 'masking', more = {}) => ({ ...createTapeLayer(base, 100, 100), tape: kind, ...more }) as Layer, some = {} as never;
+    expect(rareFor(flat())).toEqual([]);
+    expect(rareFor({ ...base, peels: [some] })).toEqual(['render-peel']);
+    expect(rareFor({ ...base, burn: some })).toEqual(['render-burn-card']);
+    expect(rareFor({ ...base, pokes: some })).toEqual(['render-hole-card']);
+    expect(rareFor({ ...base, spill: some })).toEqual(['render-spill-card']);
+    expect(rareFor({ ...base, crease: some })).toEqual(['render-crease', 'crease-edge-sheet', 'crease-edge-scene']);
+    expect(rareFor(card(tape('clear')))).toEqual(['glue-tape-off']);
+    expect(rareFor(card(tape('masking', { pokes: some })))).toEqual(['hole-tape']);
+    expect(rareFor({ ...card(tape('masking')), burn: some })).toEqual(['render-burn-card', 'render-corner-keep-own', 'render-own-keep-h']);
+    expect(rareFor(base, [{ kind: 'craft' } as Layer])).toEqual(['craft-shadow', 'craft-lit', 'craft-height']);
+    expect(new Set(RARE_PROGRAMS.map(([n]) => n)).size).toBe(RARE_PROGRAMS.length);
+  });
+  it('on an empty card the scissors are begun soon, and at once when a card that needs them is opened', async () => {
+    const a = rig(true), b = rig(true);
+    shown(a.r, card());
+    shown(b.r, card());
+    for (const { asked } of [a, b]) expect(asked).not.toContain('render-piece-extras-0');
+    b.r.wantFor(flat());
+    expect(b.asked).toContain('render-piece-extras-0');
+    await new Promise((res) => setTimeout(res, CARD_KNOWN_MS + 100));
+    expect(a.asked).toContain('render-piece-extras-0');
+  });
+  it('while it is asked whether to restore a card, its programs are made already; at a later start there is nothing to do early', async () => {
+    const { r, asked, finish } = rig(true);
+    shown(r, card());
+    r.expect(cutWith('knife'));
+    expect(asked).toEqual(expect.arrayContaining([KNIFE_PIECE.name, 'render-piece-card']));
+    expect(asked.filter((n) => waits.test(n))).toHaveLength(1); // (its glue)
+    expect(r.makesPrograms()).toBe(true);
+    void r.hurry();
+    await finish(() => true);
+    await finish(() => true);
+    const later = rig(true);
+    shown(later.r, card());
+    expect(later.r.makesPrograms()).toBe(false);
+    later.r.expect(cutWith('knife'));
+    expect(later.asked).not.toContain(KNIFE_PIECE.name);
+    expect(later.asked).toEqual(expect.arrayContaining(['render-piece', 'render-piece-extras-0']));
   });
 
   it('a file waits for none of them in line', () => {
     const { r, asked } = rig(true);
     shown(r, flat());
     void r.hurry();
-    expect([...asked].filter((n) => !/^render-piece-/.test(n)).sort()).toEqual([...RENDER_PROGRAMS.map(([n]) => n), ...glueProgramList().map(([n]) => n)].sort());
+    expect([...asked].filter((n) => !/^render-piece-/.test(n)).sort()).toEqual([...RENDER_PROGRAMS.map(([n]) => n), ...glueProgramList().map(([n]) => n), ...RARE_PROGRAMS.map(([n]) => n)].sort());
   });
 
   it('from the next start on all are handed over in one go, as ever; again in order when a program has changed', async () => {
@@ -305,13 +411,21 @@ describe('the stand-in for a wrinkled sheet', () => {
     expect(plain.asked).not.toContain('render-piece-card');
   });
 
-  it('is not enough on a table, under a scanner lid or for foil', () => {
+  it('on a table and under a scanner lid has an edge, and a stand-in of its own for that; for foil, a shape or a burnt edge nothing but the whole program will do', () => {
     const base = kindergarten(), wrinkled = (over: Partial<Project>): string | null => sheetNeeds({ ...base, ...over } as Project);
     expect(wrinkled({})).toBe('wrinkled');
     expect(wrinkled({ foldedAs: undefined })).toBe('wrinkled'); // (a card of an earlier version)
-    expect(wrinkled({ finish: { ...base.finish, showSurface: true } })).toBeNull();
+    const table = { finish: { ...base.finish, showSurface: true } };
+    expect(wrinkled(table)).toBe('edged wrinkled');
+    expect(sheetNeeds({ ...card(), ...table })).toBe('edged');
+    expect(wrinkled({ ...table, background: { ...base.background, edge: 'burned' } })).toBeNull();
+    // (each edge has its own: how it was cut is a part of the program)
+    expect(['rustic', 'scrapbook', 'zine'].map((styleId) => ownSheet(createProject({ styleId }))?.name)).toEqual(['torn', 'deckle', 'torn'].map((e) => edgedSheet(e as 'torn', true).name));
+    expect(wrinkled({ ...table, background: { ...base.background, shape: { kind: 'round' } as never } })).toBeNull();
+    expect(wrinkled({ ...table, burn: {} as never })).toBeNull();
+    expect(bareCard({ ...card(), ...table })).toBe(false);
     expect(wrinkled({ background: { ...base.background, paper: { ...base.background.paper, type: 'foil' } } })).toBeNull();
-    expect(sheetNeeds(createProject({ styleId: 'zine' }))).toBeNull();
+    expect(sheetNeeds(createProject({ styleId: 'zine' }))).toBe('edged wrinkled');
     expect(sheetNeeds(card())).toBe('blank');
   });
 });

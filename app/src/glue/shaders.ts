@@ -1823,6 +1823,27 @@ void main() {
 }`;
 }
 
+/** The soft rise of paper over the glue under it, as a lighting factor around 0.5 (blended 2 * source * destination). */
+const DOME_FS = `#version 300 es
+precision highp float;
+in vec2 v_tex;
+uniform sampler2D u_map;
+uniform vec2 u_size;
+uniform float u_mmPerTexel, u_opacity;
+uniform mat2 u_rot;
+uniform vec3 u_L;
+out vec4 o;
+void main() {
+  vec2 t = 2.0 / u_size;
+  float gx = texture(u_map, v_tex / u_size + vec2(t.x, 0.0)).r - texture(u_map, v_tex / u_size - vec2(t.x, 0.0)).r;
+  float gy = texture(u_map, v_tex / u_size + vec2(0.0, t.y)).r - texture(u_map, v_tex / u_size - vec2(0.0, t.y)).r;
+  vec2 g = u_rot * (vec2(gx, gy) * 2.4 / (4.0 * u_mmPerTexel));
+  float k = clamp(-dot(g, u_L.xy) / max(u_L.z, 0.35) * 0.32, -0.12, 0.11) * u_opacity;
+  o = vec4(vec3(0.5 * (1.0 + k)), 0.5);
+}`;
+/** Only some cards need them: render/rarePrograms.ts. */
+export const TAPE_OFF = ['glue-tape-off', TAPE_VS, TAPE_OFF_FS] as const, GLUE_DOME = ['glue-dome', GLUE_VS, DOME_FS] as const;
+
 /** The texts as they were put together once: each draw asks for its own, and comparing two strings that are one costs nothing. */
 const texts = new Map<string, string>();
 function once(key: string, make: () => string): string {

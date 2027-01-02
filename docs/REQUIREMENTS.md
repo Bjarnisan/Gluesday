@@ -13060,6 +13060,27 @@ Said on the review page about our 16 cards of the two blind tests.
 - How: nothing in a slip may be a step of its own in the browser's painting (`layersTree.css`), or the slips lie in several layers and a strip that comes into sight is missing until all are painted; the small pictures are drawn once nothing is being cut (`app/src/ui/panels/farThumbs.ts`); a stretch of slips has a layer of its own only while the pointer is over the list, which an undo paid 3 ms for. Undo, paste, typing and the skill of the whole card take what they took; turning to a page of 150 pieces about 5 ms more (48 to 42), for the small pictures. Tests `app/src/ui/panels/__tests__/listFlight.test.tsx`, `listWindow.test.ts`.
 - Tried and not taken: `content-visibility` on every row (turning a page 115, undo 66; rows empty by the wheel in 17 pictures of 146; a screen reader is told of 10 rows of 156); rows out of sight away from the page (as quick, but 89 of 465 pictures with a hole by the bar, and nothing to search for).
 
+**NFR-207 · Opening again shows the card with as little in between as can be** — *Partly met* (timed in the cloud container only, with a graphics card's answers imitated; the program is still 1.18 MB packed, our ceiling for a first part is 350 KB) · stated (Owner: a start "well under a second")
+
+- Less program to read before the frame: 3.34 MB in place of 3.66, packed 1204 KB in place of 1325. Left out are the properties of a piece and the right-click menu, the reference library, Arrange, and what the page does itself only when a worker has failed (craft things, fire, ink, the glitter run). All of it is fetched as soon as the card stands (`util/later.tsx`), so it is there also when the helper has gone; the properties first, a hand reaches for them first.
+- One file, which the page names from the beginning together with its styles (`app/firstPlugin.ts`). It begins when the page has done its part of painting the kept frame (`start.ts`): before, the two came at the same time and the frame was seen only with the real one.
+- The card stood behind five kinds of glue, whatever was on it. All programs are still handed over in one go and in the same order, as the browser keeps them that way; but a card waits for its own glue (`Renderer.warmUp`, `GluePass.warmUp('surfaces')`, `stillFor`).
+- Those that any card needs are asked about first, and looked after every 4 ms in the first two seconds, not every 16 (`GLKit.first`). The flat stand-in for the wrinkles is filled in one go (it took 40 of the first picture's 120 ms).
+- After "Restore" or "Open it" the page does nothing but that until the card is seen (`project/onItsWay.ts`): the closed panes, the files left out and the picture of the empty card fell between the press and the card.
+- A small program that only some cards need (`render/rarePrograms.ts`: the marks where something was peeled off, handwriting, a hole) is begun when the card is asked about, or at the press if that comes first, and the card's first picture waits for it beside the page (`Renderer.rareSoon`, `sheetFor`; 0.6 s at most). On the RTX 3080 the first form of this branch was 0.12 s slower on a flat card and one cut with a knife (1249 to 1374, 1248 to 1366 ms) while an empty and an ordinary one were quicker. Found with `tocard.mjs --card flat --late 120`: the picture came so soon after the card was opened that the program for its peel marks was not there, and the page stood still at the draw that made it, the whole 0.12 s in every start; before it did so in about every second one. A card of many pieces hides it behind their cutting. Now in none, by turns, middle of seven, ms from the press to the card (before, `cloud/open-first-time`, and now): flat 1229 and 935, with a knife 1339 and 937, the sample card 1886 and 1496, flat pressed after 1 s 315 and 249.
+- **In a browser that makes the drawing programs for the first time none of this changes the order of things** (NFR-199): what comes first, what waits and what is asked when are as they were; each of these is switched by whether the programs are kept (`programsKept`, `madeBefore.ts`). An earlier try (`cloud/lean-start-6`) had an order of its own there and was 2 s slower to its first menu on a graphics card. Looked at call by call in the container: the same 26 programs are handed over before the menu is there, the first question comes after the first painting, and where two runs differ, two runs of one build do as well.
+- Check: `node tests/perf/tocard.mjs --as-card --busy warm`, two builds of 2 Jan by turns, middle of nine starts, ms (rough costs: good for which is quicker, not for how long it takes). Before is `cloud/open-first-time-2`:
+
+  | second start | before | now |
+  |---|---|---|
+  | empty card, until it is seen | 754 | 619 |
+  | sample card, from "Restore" at once, and after 1 s | 1507, 811 | 1441, 673 |
+  | sample card, from "Open it" at once, and after 1 s | 1471, 752 | 1390, 659 |
+  | flat card, wrinkled card, "Restore" after 1 s | 242, 263 | 229, 239 |
+
+- Weak: pressed in the same moment as the question comes, the longest stop is 0.21 s in place of 0.15: what the first picture of all costs was paid by the empty card before. After a second it is as it was.
+- Evidence: tests `app/src/project/__tests__/onItsWay.test.ts`, `app/src/util/__tests__/later.test.tsx`, `app/src/util/__tests__/firstPlugin.test.ts`, "a later start" in `app/src/render/__tests__/firstStart.test.ts`, `app/src/render/__tests__/glkit.test.ts`; `app/tests/perf/tocard.mjs`, `firststart.mjs --kinds M`.
+
 **NFR-208 · What a hand does to one piece is seen at once, and never stops the page** — *Partly met* (at a quarter of the speed ten keys in a second still stop it for half a second: a picture of the page costs 45 ms there whatever changed, and Chrome holds back what the workers send for 50 ms after every key; the skill of lettering is seen after 200 ms; not looked at on a graphics card, not timed on the ARM computer) · deduced
 
 - Typing into a lettering piece, its sliders, the size and the colours of a photo, a colour, a name, hiding, turning: no stop of the page over 50 ms, and a key never waits for the letters to be cut. What is seen first is made from what is there; the piece as it stands at the end is the one it always was, to the bit.
@@ -13084,6 +13105,28 @@ Said on the review page about our 16 cards of the two blind tests.
 - The look: `node tests/ui/samepicture.mjs --against <the program as it was>`, 25 states, at 100 and 150 % (125 % too, before the last mending): all of them the same but for 1 to 3 of 255 along the outline (it lies on a layer of its own now), a few px of the little crosses where a piece snaps, and the words of a group's tag, which at 125 and 150 % were painted between two px and blurred, and are sharp now.
 - Left for the owner, because it would be seen: the handles hidden while a slider is pulled, as they are in a drag (they are 44 parts that get new places at each step: most of what such a picture still costs); their shadows falling straight down in one group instead of turning with each chip.
 - Tests `idlePictures.test.tsx`, `carryShadow.test.ts`, `outOfSight.test.ts`, `panelStays.test.tsx`, `carried.test.tsx`; in the browser `tests/ui/dragtogether.mjs`.
+
+**NFR-210 · A start does not stop the page while the card comes** — *Partly met* (timed in the cloud container only; the page's first layout is still 0.09 to 0.11 s in one piece) · stated (Owner, 27 Dec: "It needs to be smooth and quick to work on the card"; the aim of 2 Jan: no stop over 0.1 s at a later start, 0.2 s in a new browser, the card not a moment later)
+
+- A press or a drag that falls into a stop is answered only after it. On the RTX 3080 the longest was 0.17 to 0.19 s at a later start, 0.45 to 0.5 s in a new browser.
+- **A new browser** stood still in single questions to the graphics process. Each waits for all that was sent before it, and they were asked right behind programs made ready (0.1 to 0.15 s), their first drawings (0.25 to 0.45) and the first picture; so did a canvas that takes its size, the desk copied onto the page, and a second canvas that is opened. Now whatever takes long leaves a mark behind it (`GLKit.sent`), and until the process is through with that (`GLKit.through`: the mark says so by itself) nothing is asked. What is to be asked is asked first, then a share is made ready (`SHARE`). The programs, their order and what is drawn are the same. Two seconds at most, and only at a start that makes its programs.
+- **A later start** stood still while React put the page together. The sheets of paper, the toolbar and the desk asked for their size in the middle of it, so the browser worked out the whole page there and then, and React began a second time in the same breath. They are measured together now, in the turn after (`ui/kit/sizeAtStart.ts`), or by the browser's own word before it paints, whichever is first: nothing is seen without its paper, nothing jumps. The card's canvas is opened in a turn of its own before the page (`main.tsx`).
+- The first picture of a card: its peel marks, its glue and the bend of its sheet are worked out while "Restore?" stands (`Engine.foreseeCard`). The light of the room is read back before the picture needs it (`EnvironmentMaps.ahead`), the same numbers; in the middle of the picture the page waited for it.
+- Check, by turns against `cloud/quicker-again`, ms, 2 Jan. Later start (`tocard.mjs --as-card --late 120`, middle of seven), new browser (the stand-in of `slowcard.mjs`, three starts each):
+
+  | | longest stop, before | now | the card, before | now |
+  |---|---|---|---|---|
+  | later start, empty card | 181 | 112 | 787 | 661 |
+  | later start, flat, "Restore" after 1 s, from the press | 165 | 103 | 288 | 210 |
+  | later start, cut with a knife, the same | 147 | 102 | 265 | 203 |
+  | later start, sample card, the same | 144 | 107 | 760 | 663 |
+  | new browser, empty card | 455 to 508 | 92 to 171 | 2616 | 2220 |
+  | new browser, flat card | 474 to 763 | 173 to 179 | 3240 | 3038 |
+  | new browser, sample card | 584 to 945 | 135 to 141 | 4006 | 3916 |
+
+  First menu in a new browser (`firststart.mjs --kinds M --stand-in`, middle of five): 653 and 593. Against the build before not one value of the picture differs on five cards, in a new browser and at a second start.
+- Weak: on an updated program the canvas is opened before the page too, as the browser is known but its programs are made anew (`firststart.mjs --kinds C`; not looked at on a graphics card).
+- Evidence: tests `app/src/render/__tests__/glkit.test.ts` ("at a start that makes its programs"), `app/src/render/__tests__/roomAhead.test.ts`, `app/src/ui/kit/sizeAtStart.test.ts`, `app/src/engine/__tests__/warmup.test.ts`.
 
 **NFR-199 - The first start of a new browser, or after an update, does not wait for every drawing program** - *Partly met* (3.5 to 4.8 s to an empty card in a new browser, the goal is under one; not timed on the ARM computer) - stated (owner: "Well under a second is the goal.")
 
@@ -13112,7 +13155,7 @@ Said on the review page about our 16 cards of the two blind tests.
 
 - The AI part gets ready only after all drawing programs, about when it did before (then it began after the first picture, which came at that time).
 - Tried and left out: asking for the long programs only when the first group is there. The card came after 3.0 to 3.3 s in a new browser, but pieces took 15 to 16 s instead of 7 to 9, and at a second start tape and glue came 0.6 to 0.9 s later.
-- Weak: after an update the long program is there about 1.1 s later than before, because the stand-ins are made too. A style whose card lies on a table or under a scanner lid (Scrapbook, Rustic, Zine) still waits for the long program. A star cut in the first seconds is seen only when its stand-in is there. (Asked for: see 31 Dec below.) Asking for that stand-in before the smaller programs might bring it sooner; not tried. Pressing "All the tools" stops the page once for about 1.1 s, as before.
+- Weak: after an update the long program is there about 1.1 s later than before, because the stand-ins are made too. A style whose card lies on a table or under a scanner lid (Scrapbook, Rustic, Zine) still waited for the long program (until 2 Jan, below). A star cut in the first seconds is seen only when its stand-in is there. (Asked for: see 31 Dec below.) Asking for that stand-in before the smaller programs might bring it sooner; not tried. Pressing "All the tools" stops the page once for about 1.1 s, as before.
 - One more round with that correction: 3.5 s in a new browser, 1.33 again, 1.46 after an update, 0.17 after the question.
 - By hand in a new browser: Restore of unsaved work, the crash note after the browser was ended hard (both ways to restore), a file dropped in the first seconds, a piece whose cut is changed to pinking shears (its shadow is seen, the piece comes with the long program, the note says so), a card in the quick view.
 - Not tried: Chrome (not installed on this PC).
@@ -13159,6 +13202,27 @@ Said on the review page about our 16 cards of the two blind tests.
   - The price: everything is there up to 7 s later than before after such a start (17 to 19 s instead of 14 on a flat card), once in a browser. Tape and glue taken in hand meanwhile are begun at once.
   - At rest no value of 2.3 million differs from main (flat, wrinkled, sample card; new browser and second start; software drawing).
   - Only a graphics card can say: the seconds themselves, how many programs its driver makes at once, and whether the second canvas is held up there as often. `tests/perf/start.mjs --card flat,wrinkled,flat-knife,ordinary,empty --starts cold,second`, and `tests/perf/droppedfile.mjs --base <main>,<this> --after 1500,3500`, by turns with main.
+- What was left of it (2 Jan, `cloud/open-first-time-2`). On the RTX 3080 `cloud/open-first-time` brought a flat card from 13.1 to 5.0 s, a wrinkled one from 16.3 to 4.6, one cut with a craft knife from 14.6 to 7.2, the sample card from 8.2 to 6.5, an empty one from 5.9 to 3.0. The stand-in for that card waits the same way with a driver that makes about three large programs at a time. So:
+  - The whole piece program (11 s) took one of the three places from the first moment, for a first picture that does without it. In a new browser it waits until the card is seen, unless the card needs it; then it comes first, in a canvas of its own, so that nothing stands behind it.
+  - The scissors took another, also for a card that has nothing cut with them. They wait 0.3 s for word of the card that comes (`CARD_KNOWN_MS`).
+  - While "Unsaved work found!" stands, only the pieces of that card were made. Now its programs are begun too, at once and not when the empty card is seen (`Engine.expectCard`, `project/openAhead.ts`).
+  - A card whose edge is seen, on a table, under a lid or with tape out over it, waited for the whole program. It has a stand-in for its sheet now, flat or wrinkled, one for each way its edge is made. Not for a shape, a burnt or a crumpled card. Against the whole program not one value of 3.2 million differs, and so for all other cards (`tests/perf/standin.mjs`, software drawing; allowed: 2 steps in 70 of a million, the owner, 29 Dec).
+  - Handwriting, a hole, a burn, cocoa, a peeled place and clear tape past the edge have small programs of their own, made at the draw that first needs them, with the page standing still: up to 4 s, behind the large ones. In a new browser a card waits for its own beside the page, and the others are made before the large ones (`render/rarePrograms.ts`).
+  - What a card waits for had one second canvas, which makes one batch after the other: now up to three at such a start (`glkit.ts`).
+
+  | s until the card is seen, stood in for, three programs at once | before | now |
+  |---|---|---|
+  | empty, flat, wrinkled | 2.3, 5.9, 5.9 | 2.3, 5.8, 5.9 |
+  | cut with a craft knife | 8.7 | 5.9 |
+  | the sample card | 7.9 | 6.4 |
+  | flat, on a table | 13.3 | 5.9 |
+  | Restore pressed after 3 s: flat, knife, sample card, on a table, with clear tape over its edge | 10.5, 13.2, 11.7, 13.2, 14.1 | 5.7, 5.8, 6.3, 5.7, 6.1 |
+  | a file dropped after 1.5 s: knife, sample card | 8.8, 8.0 | 6.1, 6.4 |
+
+  - All programs are there sooner than before in most of these starts (20 to 24 s, before 20 to 29). The price: the whole piece program is there 3 to 5 s later, and a drag in those seconds draws more of the card.
+  - What a flat card waits for now is its own sheet and the scissors, which it needs.
+  - Later starts are as they were before `cloud/open-first-time`, in the one thing in which that had changed them: a second canvas was opened while the card was being drawn, and the first drag waited for it (flat card 219 ms before, 299 after, on the RTX 3080; not timed again yet).
+  - Seen, not changed: at a later start every card with something on it waits for five kinds of glue, on it or not.
 - What a first start is made of (31 Dec, `tests/perf/firstparts.mjs`: a new browser profile each, middle of 5, cloud container with 4 processors, nothing drawn on the card, as that is the graphics card's; the making of programs is there only as far as software does it before drawing). Of the page's thread, ms until the card is seen and its share:
 
   | | empty card, before | now | sample card, before | now |

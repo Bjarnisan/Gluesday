@@ -46,8 +46,13 @@
     }
     // its own letters, from memory: they are there at once
     (kept.fonts || []).forEach(function (f) {
-      var bin = atob(f.data), bytes = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var bytes;
+      if (Uint8Array.fromBase64) bytes = Uint8Array.fromBase64(f.data);
+      else {
+        var bin = atob(f.data);
+        bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      }
       document.fonts.add(new FontFace(f.family, bytes.buffer, { weight: f.weight, style: f.style }));
     });
     // it cannot be used yet, and says so: the pointer waits, nothing takes a press (React empties #root when the real one is ready)

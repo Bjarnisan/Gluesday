@@ -98,12 +98,15 @@ export interface EngineRenderer {
   /** Drawing in software, programs wait for their turn (render/programSteps.ts): this card needs its own now; so does
    * this tool; somebody waits for all. */
   wantFor?(project: Project, beside?: readonly Layer[]): void;
+  /** A card that is only asked about yet, at a start that makes its programs for the first time (`makesPrograms`): those it needs are begun. */
+  makesPrograms?(): boolean;
+  expect?(project: Project, beside?: readonly Layer[]): void;
   wantTool?(tool: 'tape' | 'glue'): void;
   hurry?(): Promise<void> | null;
   /** Are some still waiting for their turn (the page out of sight, a hand at work)? Then a long warm-up is no fault. */
   takesTurns?(): boolean;
   /** Another card was opened: what its first picture needs beside the pieces is begun. */
-  foresee?(project: Project): void;
+  foresee?(project: Project, beside?: readonly Layer[]): void;
   /** The picture on screen may be drawn by stand-ins: nothing is to be kept of it. */
   standsIn?(): boolean;
   /** What is still being made after the start, and who wants to hear when something of it has come. */

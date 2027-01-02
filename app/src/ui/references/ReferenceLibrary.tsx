@@ -401,7 +401,7 @@ function LibraryHost() {
 let hostRoot: Root | null = null;
 /**
  * Mounts a tiny React root that shows the library whenever ui.dialog === 'references', so it
- * works even if App.tsx has no case for it. Idempotent (called by useProjectLifecycle).
+ * works even if App.tsx has no case for it. Idempotent (called by openReferenceLibrary).
  */
 export function mountReferenceLibraryHost(): void {
   if (hostRoot || typeof document === 'undefined') return;

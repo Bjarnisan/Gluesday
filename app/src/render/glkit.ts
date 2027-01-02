@@ -19,6 +19,16 @@ const BUSY_MS = 20000;
 const FRESH_MS = 50;
 /** After this long in the second canvas a program is asked about more rarely, also when somebody waits: a stand-in is on screen, ms. */
 const LONG_MS = 1000;
+/** The time for the answers of a turn, and while those that come first say that they are ready (GLKit.first), ms. */
+const ASK_FIRST_MS = 12;
+/** The looks come quickly for so long after the start of such a kit, ms. */
+const QUICK_MS = 2000;
+/** So long a question waits at most for what was sent before it, where programs are made for the first time, ms. */
+const HEAP_MS = 2000;
+/** What is made ready in one go there: programs of so many letters together (a large one goes alone). */
+const SHARE = 60000;
+/** So many second canvases for what somebody waits for, at most: a browser allows about 16. */
+const WANTED_MOST = 3;
 /** Up to this many letters the driver has a compiled program ready so soon that asking at once holds nobody up. */
 const SMALL = 100000;
 
@@ -37,6 +47,8 @@ interface PendingProgram {
   fs: string;
   /** Null while it is made in the second canvas first (programsAhead.ts). */
   made: { program: WebGLProgram; shaders: [WebGLShader, WebGLShader] } | null;
+  /** The driver has said that it is compiled. */
+  compiled?: boolean;
   /** Compiled, and handed to the graphics process to be made ready (poll()). */
   readying?: boolean;
   /** Nobody waits for it yet (programAsync). */
@@ -60,10 +72,15 @@ export class GLKit {
   /** When the last mark was made that it has reached. */
   private restedAt = -Infinity;
   private marking = false;
-  /** The second canvases: of what somebody waits for, and of what nobody does (that may be one long program, 16 s). */
-  private wanted: ProgramsAhead | null = null;
+  /** The second canvases: of what somebody waits for, of what nobody does, and of the one long program (16 s), which would hold up what is made with it. */
+  private readonly wanted: ProgramsAhead[] = [];
   private ahead: ProgramsAhead | null = null;
+  private alone: ProgramsAhead | null = null;
   private disposed = false;
+  /** At a start that makes its programs: the marks behind what was sent last and takes long, one for each canvas (sent()). On the kit of the card. */
+  private readonly heaps = new Map<GLKit, { sync: WebGLSync; since: number }>();
+  /** Since when a question waits for those, ms (0: none does). */
+  private heldUp = 0;
   /** The kit of the card, on the kit of the second canvas (programsAhead.ts). */
   private card: GLKit | null = null;
   /**
@@ -71,6 +88,12 @@ export class GLKit {
    * So during a drag none is asked, and what is made after the start comes when the hand is still (the Engine sets this).
    */
   hand: (shortPause?: boolean) => Hand = () => 0;
+  /**
+   * At a start whose programs are kept: those that are asked about before all others, what any card is drawn with (the renderer sets this). Each answer takes as long as the graphics
+   * process has other things to do, 2 ms while it paints the page, and there is time for two or three in a turn. In one line with all the others an empty card came up to 0.3 s later for it.
+   */
+  first: ((name: string) => boolean) | null = null;
+  private readonly born = performance.now();
   private readonly quadBuffer: WebGLBuffer;
   readonly quadVao: WebGLVertexArrayObject;
   readonly floatLinear: boolean;
@@ -160,10 +183,10 @@ export class GLKit {
    * finished per poll tick so the page stays responsive between programs. On a disposed kit, and for
    * programs still compiling when it is disposed, the promise never settles: whoever asked was disposed
    * with it, so nothing is logged and no continuation runs against freed objects.
-   * `ahead`: nobody waits for it yet, so it gives way to everything else. A later call without it takes that back.
+   * `ahead`: nobody waits for it yet, so it gives way to everything else. A later call without it takes that back. 'alone': it takes long, or comes right before that; what is made in the other canvas does not wait for it.
    */
-  programAsync(name: string, vs: string, fs: string, ahead = false): Promise<Program> {
-    const { gl } = this;
+  programAsync(name: string, vs: string, fs: string, how: boolean | 'alone' = false): Promise<Program> {
+    const { gl } = this, ahead = !!how;
     const ready = this.programs.get(name);
     if (ready && ready.vs === vs && ready.fs === fs) return Promise.resolve(ready);
     const pend = this.pending.get(name);
@@ -171,7 +194,7 @@ export class GLKit {
       if (pend.ahead && !ahead) {
         pend.ahead = false;
         pend.askAt = 0;
-        this.ahead?.want(name, vs, fs);
+        for (const b of [this.ahead, this.alone]) b?.want(name, vs, fs);
       }
       return pend.promise;
     }
@@ -188,7 +211,7 @@ export class GLKit {
     const p: PendingProgram = { name, vs, fs, made: null, ahead, since: performance.now(), askAt: 0, heldAt: 0, promise, resolve, reject };
     this.pending.set(name, p);
     if (KEEP_PROGRAMS && this.parallelCompile) {
-      const beside = ahead ? (this.ahead ??= this.beside()) : (this.wanted ??= this.beside());
+      const beside = how === 'alone' ? (this.alone ??= this.beside(Infinity)) : ahead ? (this.ahead ??= this.beside()) : this.forWanted();
       void beside.make(name, vs, fs, ahead).then(() => {
         whileThere(() => {
           if (this.pending.get(name) !== p || p.made) return;
@@ -207,16 +230,24 @@ export class GLKit {
     return promise;
   }
 
-  /** So many programs that nobody waits for are made at once in the second canvas (absent: programsAhead.ts says). */
+  /** So many programs that nobody waits for are made at once in the second canvas (absent: programsAhead.ts says). Set at a start that makes them for the first time. */
   atATime: number | undefined;
-  private beside(): ProgramsAhead {
+  /** A canvas makes what it was asked for in one go, and only then the next: at a first start, with seconds for each, a card that is opened would wait there for what the
+   *  one before it was waited for. So then there are a few. */
+  private forWanted(): ProgramsAhead {
+    const free = this.wanted.find((b) => !b.busy);
+    if (free || (this.wanted.length && !(this.atATime && this.wanted.length < WANTED_MOST))) return free ?? this.wanted[this.wanted.length - 1];
+    this.wanted.push(this.beside());
+    return this.wanted[this.wanted.length - 1];
+  }
+  private beside(atATime = this.atATime): ProgramsAhead {
     const kitOn = (gl: WebGL2RenderingContext): GLKit => {
       const kit = new GLKit(gl);
       kit.card = this;
       kit.hand = (pause) => this.hand(pause);
       return kit;
     };
-    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.askable(surely, !surely), this.software ? 1 : this.atATime);
+    return new ProgramsAhead(kitOn, undefined, (pause) => this.hand(pause), (surely) => this.through() && this.askable(surely, !surely), this.software ? 1 : atATime, !this.software);
   }
 
   /** Hands a program to the driver, and asks about it from the next poll on. */
@@ -251,7 +282,12 @@ export class GLKit {
     this.pollTimer = setTimeout(() => {
       this.pollTimer = 0;
       this.poll();
-    }, 16) as unknown as number;
+    }, this.step()) as unknown as number;
+  }
+
+  /** ms between two looks. Several follow one another before the first picture, and where the programs are there already the card waits for the looking. */
+  private step(): number {
+    return this.heldUp || (this.first && performance.now() - this.born < QUICK_MS) ? 4 : 16;
   }
 
   private poll(): void {
@@ -277,25 +313,31 @@ export class GLKit {
       return false;
     });
     if (!due.length) return this.schedulePoll();
+    const making = !!(this.card ?? this).atATime;
+    if (making && !this.through()) return this.schedulePoll();
+    const first = this.first, rank = (p: PendingProgram): number => (!first?.(p.name) ? 2 : p.readying ? 0 : 1);
+    if (first) due.sort((a, b) => rank(a) - rank(b));
     // (a question from the second canvas waits behind the card's drawing just as well)
     // (so does each turn waited here for that: what somebody waits for is asked about without it, unless it takes long)
     const surely = due.every((p) => p.ahead || (this.card && now - p.since > LONG_MS));
     if (KEEP_PROGRAMS && !((!this.card || !surely || this.card.askable(true, due.some((p) => !p.ahead))) && this.askable(surely))) return this.schedulePoll();
     const ext = this.parallel();
     if (ext) {
-      const end = performance.now() + ASK_MS;
-      let readied = false;
+      const from = performance.now();
+      let readied = false, share = 0;
       for (const p of due) {
         if (!p.made) continue;
-        const compiled = p.readying || gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR);
+        const before = !p.ahead && rank(p) < 2;
+        const compiled = p.readying || p.compiled || gl.getProgramParameter(p.made.program, ext.COMPLETION_STATUS_KHR);
         // (one that is awaited alone gains nothing by another turn, it came 0.06 s later for it; but a large one after the start does)
-        const lone = this.pending.size === 1 && !p.ahead && (p.fs.length < SMALL || !(this.ahead || this.wanted || this.card));
+        const lone = this.pending.size === 1 && !p.ahead && (p.fs.length < SMALL || !(this.ahead || this.alone || this.wanted.length || this.card));
         if (compiled && (p.readying || lone)) this.tryFinish(p);
         else {
           if (!compiled) {
             const took = now - p.since;
-            p.askAt = now + (p.ahead ? Math.min(500, took / 16) : this.card && took > LONG_MS ? Math.min(250, took / 64) : 0);
-          } else {
+            p.askAt = now + (p.ahead ? Math.min(500, took / 16) : before ? Math.min(50, took / 16) : this.card && took > LONG_MS ? Math.min(250, took / 64) : 0);
+          } else if (making) p.compiled = true; // (made ready below, when nothing is asked any more)
+          else {
             // whether it is linked is only known once the driver has it ready, up to 45 ms for a large one, and the page would stand
             // still for the answer. This asks for the same without one; the next poll that may ask then has it at once
             gl.validateProgram(p.made.program);
@@ -305,8 +347,18 @@ export class GLKit {
           this.pending.delete(p.name);
           this.pending.set(p.name, p);
         }
-        if (performance.now() > end) break;
+        if (performance.now() - from > (before && compiled ? ASK_FIRST_MS : ASK_MS)) break;
       }
+      // (a question right behind this would wait for it, and the page with it: 0.1 to 0.45 s, the longest stops of a new browser. So much at a time, as the
+      // page's own painting stands in the same line)
+      if (making)
+        for (const p of due) {
+          if (!p.compiled || p.readying || !this.pending.has(p.name) || (share && share + p.fs.length > SHARE)) continue;
+          gl.validateProgram(p.made!.program);
+          p.readying = readied = true;
+          share += p.fs.length;
+        }
+      if (readied) this.sent();
       if (KEEP_PROGRAMS && readied) this.mark();
     } else {
       // (without the question there is no telling which are linked; the mark behind all of them says that they are: as many answers as there is time for)
@@ -320,6 +372,35 @@ export class GLKit {
   }
 
   /**
+   * Something was sent that keeps the graphics process busy for long (programs made ready, their first drawings, a picture). Where programs are made for the first time no question is asked
+   * until it is through with that.
+   */
+  sent(): void {
+    const root = this.card ?? this, gl = this.gl;
+    if (!root.atATime || gl.isContextLost()) return;
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), was = root.heaps.get(this);
+    if (was) gl.deleteSync(was.sync);
+    if (!sync) return void root.heaps.delete(this);
+    gl.flush();
+    root.heaps.set(this, { sync, since: performance.now() });
+  }
+
+  /** Is the graphics process through with all of that? Not asked of it: the marks say so by themselves. (Always, where the programs are kept.) */
+  through(): boolean {
+    const heaps = (this.card ?? this).heaps, now = performance.now();
+    for (const [kit, { sync, since }] of heaps) {
+      const lost = kit.disposed || kit.gl.isContextLost();
+      if (!lost && now - since < HEAP_MS && kit.gl.getSyncParameter(sync, kit.gl.SYNC_STATUS) !== kit.gl.SIGNALED) continue;
+      if (!lost) kit.gl.deleteSync(sync);
+      heaps.delete(kit);
+    }
+    // (one heap may follow another)
+    if (heaps.size && now - (this.heldUp ||= now) < HEAP_MS) return false;
+    this.heldUp = 0;
+    return true;
+  }
+
+  /**
    * True when the graphics process has got through everything asked of it so far. A question about a program waits behind all of
    * that, and the page with it: seconds, right after the start's programs were handed over. `surely`: at rest now, not only a while
    * ago; that takes one turn more, so it is for what nobody waits for. `awaited`: somebody does, and it was asked about for long.
@@ -329,8 +410,9 @@ export class GLKit {
     if (gl.isContextLost()) return true;
     const at = this.caughtUp, age = at ? performance.now() - at.since : 0;
     // (this canvas marks anew at every question of its own, and the second one may ask right after that, each time: it never met a mark that was reached, and a
-    // small program lay there ready until the long one was made, up to 7 s. For one that somebody waits for, having reached a mark of just now is being at rest)
-    if (at && gl.getSyncParameter(at.sync, gl.SYNC_STATUS) !== gl.SIGNALED && age < BUSY_MS) return awaited && performance.now() - this.restedAt < FRESH_MS;
+    // small program lay there ready until the long one was made, up to 7 s. For one that somebody waits for, having reached a mark of just now is being at rest. Only at a start that makes its programs for the first time: later they
+    // are there in hundredths of a second, and a question, or a canvas opened, while the card is being drawn held the page up at the first drag)
+    if (at && gl.getSyncParameter(at.sync, gl.SYNC_STATUS) !== gl.SIGNALED && age < BUSY_MS) return awaited && !!this.atATime && performance.now() - this.restedAt < FRESH_MS;
     if (at) this.restedAt = at.since;
     this.mark();
     // (once: a slow page has no fresh answers)
@@ -363,7 +445,7 @@ export class GLKit {
     if (!p.made) {
       // (wanted now, while the second canvas still makes it)
       try {
-        for (const b of [this.wanted, this.ahead]) b?.finish(p.name, p.vs, p.fs);
+        for (const b of [...this.wanted, this.ahead, this.alone]) b?.finish(p.name, p.vs, p.fs);
       } catch {
         // our own context says what is wrong with it
       }
@@ -426,7 +508,7 @@ export class GLKit {
         if (gl.isContextLost() || performance.now() - t0 > timeoutMs || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) {
           if (!gl.isContextLost()) gl.deleteSync(sync);
           res();
-        } else setTimeout(tick, 16);
+        } else setTimeout(tick, this.step());
       };
       setTimeout(tick, 0);
     });
@@ -521,8 +603,7 @@ export class GLKit {
     for (const p of [...this.pending.values()]) this.freePending(p);
     if (this.caughtUp) this.gl.deleteSync(this.caughtUp.sync);
     this.caughtUp = null;
-    this.wanted?.dispose();
-    this.ahead?.dispose();
+    for (const b of [...this.wanted, this.ahead, this.alone]) b?.dispose();
     for (const p of this.programs.values()) p.dispose();
     this.programs.clear();
     this.gl.deleteVertexArray(this.quadVao);

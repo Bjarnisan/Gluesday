@@ -20,7 +20,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import type { Lacks } from './onItsWay';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltLayer, BuiltPiece } from '../build/types';
-import type { CutToolId, Layer, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
+import type { EnvironmentId, CutToolId, Layer, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
 import { fineOf, formationOf, gainOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
@@ -99,12 +99,14 @@ import { foreseeMarks } from './peelBake';
 import { BurnCardPass } from './burnCard';
 import { fireOf, hasHoles, type BurnMap } from '../model/burn';
 import { PieceBridge, type Source } from './pieceBridge';
-import { BESIDE, BESIDE_AT_A_TIME, ProgramSteps } from './programSteps';
+import { RARE_PROGRAMS, rareFor } from './rarePrograms';
+import { BESIDE, BESIDE_AT_A_TIME, CARD_KNOWN_MS, ProgramSteps } from './programSteps';
 import { madeBefore, noteMade, stampOf } from './madeBefore';
 import { SheetSoon } from './sheetSoon';
 import { pageGone } from './pageSight';
 import type { SmallPiece } from './shaders/pieceSmall';
-import { bareCard, BLANK_SHEET, CARD_SHEET, CUT_PIECE, KNIFE_PIECE, piecesNeed, sheetNeeds, WRINKLED_SHEET } from './standIns';
+import { programsAnew } from './screenShown';
+import { bareCard, BLANK_SHEET, CUT_PIECE, KNIFE_PIECE, ownSheet, piecesNeed, sheetNeeds } from './standIns';
 import { withFire } from '../holes/drawn';
 import { afterFire, keepBeyond, knowsBeyond, pastTheEdge, wholeCard } from './burntShape';
 import { askFire } from '../burn/ask';
@@ -190,6 +192,8 @@ export const BARE = ['render-capture', 'render-desk', 'render-present', 'render-
 const GLOW_AHEAD_MS = 4000;
 /** A card of at most so many layers has the pictures of a held piece made at the press (Renderer.heldSoon). */
 const HELD_SMALL = 24;
+/** The first picture of a card waits at most so long for the small programs that only it needs (rareSoon), ms. */
+const RARE_WAIT_MS = 600;
 /** ... and between two pictures of a zoom that goes in and lands this close to the view frame's first scale (1). */
 const GLARE_NEAR = 0.8;
 /** False with ?legacytorn=1 (the identity proof draws everything with its one full legacy program). */
@@ -488,6 +492,11 @@ export class Renderer {
   /** The same for those that only some cards need, asked for by such a card (ownStandIn). */
   private ownWaits = new Map<SmallPiece, Promise<void> | null>();
   private askOwn: ((s: SmallPiece) => Promise<void>) | null = null;
+  /** At a start that makes its programs for the first time: those that only some cards need, until they are there (rarePrograms.ts). */
+  private readonly rareWaits = new Map<string, Promise<void>>();
+  /** At such a start too: the piece cut with scissors is begun now, or when the card's picture is out (null: it is begun, or waits there). */
+  private cutNow: (() => void) | null = null;
+  private cutLater: (() => void) | null = null;
   /** Drawing in software, what the first picture does not need is made one after another (programSteps.ts). Null: all is handed over at once. */
   private steps: ProgramSteps | null = null;
   /** Draws on screen in place of the whole piece program until that is there (pieceProgram). */
@@ -597,7 +606,7 @@ export class Renderer {
     const t0 = performance.now();
     const kit = this.kit;
     const times: Record<string, number> = (this.warmTimes = {});
-    const ask = (list: typeof RENDER_PROGRAMS, ahead = false): Promise<void>[] => list.map(([n, vs, fs]) =>
+    const ask = (list: readonly Source[], ahead: boolean | 'alone' = false): Promise<void>[] => list.map(([n, vs, fs]) =>
       kit.programAsync(n, vs, fs, ahead).then(
         () => {
           times[n] = Math.round(performance.now() - t0);
@@ -607,6 +616,8 @@ export class Renderer {
           if (n === 'render-wear-bake') this.wear();
           if (n === 'render-grain-bake') this.optical().grainTexture();
           if (n === 'render-crumple-bake') this.crumple();
+          if (n === 'render-env-bake') this.roomSoon();
+          if (n.endsWith('-bake')) kit.sent();
         },
         (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
       ),
@@ -616,13 +627,16 @@ export class Renderer {
     // (and with a graphics card in a browser that makes them for the first time: a card's own sheet waited there for 13 kinds of tape and glue that were not on it)
     const stamp = app && !kit.software ? stampOf([...RENDER_PROGRAMS, ...(this.glue.programs?.() ?? [])].map(([, , fs]) => fs)) : '', anew = !!stamp && !madeBefore(stamp);
     const steps = (this.steps = app && (kit.software || anew) ? new ProgramSteps(() => kit.hand() === 0, () => kit.gpuIdle(), kit.software ? undefined : BESIDE) : null);
-    if (anew) kit.atATime = BESIDE_AT_A_TIME;
+    if (anew) (kit.atATime = BESIDE_AT_A_TIME), programsAnew();
     const inTurn = ([name, vs, fs]: (typeof RENDER_PROGRAMS)[number], make: (ahead?: boolean) => Promise<unknown>): Promise<unknown> =>
       (steps ? steps.later(name, make, () => void kit.programAsync(name, vs, fs).catch(() => {})) : make());
-    const glueWarm = async (part: 'first' | 'later'): Promise<void> => {
+    // (a later start: all come from the disk, and what a card waits for is only the asking. First whether what every card needs is there)
+    const kept = app && !steps;
+    if (kept) kit.first = (n) => BARE.includes(n) || n === BLANK_SHEET.name;
+    const glueWarm = async (part: 'first' | 'small' | 'surfaces' | 'later'): Promise<void> => {
       try {
         await this.glue.warmUp?.(part, steps ?? undefined);
-        times[part === 'first' ? 'glue' : 'glueLater'] = Math.round(performance.now() - t0);
+        times[part === 'later' ? 'glueLater' : part === 'surfaces' ? 'glueSurfaces' : 'glue'] = Math.round(performance.now() - t0);
       } catch (e) {
         console.error('[renderer] glue warmUp failed', e);
       }
@@ -639,6 +653,7 @@ export class Renderer {
       for (const part of kit.software ? list.map((p) => [p]) : [list]) {
         if (pageGone()) return;
         this.prime(part);
+        kit.sent();
         await kit.gpuIdle();
       }
     };
@@ -656,7 +671,9 @@ export class Renderer {
           this.bareDone = true;
           times.bare = Math.round(performance.now() - t0);
         });
-    const firstJobs = [...bareJobs, ...ask(more), glueWarm('first')];
+    const firstJobs = [...bareJobs, ...ask(more), glueWarm(kept ? 'small' : 'first')];
+    // (handed over where they always were, but a card waits only for the glue that is on it: every card with a piece on it stood behind five kinds)
+    const surfaces = kept ? glueWarm('surfaces') : null;
     this.firstWarm = Promise.all(firstJobs)
       .then(() => {
         times.compiled = Math.round(performance.now() - t0);
@@ -669,13 +686,22 @@ export class Renderer {
         this.invalidate();
       });
     if (small) {
-      this.cutWait = standIn(CUT_PIECE).then(() => void (this.cutWait = null));
+      // (a driver makes about three large programs at a time: with this one before them, the knife of a card that has nothing cut with scissors came 2 s later)
+      const cut = anew ? new Promise<void>((done) => {
+        const soon = setTimeout(() => this.cutNow?.(), CARD_KNOWN_MS);
+        this.cutNow = () => ((this.cutNow = this.cutLater = null), clearTimeout(soon), void standIn(CUT_PIECE).then(done));
+        this.cutLater = () => ((this.cutLater = null), clearTimeout(soon), void steps!.later(CUT_PIECE.name, async () => this.cutNow?.()));
+      }) : standIn(CUT_PIECE);
+      this.cutWait = cut.then(() => void (this.cutWait = null));
       this.askOwn = standIn;
     }
-    // (the whole piece program never waits for its turn: the first drag needs it, for the pictures of what lies above the piece in hand)
+    // (before them: small, and where one is missing the page stands still at the draw that needs it, behind all of these)
+    if (anew) for (const p of RARE_PROGRAMS) this.rareWaits.set(p[0], steps!.later(p[0], (ahead) => Promise.all(ask([p], ahead && 'alone')), () => void kit.programAsync(...p).catch(() => {})).then(() => void this.rareWaits.delete(p[0])));
+    // (the whole piece program does not wait for its turn: the first drag needs it, for the pictures of what lies above the piece in hand. But where it is made for the first
+    // time it takes 11 s, and the first picture of a card that does without it stood behind it: there it comes first of all that waits for that picture)
     const [whole, table] = rest.map((p) => {
-      const make = (ahead = false): Promise<unknown> => Promise.all(ask([p], ahead)).then(() => primed([p])).catch(() => {});
-      return p[0] === 'render-piece' ? make() : inTurn(p, make);
+      const big = p[0] === 'render-piece', make = (ahead = false): Promise<unknown> => Promise.all(ask([p], ahead && big ? 'alone' : ahead)).then(() => primed([p])).catch(() => {});
+      return big && !anew ? make() : inTurn(p, make);
     });
     this.wholeWait = whole.then(() => {
       this.wholeWait = null;
@@ -684,7 +710,7 @@ export class Renderer {
     this.tableWait = table.then(() => void (this.tableWait = null));
     const glueLater = glueWarm('later');
     for (const p of [this.sheetWait, this.cutWait, this.wholeWait, this.tableWait, ...(this.glue.stillFor?.(null) ?? [])]) void p?.then(() => this.laterCame?.());
-    this.warming = Promise.all([this.firstWarm, this.wholeWait, this.tableWait, glueLater])
+    this.warming = Promise.all([this.firstWarm, this.wholeWait, this.tableWait, surfaces, glueLater])
       .catch((e: unknown) => console.error('[renderer] warm-up priming failed', e))
       .then(() => {
         this.warmDone = true;
@@ -707,9 +733,13 @@ export class Renderer {
   stillFor(project: Project, beside: readonly Layer[] = [], S = 0): Promise<unknown>[] {
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return [];
     const need = this.askStandIns(project, beside), sheet = this.sheetFor(project, beside, S);
+    if (need === 'whole' || sheetNeeds(project) === null) this.steps?.want((n) => n === 'render-piece');
     const pieces = need === 'whole' ? [this.wholeOr(undefined)] : [...need].map((tool) => this.wholeOr(tool === 'knife' ? this.ownWaits.get(KNIFE_PIECE) : this.cutWait));
+    const rare = this.rareWaits.size ? rareFor(project, beside) : [];
+    if (rare.length) this.steps?.want((n) => rare.includes(n));
     return [
       ...(sheet ? [sheet] : []),
+      ...rare.flatMap((n) => this.rareWaits.get(n) ?? []),
       ...pieces.filter((w) => w !== null),
       ...(this.glue.stillFor?.(project, beside) ?? []),
       ...(project.layers.some((l) => l.kind === 'glitter') && !this.glitterThere ? [this.primeGlitter()] : []),
@@ -721,6 +751,30 @@ export class Renderer {
     if (!this.steps?.left) return;
     this.steps.hold();
     this.stillFor(project, beside);
+  }
+  /** Does this start make its programs for the first time? Then it is worth a while to say early which card may come (expect). */
+  makesPrograms(): boolean {
+    return !!this.kit.atATime && !!this.steps?.left;
+  }
+  /** A card that is asked about ("Restore it?"): what it is drawn with is made while the question stands. */
+  expect(project: Project, beside: readonly Layer[] = []): void {
+    if (this.makesPrograms()) this.wantFor(project, beside);
+    else this.rareSoon(project, beside);
+  }
+  /**
+   * At a later start: the small programs that this card is drawn with and no start makes (rarePrograms.ts) are begun beside the page, and its first picture waits for them (sheetFor).
+   * Made at the draw that needs them the page stood still: 0.12 s on a graphics card for the marks where something was peeled off, once a card was there so soon that they were not.
+   */
+  private rareSoon(project: Project, beside: readonly Layer[] = []): void {
+    if (this.kit.software || this.kit.atATime) return;
+    const names = rareFor(project, beside);
+    for (const p of names.length ? RARE_PROGRAMS : []) {
+      const n = p[0];
+      if (!names.includes(n) || this.rareWaits.has(n) || this.kit.isReady(...p)) continue;
+      // (should it take long after all, the draw makes it)
+      const wait = Promise.race([this.kit.programAsync(...p).catch(() => {}), new Promise((done) => setTimeout(done, RARE_WAIT_MS))]).then(() => void (this.rareWaits.get(n) === wait && this.rareWaits.delete(n)));
+      this.rareWaits.set(n, wait);
+    }
   }
   /** The tape or the glue was taken in hand: its programs are begun now. */
   wantTool(tool: 'tape' | 'glue'): void {
@@ -734,31 +788,48 @@ export class Renderer {
    * A card was opened: the marks where something was peeled off, its glue and the bend of its sheet are made while its pieces are cut, and
    * not all in the first picture (they took a sixth of a second of it).
    */
-  foresee(project: Project): void {
+  foresee(project: Project, beside: readonly Layer[] = []): void {
     if (this.constructor !== Renderer) return;
     const mm = 25.4 / project.canvas.dpi;
-    if (project.peels?.length) peelsSoon(this.kit), foreseeMarks(project.peels, undefined, project.canvas.widthPx * mm, project.canvas.heightPx * mm);
+    if (this.kit.software && project.peels?.length) peelsSoon(this.kit);
+    this.rareSoon(project, beside);
+    if (project.peels?.length) foreseeMarks(project.peels, undefined, project.canvas.widthPx * mm, project.canvas.heightPx * mm);
     this.glue.foresee?.(project);
     this.sheetSoon.foresee(project, renderedCapture(project).mode === 'scanner');
+    const rig = computeLight(project, { cardThickMm: 0.3 }).rig!;
+    this.room = rig.classic || rig.envId === 'plain' ? null : rig.envId;
+    this.roomSoon();
+  }
+  /** The room round the card that was opened: its light is read back before a picture waits for it, once the program is there that draws it. */
+  private room: EnvironmentId | null = null;
+  private roomSoon(): void {
+    const [n, vs, fs] = PROG['render-env-bake'] as Source;
+    if (this.room && this.kit.software !== 'per draw' && this.kit.isReady(n, vs, fs)) this.env.ahead(this.room);
   }
   takesTurns(): boolean {
     return !!this.steps?.left;
   }
   /** The table under this card, or what the card's own sheet is drawn with, if it is not there yet: then no picture can be made at all. */
   sheetFor(project: Project, beside: readonly Layer[] = [], S = 0): Promise<unknown> | null {
+    if (this.rareWaits.size && !this.kit.atATime && this.constructor === Renderer) {
+      const own = rareFor(project, beside).flatMap((n) => this.rareWaits.get(n) ?? []);
+      if (own.length) return Promise.all(own);
+    }
     if (this.warmDone || !this.warming || this.constructor !== Renderer) return null;
+    const table = this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn));
+    // (begun at once, not when those of every card are there)
+    if (table) this.steps?.want((n) => n === 'render-table');
     // (what every card needs; one with nothing on it far less)
     if (!this.firstDone) {
       const bare = this.bareWarm && bareCard(project, beside, S);
       if (!bare) return this.firstWarm;
       if (!this.bareDone) return this.bareWarm;
     }
-    if (this.tableWait && (layoutOf(project).surround === 'table' || hasHoles(project.burn))) {
-      this.steps?.want((n) => n === 'render-table');
-      return this.tableWait;
-    }
+    if (table) return this.tableWait;
     const need = sheetNeeds(project);
-    return this.wholeOr(need === 'blank' ? this.sheetWait : need === 'flat' ? this.ownWaits.get(CARD_SHEET) : need === 'wrinkled' ? this.ownWaits.get(WRINKLED_SHEET) : undefined);
+    const own = ownSheet(project);
+    if (own && !this.ownWaits.has(own)) this.steps?.want((n) => n === 'render-piece');
+    return this.wholeOr(need === 'blank' ? this.sheetWait : own ? this.ownWaits.get(own) : undefined);
   }
   /** A stand-in that is made only for a card that needs it: every other start would be the slower for it. */
   private ownStandIn(s: SmallPiece): void {
@@ -770,9 +841,12 @@ export class Renderer {
   /** This card is on its way to the screen: those that only it needs are begun. None where a piece on it waits for the whole program anyway. */
   private askStandIns(project: Project, beside: readonly Layer[]): ReturnType<typeof piecesNeed> {
     const need = piecesNeed(project, beside);
+    // (there is a card, and now it is known whether it needs scissors; one that is still empty says nothing)
+    if (need !== 'whole') need.has('scissors') ? this.cutNow?.() : project.layers.length && this.cutLater?.();
     if (need !== 'whole') {
-      const sheet = sheetNeeds(project);
-      if (sheet === 'wrinkled' || sheet === 'flat') this.ownStandIn(sheet === 'flat' ? CARD_SHEET : WRINKLED_SHEET);
+      const sheet = ownSheet(project);
+      // (one whose edge is seen has the whole program from the disk at a later start, and that is made there as it always was)
+      if (sheet && (layoutOf(project).surround === 'none' || this.kit.atATime)) this.ownStandIn(sheet);
       if (need.has('knife')) this.ownStandIn(KNIFE_PIECE);
     }
     return need;

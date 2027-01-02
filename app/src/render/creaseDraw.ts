@@ -101,9 +101,12 @@ export interface CreaseFrame {
   copyHeights(to: WebGLFramebuffer): void;
 }
 
+/** Only some cards need it: rarePrograms.ts. */
+export const CREASE = ['render-crease', CREASE_VS, CREASE_FS] as const;
+
 export class CreasePass {
   /** Compiles beside the page what a card with creases needs: somebody is about to crumple this one. */
-  static soon = (kit: GLKit): Promise<unknown> => kit.programAsync('render-crease', CREASE_VS, CREASE_FS);
+  static soon = (kit: GLKit): Promise<unknown> => kit.programAsync(...CREASE);
 
   private waves: { map: CreaseMap; tex: WebGLTexture } | null = null;
   /** `pale`: somewhere on it a fold only made the paper paler. */
@@ -193,7 +196,7 @@ export class CreasePass {
     }
     const { widthPx: W, heightPx: H } = f.project.canvas;
     try {
-      const p = kit.program('render-crease', CREASE_VS, CREASE_FS);
+      const p = kit.program(...CREASE);
       p.use();
       f.setRig(p);
       p.tex('u_map', this.waves.tex)
@@ -240,7 +243,7 @@ export class CreasePass {
       turn.splice(0, 4, ...along.turn);
     }
     try {
-      const p = kit.program('render-crease', CREASE_VS, CREASE_FS);
+      const p = kit.program(...CREASE);
       p.use();
       f.setRig(p);
       p.tex('u_map', map)

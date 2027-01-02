@@ -91,6 +91,10 @@ function fakeGl(opts: { parallel?: boolean; failLink?: string; busy?: boolean } 
     finishAll() {
       for (const p of progName.keys()) done.add(p);
     },
+    /** Only the programs of these sources (the first shader's). */
+    finish(is: (source: string) => boolean) {
+      for (const [p, src] of progName) if (is(src)) done.add(p);
+    },
     signalFence(on = true) {
       fenceSignaled = on;
     },
@@ -328,6 +332,123 @@ describe('GLKit', () => {
     void kit.gpuIdle(200).then(() => (resolved = true));
     await vi.advanceTimersByTimeAsync(250);
     expect(resolved).toBe(true);
+  });
+
+  it('those that come first do not stand in line with the others where each answer takes long', async () => {
+    /** Turns until the three are there, and until all are. */
+    const turns = async (first: boolean): Promise<[number, number]> => {
+      const f = fakeGl(), gl = f.gl as unknown as { getProgramParameter: (p: object, n: number) => unknown }, ask = gl.getProgramParameter.bind(gl), there = new Set<string>();
+      let spent = 0, three = 0, n = 0;
+      gl.getProgramParameter = (p, k) => ((spent += 3), ask(p, k));
+      const now = performance.now.bind(performance), clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + spent);
+      const kit = new GLKit(f.gl);
+      if (first) kit.first = (name) => name.startsWith('bare');
+      for (const name of ['bare1', 'bare2', 'bare3', ...Array.from({ length: 20 }, (_, i) => `more${i}`)]) void kit.programAsync(name, 'v', name).then(() => there.add(name));
+      f.finishAll();
+      for (; there.size < 23 && n < 500; n++) {
+        await vi.advanceTimersByTimeAsync(16);
+        if (!three && ['bare1', 'bare2', 'bare3'].every((x) => there.has(x))) three = n + 1;
+      }
+      clock.mockRestore();
+      return [three, n];
+    };
+    const [before, allBefore] = await turns(false), [now, all] = await turns(true);
+    expect(now).toBeLessThan(before / 2);
+    expect(all).toBeLessThanOrEqual(allBefore);
+  });
+
+  it('where some come first the looks follow quickly for a start, and then as everywhere', async () => {
+    const wait = async (first: boolean, after: number): Promise<number> => {
+      const f = fakeGl(), kit = new GLKit(f.gl);
+      if (first) kit.first = (n) => n === 'bare';
+      await vi.advanceTimersByTimeAsync(after);
+      let there = false, ms = 0;
+      void kit.programAsync('bare', 'v', 'f').then(() => (there = true));
+      f.finishAll();
+      for (; !there && ms < 200; ms++) await vi.advanceTimersByTimeAsync(1);
+      return ms;
+    };
+    const plain = await wait(false, 0);
+    expect(await wait(true, 0)).toBeLessThan(plain / 2);
+    expect(await wait(true, 3000)).toBe(plain);
+  });
+
+  it('those that come first hold nobody up while they are still being made', async () => {
+    const f = fakeGl(), kit = new GLKit(f.gl), there: string[] = [];
+    kit.first = (n) => n === 'bare';
+    for (const n of ['bare', 'a', 'b', 'c']) void kit.programAsync(n, n, 'f').then(() => there.push(n));
+    f.finish((n) => n !== 'bare');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(there.sort()).toEqual(['a', 'b', 'c']);
+    f.finishAll();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(there).toContain('bare');
+  });
+
+  describe('at a start that makes its programs', () => {
+    /** A kit whose graphics process is through with what it was sent only when the test says so. Every call that matters, in order. */
+    function slow() {
+      const f = fakeGl(), gl = f.gl as unknown as Record<string, unknown>, log: string[] = [], open = new Set<object>();
+      const ask = (gl.getProgramParameter as (p: object, k: number) => unknown).bind(gl);
+      gl.fenceSync = () => { const s = {}; open.add(s); return s; };
+      gl.deleteSync = (s: object) => void open.delete(s);
+      gl.getSyncParameter = (s: object) => (open.has(s) ? 8 : 7);
+      gl.validateProgram = () => void log.push('ready');
+      gl.getProgramParameter = (p: object, k: number) => (log.push(k === COMPLETION_STATUS_KHR ? 'there?' : 'linked?'), ask(p, k));
+      const kit = new GLKit(f.gl);
+      kit.atATime = 4;
+      return { kit, log, finishAll: () => f.finishAll(), through: () => open.clear() };
+    }
+
+    it('no question is asked behind what takes long: the page would stand still until that is done', async () => {
+      const { kit, log, finishAll, through } = slow();
+      let there = false;
+      void kit.programAsync('a', 'v', 'f').then(() => (there = true));
+      finishAll();
+      await vi.advanceTimersByTimeAsync(1);
+      through(); // (it is through with the handing over, and says so)
+      kit.sent(); // (a picture was drawn since)
+      await vi.advanceTimersByTimeAsync(300);
+      expect(log).toEqual([]);
+      through();
+      for (let i = 0; i < 10; i++) await vi.advanceTimersByTimeAsync(20), through();
+      expect(there).toBe(true);
+      expect(log).toContain('there?');
+    });
+
+    it('all that is to be asked is asked first, then a share is made ready, and nothing is asked until it is', async () => {
+      const { kit, log, finishAll, through } = slow(), there: string[] = [];
+      for (const n of ['a', 'b', 'c', 'd']) void kit.programAsync(n, n, 'x'.repeat(25000)).then(() => there.push(n));
+      finishAll();
+      await vi.advanceTimersByTimeAsync(1);
+      through();
+      await vi.advanceTimersByTimeAsync(100);
+      // (so many letters in one go: two of these)
+      expect(log).toEqual(['there?', 'there?', 'there?', 'there?', 'ready', 'ready']);
+      expect(there).toEqual([]);
+      log.length = 0;
+      through();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(log).toEqual(['linked?', 'linked?', 'ready', 'ready']); // (the other two have said already that they are there)
+      through();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(there.sort()).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    it('but not for ever, and a start whose programs are kept knows nothing of it', async () => {
+      const { kit, log, finishAll } = slow();
+      void kit.programAsync('a', 'v', 'f');
+      finishAll();
+      kit.sent();
+      expect(kit.through()).toBe(false);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(kit.through()).toBe(true);
+      void log;
+      const later = slow();
+      later.kit.atATime = undefined;
+      later.kit.sent();
+      expect(later.kit.through()).toBe(true);
+    });
   });
 });
 

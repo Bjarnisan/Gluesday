@@ -16,6 +16,8 @@ import { usePanelSlot } from '../panels/panelSlots';
 import { NOTEPAD, PRINT_PAPER, PrintSheet } from './paper';
 import './project.css';
 import { noticeShown } from '../../fx/notices';
+import { questionThere } from '../../project/onItsWay';
+import { afterPaint } from '../../util/afterPaint';
 import { ALIVE_TEXT } from '../../alive/choice';
 
 type PromptOverlay = {
@@ -370,6 +372,7 @@ function RestoreNote({ o, covered, closing }: { o: RestoreOverlay; covered: bool
   useLayoutEffect(() => {
     setClosing(ref.current, closing);
   });
+  useEffect(() => afterPaint(questionThere), []); // (the card view goes on)
   const finish = (v: RestoreChoice) => {
     if (closing) return;
     remove(o.id);

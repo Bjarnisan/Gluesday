@@ -69,6 +69,8 @@ void main() {
   if (texture(u_own, (v_px - u_ownAt.xy) * u_ownAt.zw).r >= 0.0) discard;
   o_h = texelFetch(u_keptH, ivec2(gl_FragCoord.xy - u_at), 0);
 }`;
+/** Only some cards need them: rarePrograms.ts. */
+export const OWN_KEEP = ['render-corner-keep-own', OWN_KEEP_VS, CORNER_KEEP_FS] as const, OWN_KEEP_H = ['render-own-keep-h', OWN_KEEP_VS, OWN_KEEP_H_FS] as const;
 
 /** How far (mm) a cut edge of each tool can lie inside the rectangle (shaders/piece.ts cardDisp). */
 const TOOL_IN_MM: Record<number, number> = { 1: 0.05, 3: 3.7, 4: 0, 5: 1.5, 6: 1.5, 7: 0.05, 8: 0 };
@@ -207,7 +209,7 @@ export class CornerKeep {
     f.acc.bindDrawBuffers([true, false]);
     return () => {
       f.acc.bindDrawBuffers([true, false]);
-      const p = f.own && box ? this.kit.program('render-corner-keep-own', OWN_KEEP_VS, CORNER_KEEP_FS) : this.kit.program('render-corner-keep', CREASE_VS, CORNER_KEEP_FS);
+      const p = f.own && box ? this.kit.program(...OWN_KEEP) : this.kit.program('render-corner-keep', CREASE_VS, CORNER_KEEP_FS);
       setTear(setCorner(p.use(), f.corner, f.pxPerMm), this.kit, f.tear, f.scale, f.dummy);
       p.tex('u_gone', f.hole?.gone ?? f.gone ?? f.dummy).f('u_burnt', f.gone && !f.hole ? 1 : 0).f('u_air', f.hole ? 2 : f.air ? 1 : 0);
       p.tex('u_heights', f.hole?.heights ?? f.dummy).f('u_top', f.hole?.top ?? 0);
@@ -237,7 +239,7 @@ export class CornerKeep {
       if (f.own && box) {
         // (and the heights: beyond the line there is no tape to throw a shadow)
         f.acc.bindDrawBuffers([false, true]);
-        const h = this.kit.program('render-own-keep-h', OWN_KEEP_VS, OWN_KEEP_H_FS).use();
+        const h = this.kit.program(...OWN_KEEP_H).use();
         h.mat3('u_view', f.view).f('u_box', ...box!).tex('u_own', f.own.tex).f('u_ownAt', ...f.own.at);
         gl.disable(gl.BLEND);
         gl.enable(gl.SCISSOR_TEST);

@@ -1,4 +1,4 @@
-/** The cards that the scripts of a start open: start.mjs, droppedfile.mjs. All are made from the demo card as it was saved by version 1.0.0. */
+/** The cards that the scripts of a start open: start.mjs, droppedfile.mjs, tocard.mjs. All are made from the demo card as it was saved by version 1.0.0. */
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -37,3 +37,26 @@ export function cardFile(kind) {
   const z = unzipSync(new Uint8Array(readFileSync(path.join(HERE, '../../src/project/__tests__/samples/1.0.0-demo.gluesday')))), { format, version } = JSON.parse(strFromU8(z['project.json']));
   return Buffer.from(zipSync({ ...z, 'project.json': strToU8(JSON.stringify({ format, version, ...cardRecord(kind).project, id: `p_${kind.replace('-', '_')}` })) }));
 }
+
+/** Leaves the card as a closed window would have left it: unsaved, in the browser's own store. */
+export const SEED = async ({ project, pictures }) => {
+  localStorage.setItem('gluesday.startView', 'full');
+  const db = await new Promise((yes, no) => {
+    const r = indexedDB.open('cut-paste-christmas', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('records'); r.result.createObjectStore('blobs'); };
+    r.onsuccess = () => yes(r.result);
+    r.onerror = () => no(r.error);
+  });
+  const blobs = [];
+  for (const p of pictures) {
+    const bytes = Uint8Array.from(atob(p.b64), (c) => c.charCodeAt(0));
+    blobs.push([p.id, { meta: project.assets[p.id], blob: new Blob([bytes], { type: p.type }) }]);
+  }
+  const tx = db.transaction(['records', 'blobs'], 'readwrite');
+  // (whatever the start before left, but not a picture the program keeps of the card)
+  tx.objectStore('records').clear();
+  for (const [id, b] of blobs) if (b.meta) tx.objectStore('blobs').put(b, id);
+  if (project.layers.length) tx.objectStore('records').put({ v: 1, project, savedName: null, savedAt: Date.now() - 5000, clean: false, assetIds: blobs.map(([id]) => id), session: 's-perf00' }, 'autosave:s-perf00');
+  await new Promise((yes, no) => { tx.oncomplete = yes; tx.onerror = () => no(tx.error); });
+  db.close();
+};

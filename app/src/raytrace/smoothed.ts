@@ -133,8 +133,15 @@ export async function loadSmoothed(make: () => Worker, file: string, here: (file
 }
 
 let texels: Uint8Array<ArrayBuffer> | null = null, flat: Uint8Array<ArrayBuffer> | null = null, coming: Promise<void> | null = null;
+/** 128, 128, 0, 0 throughout. (In one go: worked out number by number it was a third of the time the first picture took, 40 ms) */
+const flatTexels = (): Uint8Array<ArrayBuffer> => {
+  const t = new Uint8Array(PX * PX * 4);
+  t[0] = t[1] = 128;
+  for (let n = 4; n < t.length; n *= 2) t.copyWithin(n, 0, n);
+  return t;
+};
 /** What has come so far: a flat sheet until `smoothedReady`. */
-export const smoothedPicture = (): Uint8Array<ArrayBuffer> => texels ?? (flat ??= new Uint8Array(PX * PX * 4).map((_, i) => ((i & 3) < 2 ? 128 : 0)));
+export const smoothedPicture = (): Uint8Array<ArrayBuffer> => texels ?? (flat ??= flatTexels());
 /** Fetches it once. Never throws: without it paper is only not wrinkled. */
 export function smoothedReady(): Promise<void> {
   return (coming ??= (async () => {
