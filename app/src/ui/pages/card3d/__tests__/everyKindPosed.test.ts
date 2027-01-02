@@ -10,7 +10,7 @@ import { facesOf } from '../../../../three/render/ring';
 import { FACE_MID, LEAVES, poseBook, type Book, type Posed } from '../book';
 
 // (the grain of the paper under the pens is baked on a canvas, which node has none of)
-vi.mock('../../../../build/marks/tooth', () => ({ toothSampler: () => (x: number, y: number, o: { tooth: number }) => void (o.tooth = Math.sin(40 * x) * Math.cos(40 * y)) }));
+vi.mock('../../../../build/marks/tooth', () => ({ paperData: () => ({ tile: Uint8Array.from({ length: 4 << 20 }, (_, i) => 128 + 90 * Math.sin(i / 23) * Math.cos(i / 9001)), warp: new Uint8Array(1024).fill(128) }), toothSampler: () => (x: number, y: number, o: { tooth: number }) => void (o.tooth = Math.sin(40 * x) * Math.cos(40 * y)) }));
 
 let flat: Scene3D;
 let bare: Scene3D;

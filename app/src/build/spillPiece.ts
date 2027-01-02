@@ -5,6 +5,7 @@
 import { decodeSpill, type SpillGrid, type SpillMap } from '../model/spill';
 import { tintAt, type Tint } from '../spill/look';
 import type { Sprite } from '../craftbox/canvas';
+import { drawnGrip } from './marks/gripParts';
 import type { BuiltPiece } from './types';
 
 export interface SpillOpts {
@@ -44,7 +45,9 @@ export function spillPieces(pieces: BuiltPiece[], o: SpillOpts): BuiltPiece[] {
     // foil and plastic take nothing
     if (p.paper.metallic) return p;
     const data = stain(p.albedo.data as Uint8ClampedArray, p.x, p.y, p.width, p.height, g, o, (s) => new Uint8ClampedArray(s));
-    return data ? { ...p, albedo: { width: p.width, height: p.height, data }, version: `${p.version}:${o.tag}` } : p;
+    // (a drawing is laid anew from what its pens left: that is stained as well)
+    const grip = data && drawnGrip(p), full = grip && stain(grip.rgba, p.x, p.y, p.width, p.height, g, o, (s) => new Uint8ClampedArray(s));
+    return data ? { ...p, ...(grip && full ? { ink: { ...p.ink!, grip: { ...grip, rgba: full } } } : {}), albedo: { width: p.width, height: p.height, data }, version: `${p.version}:${o.tag}` } : p;
   });
 }
 

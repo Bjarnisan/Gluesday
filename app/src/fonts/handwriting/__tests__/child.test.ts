@@ -1,4 +1,4 @@
-/** How a child writes since flow 3 (TXT-24). */
+/** How a child writes since flow 3 (TXT-25). */
 import { describe, expect, it } from 'vitest';
 import { createProject, createTextLayer } from '../../../model/factory';
 import { olderLook, toNewestLook } from '../../../project/newestLook';

@@ -1,5 +1,5 @@
 /**
- * Writing made from now on (WrittenText.bite): the pen and the paper are kept apart. `layGrip` says, for every dot, what the tip would leave
+ * Writing and drawing made from now on (WrittenText.bite, StoredStroke.bite): the pen and the paper are kept apart. `layGrip` says, for every dot, what the tip would leave
  * where it touches (colour and how much) and how hard it bears down there: streaks along the stroke, less at the side of the tip, less where
  * it runs off. It knows nothing of the paper. What then stays is up to the sheet that lies there: `held` leaves the wax, graphite or ink on
  * whatever stands high enough, so the gaps are the hollows one sees and not a pattern of their own. Standard and 3D paper do it here with
@@ -22,6 +22,8 @@ export interface Grip {
   /** The groove it presses, whatever the sheet (dent.ts layDent), and by which pen. */
   dent?: Uint16Array;
   pen?: MarkTool;
+  /** (felt pen) Crayon that lies under it: how hard it was borne down, 0..255. Where the bumps hold that wax, they do not take the ink (inkMix.ts). */
+  wax?: Uint8ClampedArray;
 }
 /** A felt pen's full stroke is this byte of `rgba`'s fourth. */
 export const FELT_FULL = 0.5;
@@ -44,6 +46,8 @@ export const GRIP = {
   inkFilm: 0.2,
   /** Ink that did get there: how much more of it stands in a hollow than on a bump. */
   pooled: 0.3,
+  /** Wax repels ink: from so much of it on, entirely from so much on, and what of the ink stays on it all the same. */
+  repels: [0.12, 0.6, 0.1],
 } as const;
 
 /** How rough a sheet is to a pen: 0 glass, 1 watercolour paper. */
@@ -63,6 +67,9 @@ export function held(tool: Grip['tool'], press: number, rough: number, high: num
   const most = 1 - GRIP.heap + GRIP.heap * clamp01((high - (1 - q)) / 0.45);
   return Math.max(touch * most, (tool === 'pencil' ? GRIP.graphiteFilm : GRIP.waxFilm) * q);
 }
+
+/** How much of a felt pen's ink stays where a bump holds this much of the wax under it. */
+export const onWaxStays = (wax: number): number => 1 - (1 - GRIP.repels[2]) * smooth(GRIP.repels[0], GRIP.repels[1], wax);
 
 interface Bed extends Grip {
   c: Ctx;
@@ -135,7 +142,8 @@ export const isLead = (color: string): boolean => core(color).lead > 0.5;
 
 /** A pencil: a thin line (half a millimetre and a little more), of the same weight almost to its edge, its point turned now and then to a sharper side. */
 function pencil(b: Bed, st: MarkStroke, path: Sample[], seed: number): void {
-  const { c } = b, half = Math.max(0.25, Math.min(0.4, st.widthMm * 0.36)), edge = noise2(seed + 1), turn = noise1(seed + 3);
+  // (writing has the point of its pencil; in a drawing the width is picked)
+  const { c } = b, half = st.bite ? Math.max(0.25, st.widthMm * 0.5 + 0.06) : Math.max(0.25, Math.min(0.4, st.widthMm * 0.36)), edge = noise2(seed + 1), turn = noise1(seed + 3);
   const lines = path.map((p) => ({ ...p, wide: (0.75 + 0.25 * (p.wide ?? 1)) * (1 + 0.14 * turn(p.s / 9)) }));
   const f = footprint(c, lines, half, 0.75, 0.3, (x, y) => [(edge(x * 3, y * 3) - 0.5) * 0.1, (edge(y * 3 + 9, x * 3) - 0.5) * 0.1], 0, true, true);
   if (!f) return;
@@ -144,7 +152,7 @@ function pencil(b: Bed, st: MarkStroke, path: Sample[], seed: number): void {
     const s = f.arc[fk], dome = Math.pow(on, 0.55), lane = streak(f.across[fk] * 2.2 + 11, s / 3.5) - 0.5;
     const p = clamp01(prs * (0.1 + 0.95 * dome) + dome * (0.24 * lane + 0.08 * resting(hand, s, 0.7) + 0.12 * hand.rough * hand.tone(s)) + 0.16 * Math.min(1, f.prev[fk]) * dome) * Math.min(1, on * 5);
     const d = clamp01(p - 0.5);
-    touch(b, k, [0, 1, 2].map((q) => col[q] + (deep[q] - col[q]) * d), clamp01(0.31 + 0.42 * p + 0.16 * lane), p);
+    touch(b, k, [0, 1, 2].map((q) => col[q] + (deep[q] - col[q]) * d), clamp01((st.bite ? (lead > 0.5 ? 0.36 : 0.5) : 0.31) + 0.42 * p + 0.16 * lane), p);
   });
 }
 
@@ -183,7 +191,7 @@ function felt(b: Bed, st: MarkStroke, path: Sample[], seed: number, drinks: numb
     const lane = clean ? 0 : (1 - Math.min(1, f.prev[fk])) * smooth(0.58, 0.8, dry(s / 3.2, mm * 3.4 + 7)) * smooth(0.95, 0.5, prs);
     d *= load * cur * (1 - 0.45 * lane);
     const under = Math.min(1, f.prev[fk]);
-    d *= 1 + (clean ? 0.1 : 0.42) * (1 - 0.45 * dark) * Math.min(on, under);
+    d *= 1 + (clean ? 0.1 : 0.42) * (1 - 0.45 * dark) * Math.min(st.bite ? f.cur[fk] : on, under);
     soak(b, k, col, d, clamp01((0.42 + 0.6 * prs) * (0.55 + 0.5 * on) - 0.3 * lane) * Math.min(1, on * 6), 0.42 + 0.18 * dark);
   });
 }
@@ -257,7 +265,7 @@ export function heldInk(g: Grip, n: number, of: (i: number) => { rough: number; 
       if (!dented.dent) map[i * 4 + 3] = 255;
       rgba[i * 4 + 3] = 0;
       if (!g.press[i]) continue;
-      const { rough, high } = of(i), d = (g.rgba[i * 4 + 3] / 255 / FELT_FULL) * held('felt', g.press[i] / 255, rough, high);
+      const { rough, high } = of(i), d = (g.rgba[i * 4 + 3] / 255 / FELT_FULL) * held('felt', g.press[i] / 255, rough, high) * (g.wax?.[i] ? onWaxStays(held('crayon', g.wax[i] / 255, rough, high)) : 1);
       for (let q = 0; q < 3; q++) rgba[i * 4 + q] = 255 * Math.pow(g.rgba[i * 4 + q] / 255, d);
       rgba[i * 4 + 3] = 255 - Math.min(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]);
     }

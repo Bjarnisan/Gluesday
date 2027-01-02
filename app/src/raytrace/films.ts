@@ -115,7 +115,7 @@ function grooveOf(q: Ink3D): { at: (i: number) => [number, number]; there: (i: n
 
 /**
  * Writing with a bite (build/marks/bite.ts) for a photo: the picture is what a full touch of the tip leaves on this sheet, the skin says in its first
- * channel how hard the tip bore down and in its last two how it mirrors. How much of it the bumps of the sheet let through is for the shader.
+ * channel how hard the tip bore down and in its last two how it mirrors (of a felt pen's, which does not: in its second how much wax lies under it). How much of it the bumps of the sheet let through is for the shader.
  */
 function gripFilm(q: Ink3D, g: NonNullable<NonNullable<Ink3D['piece']['ink']>['grip']>): RtFilm | null {
   const { width: W, height: H } = q.piece, n = W * H, out = new Uint8Array(n * 4), skin = new Uint8Array(n * 4), under = q.under.map(toSrgb), lin = [0, 0, 0], ink = [0, 0, 0];
@@ -132,6 +132,8 @@ function gripFilm(q: Ink3D, g: NonNullable<NonNullable<Ink3D['piece']['ink']>['g
       out[o + 3] = Math.round(255 * (1 - rest));
       if (groove) continue;
       skin[o] = Math.round(255 * toSrgb(g.press[i] / 255));
+      // (crayon under it: what the bumps hold of that takes no ink)
+      if (g.wax) skin[o + 1] = Math.round(255 * toSrgb(g.wax[i] / 255));
       skin[o + 3] = 255;
       continue;
     }

@@ -5,7 +5,7 @@
 import { BuildCancelledError, sliced } from '../build/pieceJobs';
 import type { BuiltPiece } from '../build/types';
 import { getPiecePool, type PieceWorkerPool } from '../build/worker/pool';
-import { toBurn, withBurn, type BurnOpts } from '../build/burnPiece';
+import { gripToBurn, toBurn, withBurn, withGrip, type BurnOpts } from '../build/burnPiece';
 import type { Sprite } from '../craftbox/canvas';
 import { decodeBurn } from '../model/burn';
 import { shadowSize } from '../render/shadowMap';
@@ -77,7 +77,9 @@ function nearFire(pieces: readonly BuiltPiece[], o: BurnOpts): boolean[] {
 export async function burnPiecesSoon(pieces: readonly BuiltPiece[], opts: BurnOpts, o: AskOptions): Promise<BuiltPiece[]> {
   const near = nearFire(pieces, opts);
   const parts = await Promise.all(pieces.map((p, i) => (near[i] ? askFire({ what: 'piece', piece: toBurn(p), opts }, o) : ('same' as const))));
-  return pieces.flatMap((p, i) => withBurn(p, parts[i], opts.tag) ?? []);
+  // (a drawing is laid anew from its grip: that burns as well)
+  const grips = await Promise.all(pieces.map((p, i) => { const piece = near[i] ? gripToBurn(p) : null; return piece ? askFire({ what: 'piece', piece, opts }, o) : null; }));
+  return pieces.flatMap((p, i) => withGrip(withBurn(p, parts[i], opts.tag), grips[i]) ?? []);
 }
 
 /** Gives pieces that burnt the map of their shadow (BuiltPiece.shade), which would else be made while they are drawn. */

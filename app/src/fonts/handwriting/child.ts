@@ -1,5 +1,5 @@
 /**
- * How a child of 4 to 7 writes (WrittenText.flow 3; Daycare and Kindergarten, TXT-24). Mostly capitals, drawn one line at a time: lines that do not
+ * How a child of 4 to 7 writes (WrittenText.flow 3; Daycare and Kindergarten, TXT-25). Mostly capitals, drawn one line at a time: lines that do not
  * quite meet or run over, a round letter closed by a second try, a corner taken as a curve, now and then a small letter among them or one the wrong
  * way round. Where the room ends, the last letters are squeezed, turned down along the edge, or go on in the next line.
  * What is known and what is an estimate stands in the requirements. Pure (no DOM); flow.ts lays it out.

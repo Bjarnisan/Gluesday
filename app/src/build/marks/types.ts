@@ -32,6 +32,8 @@ export interface MarkStroke {
   edge?: 2 | 3 | 4;
   /** The tip presses a groove into its sheet (marks/dent.ts). Absent = drawn before that: colour only. */
   dent?: 1 | 2;
+  /** A stroke of a drawing that takes hold of its sheet (marks/bite.ts). Writing says so for all its strokes at once (WriteJob.bite). */
+  bite?: 1;
 }
 
 export interface Marks {

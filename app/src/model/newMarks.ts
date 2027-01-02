@@ -19,12 +19,14 @@ export const CARD_SURFACES: boolean = true;
 export const LIES_DOWN: 1 | undefined = 1;
 /** Paper and felt glued over cord or wool are pressed close beside it (CraftLayer.underV 3, craftbox/pressClose.ts). Off: 2. */
 export const CLOSE_OVER_STRAND: 2 | 3 = 3;
+/** Crayon, pencil, felt-tip and ballpoint drawings take hold of the paper as writing does (StoredStroke.bite, build/settle.ts). Off: false. */
+export const DRAWN_BITE: boolean = true;
 /** Gift wrap with a print on it (ShapeLayer.usedV, PAP-078). Off: undefined. */
 export const USED_PRINT: 1 | undefined = 1;
 /** Up to Kindergarten scissors leave no saw steps and tabs (drawV 12, CUT-241). Off: 11. */
 export const CLUMSY_CUTS: 11 | 12 = 12;
 /** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts);
- * 3: and a child writes as children do (child.ts), from Weekend crafter up as with 2 (TXT-24). Off: 2. */
+ * 3: and a child writes as children do (child.ts), from Weekend crafter up as with 2 (TXT-25). Off: 2. */
 export const WRITTEN_FLOW: 2 | 3 = 3;
 // ----
 
@@ -60,6 +62,8 @@ export const GLITTER_METAL = 2 as const;
 export const WRITTEN_EDGE = 4 as const;
 /** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
 export const WRITTEN_BITE = 1 as const;
+/** The same of each stroke of a drawing (StoredStroke.bite). Paint covers its sheet and has none. */
+export const bites = (tool: string | undefined): boolean => tool === 'crayon' || tool === 'pencil' || tool === 'felt' || tool === 'ballpoint';
 /** The pens that do: a hard small tip. (Felt is soft, wax and paint lie on top.) */
 export const dents = (tool: string | undefined): boolean => tool === 'ballpoint' || tool === 'pencil';
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */
