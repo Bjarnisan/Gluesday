@@ -123,6 +123,8 @@ export interface CutParams {
   steered?: true;
   /** Never stored: from drawV 7. The pale cut side is wide here and gone there (model/rimWander.ts), and a light letter cut out of dark print is cut at the letter. */
   unevenRim?: true;
+  /** Never stored: from the layer's coreV. The pale cut side is as broad as the blades leaned, snip by snip (cut/lean.ts). */
+  leans?: true;
   /** Never stored: from drawV 9. From Weekend crafter up a round piece of a few mm is a round, not a polygon (cut/smallRound.ts). */
   smallRound?: true;
   /** Never stored: from drawV 10. Patterned scissors cut straight snips whose joins show a hand: the pattern misses there (cut/snipJoins.ts).
@@ -170,6 +172,8 @@ export interface PaperParams {
   template?: true;
   /** Never stored: from the card's mark tracedAs (model/look.ts). Of that line only short remains are left, at the cut (cut/templateLine.ts). */
   remains?: true;
+  /** Never stored: from the layer's coreV and how worn it is, 0..1: so much of the print is rubbed off at corners and creases (build/rubbed.ts). */
+  rub?: number;
   /** Never stored: from drawV 6. The piece is shaded with the grain it is cut with (build/oneGrain.ts). */
   oneGrain?: true;
   /** Build-time only (never saved), with clearFilm: the skill of whoever rubbed the sticker down (its die cut is always top skill). */
@@ -269,6 +273,8 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). 3: a knocked one of them is pressed blunt, not broken off. */
   handV?: 1 | 2 | 3;
+  /** Version mark: the white core of printed paper shows where the blades leaned, and where a worn piece lost its print. Absent = the even or waving rim of before, and no print lost. */
+  coreV?: 1;
   drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;

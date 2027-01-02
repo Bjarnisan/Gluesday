@@ -37,6 +37,10 @@ import { rasterizeInside, boxBlur } from '../geometry/raster';
 import { propagateClosestPoints } from '../geometry/edt';
 import { fbm2D } from '../geometry/noise';
 import { hashSeed } from '../util/random';
+import { leansOf, stampLeans } from '../cut/lean';
+import { bladesLean, rimWander } from '../model/rimWander';
+import { colouredThrough } from '../model/paperSides';
+import { paintRubbed } from './rubbed';
 import { drewRound, paintRemains, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
@@ -170,6 +174,10 @@ export function rasterizeFields(src: PieceSource, cut: CutResult, pxPerMm: numbe
   if (flatSlits) for (const s of cut.slits) stampSlit(s.points, s.widthPx, fields, w, h, ox, oy, mm);
   if (src.look.paper.sheet) sheetRelief(src.look.paper.sheet, fields, w, h, ox, oy, mm, sheetSeed(src));
   if (src.folds) stampFolds(fields, w, h, ox, oy, mm, src.folds);
+  if (bladesLean(src.look.cut)) {
+    const wander = rimWander(src.look.cut), near = new Float32Array(n).fill(1e9);
+    if (wander > 0) cut.rings.forEach((r, i) => stampLeans(r, leansOf(r, { mm, wander, cut: src.look.cut, seed: hashSeed(src.seed, src.key, i) }), fields, w, h, ox, oy, mm, near));
+  }
   lap('lift');
   return { src, cut, paper, rect, fields, glue, pxPerMm };
 }
@@ -186,7 +194,7 @@ export function rasterizeFinish(st: RasterStage, albedoBase?: Uint8ClampedArray)
     t = t2;
   };
   // ---- albedo
-  const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase, st.pxPerMm, cut.rings);
+  const albedo = buildAlbedo(src, paper, w, h, ox, oy, albedoBase, st.pxPerMm, cut.rings, cut.creases);
   if (src.folds) shadeFolds(albedo, w, h, ox, oy, st.pxPerMm, src.folds);
   lap('albedo');
 
@@ -861,12 +869,13 @@ function hexRgb(hex: string): [number, number, number] {
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
-function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray, pxPerMm?: number, rings: readonly Ring[] = []): Uint8ClampedArray {
+function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, ox: number, oy: number, base?: Uint8ClampedArray, pxPerMm?: number, rings: readonly Ring[] = [], creases: CutResult['creases'] = []): Uint8ClampedArray {
   const look = src.look;
   const paperColor = look.paper.tint ?? paper.baseColor;
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
   // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
   if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, sheetSeed(src), src.fill.kind === 'color');
+  if (pxPerMm && look.paper.rub && !colouredThrough(paper, src.fill.kind !== 'color') && (paper.metallic ?? 0) === 0) paintRubbed(data, w, h, ox, oy, { rings: rings as Ring[], creases }, { mm: pxPerMm, much: look.paper.rub, seed: hashSeed(src.seed, src.key), core: hexRgb(paper.coreColor) });
   if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm, rings);
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
     if (src.fill.kind === 'image' && look.paper.homeInk && !look.paper.clearFilm && printsDull(paper.id, look.paper.printMode)) applyHomeInk(data);

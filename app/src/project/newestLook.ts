@@ -25,7 +25,8 @@ import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
 import { blankColour, overTheFold, PAGE_IDS } from '../model/pages';
-import { hasSkin } from '../model/paperSides';
+import { colouredThrough, hasSkin } from '../model/paperSides';
+import { bladesLean, rimWander } from '../model/rimWander';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
 import type { Pokes } from '../model/pokes';
@@ -69,6 +70,7 @@ export const MARKS: Record<string, true | string> = {
   'LayerBase.drawV': true,
   'LayerBase.handV': true,
   'TextLayer.clipV': true,
+  'LayerBase.coreV': true,
   'StickerAttr.v': true,
   'GlueParams.pressingV': true,
   'GlueParams.sewV': true,
@@ -131,6 +133,8 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.eaten': 'never saved: worked out from burnedAs',
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',
+  'PaperParams.rub': 'never saved: worked out from coreV',
+  'CutParams.leans': 'never saved: worked out from coreV',
   'PaperParams.homeInk': 'never saved: worked out from printedAs',
   'PaperParams.template': 'never saved: worked out from drawV',
   'PaperParams.remains': 'never saved: worked out from tracedAs',
@@ -311,6 +315,12 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     const look = resolveLook(d as Project, l as Layer), shows = l.drawV !== 10 || ['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue';
     l.drawV = NEW_PIECE_MARKS.drawV;
     if (shows && !written(l)) note('cut');
+  }
+  if (isPiece(l) && l.coreV !== NEW_PIECE_MARKS.coreV) {
+    // (to be seen where blades cut what is printed: a hand that is not perfect leans them)
+    const { cut, paper } = resolveLook(d as Project, l as Layer), printed = !colouredThrough(getPaperType(paper.type), l.kind === 'image' || (l.kind === 'shape' && l.fill.kind === 'image'));
+    l.coreV = NEW_PIECE_MARKS.coreV;
+    if (printed && !written(l) && rimWander(cut) > 0 && bladesLean({ tool: cut.tool, leans: true })) note('cut');
   }
   if (l.kind === 'text' && l.clipV !== NEW_PIECE_MARKS.clipV) {
     l.clipV = NEW_PIECE_MARKS.clipV;
