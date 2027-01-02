@@ -116,6 +116,16 @@ describe('the sheet of the card on screen (SheetSoon)', () => {
     expect(s.of(card(0.45, 'slow'), false)!.key).toBe(cardSheet(card(0.45, 'slow'))!.key);
   });
 
+  it('begun while the card is asked about, it is not begun again, nor forgotten, when the card is opened', async () => {
+    const w = byHand(), s = new SheetSoon(w.soon), p = card(0.45, 'asked');
+    s.foresee(p, false);
+    w.asked[0].answer(made(w.asked[0].ask));
+    await settle();
+    s.foresee({ ...p }, false);
+    expect(w.asked).toHaveLength(1);
+    expect(s.of(p, false)).not.toBe(cardSheet(p));
+  });
+
   it('what comes too late for a card that is gone is not shown', async () => {
     const w = byHand(), s = new SheetSoon(w.soon);
     s.of(card(0.5), false);

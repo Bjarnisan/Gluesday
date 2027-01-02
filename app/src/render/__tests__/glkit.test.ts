@@ -384,6 +384,72 @@ describe('GLKit', () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(there).toContain('bare');
   });
+
+  describe('at a start that makes its programs', () => {
+    /** A kit whose graphics process is through with what it was sent only when the test says so. Every call that matters, in order. */
+    function slow() {
+      const f = fakeGl(), gl = f.gl as unknown as Record<string, unknown>, log: string[] = [], open = new Set<object>();
+      const ask = (gl.getProgramParameter as (p: object, k: number) => unknown).bind(gl);
+      gl.fenceSync = () => { const s = {}; open.add(s); return s; };
+      gl.deleteSync = (s: object) => void open.delete(s);
+      gl.getSyncParameter = (s: object) => (open.has(s) ? 8 : 7);
+      gl.validateProgram = () => void log.push('ready');
+      gl.getProgramParameter = (p: object, k: number) => (log.push(k === COMPLETION_STATUS_KHR ? 'there?' : 'linked?'), ask(p, k));
+      const kit = new GLKit(f.gl);
+      kit.atATime = 4;
+      return { kit, log, finishAll: () => f.finishAll(), through: () => open.clear() };
+    }
+
+    it('no question is asked behind what takes long: the page would stand still until that is done', async () => {
+      const { kit, log, finishAll, through } = slow();
+      let there = false;
+      void kit.programAsync('a', 'v', 'f').then(() => (there = true));
+      finishAll();
+      await vi.advanceTimersByTimeAsync(1);
+      through(); // (it is through with the handing over, and says so)
+      kit.sent(); // (a picture was drawn since)
+      await vi.advanceTimersByTimeAsync(300);
+      expect(log).toEqual([]);
+      through();
+      for (let i = 0; i < 10; i++) await vi.advanceTimersByTimeAsync(20), through();
+      expect(there).toBe(true);
+      expect(log).toContain('there?');
+    });
+
+    it('all that is to be asked is asked first, then a share is made ready, and nothing is asked until it is', async () => {
+      const { kit, log, finishAll, through } = slow(), there: string[] = [];
+      for (const n of ['a', 'b', 'c', 'd']) void kit.programAsync(n, n, 'x'.repeat(25000)).then(() => there.push(n));
+      finishAll();
+      await vi.advanceTimersByTimeAsync(1);
+      through();
+      await vi.advanceTimersByTimeAsync(100);
+      // (so many letters in one go: two of these)
+      expect(log).toEqual(['there?', 'there?', 'there?', 'there?', 'ready', 'ready']);
+      expect(there).toEqual([]);
+      log.length = 0;
+      through();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(log).toEqual(['linked?', 'linked?', 'ready', 'ready']); // (the other two have said already that they are there)
+      through();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(there.sort()).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    it('but not for ever, and a start whose programs are kept knows nothing of it', async () => {
+      const { kit, log, finishAll } = slow();
+      void kit.programAsync('a', 'v', 'f');
+      finishAll();
+      kit.sent();
+      expect(kit.through()).toBe(false);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(kit.through()).toBe(true);
+      void log;
+      const later = slow();
+      later.kit.atATime = undefined;
+      later.kit.sent();
+      expect(later.kit.through()).toBe(true);
+    });
+  });
 });
 
 describe('cameraFor', () => {

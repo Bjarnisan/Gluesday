@@ -122,6 +122,21 @@ describe('Engine warm-up', () => {
     openingEnded(empty.id);
   });
 
+  it('a new canvas takes its size when the graphics process is through with what was sent before: the page waits for it', async () => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    const e = new Engine() as unknown as Priv & Record<string, unknown> & { frame(): void };
+    let rest = false, drawing = 0;
+    const canvas = { clientWidth: 300, clientHeight: 200, width: 1, height: 1 };
+    Object.assign(e, { renderer: { sheetFor: () => null, dispose() {} }, canvas, project: createProject(), kit: { through: () => rest }, drawing: () => void (drawing++, (e.canvas = null)) });
+    e.frame();
+    await vi.advanceTimersByTimeAsync(50);
+    expect([drawing, canvas.width]).toEqual([0, 1]);
+    rest = true;
+    try { await vi.advanceTimersByTimeAsync(20); } catch { /* (the rest of a picture needs more than this) */ }
+    expect(drawing).toBe(1);
+    e.renderer = null;
+  });
+
   it('drawing in software: a file has what waits for its turn begun, one who only wants to know does not; waiting is no fault', async () => {
     const e = new Engine() as unknown as Priv & { whenWarm(hurry?: boolean): Promise<void>; renderer: unknown };
     const all = deferred(), hurry = vi.fn(() => all.promise), r = { warmUp: () => all.promise, hurry, takesTurns: () => true, dispose() {} };

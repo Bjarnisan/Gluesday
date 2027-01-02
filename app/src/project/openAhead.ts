@@ -147,6 +147,7 @@ async function run(w: Work, card: AheadCard): Promise<boolean> {
   if (!got || stop()) return false;
   const { project } = got;
   if (!card.card) engine.expectCard(() => project);
+  engine.foreseeCard(project);
   const pictures = new Map(got.pictures.map((p) => [p[0].id, p]));
   const layers = layersToBuild(project).slice(0, MAX_AHEAD_LAYERS);
   aheadState.layers = layers.length;

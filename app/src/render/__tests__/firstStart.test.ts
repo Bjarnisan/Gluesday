@@ -27,6 +27,7 @@ function fakeKit(software: 'per draw' | 'at once' | null = null) {
     texture: () => ({}),
     target: () => ({ bind() {}, bindDrawBuffers() {}, dispose() {}, textures: [{}] }),
     gpuIdle: () => Promise.resolve(),
+    sent() {},
   };
   const finish = async (which: (n: string) => boolean): Promise<void> => {
     for (const [n, f] of end) if (which(n)) f();

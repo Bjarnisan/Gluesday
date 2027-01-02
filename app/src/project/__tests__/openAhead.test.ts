@@ -27,6 +27,8 @@ const m = vi.hoisted(() => ({
   canMark: true,
   /** The cards whose drawing programs were asked for, and whether the first picture was there by then. */
   expected: [] as [Project, boolean][],
+  /** The cards whose first picture was prepared beside their pieces. */
+  foreseen: [] as Project[],
 }));
 vi.mock('../../build/worker/pool', async (orig) => ({ ...(await orig<object>()), getPiecePool: () => m.pool }));
 vi.mock('../../engine/Engine', () => ({
@@ -34,6 +36,7 @@ vi.mock('../../engine/Engine', () => ({
   engine: {
     hasDrawn: () => m.drawn,
     expectCard: (c: () => Project) => void m.expected.push([c(), m.drawn]),
+    foreseeCard: (p: Project) => void m.foreseen.push(p),
     getStatus: () => ({ warming: false, building: m.building }),
     onFrame: (f: () => void) => {
       m.frames.add(f);
@@ -278,6 +281,13 @@ describe('when nothing is made ahead', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(m.expected).toHaveLength(2);
     m.stopped = [];
+  });
+  it('what its first picture is made of beside the pieces is prepared too, once the card has been read', async () => {
+    m.foreseen.length = 0;
+    const p = card(1);
+    workAhead(ask(p));
+    await vi.waitFor(() => expect(m.foreseen).toEqual([p]));
+    letGo();
   });
   it('a press in the moment the question comes: the yes itself says which card it is, and once at most', async () => {
     m.expected.length = 0;

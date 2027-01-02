@@ -20,7 +20,7 @@ import type { GluePassApi, LightInfo, PassContext, PieceGpu, RenderInput, Render
 import type { Lacks } from './onItsWay';
 import { GLKit, RenderTarget, mat3Invert, mat3Mul, mat3Scale, mat3Translate, mat3Apply, type Mat3, type Program } from './glkit';
 import type { BuiltLayer, BuiltPiece } from '../build/types';
-import type { CutToolId, Layer, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
+import type { EnvironmentId, CutToolId, Layer, PaperParams, PaperType, PaperTypeId, PrintModeId, Project, TapeKind } from '../model/types';
 import { fineOf, formationOf, gainOf, getPaperSurface, grainOf, getPaperType, paleFibresOf, paleness, sheetTransmittance, specksOf, thinPaperSeeThrough, toothOf, whiteness } from '../model/papers';
 import { framingOf, pictureRect } from '../model/cardFraming';
 import { candleCode } from '../candle/load';
@@ -615,6 +615,8 @@ export class Renderer {
           if (n === 'render-wear-bake') this.wear();
           if (n === 'render-grain-bake') this.optical().grainTexture();
           if (n === 'render-crumple-bake') this.crumple();
+          if (n === 'render-env-bake') this.roomSoon();
+          if (n.endsWith('-bake')) kit.sent();
         },
         (e: unknown) => console.error(`[renderer] ${e instanceof Error ? e.message.split('\n')[0] : e}`, e),
       ),
@@ -650,6 +652,7 @@ export class Renderer {
       for (const part of kit.software ? list.map((p) => [p]) : [list]) {
         if (pageGone()) return;
         this.prime(part);
+        kit.sent();
         await kit.gpuIdle();
       }
     };
@@ -792,6 +795,15 @@ export class Renderer {
     if (project.peels?.length) foreseeMarks(project.peels, undefined, project.canvas.widthPx * mm, project.canvas.heightPx * mm);
     this.glue.foresee?.(project);
     this.sheetSoon.foresee(project, renderedCapture(project).mode === 'scanner');
+    const rig = computeLight(project, { cardThickMm: 0.3 }).rig!;
+    this.room = rig.classic || rig.envId === 'plain' ? null : rig.envId;
+    this.roomSoon();
+  }
+  /** The room round the card that was opened: its light is read back before a picture waits for it, once the program is there that draws it. */
+  private room: EnvironmentId | null = null;
+  private roomSoon(): void {
+    const [n, vs, fs] = PROG['render-env-bake'] as Source;
+    if (this.room && this.kit.software !== 'per draw' && this.kit.isReady(n, vs, fs)) this.env.ahead(this.room);
   }
   takesTurns(): boolean {
     return !!this.steps?.left;

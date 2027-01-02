@@ -1057,6 +1057,7 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
       }
       if (blend) gl.enable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      (kit as { sent?(): void }).sent?.();
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       if (sync) {
@@ -1440,13 +1441,16 @@ export function createGluePass(kit: GLKit, held: () => boolean = () => false): G
     },
 
     foresee(project: Project) {
+      const was = new Map(foreseen); // (begun while the card was asked about)
       foreseen.clear();
       const style = getStyle(project.styleId), k = project.canvas.dpi / 25.4;
       for (const l of project.layers) {
         if (l.kind !== 'glue' || l.glue === 'hot-glue' || !GLUE_TYPE_ID[l.glue]) continue;
         const mess = glueLayerMess({ project, style }, l), skill = l.laid ? l.laid.skill : effectiveDefault(project, 'skill');
         l.strokes.forEach((_, i) => {
-          const { key, ask } = strokeOf(l, i, k, mess, skill), made = strokes.has(key) ? null : reliefSoon(ask);
+          const { key, ask } = strokeOf(l, i, k, mess, skill), old = was.get(key);
+          if (old) return void foreseen.set(key, old);
+          const made = strokes.has(key) ? null : reliefSoon(ask);
           if (!made) return;
           const it: { wait: Promise<void>; map?: StrokeMap | null } = { wait: made.then((r) => {
             // (not made there after all: at the picture that needs it)
