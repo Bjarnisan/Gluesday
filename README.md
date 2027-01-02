@@ -1,0 +1,1 @@
+All looks that wait for an answer on one card (cloud/looks-together), in Standard and in 3D paper: ribbed card, gift wrap with a print, lapped strips that lie down, cuts and letters of a small child, the dent of the ballpoint. Our own test card.
