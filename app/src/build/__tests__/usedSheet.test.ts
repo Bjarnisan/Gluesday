@@ -117,6 +117,8 @@ describe('the roll', () => {
 describe('a piece of gift wrap on a card', () => {
   beforeAll(() => { (globalThis as unknown as { requestAnimationFrame: unknown }).requestAnimationFrame ??= () => 0; engine.builder.setWorkers(false); });
   const p = createProject({ dpi: 150 }), of = (more: Partial<ShapeLayer>, paper: object = { type: 'wrapping' }): ShapeLayer => ({ ...createShapeLayer(p, 'heart', '#b22c2e'), id: 'a', seed: 5, look: { paper }, ...more }) as ShapeLayer;
+  // (what is rubbed off at the corners has shades of its own: edgeWear.test.ts. Here the print is counted)
+  delete p.rubbedAs;
   const colours = async (l: Layer): Promise<number> => {
     const q = { ...p, layers: [l] } as Project;
     await engine.builder.ensure(q, l);
