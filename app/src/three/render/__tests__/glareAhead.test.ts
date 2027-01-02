@@ -102,6 +102,31 @@ describe('the glare made ahead in 3D paper', () => {
     }
   });
 
+  it('a zoom with so few pictures that none was near the close view: the glare has a picture to itself, the one before the close view', () => {
+    const { r, drawn, straight } = renderer(), whole = { mode: 'whole' }, close = { mode: 'view' }, glares: number[] = [];
+    vi.spyOn(Renderer.prototype, 'renderView').mockImplementation(function (this: Renderer) {
+      glares.push(drawn.n);
+      r.glowSoon = null;
+      Object.assign(r, { lastResult: close });
+      r.pending = null;
+      return close as never;
+    });
+    Object.assign(r, { heldLetGo: () => {}, disposeViewFrame: () => {}, dropWhole: () => {} });
+    const view = () => (r as unknown as ThreeRenderer).renderView({} as never, { zoom: 1.35, dpr: 1 } as never, { scale: 1.35, draft: false });
+    straight();
+    r.pending = null;
+    Object.assign(r, { lastResult: whole });
+    // (what is on screen once more, and one more picture asked for: the close view, which finds its glare made)
+    expect(view()).toBe(whole);
+    r.pending = null;
+    expect([drawn.n, glares, r.wantsFrame()]).toEqual([1, [], true]);
+    expect(view()).toBe(close);
+    expect([drawn.n, glares, r.wantsFrame()]).toEqual([1, [1], false]);
+    // (the close view is there: nothing of it waits)
+    expect(view()).toBe(close);
+    expect([drawn.n, glares]).toEqual([1, [1, 1]]);
+  });
+
   it('its picture asks for no frames: it is kept by its key and never refined', () => {
     const { r } = renderer();
     vi.spyOn(Renderer.prototype as unknown as Inside, 'glowPrepass').mockImplementation(function (this: Inside) {

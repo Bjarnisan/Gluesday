@@ -2673,6 +2673,14 @@ export class Renderer {
     }, 0);
   }
   private glareTurn: ReturnType<typeof setTimeout> | 0 = 0;
+  /**
+   * Called before the first close view: is its glare still to be made? Then it is made now, by itself, and what is on screen is given back, to be shown
+   * once more; the close view is the next picture. Null: the glare is there, or there is none.
+   */
+  protected glareFirst(): RenderResult | null {
+    const last = this.lastResult;
+    return last && this.glowSoon && this.makeGlare() ? last : null;
+  }
   private glowNow(): void {
     this.glowTimer = 0;
     if (!this.glowSoon) return;

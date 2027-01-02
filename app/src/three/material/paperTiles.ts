@@ -24,7 +24,7 @@ export interface PaperTile {
   /** Ruled lines: drawn once. Two copies, one a little turned and smaller, would make a moire of them. */
   single: boolean;
   /** Its textures, where a worker made them already (textures.ts readyTile): a page has better things to do. */
-  ready?: { relief: Uint8Array<ArrayBuffer>; form: Uint8Array<ArrayBuffer>; standard: Uint8Array<ArrayBuffer> };
+  ready?: { relief: Uint8Array<ArrayBuffer>; form: Uint8Array<ArrayBuffer>; /** The clouds `form` was made with (formTile), if it is not for all. */ flocMm?: number; standard?: Uint8Array<ArrayBuffer> };
 }
 
 type Rnd = () => number;
@@ -457,7 +457,14 @@ const N = 1024;
 const made = new Map<PaperTypeId, PaperTile>();
 /** Which of these papers have a tile of their own that has not been made yet; and one that a worker made (raytrace/photo/heavy.ts). */
 export const tilesToMake = (ids: Iterable<PaperTypeId>): PaperTypeId[] => [...new Set(ids)].filter((id) => MAKE[id] && !made.has(id));
-export const keepTile = (id: PaperTypeId, t: PaperTile): void => void (made.has(id) || made.set(id, t));
+export const keepTile = (id: PaperTypeId, t: PaperTile): void => {
+  const had = made.get(id);
+  // (the page has the tile itself by now: its textures serve that one as well)
+  if (!had) made.set(id, t);
+  else had.ready ??= t.ready;
+};
+export const hasTile = (id: PaperTypeId): boolean => !!MAKE[id];
+export const tileMade = (id: PaperTypeId): PaperTile | undefined => made.get(id);
 /** Whether this paper's tile is drawn once (PaperTile.single). */
 export const drawnOnce = (id: PaperTypeId): boolean => !!MAKE[id]?.single;
 /** The tile of this paper, or null for a paper that uses the shared ones. */
@@ -506,7 +513,7 @@ const byte = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v))
 
 /** As Standard's own paper tile (render/shaders/finish.ts BAKE_FS): R height, G pale, B dark, A cells (none). */
 export function standardTile(t: PaperTile): Uint8Array<ArrayBuffer> {
-  if (t.ready) return t.ready.standard;
+  if (t.ready?.standard) return t.ready.standard;
   const out = new Uint8Array(t.n * t.n * 4);
   packScalar(t.h, out, 0);
   for (let i = 0; i < t.h.length; i++) {

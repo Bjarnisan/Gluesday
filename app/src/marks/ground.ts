@@ -8,6 +8,7 @@ import { clamp01, noise2 } from '../glue/noise';
 import { roughOf } from '../build/marks/bite';
 import { reliefOf, type SheetSpot } from '../build/marks/relief';
 import { cardSheet, sheetOf } from '../build/marks/sheets';
+import { finish } from '../util/steps';
 
 export type V3 = [number, number, number];
 export type P = [number, number];
@@ -84,14 +85,25 @@ export class Ground {
   /** Null: a picture is printed on the card, and what it shows is not for dirt. */
   readonly plain: boolean;
 
-  constructor(readonly project: Project, layers: readonly RenderLayer[], pxPerMm: number) {
+  /** `layers` null: they are laid on it afterwards (inSteps). */
+  constructor(readonly project: Project, layers: readonly RenderLayer[] | null, pxPerMm: number) {
     this.w = project.canvas.widthPx / pxPerMm;
     this.h = project.canvas.heightPx / pxPerMm;
     this.card = hex(project.background.paper.tint ?? project.background.color);
     this.plain = !project.background.imageAssetId;
+    if (layers) finish(this.lay(layers, pxPerMm));
+  }
+  /** The same for a page that goes on answering: every outline and the colour of every piece of a full card are looked at, which was one stop. */
+  static *inSteps(project: Project, layers: readonly RenderLayer[], pxPerMm: number): Generator<void, Ground> {
+    const g = new Ground(project, null, pxPerMm);
+    yield* g.lay(layers, pxPerMm);
+    return g;
+  }
+  private *lay(layers: readonly RenderLayer[], pxPerMm: number): Generator<void, void> {
     const k = 1 / pxPerMm;
-    layers.forEach((rl, n) => {
-      if ((rl.layer.opacity ?? 1) < 0.9 || !rl.built || rl.built.craft) return;
+    for (const [n, rl] of layers.entries()) {
+      if ((rl.layer.opacity ?? 1) < 0.9 || !rl.built || rl.built.craft) continue;
+      yield;
       const L = rl.layerMatrix, to: M = [L[0] * k, L[1] * k, L[3] * k, L[4] * k, L[6] * k, L[7] * k];
       for (const piece of rl.built.pieces) {
         if (piece.ink || !piece.rings.length) continue;
@@ -106,7 +118,7 @@ export class Ground {
           spared: kind === 'image' || kind === 'text',
         });
       }
-    });
+    }
   }
 
   /** The top of everything up to layer `below` (all of it, if absent) at a place; null beside the card with nothing there. */

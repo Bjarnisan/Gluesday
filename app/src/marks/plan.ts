@@ -29,7 +29,7 @@ const chance = (rng: Rng, n: number): number => Math.floor(n) + (rng.float() < n
 
 /** In steps, for the page (util/stepRunner.ts). */
 export function* planInSteps(project: Project, layers: readonly RenderLayer[], pxPerMm: number): Generator<void, Mark[]> {
-  const g = new Ground(project, layers, pxPerMm), out: Mark[] = [], dirt = cardDirt(project), own = new Rng(hashSeed(project.id, 'hands'));
+  const g = yield* Ground.inSteps(project, layers, pxPerMm), out: Mark[] = [], dirt = cardDirt(project), own = new Rng(hashSeed(project.id, 'hands'));
   const edges = new Map<Lying, Edge[]>(), of = (q: Lying): Edge[] => edges.get(q) ?? (edges.set(q, edgesOf(q)), edges.get(q)!);
   const roll = (q: Lying, k: string): number => mulberry32(hashSeed(q.rl.layer.id, q.piece.key, 'hands', k))();
   /** `under`: the colour it lies on, if it is not that of the card. */

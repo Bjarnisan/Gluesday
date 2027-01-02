@@ -5,7 +5,7 @@ import { makePaperLevels } from '../paper';
 import type { RtMesh } from '../scene';
 import type { PaperTypeId } from '../../model/types';
 import type { PaperTile } from '../../three/material/paperTiles';
-import { readyTile } from '../../three/material/textures';
+import { makePattern, readyTile, type Pattern, type PatternJob } from '../../three/material/textures';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export interface HeavyJobs {
@@ -17,6 +17,8 @@ export interface HeavyJobs {
   mat: { ask: { n: number }; get: Bytes[] };
   /** The structure of papers that have one of their own (three/material/paperTiles.ts). */
   tiles: { ask: { ids: PaperTypeId[] }; get: (PaperTile | null)[] };
+  /** One of the slow textures of 3D paper (three/material/patternsSoon.ts). */
+  pattern: { ask: { of: PatternJob }; get: Pattern };
 }
 export type HeavyJob = { [K in keyof HeavyJobs]: { do: K } & HeavyJobs[K]['ask'] }[keyof HeavyJobs];
 
@@ -24,6 +26,7 @@ export function doHeavy(job: HeavyJob): HeavyJobs[keyof HeavyJobs]['get'] {
   if (job.do === 'sheets') return packSheets(job.meshes, job.flags);
   if (job.do === 'paper') return makePaperLevels();
   if (job.do === 'tiles') return job.ids.map(readyTile);
+  if (job.do === 'pattern') return makePattern(job.of);
   return matLevels(job.n);
 }
 

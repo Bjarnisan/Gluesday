@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import type { Scene3D, Sheet3D } from '../scene3d';
 import { usePaperTextures, type PaperPbr } from '../material';
-import { paperMaterialsForSheet } from '../material/fromSheet';
+import { paperMaterialsForSheet, patternOfSheet } from '../material/fromSheet';
+import { patternsSoon } from '../material/patternsSoon';
+import { mayLack, type PatternAsk } from '../material/textures';
 import type { Decal3D } from './decals';
 import { litBy } from './litMaterial';
 import { casterFor, FILM_AT, glowFor, sharpUniforms, type FaceColour, type Look } from './look';
@@ -88,10 +90,13 @@ function filmLook(s: Sheet3D, film: Decal3D, pass: { value: number }): Look {
 /** (three/foldShadows.ts) The folds of a crumpled card, for the materials with GD_FOLDS. */
 type Ridge = { gdRidge: { value: THREE.Texture | null }; gdRidgeAt: { value: THREE.Vector2 } };
 
-function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null, ridge: Ridge | null): Look {
+function lookOptions(s: Sheet3D, card: Project | null): NonNullable<Parameters<typeof paperMaterialsForSheet>[1]> {
   // (a card made since Project.burnedAs shows in 3D paper that it was crumpled or is old, as in the other views)
   const own = s.kind === 'card' && card?.burnedAs ? { wrinkle: 0.65 * card.background.paper.wrinkle, aging: card.background.paper.aging } : {};
-  const p = paperMaterialsForSheet(s, { envDiffuse: false, ...own, texture: card?.finish.paperTexture,natureOf: card ? (paper, colour) => sheetNature(card, paper, colour) : undefined });
+  return { envDiffuse: false, ...own, texture: card?.finish.paperTexture, natureOf: card ? (paper, colour) => sheetNature(card, paper, colour) : undefined };
+}
+function paperLook(s: Sheet3D, pass: { value: number }, card: Project | null, ridge: Ridge | null): Look {
+  const p = paperMaterialsForSheet(s, lookOptions(s, card));
   for (const m of [p.front, p.back]) m.defines = { ...m.defines, GD_GAIN: '1.05' };
   if (ridge && (s.kind === 'card' || s.kind === 'paper')) {
     const inner = p.front.onBeforeCompile.bind(p.front);
@@ -211,6 +216,17 @@ export class SheetSet {
   /** What sync() will ask for: the name of a paper's look. */
   private keyOf(s: Sheet3D, card: Project | null, { ridges }: Scene3D): string {
     return `${s.materialVersion} ${card ? `${card.id} ${flawless(card)}` : ''} ${card?.finish.paperTexture ?? 1}${s.ridged ? ' folds' : ridges ? ' no folds' : ''}`;
+  }
+  /** Before ahead(): the patterns of its papers, made in workers. Null: they are all there. */
+  patterns(scene: Scene3D, card: Project | null): Promise<void> | null {
+    const asks: PatternAsk[] = [], tiled = new Set<string>();
+    for (const s of scene.sheets) {
+      const { decal, paper } = s.material, o = lookOptions(s, card), wrinkled = (o.wrinkle ?? s.piece?.look.paper.wrinkle ?? 0) > 0;
+      if (decal || (tiled.has(paper.id) && !wrinkled) || !mayLack(paper.id, wrinkled) || this.entries.get(s.id)?.key === this.keyOf(s, card, scene)) continue;
+      tiled.add(paper.id);
+      asks.push(patternOfSheet(s, o));
+    }
+    return patternsSoon(asks);
   }
   /** Makes what `scene` will need and the picture does not have yet, one sheet or solid a step; of a film only its shape. Nothing in the picture changes. */
   *ahead(scene: Scene3D, card: Project | null): Generator<void, THREE.Mesh[]> {

@@ -3,7 +3,7 @@
  * char is wider and by turns round the hole (burn/look.ts, burn/rag.ts: the same bend that Standard draws as light and shade). Both 3D views use it.
  */
 import { CURL_MM, curlMm } from '../../burn/look';
-import { ragAt } from '../../burn/rag';
+import { ragAt, ragTileSteps } from '../../burn/rag';
 import { distanceToSeeds } from '../../geometry/edt';
 import { fbm2D } from '../../geometry/noise';
 import { CHAR_FACE_MM } from '../material/charSide';
@@ -12,7 +12,7 @@ import { smoothed } from './heightfield';
 import type { Mesh3D, Scene3D } from './types';
 
 /** How far a spot is from what the fire took, mm (sheet, y up); below 0 it is gone. */
-export type Fire = (x: number, y: number) => number;
+export type Fire = ((x: number, y: number) => number) & { soon?: () => Generator<void, void> };
 /** How far the rim is bent up at a spot, mm (sheet, y up). The same `key` = the same bend. */
 export interface Curl {
   key: string;
@@ -203,6 +203,9 @@ export function* thinSteps(m: Mesh3D, fire: Fire, thick: number, curl: Curl | nu
     return mesh;
   }
   const plan = old?.name === called && samePlace(old.of, m) ? old : null;
+  // (what the fire and the lift of the edge work out the first time they are asked, in parts: asked below, each of them was one long stop)
+  if (!plan && fire.soon) yield* fire.soon();
+  if (curl) yield* ragTileSteps();
   const src = PARTS.filter((k) => m[k]), a = Object.fromEntries(src.map((k) => [k, Array.from(m[k]!)])) as Record<(typeof PARTS)[number], number[]>, P = a.position;
   const lists = src.map((k) => a[k]), wides = src.map((k) => SIZE[k]);
   let n = P.length / 3;

@@ -24,7 +24,7 @@ import { patchShader, tiles } from './glsl';
 export { CHAR_FACE_MM, CHAR_SIDE, charredSide } from './charSide';
 import { mulberry32 } from './noise';
 import { paperPbr, undyedPulp, type PaperPbr, type PaperPrint, type PaperSide } from './params';
-import { disposePaperTextures as disposeTextures, facetTexture, foldsTexture, ownTextures, paperTextures } from './textures';
+import { disposePaperTextures as disposeTextures, facetTexture, foldsTexture, ownTextures, paperTextures, type PatternAsk } from './textures';
 import { drawnOnce, feltTone, paler3d, tileTone, warmSpecks } from './paperTiles';
 import { FLOC_SUM, flocAmounts, flocTileMm } from '../../sheet/flocs';
 import type { SheetNature } from '../../sheet/nature';
@@ -125,11 +125,21 @@ const STRAND_BLOCKS: Partial<Record<string, number>> = { washi: 0.45, recycled: 
 /** How a sticker that is stuck down leans on the whole, and the grain of the paper that comes through its film: how wide, mm, and how steep. By eye, beside our photos. */
 const STUCK_LEAN = [85, 0.03] as const, STUCK_GRAIN = [0.32, 0.007] as const;
 
-function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
+function asked(o: PaperMaterialOptions, side: PaperSide) {
   const own = new Color((o.dyed ? o.coreColor : o.sheetColor) ?? o.paper.baseColor);
   const pale = side === 'front' ? paleness(own.r, own.g, own.b) : undefined;
   const lum = 0.2126 * own.r + 0.7152 * own.g + 0.0722 * own.b;
   const p = paperPbr(o.paper, side, { thicknessMm: o.thicknessMm, print: side === 'front' ? o.print : undefined, lpi: o.lpi, wrinkle: o.wrinkle, pale, lum, nature: o.nature, texture: o.texture });
+  return { own, pale, lum, p };
+}
+/** What a sheet's materials will ask of textures.ts that takes long to make: its front, which is made first. */
+export function patternAsk(o: PaperMaterialOptions): PatternAsk {
+  const { p } = asked(o, 'front');
+  return { id: o.paper.id, flocMm: p.formMm, facets: p.crumpleSlope > 0 && p.facets ? (p.metalness > 0 ? 'foil' : 'sheet') : null };
+}
+
+function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
+  const { own, pale, lum, p } = asked(o, side);
   const dyed = pale === undefined ? 0 : 1 - whiteness(pale);
   const t = paperTextures();
   // washi, crepe and recycled paper: their own strands, ridges and flecks

@@ -533,6 +533,13 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       this.pieceTex(input, s.piece);
       if (!(await turn())) return;
     }
+    const patterns = this.sheets.patterns(built, input.project);
+    if (patterns) {
+      t3.resetState();
+      await patterns;
+      if (!wanted() || this.gone || gl.isContextLost()) return;
+      at = performance.now();
+    }
     const steps = this.sheets.ahead(built, input.project);
     let r = steps.next();
     for (; !r.done; r = steps.next()) if (!(await turn())) return;
@@ -1528,12 +1535,19 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   override renderView(input: RenderInput, view: ViewState, want: { scale: number; draft: boolean; panning?: boolean }): RenderResult {
+    // (where pictures take long a zoom has none near the close view in which the glare could be begun, glareOnTheWay: on a packed card it went from half
+    // the size to a third over it, and the picture where it landed made the glare as well, the longest stop of the whole zoom)
+    const first = this.glareFirst();
+    if (first) return (this.closeNext = true), first;
     this.beginView('view');
     this.heldLetGo();
     const r = super.renderView(input, view, want);
     this.keepRefining();
     return r;
   }
+
+  /** The close view was asked for and is the next picture: the one before it was needed for its glare. */
+  private closeNext = false;
 
   /** How the last frame on screen was drawn: the whole card, the part in the window, or from the side. */
   private way: 'whole' | 'view' | null = null;
@@ -1548,6 +1562,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
       else kept.disposeViewFrame();
     }
     this.way = way;
+    this.closeNext = false;
     this.sideways = false;
     this.want = { passes: PASSES.view, spread: true };
     this.pending = null;
@@ -1569,7 +1584,7 @@ export class ThreeRenderer extends Renderer implements EngineRenderer {
   }
 
   wantsFrame(): boolean {
-    return !!this.pending;
+    return !!(this.pending || this.closeNext);
   }
 
   progress(): RenderProgress | null {

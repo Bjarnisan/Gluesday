@@ -13,8 +13,8 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, Repe
 import type { Texture } from 'three';
 import type { PaperTypeId } from '../../model/types';
 import { flocField } from '../../sheet/flocs';
-import { getPaperSurface } from '../../model/papers';
-import { formTile, paperTile, reliefTile, standardTile, type PaperTile } from './paperTiles';
+import { getPaperSurface, getPaperType } from '../../model/papers';
+import { formTile, hasTile, keepTile, paperTile, reliefTile, standardTile, tileMade, type PaperTile } from './paperTiles';
 import { FACET_CELLS, addNoise, blur, crumpleHeight, facetData, layFibres, mulberry32, packRelief, packScalar, strokes } from './noise';
 
 export const FIBRE_TILE_MM = 12.288;
@@ -117,7 +117,7 @@ export function ownTextures(id: PaperTypeId, flocMm: number): OwnTextures | null
   const t = paperTile(id);
   if (!t) return null;
   let o = own.get(id);
-  if (!o) own.set(id, (o = { mm: t.mm, tooth: tex(reliefTile(t), t.n, `paper-${id}-relief`), form: tex(t.ready?.form ?? withClouds(formTile(t, flocMm), t.n), t.n, `paper-${id}-form`) }));
+  if (!o) own.set(id, (o = { mm: t.mm, tooth: tex(reliefTile(t), t.n, `paper-${id}-relief`), form: tex((t.ready?.flocMm ?? flocMm) === flocMm && t.ready ? t.ready.form : withClouds(formTile(t, flocMm), t.n), t.n, `paper-${id}-form`) }));
   return o;
 }
 let facets: Texture | null = null;
@@ -137,6 +137,36 @@ export function foldsTexture(): Texture {
     t.needsUpdate = true;
   });
   return t;
+}
+
+/** What a sheet asks for here that takes long: the tile of its paper with its textures (half a second and more), and the facets of foil or of a flattened sheet (0.3 s). */
+export interface PatternAsk { id: PaperTypeId; flocMm: number; facets: 'foil' | 'sheet' | null }
+export type PatternJob = { tile: PaperTypeId; flocMm: number } | { facets: 'foil' | 'sheet' };
+export type Pattern = { tile: PaperTile } | { facets: Uint8Array<ArrayBuffer> };
+/** May a sheet of this paper ask for something that is not there yet? (Most do not: the whole question costs a look at the sheet's picture.) */
+export const mayLack = (id: PaperTypeId, wrinkled: boolean): boolean => (hasTile(id) && !own.has(id) && !tileMade(id)?.ready) || (getPaperType(id).metallic ? !foilFacets : wrinkled && !facets);
+/** What is not there yet of all this, each once. Of two sheets of one paper the first says how: it is the one that would have had it made. */
+export function patternsToMake(asks: Iterable<PatternAsk>): PatternJob[] {
+  const out = new Map<string, PatternJob>();
+  for (const { id, flocMm, facets: f } of asks) {
+    if (hasTile(id) && !own.has(id) && !tileMade(id)?.ready && !out.has(id)) out.set(id, { tile: id, flocMm });
+    if (f && !(f === 'foil' ? foilFacets : facets) && !out.has(f)) out.set(f, { facets: f });
+  }
+  return [...out.values()];
+}
+/** One of them, all worked out: for a worker. */
+export function makePattern(job: PatternJob): Pattern {
+  if ('facets' in job) return { facets: facetData(1024, job.facets === 'foil') };
+  const t = paperTile(job.tile)!;
+  return { tile: { ...t, ready: { relief: reliefTile(t), form: withClouds(formTile(t, job.flocMm), t.n), flocMm: job.flocMm } } };
+}
+/** ... and taken in by the page, which has nothing left to work out then. */
+export function keepPattern(job: PatternJob, got: Pattern): void {
+  if ('tile' in job && 'tile' in got) keepTile(job.tile, got.tile);
+  else if ('facets' in job && 'facets' in got) {
+    if (job.facets === 'foil') foilFacets ??= tex(got.facets, 1024, 'paper-foil');
+    else facets ??= tex(got.facets, 1024, 'paper-facets');
+  }
 }
 
 /** Relief of foil, and of a crumpled and flattened sheet (paper.wrinkle). */

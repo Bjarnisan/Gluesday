@@ -4,7 +4,8 @@ import { resolvePrintMode } from '../../render/Renderer';
 import type { Sheet3D, SheetMaterial } from '../scene3d/types';
 import { meanColor as pieceColour } from '../../build/pieceColour';
 import type { SheetNature } from '../../sheet/nature';
-import { createPaperMaterials, type PaperMaterials } from './index';
+import { createPaperMaterials, patternAsk, type PaperMaterialOptions, type PaperMaterials } from './index';
+import type { PatternAsk } from './textures';
 
 function mipped<T extends Texture>(t: T, srgb: boolean): T {
   t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
@@ -49,11 +50,54 @@ export function meanColor(a: NonNullable<SheetMaterial['albedo']>): Color | null
   return n ? new Color(r / n, g / n, b / n) : null;
 }
 
+type SheetOptions = { envDiffuse?: boolean; wrinkle?: number; aging?: number; lpi?: number; texture?: number; natureOf?: (paper: string, colour: readonly [number, number, number]) => SheetNature | undefined };
+const linear = (c: readonly number[]) => new Color(c[0], c[1], c[2]);
+/** All but its textures. */
+function optionsOf(s: Sheet3D, o: SheetOptions): PaperMaterialOptions {
+  const m = s.material;
+  // (the card has no piece: a picture on it is printed the way its paper prints)
+  // (a creased card of one colour carries its picture for the broken fibres: that is the paper's own colour, no ink on it)
+  const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : m.marked ? 'none' : undefined;
+  const look = s.piece?.look.paper;
+  const own1 = m.paper.dyedThrough && m.albedo && print === 'none' ? meanColor(m.albedo) : null;
+  const own2 = m.albedo && print === 'none' ? (own1 ?? meanColor(m.albedo)) : null;
+  // (the sheet it was cut from: the same colour as the photo and Standard ask for, or it would be another sheet there)
+  const sheet = !s.piece || print === 'silhouette' ? m.faceColor : print === 'none' && m.albedo ? pieceColour(s.piece) : print === 'none' ? m.faceColor : m.coreColor;
+  return {
+    paper: m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss },
+    seed: m.seed,
+    ...(look?.evenSheen ? { stuck: true } : {}),
+    clouds: m.clouds,
+    texture: o.texture,
+    sheetColor: linear(m.faceColor),
+    coreColor: own1 ?? linear(m.coreColor),
+    backColor: own1 ?? linear(m.backColor),
+    dyed: m.paper.dyedThrough || m.ownColour,
+    print,
+    lpi: o.lpi ?? (look?.halftoneLpi || undefined),
+    // (folds are a sheet of their own: not the facets as well)
+    wrinkle: m.folds ? 0 : (o.wrinkle ?? look?.wrinkle),
+    folds: m.folds,
+    aging: o.aging ?? look?.aging,
+    thicknessMm: m.thicknessMm,
+    tornBandMm: m.tornBandMm,
+    lip: m.lip,
+    trace: m.trace,
+    burned: m.burned,
+    envDiffuse: o.envDiffuse,
+    whole: s.kind === 'card',
+    charred: !!m.charred,
+    nature: s.kind === 'tape' ? undefined : o.natureOf?.(m.paper.id, [sheet[0], sheet[1], sheet[2]]),
+  };
+}
+/** What paperMaterialsForSheet() will ask for that takes long to make (patternsSoon.ts). */
+export const patternOfSheet = (s: Sheet3D, o: SheetOptions = {}): PatternAsk => patternAsk(optionsOf(s, o));
+
 /**
  * front / back / wall belong to the mesh groups in that order. A flap (backUp) shows the back of its paper on the front group.
  * `envDiffuse` as in PaperMaterialOptions. `wrinkle` and `aging` come from the piece; pass them for the card. dispose() frees the textures made here too.
  */
-export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wrinkle?: number; aging?: number; lpi?: number; texture?: number; natureOf?: (paper: string, colour: readonly [number, number, number]) => SheetNature | undefined } = {}): PaperMaterials {
+export function paperMaterialsForSheet(s: Sheet3D, o: SheetOptions = {}): PaperMaterials {
   const m = s.material;
   const own: Texture[] = [];
   let albedo: Texture | null = null;
@@ -80,44 +124,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     fields.unpackAlignment = 1;
     own.push(fields);
   }
-  const linear = (c: readonly number[]) => new Color(c[0], c[1], c[2]);
-  // (the card has no piece: a picture on it is printed the way its paper prints)
-  // (a creased card of one colour carries its picture for the broken fibres: that is the paper's own colour, no ink on it)
-  const print = s.piece ? resolvePrintMode(s.piece.look.paper, m.paper) : m.marked ? 'none' : undefined;
-  const look = s.piece?.look.paper;
-  const own1 = m.paper.dyedThrough && m.albedo && print === 'none' ? meanColor(m.albedo) : null;
-  const own2 = m.albedo && print === 'none' ? (own1 ?? meanColor(m.albedo)) : null;
-  // (the sheet it was cut from: the same colour as the photo and Standard ask for, or it would be another sheet there)
-  const sheet = !s.piece || print === 'silhouette' ? m.faceColor : print === 'none' && m.albedo ? pieceColour(s.piece) : print === 'none' ? m.faceColor : m.coreColor;
-  const mats = createPaperMaterials({
-    paper: m.gloss === m.paper.gloss ? m.paper : { ...m.paper, gloss: m.gloss },
-    seed: m.seed,
-    ...(look?.evenSheen ? { stuck: true } : {}),
-    clouds: m.clouds,
-    texture: o.texture,
-    sheetColor: linear(m.faceColor),
-    coreColor: own1 ?? linear(m.coreColor),
-    backColor: own1 ?? linear(m.backColor),
-    dyed: m.paper.dyedThrough || m.ownColour,
-    albedo,
-    print,
-    lpi: o.lpi ?? (look?.halftoneLpi || undefined),
-    // (folds are a sheet of their own: not the facets as well)
-    wrinkle: m.folds ? 0 : (o.wrinkle ?? look?.wrinkle),
-    folds: m.folds,
-    aging: o.aging ?? look?.aging,
-    fields,
-    thicknessMm: m.thicknessMm,
-    tornBandMm: m.tornBandMm,
-    lip: m.lip,
-    trace: m.trace,
-    burned: m.burned,
-    rawMm: raw ? m.mmPerTexel : undefined,
-    envDiffuse: o.envDiffuse,
-    whole: s.kind === 'card',
-    charred: !!m.charred,
-    nature: s.kind === 'tape' ? undefined : o.natureOf?.(m.paper.id, [sheet[0], sheet[1], sheet[2]]),
-  });
+  const mats = createPaperMaterials({ ...optionsOf(s, o), albedo, fields, rawMm: raw ? m.mmPerTexel : undefined });
   const free = mats.dispose;
   return {
     ...mats,

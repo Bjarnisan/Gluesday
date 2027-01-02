@@ -35,14 +35,15 @@ export async function watch(page, dist) {
   await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
   await cdp.send('Profiler.start');
   await page.evaluate(() => performance.mark('why-zero'));
-  const zero = await page.evaluate(() => performance.getEntriesByName('why-zero')[0].startTime);
+  const zero = await page.evaluate(() => performance.getEntriesByName('why-zero').at(-1).startTime);
   return {
     async end({ from = 0, to = Infinity, over = 50 } = {}) {
       const { profile } = await cdp.send('Profiler.stop'), done = new Promise((r) => browser.once('Tracing.tracingComplete', r));
       await browser.send('Tracing.end');
       await done;
       const mark = events.find((e) => e.name === 'why-zero'), at = (ts) => (ts - mark.ts) / 1000 + zero, main = (e) => e.pid === mark.pid && e.tid === mark.tid;
-      const tasks = events.filter((e) => main(e) && e.ph === 'X' && /RunTask$/.test(e.name) && e.dur >= over * 1000).map((e) => ({ t: at(e.ts), d: e.dur / 1000 }));
+      // (what goes on after scheduler.yield(), as all work in steps does, is no RunTask in the trace: it stands there by itself)
+      const tasks = events.filter((e) => main(e) && e.ph === 'X' && /RunTask$|PerformMicrotaskCheckpoint$/.test(e.name) && e.dur >= over * 1000).map((e) => ({ t: at(e.ts), d: e.dur / 1000 }));
       const stops = tasks.filter((s) => s.t + s.d > from && s.t < to && !tasks.some((o) => o !== s && o.t <= s.t && o.t + o.d >= s.t + s.d && o.d > s.d));
       const own = events.filter((e) => main(e) && e.ph === 'X' && TRACE[e.name]).map((e) => ({ t: at(e.ts), d: e.dur / 1000, kind: TRACE[e.name] }));
       return digest(profile, own, stops, at, dist);
