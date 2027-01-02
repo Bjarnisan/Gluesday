@@ -143,6 +143,15 @@ function corners(x: readonly number[], y: readonly number[]): number[] {
 
 /** The rubbed folds of a sheet whose picture is picW x picH mm; `box`: where in it there is paper. Places are mm in the picture. */
 export function foldLines(wrinkle: number, spot: readonly [number, number], picW: number, picH: number, box: Box = [0, 0, picW, picH]): FoldLine[] {
+  const key = [wrinkle, ...spot, picW, picH, ...box].join();
+  let had = nets.get(key);
+  if (!had) nets.set(key, (had = netOf(wrinkle, spot, picW, picH, box)));
+  if (nets.size > KEPT) nets.delete(nets.keys().next().value!);
+  return had;
+}
+/** (the rubbed print and the cracks in its coat go by the same folds) */
+const nets = new Map<string, FoldLine[]>();
+function netOf(wrinkle: number, spot: readonly [number, number], picW: number, picH: number, box: Box): FoldLine[] {
   const [x0, y0] = box, wMm = box[2] - x0, hMm = box[3] - y0;
   const dense = DENSE(wrinkle);
   if (dense <= 0.1) return [];
@@ -231,11 +240,11 @@ export function foldLines(wrinkle: number, spot: readonly [number, number], picW
     if (spot) { net[root(i)] = root(k); meets.push(spot); }
   }
   // the nets that are worth most, whole
-  const nets = new Map<number, { all: number[]; long: number; worth: number }>();
-  for (const [i, l] of some.entries()) { const k = root(i), q = nets.get(k) ?? { all: [], long: 0, worth: 0 }; nets.set(k, q); q.all.push(i); q.long += l.x.length * STEP; for (let m = 0; m < l.x.length; m++) q.worth += Math.min(3, at(much, l.x[m], l.y[m]) / sharp); }
+  const whole = new Map<number, { all: number[]; long: number; worth: number }>();
+  for (const [i, l] of some.entries()) { const k = root(i), q = whole.get(k) ?? { all: [], long: 0, worth: 0 }; whole.set(k, q); q.all.push(i); q.long += l.x.length * STEP; for (let m = 0; m < l.x.length; m++) q.worth += Math.min(3, at(much, l.x[m], l.y[m]) / sharp); }
   const left: number[] = [], least = Math.min(NET_MM, 0.5 * Math.max(wMm, hMm));
   let drawn = 0;
-  for (const q of [...nets.values()].sort((a, b) => b.worth - a.worth)) { if (drawn >= most) break; if (q.all.length < 2 || q.long < least || (drawn && drawn + q.long > 1.15 * most)) continue; left.push(...q.all); drawn += q.long; }
+  for (const q of [...whole.values()].sort((a, b) => b.worth - a.worth)) { if (drawn >= most) break; if (q.all.length < 2 || q.long < least || (drawn && drawn + q.long > 1.15 * most)) continue; left.push(...q.all); drawn += q.long; }
   // (a few short nets: each fold is rubbed a little wider, many long ones: less wide. As much of every sheet is rubbed)
   const even = clamp(most / Math.max(1, drawn), 0.85, 1.35);
   const hard = 0.3 + 0.7 * smooth(0.4, 0.8, wrinkle);

@@ -62,6 +62,8 @@ export interface PaperMaterialOptions {
   sheetColor?: ColorRepresentation;
   coreColor?: ColorRepresentation;
   backColor?: ColorRepresentation;
+  /** Its glossy coat has split: the alpha of `albedo` is how much of it is there (BuiltPiece.split). */
+  split?: boolean;
   /** The sheet has its colour all through (default: the paper type's dyedThrough). */
   dyed?: boolean;
   /**
@@ -171,6 +173,7 @@ function build(o: PaperMaterialOptions, side: PaperSide): MeshPhysicalMaterial {
   }
   if (albedo) {
     defines.P_ALBEDO = '';
+    if (o.split) defines.P_SPLIT = '';
     uniforms.pAlbedo = { value: albedo };
     uniforms.pAlbedoUv = { value: new Vector4(albedo.offset.x, albedo.offset.y, albedo.repeat.x, albedo.repeat.y) };
     if (p.print !== 'none') {

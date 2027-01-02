@@ -193,6 +193,26 @@ function puckerShape(p: Pinch, cx: number, cy: number): PinchShape {
 }
 
 /** All of a sheet's, in the frame `to` gives: it takes the sheet's own coordinates (model/pinches.ts) to mm with y down. Null: none. */
+/** The ridges of creases made by hand, for a coat that splits over them (coatCracks.ts): points a `step` apart, mm, and how hard the sheet was bent there, 0..1. */
+export function pinchRidges(list: readonly Pinch[] | undefined, to: (x: number, y: number) => readonly [number, number], step: number): { x: number[]; y: number[]; hard: number[] }[] {
+  const out: { x: number[]; y: number[]; hard: number[] }[] = [];
+  for (const p of list ?? []) {
+    if (p.kind === 'pucker') continue;
+    const [ax, ay] = to(p.x, p.y), [bx, by] = to(p.x2!, p.y2!);
+    for (const f of folds(p, ax, ay, bx, by)) {
+      const from = -f.on[0], long = f.len + f.on[1] - from, line = { x: [] as number[], y: [] as number[], hard: [] as number[] };
+      for (let s = 0; s <= long; s += step) {
+        const u = from + s, v = f.off(u);
+        line.x.push(f.ax + f.ux * u - f.uy * v); line.y.push(f.ay + f.uy * u + f.ux * v);
+        // (pressed together, in a valley, a coat holds better than stretched)
+        line.hard.push((0.3 + 0.6 * f.much) * f.faint * (f.fibres < 0.5 ? 0.45 : 1) * smooth(0, Math.min(4, 0.3 * long), Math.min(s, long - s)));
+      }
+      out.push(line);
+    }
+  }
+  return out;
+}
+
 export function pinchShape(list: readonly Pinch[] | undefined, to: (x: number, y: number) => readonly [number, number]): PinchShape | null {
   const all: PinchShape[] = [];
   for (const p of list ?? []) {

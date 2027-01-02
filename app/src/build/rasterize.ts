@@ -883,7 +883,7 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   if (pxPerMm && look.paper.used === 'page' && src.fill.kind === 'color' && !look.paper.sheet) paintsPage()?.(data, w, h, ox, oy, pxPerMm, { paper: paper.id, seed: hashSeed(sheetSeed(src), src.key), through: look.paper.usedThrough ?? paper.showThrough });
   else if (pxPerMm && look.paper.used && src.fill.kind === 'color' && !look.paper.sheet) paintUsedSheet(data, w, h, ox, oy, pxPerMm, { kind: look.paper.used, seed: hashSeed(sheetSeed(src), src.key), roll: look.paper.usedRoll ?? 0, through: look.paper.showThrough ?? paper.showThrough });
   const rubbed = pxPerMm ? rubbedOff(look.paper, !(rimWander(look.cut) > 0)) : 0;
-  if (pxPerMm && rubbed && !colouredThrough(paper, src.fill.kind !== 'color') && (paper.metallic ?? 0) === 0) paintRubbed(data, w, h, ox, oy, { rings: rings as Ring[], creases }, { mm: pxPerMm, much: rubbed, ridge: hashSeed(src.seed, src.key, 'kept'), seed: hashSeed(src.seed, src.key), core: hexRgb(paper.coreColor) });
+  if (pxPerMm && rubbed && !colouredThrough(paper, src.fill.kind !== 'color') && (paper.metallic ?? 0) === 0) paintRubbed(data, w, h, ox, oy, { rings: rings as Ring[], creases }, { mm: pxPerMm, much: rubbed, ridge: hashSeed(src.seed, src.key, 'kept'), seed: hashSeed(src.seed, src.key), core: hexRgb(paper.coreColor), splits: !!look.paper.splits });
   if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm, rings);
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
     if (src.fill.kind === 'image' && look.paper.homeInk && !look.paper.clearFilm && printsDull(paper.id, look.paper.printMode)) applyHomeInk(data);

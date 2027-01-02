@@ -135,6 +135,8 @@ export interface BuiltPiece {
   plain?: RGBAImage;
   /** (a worn corner on it) `plain` with the light on the corner's faces, for 3D paper, whose own light is too soft to show it (build/cornerPiece.ts). */
   soft?: RGBAImage;
+  /** Its glossy coat has split (build/worn.ts): the alpha of `albedo`, `plain` and `soft` then says how much of the coat is there, no longer which part is printed. */
+  split?: true;
   /** Where worn corners were put on it (build/cornerPiece.ts), laid out as fields: R the lift without them, G their height in mm. */
   worn?: Float32Array;
   /**

@@ -24,7 +24,7 @@ import { reliefOf } from './marks/relief';
 import { cardSheet, sheetOf } from './marks/sheets';
 import { holesAsked, openUnder, type Open } from './overHoles';
 import type { BuiltLayer, BuiltPiece } from './types';
-import { cardWearKey, cardBreaks, crumpleBreaks, crumpleKey, paperIn, pinchBreaks, together, wearKey, wrinkleBreaks, type Broken } from './worn';
+import { cardWearKey, cardBreaks, crumpleBreaks, crumpleKey, isCoated, lineBreaks, paperIn, together, wearKey, wrinkleBreaks, type Broken } from './worn';
 
 interface Host extends Sheet {
   /** Outline in texels of the ink, flat x, y lists. */
@@ -65,7 +65,7 @@ function hostsOf(project: Project, below: readonly RenderLayer[], ink: BuiltPiec
         step: thick + (p.look.paper.thicknessMm ?? p.paper.thicknessMm) + p.elevationMm,
         ...(project.crackedAs ? {
           worn: wearKey(p.paper.id, p.look.paper, rl.layer.pinches, numberOf),
-          broken: () => together([wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(rl.layer.id, p.key), p.width * k, p.height * k, paperIn(p, k)), pinchBreaks(rl.layer.pinches?.list, (x, y) => [(x * built.buildScale - p.x) * k, (y * built.buildScale - p.y) * k])]),
+          broken: () => together([project.crackedAs === 2 && isCoated(p.paper, p.look.paper) ? null : wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(rl.layer.id, p.key), p.width * k, p.height * k, paperIn(p, k)), ...lineBreaks(project, rl, p, k)]),
         } : {}),
       });
     }

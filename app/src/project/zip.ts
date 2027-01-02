@@ -631,7 +631,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.tracedAs;
   if (json.tracedAs === 1) p.tracedAs = 1;
   delete p.crackedAs;
-  if (json.crackedAs === 1) p.crackedAs = 1;
+  if (json.crackedAs === 1 || json.crackedAs === 2) p.crackedAs = json.crackedAs;
   delete p.pokedAs;
   if (json.pokedAs === 1) p.pokedAs = 1;
   delete p.foiledAs;

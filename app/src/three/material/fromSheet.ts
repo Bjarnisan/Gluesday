@@ -100,6 +100,7 @@ export function paperMaterialsForSheet(s: Sheet3D, o: { envDiffuse?: boolean; wr
     backColor: own1 ?? linear(m.backColor),
     dyed: m.paper.dyedThrough || m.ownColour,
     albedo,
+    split: !!s.piece?.split && !m.backUp,
     print,
     lpi: o.lpi ?? (look?.halftoneLpi || undefined),
     // (folds are a sheet of their own: not the facets as well)

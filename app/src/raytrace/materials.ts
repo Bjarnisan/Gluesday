@@ -86,7 +86,8 @@ export function facePlan(s: Sheet3D, print: Pick<PaperPbr, 'print' | 'inkFloor'>
       width: m.albedo.width, height: m.albedo.height, data: m.albedo.data, fields: m.fields?.data ?? null, mmPerTexel: m.mmPerTexel, tornBandMm: m.tornBandMm, torn: m.cut === 'torn', seed: m.seed,
       core: v3(m.coreColor), sheet: v3(m.faceColor), plain: flat ? v3(m.backUp ? m.backColor : m.faceColor) : null, inkFloor: !flat && print.print !== 'none' ? print.inkFloor : null,
       // (alpha = the drawn shape. A tear wanders outside it, and with no margin fill the print goes on there: so does its ink)
-      runs: (fill === 'source' || fill === 'subject') && !s.piece!.look.paper.clearFilm, page: shows, shade, photo, pencil,
+      // (of a coat that split the alpha is the coat: all of it is printed, and where it is gone the core is bare)
+      runs: ((fill === 'source' || fill === 'subject') && !s.piece!.look.paper.clearFilm) || !!s.piece?.split, split: !!s.piece?.split && !flat, page: shows, shade, photo, pencil,
     },
   };
 }

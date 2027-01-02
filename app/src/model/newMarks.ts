@@ -32,8 +32,9 @@ export const TIED_KNOTS: 1 | undefined = 1;
 export const BENT_FELT: 1 | undefined = 1;
 /** Paper that a small hand held has given way in a fold here and there, and lies flat beside it, with no even wave (LayerBase.handV 4, CUT-242). Off: 3. */
 export const HELD_PAPER: 3 | 4 = 4;
-/** Print, writing and drawing that were on a sheet when it was crumpled, wrinkled or creased by hand are broken along those creases (Project.crackedAs, CUT-245). Off: undefined. */
-export const WORN_PRINT: 1 | undefined = 1;
+/** Print, writing and drawing that were on a sheet when it was crumpled, wrinkled or creased by hand are broken along those creases (Project.crackedAs, CUT-245);
+ * 2: a glossy coat cracks white all over there, and a pressed fold breaks the print in a crisp line, no longer in a row of flakes (CUT-248). Off: 1 takes away only that, undefined both. */
+export const WORN_PRINT: 1 | 2 | undefined = 2;
 /** Gift wrap with a print on it (ShapeLayer.usedV, PAP-078). Off: undefined. */
 export const USED_PRINT: 1 | undefined = 1;
 /** A shape cut from a newspaper or a magazine has its page on it (ShapeLayer.pageV, PAP-080). Off: undefined. */
