@@ -39,8 +39,8 @@ export const WORN_PRINT: 1 | 2 | undefined = 2;
 export const USED_PRINT: 1 | undefined = 1;
 /** A shape cut from a newspaper or a magazine has its page on it (ShapeLayer.pageV, PAP-080). Off: undefined. */
 export const CUT_PAGE: 1 | undefined = 1;
-/** The white core of printed paper shows where the blades leaned, and worn print is lost in flakes (LayerBase.coreV, CUT-243). Off: undefined. */
-export const PRINTED_CORE: 1 | undefined = 1;
+/** The white core of printed paper shows where the blades leaned, and worn print is lost at corners and folds (LayerBase.coreV, CUT-243). Off: undefined, as long as the owner was not asked; on: 1. */
+export const PRINTED_CORE: 1 | undefined = undefined;
 /**
  * 12: up to Kindergarten scissors leave no saw steps and tabs (CUT-241). 13: and below Weekend crafter they go round a curve as a child does (a few soft
  * sweeps, at Kindergarten short snips with small blunt corners), not in straight sides (CUT-246). Off: 12 takes away only the round cuts, 11 both.
@@ -49,7 +49,7 @@ export const CLUMSY_CUTS: 11 | 12 | 13 = 13;
 /** Written text laid out by the hand that does not look like a font (fonts/handwriting/flow.ts); 2: each hand joins the letters it would join (joins.ts);
  * 3: and a child writes as children do (child.ts), from Weekend crafter up as with 2 (TXT-25). Off: 2. */
 export const WRITTEN_FLOW: 2 | 3 = 3;
-/** In 3D paper the rim of a poked hole is the paper itself, bent and torn, as in a photo (Project.pokedAs, three/scene3d/bentRims.ts, CUT-247). Off: undefined. */
+/** In 3D paper the rim of a poked hole is the paper itself, bent and torn, as in a photo (Project.pokedAs, three/scene3d/bentRims.ts, CUT-249). Off: undefined. */
 export const BENT_RIMS: 1 | undefined = 1;
 // ----
 

@@ -1,5 +1,5 @@
 /** The white core of printed paper shows where the blades leaned outwards, snip by snip (cut/lean.ts), and a worn piece has lost print at its corners and creases (build/rubbed.ts). */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { leanIn, leanOut, leansOf } from '../lean';
 import { MM, circleRing, lookFor, source } from './fixtures';
 import { rasterizePiece } from '../../build/rasterize';
@@ -17,6 +17,9 @@ import type { Layer, PaperParams, Project, ShapeLayer, Vec2 } from '../../model/
 import { normalizeProject } from '../../project/zip';
 import { PIECE_FS } from '../../render/shaders/piece';
 import { SceneBuilder } from '../../three/scene3d';
+
+// (the look is asked as it is when its line in model/newMarks.ts is on, whether or not new things have it at the moment)
+vi.mock('../../model/newMarks', async (original) => ({ ...(await original<typeof import('../../model/newMarks')>()), PRINTED_CORE: 1 }));
 
 const box = (w: number, h: number): Ring => { const out: Ring = [], go = (a: Vec2, b: Vec2): void => { for (let i = 0; i < 30; i++) out.push([(a[0] + ((b[0] - a[0]) * i) / 30) * MM, (a[1] + ((b[1] - a[1]) * i) / 30) * MM]); }; go([5, 5], [5 + w, 5]); go([5 + w, 5], [5 + w, 5 + h]); go([5 + w, 5 + h], [5, 5 + h]); go([5, 5 + h], [5, 5]); return out; };
 const wanderAt = (skill: number): number => rimWander({ skill, unevenRim: true });
