@@ -61,7 +61,7 @@ const PALE = [0.5, 0.75] as const;
 const RING_MM = [0.3, 1] as const, WHOLE = 1 / 3;
 const HAIR_MM = [3, 9] as const, HAIR_WIDE_MM = [0.1, 0.2] as const, HAIRS = 1.1;
 /** A corner is measured over so much of its edges, mm (less on a small piece): a hand's right angle is round at the very tip, and over 2 mm it was 105 to 120 degrees. */
-const ARM_MM = 4, FAINT = 0.004, WANDER_MM = 2;
+const ARM_MM = 4, FAINT = 0.004;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const smooth = (a: number, b: number, x: number): number => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -73,10 +73,9 @@ export function edgeWear(o: EdgeWearOptions): EdgeWear | null {
   /** Ink holds out in the hollows of the paper: a pale place is a speckle, the finer the less is left. */
   const speckled = (v: number, x: number, y: number): number => v * clamp01(0.55 + 0.9 * v + 0.75 * valueNoise2D(x * grain, y * grain, seed));
   /** Every dot of paper round a place that is no deeper in than `deep`, mm. */
-  const box = (x: number, y: number, r: number, deep: number, each: (px: number, py: number, k: number) => void, to: readonly (readonly [number, number])[] = []): void => {
-    // (`to`: no further than these places and `r`)
-    const R = r / mm, xs = [x, ...to.map((q) => q[0])], ys = [y, ...to.map((q) => q[1])], x0 = Math.max(0, Math.floor(Math.min(...xs) - R)), x1 = Math.min(w - 1, Math.ceil(Math.max(...xs) + R)), y0 = Math.max(0, Math.floor(Math.min(...ys) - R)), y1 = Math.min(h - 1, Math.ceil(Math.max(...ys) + R)), least = deep / mm;
-    for (let j = y0; j <= y1; j++) for (let i = x0, k = j * w + x0; i <= x1; i++, k++) { const f = fields[4 * k]; if (f > 0 && f < least) each(i + 0.5, j + 0.5, k); }
+  const box = (x: number, y: number, r: number, deep: number, each: (px: number, py: number, k: number) => void): void => {
+    const R = r / mm, x0 = Math.max(0, Math.floor(x - R)), x1 = Math.min(w - 1, Math.ceil(x + R)), y0 = Math.max(0, Math.floor(y - R)), y1 = Math.min(h - 1, Math.ceil(y + R)), to = deep / mm;
+    for (let j = y0; j <= y1; j++) for (let i = x0, k = j * w + x0; i <= x1; i++, k++) { const f = fields[4 * k]; if (f > 0 && f < to) each(i + 0.5, j + 0.5, k); }
   };
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
   for (const r of o.rings) for (const [x, y] of r) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
@@ -96,15 +95,15 @@ export function edgeWear(o: EdgeWearOptions): EdgeWear | null {
     const pick = ([from, to]: readonly [number, number]): number => from + (to - from) * r(), size = 0.55 + 0.45 * full;
     const bare = much > 0.5 ? Math.min(pick(BARE_MM) * size, 0.1 * short) : 0, far = [Math.min(pick(ALONG_MM) * size, 0.4 * short), Math.min(pick(ALONG_MM) * size, 0.4 * short)];
     const deep = Math.min(pick(IN_MM) * size, 0.25 * short, 0.92 * o.pad * mm), pale = pick(PALE) * Math.min(1, 1.15 * much);
-    // (the paper lies between its two edges, which wander a little: a whole square round the tip is mostly card)
-    box(x / mm, y / mm, WANDER_MM, Math.max(deep, bare * 1.6), (px, py, k) => {
+    // (the whole square round it: beside a slit there is paper outside the two edges, too)
+    box(x / mm, y / mm, Math.max(far[0], far[1]), Math.max(deep, bare * 1.6), (px, py, k) => {
       const u = px * mm - x, v = py * mm - y, t = Math.hypot(u, v), side = u * one[0] + v * one[1] > u * two[0] + v * two[1] ? 0 : 1, e = fields[4 * k] * mm;
       if (t >= far[side] || (e >= deep && t >= 1.6 * bare)) return;
       let s = e >= deep ? 0 : speckled(pale * (1 - t / far[side]) ** 0.85 * (1 - e / deep), px * mm, py * mm);
       // (the rim of the bare tip goes by the grains it broke at)
       if (t < 1.6 * bare) s = Math.max(s, smooth(-0.08, 0.08, bare * (1 + 0.36 * valueNoise2D(px * mm * 3.1, py * mm * 3.1, seed ^ 0x1f)) - t));
       put(k, s);
-    }, [one, two].map((q, i) => [(x + q[0] * far[i]) / mm, (y + q[1] * far[i]) / mm] as const));
+    });
   });
 
   for (const q of o.holes) {

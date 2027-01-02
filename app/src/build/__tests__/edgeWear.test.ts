@@ -110,6 +110,17 @@ describe('at the corners', () => {
     for (let seed = 1; seed <= 40; seed++) { const w = e.wear(CHILD, seed); for (const k of w?.dots ?? []) { expect(w!.at[k]).toBeLessThan(0.35); expect(e.fields[4 * k] / K).toBeLessThan(0.35); } }
   });
 
+  it('it runs out softly in the sheet, beside a slit that a clumsy hand cut as well: nowhere does it stop at a line', () => {
+    const slit: Ring = [[3, 3], [43, 3], [43, 33], [22, 33], [14, 32.6], [20, 31.2], [3, 33]], e = sheet(slit);
+    let hard = 0, all = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const w = e.wear(CHILD, seed);
+      for (const k of w?.dots ?? []) if (w!.at[k] > 0.2) { all++; for (const q of [k - 1, k + 1, k - e.W, k + e.W]) if (e.fields[4 * q] > 0 && w!.at[q] === 0) hard++; }
+    }
+    expect(all).toBeGreaterThan(2000);
+    expect(hard / all).toBeLessThan(0.002);
+  });
+
   it('a Master\'s sheet shows a trace: fewer corners, none bare', () => {
     let hit = 0, most = 0;
     for (let seed = 1; seed <= 60; seed++) { const w = s.wear(MASTER, seed); for (const [x, y] of box) { const e = round(s, w, x, y, 6); if (e.most > 0.1) hit++; most = Math.max(most, e.most); } }
