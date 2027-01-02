@@ -85,6 +85,11 @@ fn foilBack(m: Mat, s: vec2f) -> vec2f { foilLain = false; if (m.fleck.x > 9.0) 
   return /*?lain*/foilBack(m, /*!*/c * m.relief.w + (h.yz - h.x) / e/*?lain*/)/*!*/;
 }
 const FOIL_ROUND = 0.6;    // mm: how round the large turns are
+/** So far the light of a flash gets down between the hairs of a fur past those in its way, mm, on average: nylon is clear, and here each hair stopped all of it. By eye, beside a real pipe cleaner. */
+const FUR_LETS = 2.0;
+/** The fibres of a fluffy ball and of cotton wool are lighter than the whole for what is lost from one to the next (shape/pom.ts pileOf): of both this much less, or the ball was a flat disc in neon. */
+const FUR_BALL = 0.3;
+var<private> furLets: f32;
 const FOIL_ROUGH = 0.11;   // GGX alpha of rolled aluminium: a soft edge to what it mirrors
 fn bows(q: vec2f) -> f32 { return 0.5 * vnoise(q * 0.21) + 0.13 * vnoise(q * 0.6 + 9.0)/*?mirror*/ + select(0.0, MIRROR_BOW * vnoise(MAT_TURN * q * 0.07 + 23.0), gleamFoil)/*!*/; }
 var<private> wr: u32;
@@ -404,7 +409,7 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; lens.skin = false; footAt = 1e3; skinHit = 0u; fair = 1.0; bed = vec4f(0.0);/*?grip*/ pressedIn = vec2f(0.0);/*!*/ wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; lens.skin = false; furLets = 0.0; footAt = 1e3; skinHit = 0u; fair = 1.0; bed = vec4f(0.0);/*?grip*/ pressedIn = vec2f(0.0);/*!*/ wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
       even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
@@ -417,6 +422,18 @@ export const BODY_STEP = /* wgsl */ `
       // (the noise filter goes by the top of a clear body, whatever each ray does there: else it takes the two for noise)
       if (b == 0u && skinHit != 0u) { sN += vec4f(select(skinN, vec3f(0.0, 0.0, 1.0), skinHit == 4u) - ns, 0.0); } else if (b == 0u && over.on != 0u && over.ior > 1.0) { sN += vec4f(over.n - ns, 0.0); }
       if (b == 0u && skinHit == 0u && abs(m.thickness - ${PALE_FUR}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (and so are the hairs of a white pipe cleaner: shape/pipe.ts)
+      // BY THE FLASH OF A PHONE one looks down the hairs of a fur the way the light goes. A hair is drawn as a flat strip (shape/pipe.ts), and a strip that points at the light takes next to none of it: the
+      // fur of a pipe cleaner had a black line down its middle. A real hair is clear: light goes in at its tip and its whole side glows. So the more it points at the light, the more it is lit as if it
+      // faced it, and the sides of a stem stay a little darker than its middle, as in real photos. (The long edge of its triangle is the way it runs.)
+      if (skinHit == 0u && m.paper < 0.5 && byFlash()) {
+        if (m.thickness < 0.013 && m.metal < 0.5) {
+          let lamp = /*?leaf*/lampIn(/*!*/lead()/*?leaf*/)/*!*/; let to = normalize(lamp.center - p); let way = select(T.e2, T.e1, dot(T.e1, T.e1) > dot(T.e2, T.e2));
+          let straight = smoothstep(0.2, 0.9, abs(dot(normalize(/*?leaf*/inDir(/*!*/way/*?leaf*/)/*!*/), to))) * select(FUR_BALL, 1.0, m.thickness > 0.01);
+          s.nd = normalize(mix(s.nd, to, straight)); furLets = FUR_LETS * straight;
+        }
+        // (and the twisted wire in it is bare steel: short white dashes)
+        if (m.thickness > 0.25 && m.f0 > 0.45 && m.metal < 0.5) { s.F0 = vec3f(0.85); s.a = 0.22; furLets = 2.0 * FUR_LETS; }
+      }
 /*?wool*/      if (b == 0u && skinHit == 0u && abs(m.thickness - ${WOOL_FIBRE}) < 1e-5) { sN += vec4f(vec3f(0.0, 0.0, 1.0) - ns, 0.0); }   // (fibres thinner than a pixel: one soft ground to the noise filter)
       if (skinHit == 4u) { p = woolP; ng = woolNg; up = p + ng * 1e-3; down = p; }/*!*/
       if (skinHit != 0u) {
@@ -441,7 +458,7 @@ export const BODY_STEP = /* wgsl */ `
         s.a = FOIL_ROUGH; s.w = sharpness(s.a); s.F0 = 0.04 + 0.92 * (s.F0 - 0.012) / 0.988;   // (under a clear lacquer, which mirrors white)
 /*?mirror*/        if (gleamFoil) {
           let hue = max(s.F0 - 0.04, vec3f(1e-3)); let top = max(hue.r, max(hue.g, hue.b)); let dyed = smoothstep(0.1, 0.4, 1.0 - min(hue.r, min(hue.g, hue.b)) / top);
-          s.a = mix(select(MIRROR_GLINT, MIRROR_ROUGH, scn.lights[0].p1 == 1.0), MIRROR_GLINT, dyed); if (lead().p1 < 0.0) { s.a = MIRROR_FLASH; } s.w = sharpness(s.a); s.R *= 0.3;
+          s.a = mix(select(MIRROR_GLINT, MIRROR_ROUGH, scn.lights[0].p1 == 1.0), MIRROR_GLINT, dyed); if (byFlash()) { s.a = MIRROR_FLASH; } s.w = sharpness(s.a); s.R *= 0.3;
           s.F0 = mix(s.F0, min(vec3f(1.0), 0.04 + hue * (pow(top, MIRROR_DYE) / top)), dyed);
         }
 /*!*/        // (where it was bent sharply the metal is cracked: its paper shows)

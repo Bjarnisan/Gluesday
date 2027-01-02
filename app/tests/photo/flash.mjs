@@ -33,8 +33,8 @@ await page.evaluate(async (only) => {
 }, only);
 for (const id of angles) for (const flash of [false, true]) {
   const r = await page.evaluate(async ({ id, flash, long, samples }) => {
-    const { p, W, H, studio } = window.__flash, C = await import('/src/raytrace/photo/camera.ts'), J = await import('/src/raytrace/photo/job.ts'), angle = C.anglesOf(null).find((a) => a.id === id), size = { ...J.pictureSize(angle, W, H, long), take: { n: 0, words: [] } }, t = performance.now();
-    const img = await studio.take(angle, { ...size, samples, flash }), ms = performance.now() - t, cam = studio.aim(angle, size).camera, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const { p, W, H, studio } = window.__flash, C = await import('/src/raytrace/photo/camera.ts'), J = await import('/src/raytrace/photo/job.ts'), angle = C.anglesOf(null).find((a) => a.id === id), size = { ...J.pictureSize(angle, W, H, long), take: { n: 0, words: [] }, flash }, t = performance.now();
+    const img = await studio.take(angle, { ...size, samples }), ms = performance.now() - t, cam = studio.aim(angle, size).camera, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const at = (x, y, z = 0.3) => { const d = [x - cam.eye[0], y - cam.eye[1], z - cam.eye[2]], f = dot(d, cam.forward); return [((dot(d, cam.right) / f / dot(cam.right, cam.right) + 1) / 2) * img.width, ((dot(d, cam.down) / f / dot(cam.down, cam.down) + 1) / 2) * img.height]; };
     const light = (x, y) => { const [a, b] = at(x, y).map(Math.round), v = []; if (a < 1 || b < 1 || a >= img.width - 1 || b >= img.height - 1) return NaN; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) v.push(img.data[((b + j) * img.width + a + i) * 4 + 1]); return v.sort((q, w) => q - w)[4]; };
     const nine = [0.07, 0.5, 0.93].map((v) => [0.07, 0.42, 0.93].map((u) => light(W * u, H * v)));

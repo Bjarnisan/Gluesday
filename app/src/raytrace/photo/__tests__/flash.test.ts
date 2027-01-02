@@ -5,10 +5,11 @@ import { createProject } from '../../../model/factory';
 import { presetLighting } from '../../../model/scene';
 import { computeLight } from '../../../render/light';
 import { luminance, type RtCamera, type V3 } from '../../scene';
-import { addFlash, brightest, FLASH, hasFlash, inSight, led, ofFlash, ofLamps, roomShare, spotsOn } from '../flash';
+import { addFlash, brightest, FLASH, hasFlash, inSight, leaned, led, ofFlash, ofLamps, roomShare, spotsOn } from '../flash';
 import { placeLamps, SHAPE } from '../light';
-import { nightOf } from '../casual';
+import { casual, nightOf } from '../casual';
 import { traceWgsl } from '../../shaders';
+import { aim } from '../camera';
 import { shotOf, cardsFor } from './shots';
 
 /** That phone's lens: 24 mm on full frame, 3 to 4; so near, with a little less in the picture. */
@@ -89,11 +90,51 @@ describe('the flash in a photo', () => {
     for (const [[x, y, z]] of page) { expect(y).toBeCloseTo(20); expect(x).toBeGreaterThan(0); expect(x).toBeLessThan(100); expect(z).toBeGreaterThan(0); expect(z).toBeLessThan(140); }
   });
 
+  it('has the phone lean a few degrees, another way for each shot, with the card where it is in the picture', () => {
+    const angle = (a: V3, b: V3): number => (Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180) / Math.PI;
+    for (const k of cardsFor()) for (const a of k.angles) {
+      const leans = Array.from({ length: 12 }, (_, n) => leaned(a, 'p_one', n));
+      if (a.at) { expect(leans[3]).toBe(a); continue; }
+      const aspect = 0.75, camera = (x: typeof a) => aim(x, k.w, k.h, k.top, aspect, -1, k.body), was = camera(a);
+      const box = (c: RtCamera): number[] => { const at = (k.body?.points ?? [[0, 0, k.top], [k.w, 0, k.top], [0, k.h, k.top], [k.w, k.h, k.top]] as V3[]).map((p) => { const d = p.map((v, i) => v - c.eye[i]), on = (v: V3): number => d[0] * v[0] + d[1] * v[1] + d[2] * v[2], f = on(c.forward); return [on(c.right) / f / (c.right[0] ** 2 + c.right[1] ** 2 + c.right[2] ** 2), on(c.down) / f / (c.down[0] ** 2 + c.down[1] ** 2 + c.down[2] ** 2)]; }); return [0, 1].flatMap((i) => [Math.min(...at.map((q) => q[i])) + Math.max(...at.map((q) => q[i])), Math.max(...at.map((q) => Math.abs(q[i])))]); };
+      const off = leans.map((l) => angle(camera(l).forward, was.forward)), before = box(was);
+      expect(Math.max(...off), `${k.name}, ${a.id}`).toBeLessThan(7);
+      expect(Math.max(...off)).toBeGreaterThan(3);
+      expect(new Set(off.map((v) => v.toFixed(3))).size).toBe(12);
+      for (const l of leans) { const now = box(camera(l)); expect(Math.hypot(now[0] - before[0], now[2] - before[2])).toBeLessThan(0.02); expect(Math.max(now[1], now[3])).toBeCloseTo(Math.max(before[1], before[3]), 1); }
+      // (from low down never lower)
+      if (a.tilt > 45) for (const l of leans) expect(l.lean![1]).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it('from above is taken with the wide lens of the phone: the card as large as before, and the corners of the table well darker', () => {
+    const all: number[] = [];
+    for (const k of cardsFor().filter((c) => !c.body)) for (let n = 0; n < 8; n++) {
+      const a = k.angles.find((x) => x.id === 'above')!, { camera: was } = shotOf(k, a, n), aspect = k.w > k.h ? 4 / 3 : 3 / 4;
+      const held = casual(a, 'p_test', n, { w: k.w, h: k.h, aspect, words: [], lightX: -1 }), c = aim(leaned(held, 'p_test', n), k.w, k.h, k.top, aspect, -1), far = Math.hypot(...c.eye.map((x, i) => x - c.lens!.at[i]));
+      const light = (x: number, y: number): number => { const d = c.forward.map((f, i) => f + x * c.right[i] + y * c.down[i]) as V3, q = (k.top - c.eye[2]) / d[2]; return ofFlash(led(c, aspect < 1), [c.eye[0] + q * d[0], c.eye[1] + q * d[1], k.top]); };
+      let most = 0;
+      for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) most = Math.max(most, light(i / 10, j / 10));
+      const corners = [light(-1, -1), light(1, -1), light(-1, 1), light(1, 1)].map((v) => v / most);
+      const name = `${k.name}, shot ${n}`, tall = (x: RtCamera): number => { const at = ([[0, 0], [k.w, 0], [0, k.h], [k.w, k.h]] as const).map(([x0, y0]) => { const d = [x0 - x.eye[0], y0 - x.eye[1], k.top - x.eye[2]], on = (v: V3): number => d[0] * v[0] + d[1] * v[1] + d[2] * v[2]; return on(x.down) / on(x.forward) / (x.down[0] ** 2 + x.down[1] ** 2 + x.down[2] ** 2); }); return Math.max(...at) - Math.min(...at); };
+      expect(far, name).toBeGreaterThan(FLASH.nearest - 4);
+      expect(far, name).toBeLessThan(Math.hypot(...was.eye.map((x, i) => x - was.lens!.at[i])));
+      expect(Math.abs(tall(c) / tall(was) - 1), name).toBeLessThan(0.12);
+      for (const v of corners) { expect(v, name).toBeGreaterThan(0.1); expect(v, name).toBeLessThan(0.75); }
+      all.push(...corners);
+    }
+    // (a real phone's over a table: 0.19, 0.41, 0.65 and 0.32 of its brightest place, 0.39 on average)
+    expect(all.reduce((x, y) => x + y, 0) / all.length).toBeGreaterThan(0.33);
+    expect(all.reduce((x, y) => x + y, 0) / all.length).toBeLessThan(0.45);
+  });
+
   it('is a lamp of its own in the shader: with no flash the first lamp is asked as before, and nothing is multiplied', () => {
     const t = traceWgsl('photo');
     expect(SHAPE.flash).toBeLessThan(0);
     expect(t).toContain('return scn.lights[u32(max(0.0, -scn.lights[0].p2))];');
     expect(t).toContain('select(1.0, pow(max(c, 1e-3), beam - 1.0), beam > 0.0)');
+    // (fur, and the wire in it, in every photo and not only beside cotton wool)
+    expect(traceWgsl('photo', new Set())).toContain('furLets = FUR_LETS * straight');
     expect(t.match(/beamed\(/g)).toHaveLength(3);
   });
 });

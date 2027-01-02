@@ -56,7 +56,7 @@ import { aim, ANGLES, anglesOf, partOf, type Body, type PhotoAngle } from './pho
 import { boxOf, FINER, HALO, handyBy, OPENING, partsOf, SOFT, takeInParts, twoParts } from './photo/fine';
 import { casual, lensTint, lightOf, nightOf, warmLean, warmLit, whiteOf, type Take } from './photo/casual';
 import { deviceOf } from './photo/device';
-import { addFlash, brightest, FLASH, hasFlash, ofLamps, roomShare, spotsOn } from './photo/flash';
+import { addFlash, brightest, FLASH, hasFlash, leaned, ofLamps, roomShare, spotsOn } from './photo/flash';
 import { finished, finishingOf } from './photo/finish';
 import { framed, isFramed, UNFRAMED, type Ground } from './photo/framing';
 import { cast } from './photo/person/cast';
@@ -545,8 +545,8 @@ export class RayRenderer extends Renderer implements EngineRenderer {
   private staged: { key: unknown[]; view: RtScene['view']; /** How light it is, by angle (meter.ts). */ card: ReadonlyMap<string, number>; /** All of it but whoever takes the photo, and who is in the tracer with it ('' nobody). */ rt: RtScene; body: string; /** How much more light the camera takes in, for what is in the way of the lamp (places/shadow.ts). */ gain: number; /** Every sheet by itself, for what "Make it more real" keeps (redraw/keepMask.ts). */ sheetsSeen: ReadonlyMap<string, Float32Array> } | null = null;
 
   /** The camera of the last shot asked for, for any framing of it (photo/framing.ts). */
-  private aimer: ((angle: PhotoAngle, size: Pick<ShotSize, 'width' | 'height' | 'take' | 'framing'>) => { camera: RtCamera; ground: Ground }) | null = null;
-  photoAim(angle: PhotoAngle, size: Pick<ShotSize, 'width' | 'height' | 'take' | 'framing'>): { camera: RtCamera; ground: Ground } | null {
+  private aimer: ((angle: PhotoAngle, size: Pick<ShotSize, 'width' | 'height' | 'take' | 'framing' | 'flash'>) => { camera: RtCamera; ground: Ground }) | null = null;
+  photoAim(angle: PhotoAngle, size: Pick<ShotSize, 'width' | 'height' | 'take' | 'framing' | 'flash'>): { camera: RtCamera; ground: Ground } | null {
     return this.aimer?.(angle, size) ?? null;
   }
 
@@ -614,7 +614,11 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (held by hand: shot number `take` of this card; without a number exactly as asked for)
     const folded = this.photoFolded, words = folded ? [] : take?.words;
     const held = (a: PhotoAngle, aspect = width / height, by = take, said = words): PhotoAngle => (!by ? a : (by.still ? (to: PhotoAngle): PhotoAngle => ({ ...a, bright: to.bright, white: to.white }) : (to: PhotoAngle): PhotoAngle => to)(casual(a, folded?.project.id ?? input.project.id, by.n, { w, h, aspect, words: said, lightX: lamps.key?.dir[0], standing: folded?.shot.pose === 'standing' || folded?.shot.popup })));
-    const device = deviceOf(folded?.project ?? input.project), through = (a: PhotoAngle, ...of: [aspect?: number, by?: Take | null, said?: Take['words']]): PhotoAngle => (a.clean ? a : { ...held(a, ...of), blur: a.blur * device.deep + device.open });
+    const device = deviceOf(folded?.project ?? input.project), through = (a: PhotoAngle, lit = flash, aspect?: number, by: Take | null = take, said?: Take['words']): PhotoAngle => {
+      if (a.clean) return a;
+      const to = held(a, aspect, by, said);
+      return { ...(lit && by && !by.still ? leaned(to, id, by.n) : to), blur: a.blur * device.deep + device.open };
+    };
     const angles = ready.map((a) => through(a));
     angle = framed(through(angle), framing);
     // a card that stands: the lamps where the Light tab has them, a little further round from shot to shot, and with the camera to the inside
@@ -679,7 +683,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     // (and in steps, so that "Another shot" is of that same scene too)
     const steps = (v: number, by: number): number => (small && take ? by ** Math.ceil(Math.log(v) / Math.log(by)) : v);
     const seen = steps(Math.max(0.5 * Math.max(w, h) + 65, ...all.map((x) => x.seen)), 1.6), pxPerMm = steps(Math.max(...all.map((x) => x.pxPerMm)), 1.4);
-    const key = [input, pxPerMm, seen, small && !(folded && things) && !dark ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : []), ...(take ? ['shot'] : []), ...(dark ? ['shadow', turn] : []), ...(behind ? [behind, !!angle.lit, turn] : []), ...(behind && isFramed(framing) ? ['tall'] : []), ...((dark || !small) && isFramed(framing) ? [JSON.stringify(framing)] : [])], view = { x: 0, y: 0, width: w, height: h };
+    const key = [input, pxPerMm, seen, small && !(folded && things) && !dark ? undefined : take?.n, small ? '' : `${angle.id} ${width} ${height}`, JSON.stringify(this.photoFolded?.shot), ...(things && !angle.clean ? [`things ${angle.id}`] : []), ...(take ? ['shot'] : []), ...(flash && !small ? ['flash'] : []), ...(dark ? ['shadow', turn] : []), ...(behind ? [behind, !!angle.lit, turn] : []), ...(behind && isFramed(framing) ? ['tall'] : []), ...((dark || !small) && isFramed(framing) ? [JSON.stringify(framing)] : [])], view = { x: 0, y: 0, width: w, height: h };
     // (the graphics card was restarted since the last picture: what was on it is made again)
     if (await refused(this.photoTracer)) this.photoTracer = this.staged = null;
     if (this.staged && (await this.photoTracer?.tracer)?.lost) this.photoTracer = this.staged = null;
@@ -759,7 +763,7 @@ export class RayRenderer extends Renderer implements EngineRenderer {
     const round = body?.points ?? [[flatCard[0], flatCard[1]], [flatCard[2], flatCard[1]], [flatCard[0], flatCard[3]], [flatCard[2], flatCard[3]]].map(([x, y]): V3 => [x, y, top]);
     const wallAt = free && back ? { back, from: free.from + free.round, high: Math.max(1000, own.camera.eye[2] + 150), half: behind === 'wall' ? 1500 : 680 } : null;
     this.aimer = (a, shot) => {
-      const aspect = shot.width / shot.height, plain = through(ready.find((x) => x.id === a.id) ?? a, aspect, shot.take, folded ? [] : shot.take?.words);
+      const aspect = shot.width / shot.height, plain = through(ready.find((x) => x.id === a.id) ?? a, shot.flash ?? hasFlash(folded?.project ?? input.project), aspect, shot.take, folded ? [] : shot.take?.words);
       const at = (to: PhotoAngle): RtCamera => aim(to, w, h, top, aspect, lamps.key?.dir[0], body, folded ? undefined : reachOf(input.project), besides);
       return { camera: at(framed(plain, shot.framing ?? UNFRAMED)), ground: { card: round, mid: sheet.mid, wall: wallAt, ready: at(plain), zoom: shot.framing?.zoom } };
     };

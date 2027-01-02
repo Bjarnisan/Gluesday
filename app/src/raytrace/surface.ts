@@ -290,14 +290,16 @@ struct Look { s: Surf, col: vec3f };
 // The way a print's coat faces, for the one soft shape it mirrors (drawn in matter/). A print is one stiff sheet with a curl of
 // its own, turned a little for each: across the sheet the mirrored direction sweeps, so the shine is one patch on one part of the
 // picture, bent with the sheet and fading out. It goes by the camera and the flat sheet (from straight above: gone), to the sides
-// only a quarter of that, so each print on a card catches it, and it still slides as the camera moves.
+// only a quarter of that, so each print on a card catches it, and it still slides as the camera moves. (By the flash of a phone all of it: only the print that faces the phone burns out.)
 fn printBend(uv: vec2f, seed: f32, waver: f32, nOut: vec3f, wo: vec3f) -> vec3f {
   let a = 0.9 * (fract(seed * 13.3) - 0.5); let along = vec2f(cos(a), sin(a)); let over = vec2f(-along.y, along.x);
   let t = dot(uv - 0.5, along) - 0.12 - 0.1 * fract(seed * 29.1) + 0.6 * waver * sin(7.0 * dot(uv, over));
-  let to = normalize(vec3f(-0.25 * wo.x + PRINT_SWEEP * t, -wo.y + PRINT_SWEEP * (dot(uv - 0.5, over) + 0.5 * (fract(seed * 7.7) - 0.5)), wo.z) + vec3f(0.2 * nOut.xy, 0.0));
+  let to = normalize(vec3f(-select(0.25, 1.0, byFlash()) * wo.x + PRINT_SWEEP * t, -wo.y + PRINT_SWEEP * (dot(uv - 0.5, over) + 0.5 * (fract(seed * 7.7) - 0.5)), wo.z) + vec3f(0.2 * nOut.xy, 0.0));
   return normalize(wo + to);
 }
 const PRINT_SWEEP = 0.55;
+/** GGX alpha of a glossy print's coat in the light of a flash. Real ones (Galaxy S25, 2 Jan 2027): a small hard spot, hardly any glow. */
+const PRINT_BY_FLASH = 0.003;
 fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b: u32, dist: f32) -> Look {
   var m = m0;
   var ns = nOut; var side = ng;
@@ -435,12 +437,14 @@ fn surfaceAt(m0: Mat, p: vec3f, uv: vec2f, nOut: vec3f, ng: vec3f, wo: vec3f, b:
   if (sharp < 0.0) { sharp = select(sharpness(select(alpha, m.rough, m.paper > 0.5)), 1.0, m.metal > 0.0); }
   s.w = sharp; s.wc = sharpness(s.ac);
   // (a photo print is not optically flat: its reflection of the window is broad and soft)
-  if (m.extra.w > 0.0) { s.ac = max(s.ac, /*PRINT_HAZE*/ 0.02); }
+  // (but the flash of a phone in it is small and hard: that soft lobe made a glow of several cm round it)
+  let least = select(0.02, PRINT_BY_FLASH, m.extra.w > 0.0 && byFlash());
+  if (m.extra.w > 0.0) { s.ac = select(max(s.ac, /*PRINT_HAZE*/ 0.02), least, byFlash()); }
   // a finger mark on a glossy print (materials.ts printCoat): only the shine shows it, weaker and wider along the ridges
   if (b == 0u && m.extra.w > 0.0 && m.extra.x < 0.0) {
     let q = (uv - 0.22 - 0.56 * fract(m.fleck.w * vec2f(5.3, 11.9))) / vec2f(0.13, 0.17); let d = length(q);
     if (d < 1.0) { let mark = -m.extra.x * (1.0 - smoothstep(0.55, 1.0, d)) * (0.6 + 0.4 * sin(34.0 * length(q + vec2f(0.12, -0.2)))); coatK *= 1.0 - 0.6 * mark; s.ac = mix(s.ac, 0.2, mark); }
-  }  s.n = ns; s.nd = nd; s.ng = side; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(0.02, s.ac); s.k = coatK;
+  }  s.n = ns; s.nd = nd; s.ng = side; s.nc = nc; s.a = max(0.02, alpha); s.ac = max(least, s.ac); s.k = coatK;
   let lr = max(s.R.x, max(s.R.y, s.R.z)); let lt = max(s.T.x, max(s.T.y, s.T.z));
   let cosv = clamp(dot(wo, ns), 0.0, 1.0);
   let Fv = s.m * schlick(s.F0, cosv); let Fc = coatK * schlick(vec3f(s.fc), cosv).x;

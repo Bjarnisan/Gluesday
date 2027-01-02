@@ -106,7 +106,7 @@ export const PHOTO_CAMERA = /* wgsl */ `
  *  that searches makes the driver build the search once more, which takes seconds the first time). light: what comes if nothing is in the way. */
 export const PHOTO_SHADES = /* wgsl */ `      var shades: array<Shade, 2>;
 `;
-export const PHOTO_LAMP = 'shades[0] = Shade(org, r * 0.99999, wi, thr * f * gain);';
+export const PHOTO_LAMP = 'var past = 0.0; if (furLets > 0.0) { past = min(0.5 * r, -furLets * log(max(walkRand(), 1e-4))); } shades[0] = Shade(org + wi * past, r * 0.99999 - past, wi, thr * f * gain);';
 
 /** The room as a light source: one more shadow ray, weighed against the scattered ray that may find it too. */
 export const PHOTO_SKY = /* wgsl */ `

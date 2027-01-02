@@ -23,7 +23,7 @@ import type { PersonKind } from './person/pose';
 import type { RtCamera } from '../scene';
 import { deviceOf } from './device';
 import { handy } from './fine';
-import { hasFlash } from './flash';
+import { hasFlash, leaned } from './flash';
 import { wordsFor } from './redraw/words';
 import type { Scene } from './redraw/real';
 import type { PhotoStudio } from './session';
@@ -267,17 +267,21 @@ async function sketchAll(p: Project): Promise<void> {
   // (a card that is not one sheet lying there: the frame says that it is being folded up)
   if (get().shot || get().calendar) return;
   try {
-    const { flatCard, sketch, lightFrom } = await import('./sketch'), flat = await flatCard(p, 700), { take } = get(), [w, h] = shotSize(p, null), words = wordsOn(p), lightX = lightFrom(p)[0];
+    const { flatCard, sketch, lightFrom } = await import('./sketch'), flat = await flatCard(p, 700), { take, flash } = get(), [w, h] = shotSize(p, null), words = wordsOn(p), lightX = lightFrom(p)[0];
+    const held = (a: PhotoAngle, size: { width: number; height: number }): PhotoAngle => {
+      const { take, flash } = get(), to = casual(a, p.id, take, { w, h, aspect: size.width / size.height, words, lightX });
+      return flash ? leaned(to, p.id, take) : to;
+    };
     for (const a of angles()) {
-      if (card !== p || get().take !== take) return;
-      const size = sizeOf(p, a, PREVIEW.long), px = sketch(p, flat, casual(a, p.id, take, { w, h, aspect: size.width / size.height, words, lightX }), size, deskOf(p).mat);
+      if (card !== p || get().take !== take || get().flash !== flash) return;
+      const size = sizeOf(p, a, PREVIEW.long), px = sketch(p, flat, held(a, size), size, deskOf(p).mat);
       set((o) => ({ sketches: { ...o.sketches, [a.id]: px } }));
       await new Promise((res) => setTimeout(res, 0));
     }
     redraw = () => {
-      const a = angles()[0], size = sizeOf(p, a, PREVIEW.long), { take, framing } = get();
+      const a = angles()[0], size = sizeOf(p, a, PREVIEW.long), { framing } = get();
       if (card !== p || a.clean || !isFramed(framing) || get().shot || get().calendar) return;
-      const now = sketch(p, flat, framed(casual(a, p.id, take, { w, h, aspect: size.width / size.height, words, lightX }), framing), size, deskOf(p).mat);
+      const now = sketch(p, flat, framed(held(a, size), framing), size, deskOf(p).mat);
       set((o) => ({ sketches: { ...o.sketches, now } }));
     };
     redraw();
@@ -362,7 +366,7 @@ async function lookAround(): Promise<void> {
 function allows(framing: Framing): boolean {
   const p = card, a = angles()[0];
   if (!studio?.aim || !p || a.clean || !isFramed(framing)) return true;
-  const size = sizeOf(p, a, PREVIEW.long), aim = studio.aim(a, { ...size, take: { n: get().take, words: wordsOn(p) }, framing });
+  const size = sizeOf(p, a, PREVIEW.long), aim = studio.aim(a, { ...size, take: { n: get().take, words: wordsOn(p) }, flash: get().flash, framing });
   return !aim || !wrongWith(aim.camera, aim.ground);
 }
 const keepWithin = (): void => {
@@ -373,7 +377,7 @@ const keepWithin = (): void => {
 export function cameraNow(): { camera: RtCamera; top: number } | null {
   const p = card, a = angles()[0];
   if (!studio?.aim || !p || !a) return null;
-  const size = sizeOf(p, a, PREVIEW.long), aim = studio.aim(a, { ...size, take: { n: get().take, words: wordsOn(p) }, framing: get().framing });
+  const size = sizeOf(p, a, PREVIEW.long), aim = studio.aim(a, { ...size, take: { n: get().take, words: wordsOn(p) }, flash: get().flash, framing: get().framing });
   return aim ? { camera: aim.camera, top: aim.ground.mid[2] } : null;
 }
 
@@ -464,7 +468,9 @@ export const chooseSoftness = (softness: number): void => anew({ softness });
 export const chooseStrength = (strength: number): void => anew({ strength });
 export const chooseFlash = (flash: boolean): void => {
   if (!card || !hasFlash(card)) flashKept = flash;
-  anew({ flash });
+  set({ sketches: {} });
+  anew({ flash }); // (the phone leans a little with it: flash.ts leaned)
+  if (card) void sketchAll(card);
 };
 export const chooseShape = (shape: Shape): void => {
   set({ sketches: {} });

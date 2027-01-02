@@ -233,6 +233,8 @@ fn pickLight(r: f32) -> vec2f { // index, probability
 }
 /** The lamp that gives most of the light: the first one, or the flash of the camera (photo/flash.ts). What a light shows on the side it comes from goes by this. */
 fn lead() -> Light { return scn.lights[u32(max(0.0, -scn.lights[0].p2))]; }
+/** The card is lit by the flash of a phone. */
+fn byFlash() -> bool { return lead().p1 < 0.0; }
 /** What is more or less of a lamp's light so far off its axis (c: the cosine), against a flat matt one: a flash has a beam (scene.ts RtLight). */
 fn beamed(beam: f32, c: f32) -> f32 { return select(1.0, pow(max(c, 1e-3), beam - 1.0), beam > 0.0); }
 /** Lamp a ray meets before tmax: radiance, and the density with which lamp sampling would have picked it. */

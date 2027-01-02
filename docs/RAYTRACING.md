@@ -591,7 +591,12 @@ Not done yet: adaptive sampling, a hidden-tab measurement, remembering the angle
   the exposure is lowered instead, and with it goes all that things mirror (`matter/gleam.ts` is in fixed numbers).
 - In the shader the first lamp is still the window or the lamp: what a room looks like in a mirror goes by that. What must go by the strongest light asks `lead()`: folds, glints of
   flakes, threads of glue. Foil does not count the flash for its walls (`matter/mirror.ts`), or it would show a bright room.
-- A glossy print mirrors no lamp of a photo (one soft shape is drawn for it), but it does mirror the flash.
+- A glossy print mirrors no lamp of a photo (one soft shape is drawn for it), but it does mirror the flash: with a harder coat (`PRINT_BY_FLASH`), and from where it lies (`printBend` turns
+  prints towards a window, so that each catches it: not here).
+- `leaned()` leans the phone for each shot, on top of `casual.ts`; `aim()` then puts the card back in its place in the picture.
+- Fur by the flash (`matter/body.ts`, BY THE FLASH OF A PHONE): a hair that points at the light is lit as if it faced it, and the light gets down past the hairs in its way (`FUR_LETS`, 2 mm on average;
+  fluffy balls and cotton wool 0.3 of both, `FUR_BALL`). Tinsel is metal and needs none of it.
+- From above `PhotoAngle.own` takes the phone's lens: `aim()` looks how near it comes with that, and zooms a little where that would be nearer than `FLASH.nearest`.
 - With the flash off the shader multiplies by 1 and asks the first lamp: the same dots.
 
 ### A card that folds (`raytrace/shape/standing.ts`)

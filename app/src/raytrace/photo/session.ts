@@ -54,7 +54,7 @@ export interface PhotoStudio {
    *  `light`: this light, whatever the shot (light.ts). */
   take(angle: PhotoAngle, size: ShotSize, on?: PhotoHooks): Promise<PixelImage>;
   /** Where the camera of such a shot is, at once, and what it may see (framing.ts). null until a picture has been asked for. */
-  aim(angle: PhotoAngle, size: Pick<ShotSize, 'width' | 'height' | 'take' | 'framing'>): { camera: RtCamera; ground: Ground } | null;
+  aim(angle: PhotoAngle, size: Pick<ShotSize, 'width' | 'height' | 'take' | 'framing' | 'flash'>): { camera: RtCamera; ground: Ground } | null;
   /** The next photos are of the card standing or lying so (a card that folds only). */
   pose(shot: CardShot): void;
   /** The graphics card was restarted: no more photos from here, another studio has to be opened. */

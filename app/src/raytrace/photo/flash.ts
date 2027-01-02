@@ -10,6 +10,8 @@
 import { captureLighting } from '../../model/capture';
 import type { Project } from '../../model/types';
 import { renderedCapture } from '../../render/capture/caps';
+import { hash01 } from '../../render/util';
+import type { PhotoAngle } from './camera';
 import { luminance, type RtCamera, type RtLight, type V3 } from '../scene';
 import { SHAPE, type Placed } from './light';
 import { seenOf } from './places/shade';
@@ -23,6 +25,11 @@ export const FLASH = {
    *  So a shadow falls to the right and down, 7 to 12 % as wide as its piece is high. */
   beside: 13,
   above: 20,
+  /** The phone's lens: 5.4 mm before a picture of 8.16 x 6.12 mm (Galaxy S25, measured 2 Jan 2027), so 74 degrees along the long side. Seen so wide, the corners of a picture from above get a good deal
+   *  less of the light than its middle. */
+  view: 74,
+  /** No nearer than this, mm: a hand with a phone stays clear of the card, and zooms. By eye. */
+  nearest: 140,
   /** Width of the light, mm. (Not measured: the window over the LED.) */
   size: 4,
   /** The beam: what it gives falls with this power of the cosine off its axis, and with nothing else but the way there and the slant of what it falls on. (Galaxy S25, measured 2 Jan 2027: a bare
@@ -36,6 +43,19 @@ export const FLASH = {
   /** Its colour as the camera leaves it, so that white paper (which is a little blue here) comes out neutral with a breath of violet. (Galaxy S25, measured 2 Jan 2027: 1 to 2 % more red and blue than green.) */
   white: [1.03, 1, 0.99],
 } as const;
+
+/** How far a phone leans in a photo with the flash, degrees to either side and up or down: nobody holds it dead straight, and by this light it shows, for the brightest place moves with it. */
+const LEAN = [6, 3] as const;
+/**
+ * `a` as shot number `take` of a card is held with the flash, on top of its own way of being held (casual.ts): "Hold the camera differently" gives another one. Close up as it is: that is held
+ * in many ways already, and no word may be cut off. From low down never lower.
+ */
+export function leaned(a: PhotoAngle, id: string, take: number): PhotoAngle {
+  if (a.clean || a.at) return a;
+  const u = (k: string, step: number): number => (2 * ((hash01(id, 'lean', a.id, k) + take * step) % 1)) - 1, down = LEAN[1] * u('down', 0.754878);
+  // (from above only: from the side the far end is dark enough as it is)
+  return { ...a, ...(a.tilt < 20 ? { own: { view: FLASH.view, nearest: FLASH.nearest } } : {}), lean: [LEAN[0] * u('side', 0.618034), a.tilt > 45 ? -Math.abs(down) : down] };
+}
 
 /** The camera look of this card has a flash of its own, and it is on. */
 export const hasFlash = (p: Pick<Project, 'finish'>): boolean => !!captureLighting(renderedCapture(p)).cameraFlash;

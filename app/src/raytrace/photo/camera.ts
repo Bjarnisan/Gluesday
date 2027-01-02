@@ -33,6 +33,10 @@ export interface PhotoAngle {
   white?: [number, number];
   /** Of a card that stands: how far the light goes round with the camera, degrees, to fall on the side it looks at. */
   lit?: number;
+  /** With the flash (flash.ts leaned): the phone leans so far to the right and down the picture, degrees, from where the angle has it; the card stays where it is in the picture. */
+  lean?: [number, number];
+  /** Through the phone's own lens, not one that was zoomed: that wide (degrees along the long side), from where the card is as large in the picture, but no nearer than so many mm. */
+  own?: { view: number; nearest: number };
   /** No traces of a camera at all: neither grain nor its sharpening. */
   clean?: boolean;
   /** The person's own framing (framing.ts): further round and more askew, degrees, whichever side the light is on; so much nearer; so much
@@ -109,10 +113,23 @@ const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * `more`: spots that have to be in it besides, at any height (an open door). */
 export function aim(a: PhotoAngle, w: number, h: number, z: number, aspect: number, lightX = -1, body?: Body, reach?: readonly [number, number, number, number], more: readonly V3[] = []): RtCamera {
   const side = lightX > 0 && body?.yaw === undefined ? -1 : 1, yaw = ((body?.yaw ?? 0) + side * a.yaw + (a.turn ?? 0)) * D, tilt = a.tilt * D, roll = (side * a.roll + (a.twist ?? 0)) * D;
+  if (a.own) {
+    const { view, nearest } = a.own, plain: PhotoAngle = { ...a, own: undefined, near: undefined, zoom: undefined, shift: undefined }, far = (v: number): number => { const c = aim({ ...plain, view: v }, w, h, z, aspect, lightX, body, reach, more); return Math.hypot(...add(c.eye, c.lens!.at, -1)); };
+    // (from as near as it may go the lens has to be zoomed a little: a few rounds, for the card is seen askew)
+    let v = view;
+    for (let i = 0; i < 4; i++) { const d = far(v); if (d >= nearest && v === view) break; v = Math.min(view, (2 * Math.atan(Math.tan((v / 2) * D) * (d / nearest))) / D); }
+    return aim({ ...a, own: undefined, view: v }, w, h, z, aspect, lightX, body, reach, more);
+  }
   // tilt 0 = straight down with the card's top up; canvas axes (y down)
-  const out: V3 = [Math.sin(tilt) * Math.sin(yaw), Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt)];
+  let out: V3 = [Math.sin(tilt) * Math.sin(yaw), Math.sin(tilt) * Math.cos(yaw), Math.cos(tilt)];
   const r0: V3 = [Math.cos(yaw), -Math.sin(yaw), 0], d0: V3 = [Math.cos(tilt) * Math.sin(yaw), Math.cos(tilt) * Math.cos(yaw), -Math.sin(tilt)];
-  const right = add(mul(r0, Math.cos(roll)), d0, Math.sin(roll)), down = add(mul(d0, Math.cos(roll)), r0, -Math.sin(roll));
+  let right = add(mul(r0, Math.cos(roll)), d0, Math.sin(roll)), down = add(mul(d0, Math.cos(roll)), r0, -Math.sin(roll));
+  if (a.lean) {
+    const unit = (v: V3): V3 => mul(v, 1 / Math.hypot(...v));
+    out = unit(add(add(out, right, Math.tan(a.lean[0] * D)), down, Math.tan(a.lean[1] * D)));
+    right = unit(add(right, out, -dot(right, out)));
+    down = unit(add(add(down, out, -dot(down, out)), right, -dot(down, right)));
+  }
   const forward = mul(out, -1);
   const long = Math.tan((a.view / 2) * D), hx = aspect >= 1 ? long : long * aspect, hy = aspect >= 1 ? long / aspect : long;
   const [cx0, cy0, cx1, cy1] = reach ?? [0, 0, w, h];
