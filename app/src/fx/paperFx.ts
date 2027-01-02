@@ -30,6 +30,8 @@ export const GRAVITY_LENGTH_MM: Readonly<Record<PaperTypeId, number>> = {
   'matte-photo': 122,
   'glossy-photo': 128,
   cardstock: 150,
+  'cardstock-ribbed': 150,
+  'cardstock-canvas': 150,
   linen: 150,
   glitter: 155,
   watercolor: 165,

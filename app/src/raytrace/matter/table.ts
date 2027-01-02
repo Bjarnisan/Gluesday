@@ -144,7 +144,7 @@ export const MATTER: Record<PaperId, PaperMatter> = {
 };
 
 const PAPERS: Partial<Record<string, PaperId>> = {
-  construction: 'woolly', felt: 'felted', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'pressed', 'watercolor-rough': 'rough', watercolor: 'coldpress', handmade: 'cotton', parchment: 'cotton',
+  construction: 'woolly', felt: 'felted', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', 'cardstock-ribbed': 'card', 'cardstock-canvas': 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'pressed', 'watercolor-rough': 'rough', watercolor: 'coldpress', handmade: 'cotton', parchment: 'cotton',
   kraft: 'pulp', cardboard: 'pulp', newspaper: 'pulp', 'glossy-photo': 'coated', 'matte-photo': 'coated', magazine: 'coated', wrapping: 'coated', vellum: 'coated',
 };
 /** Of a sheet of this paper type. Undefined: not paper to the eye (foil, glitter). A cut edge and a bare back are always paper. */

@@ -51,6 +51,8 @@ const SURFACE: Record<PaperTypeId, ConditionId> = {
   glitter: 'crpc4',
   printer: 'crpc3',
   cardstock: 'crpc3',
+  'cardstock-ribbed': 'crpc3',
+  'cardstock-canvas': 'crpc3',
   watercolor: 'crpc3',
   'watercolor-smooth': 'crpc3',
   'watercolor-rough': 'crpc3',

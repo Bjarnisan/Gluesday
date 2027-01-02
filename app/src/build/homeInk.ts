@@ -17,7 +17,7 @@ const RED: V3 = [0.6, 0.02, 0.02], GREEN: V3 = [0.02, 0.22, 0.09], BLUE: V3 = [0
 const CYAN: V3 = [0.02, 0.4, 0.85], MAGENTA: V3 = [0.62, 0.02, 0.16], YELLOW: V3 = [1, 0.83, 0.1];
 
 /** Papers a printer lays its ink into: no coating to hold it on top. (Watercolour paper is painted: build/watercolour.ts.) */
-const UNCOATED: ReadonlySet<PaperTypeId> = new Set(['cardstock', 'construction', 'printer', 'kraft', 'cardboard', 'parchment', 'recycled', 'washi', 'laid', 'linen', 'greyboard']);
+const UNCOATED: ReadonlySet<PaperTypeId> = new Set(['cardstock', 'cardstock-ribbed', 'cardstock-canvas', 'construction', 'printer', 'kraft', 'cardboard', 'parchment', 'recycled', 'washi', 'laid', 'linen', 'greyboard']);
 
 /** Whether a picture on this paper, printed this way, comes off a home printer onto uncoated stock. */
 export function printsDull(paper: PaperTypeId, mode: PrintModeId): boolean {

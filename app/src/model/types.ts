@@ -40,6 +40,8 @@ export type CutToolId =
 
 export type PaperTypeId =
   | 'cardstock'
+  | 'cardstock-ribbed' // card stock with fine ribs pressed into it, and
+  | 'cardstock-canvas' // with a weave: surfaces of card stock, papers.ts CARDSTOCKS
   | 'construction'
   | 'printer'
   | 'glossy-photo'

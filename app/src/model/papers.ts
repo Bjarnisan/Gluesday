@@ -1,6 +1,14 @@
 import type { PaperType, PaperTypeId } from './types';
 import { PAPER } from './paperColours';
 
+/** What card stock is, whatever its surface. */
+const CARD: Omit<PaperType, 'id' | 'name' | 'description'> = {
+  baseColor: '#f6f3ea', coreColor: '#fbfaf5', backColor: '#f3f0e7', dyedThrough: false,
+  thicknessMm: 0.3, gloss: 0.06, roughness: 0.3, fiberScaleMm: 0.35, fiberStrength: 0.25,
+  translucency: 0, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.25,
+  tearFiberMm: 0.6, edgeFuzz: 0.5, tearCoreMm: 1.4, cockle: 0.15, stiffness: 0.9,
+};
+
 /**
  * Paper type registry. Values are physical-ish and drive both the cut builder
  * (core band widths, fibre length) and the shaders (gloss, fibres, print model).
@@ -10,11 +18,12 @@ import { PAPER } from './paperColours';
 export const PAPER_TYPES: PaperType[] = [
   {
     id: 'cardstock', name: 'Cardstock', description: 'Thick smooth card (250 gsm). Clean edges with a visible white core.',
-    baseColor: '#f6f3ea', coreColor: '#fbfaf5', backColor: '#f3f0e7', dyedThrough: false,
-    thicknessMm: 0.3, gloss: 0.06, roughness: 0.3, fiberScaleMm: 0.35, fiberStrength: 0.25,
-    translucency: 0, showThrough: 0, defaultPrint: 'inkjet', inkAbsorption: 0.25,
-    tearFiberMm: 0.6, edgeFuzz: 0.5, tearCoreMm: 1.4, cockle: 0.15, stiffness: 0.9,
+    ...CARD,
   },
+  ...(['ribbed', 'canvas'] as const).map((kind): PaperType => ({
+    id: `cardstock-${kind}`, name: 'Cardstock', description: kind === 'ribbed' ? 'Card stock with fine soft ribs pressed into it. They show in light from the side.' : 'Card stock pressed with a weave, like a painter\u2019s canvas. It shows in light from the side.',
+    ...CARD,
+  })),
   {
     id: 'construction', name: 'Construction paper', description: 'Coarse, fibrous, dyed-through school paper. Colours fade.',
     baseColor: PAPER.red, coreColor: PAPER.red, backColor: PAPER.red, dyedThrough: true,
@@ -203,8 +212,24 @@ export const WATERCOLOURS: readonly { id: PaperTypeId; label: string }[] = [
   { id: 'watercolor-rough', label: 'Rough' },
 ];
 export const isWatercolour = (id: string): boolean => WATERCOLOURS.some((w) => w.id === id);
+/**
+ * Card stock is one paper on the shelf too: smooth, or with a pattern pressed into it. It is the same card in every way but that (stockOf): its cut edge, its
+ * colour, how it bends. What is pressed in is height and nothing else: seen in light from the side, next to nothing in even light (three/material/paperTiles.ts).
+ */
+export const CARDSTOCKS: readonly { id: PaperTypeId; label: string }[] = [
+  { id: 'cardstock', label: 'Smooth' },
+  { id: 'cardstock-ribbed', label: 'Ribbed' },
+  { id: 'cardstock-canvas', label: 'Canvas' },
+];
+/** How deep a pattern is pressed into card stock, mm from a hollow to the top beside it. A GUESS: two real cards were seen in photos, none was measured. */
+export const EMBOSS_MM: Partial<Record<string, number>> = { 'cardstock-ribbed': 0.05, 'cardstock-canvas': 0.055 };
+export const isEmbossed = (id: string): boolean => id in EMBOSS_MM;
+/** The papers a surface can be chosen of, by the one on the shelf. */
+export const surfacesOf = (id: PaperTypeId): readonly { id: PaperTypeId; label: string }[] | null => (isWatercolour(id) ? WATERCOLOURS : CARDSTOCKS.some((c) => c.id === id) ? CARDSTOCKS : null);
 /** The paper on the shelf that this one is a kind of. */
-export const shelfPaperOf = (id: PaperTypeId): PaperTypeId => (isWatercolour(id) ? 'watercolor' : id);
+export const shelfPaperOf = (id: PaperTypeId): PaperTypeId => surfacesOf(id)?.[id.startsWith('watercolor') ? 1 : 0].id ?? id;
+/** The sheet itself, whatever is pressed into it: card stock with ribs is card stock. */
+export const stockOf = <T extends string>(id: T): T | 'cardstock' => (isEmbossed(id) ? 'cardstock' : id);
 
 export const SHELF_PAPERS: readonly PaperType[] = SHELF.map((id) => PAPER_TYPES.find((p) => p.id === id)!);
 
@@ -317,8 +342,18 @@ const SURF = (s: Partial<PaperSurface>): PaperSurface => ({
 });
 const SSS = (T: number, ellMm: number, wrap: number, edgeGlow: number): PaperSss => ({ T, ellMm, wrap, edgeGlow });
 
+/** The height in a tile is its spread (standard deviation) in sixths of bump[0] x fiberScaleMm x (0.5 + roughness), Renderer.ts hT; a hollow is so many spreads deep. */
+export const EMBOSS_SPREADS = 2.8;
+function embossed(id: PaperTypeId): PaperSurface {
+  const tooth = (6 * EMBOSS_MM[id]!) / EMBOSS_SPREADS / (CARD.fiberScaleMm * (0.5 + CARD.roughness));
+  return SURF({ formMm: 4, albedo: [0.05, 0.05, 0.15, 0], toothAlbedo: 0.02, toothDyed: 0.05, formDyed: 0.2, fibreDyed: 0.06, whiteFormation: 0.012, glossMottle: 0.05, fine: 0, bump: [tooth, 0.03, 0, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) });
+}
+
 export const PAPER_SURFACES: Record<PaperTypeId, PaperSurface> = {
   cardstock:      SURF({ formMm: 4, albedo: [0.05, 0.05, 0.15, 0], toothAlbedo: 0.11, toothDyed: 0.36, formDyed: 0.2, fibreDyed: 0.06, whiteFormation: 0.012, glossMottle: 0.05, bump: [0.2, 0.03, 0.006, 0], fibreTint: [1, 1, 0.98], fleckTint: [0.55, 0.53, 0.5], sss: SSS(0.04, 0.1, 0.1, 0.12) }),
+  // (the pattern is the paper's own tile, a pressed height: so much of it, and next to nothing of it in the colour. Its fine tooth is in the tile too)
+  'cardstock-ribbed': embossed('cardstock-ribbed'),
+  'cardstock-canvas': embossed('cardstock-canvas'),
   construction:   SURF({ formMm: 4, tone: 1.006, albedo: [0.05, 0.07, 0.15, 0], toothAlbedo: 0.16, whiteFormation: 0, bump: [0.12, 0.025, 0.01, 0], fleckTint: [0.45, 0.42, 0.4], sss: SSS(0.08, 0.1, 0.15, 0.12) }),
   // (its mat is a tile of its own, three/material/feltTile.ts: next to nothing of a paper's clouds and grain on top)
   felt:           SURF({ formMm: 4, albedo: [0.02, 0.22, 0.3, 0], toothAlbedo: 0.03, whiteFormation: 0, matted: true, bump: [0.12, 0.025, 0, 0], fleckTint: [0.55, 0.52, 0.5], sss: SSS(0.08, 0.16, 0.25, 0.12) }),
@@ -448,6 +483,8 @@ const IMP = (bow: number, scratch: number, finger: number, dent: number, dust: n
   ({ bow, scratch, finger, dent, dust, scuff, edge });
 export const PAPER_IMPERFECTIONS: Record<PaperTypeId, PaperImperf> = {
   cardstock:      IMP(0.25, 0.1, 0.3, 0.4, 1.0, 0.5, 0.5),
+  'cardstock-ribbed': IMP(0.25, 0.1, 0.3, 0.4, 1.0, 0.5, 0.5),
+  'cardstock-canvas': IMP(0.25, 0.1, 0.3, 0.4, 1.0, 0.5, 0.5),
   construction:   IMP(0.5,  0,   0.4, 0.5, 1.0, 1.0, 0.3),
   felt:           IMP(0.2,  0,   0.3, 0.2, 0.5, 0.3, 0.2),
   printer:        IMP(0.4,  0,   0.3, 0.6, 1.0, 0.3, 0.7),

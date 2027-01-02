@@ -34,6 +34,8 @@ import { toolSkill } from './toolRegion';
 /** Kerf of a sharp, focused beam per paper (mm; printadjust contract kerf0). */
 export const KERF0_MM: Readonly<Record<string, number>> = {
   cardstock: 0.15,
+  'cardstock-ribbed': 0.15,
+  'cardstock-canvas': 0.15,
   construction: 0.14,
   printer: 0.12,
   'glossy-photo': 0.18,
