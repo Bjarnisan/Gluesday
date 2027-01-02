@@ -71,6 +71,9 @@ html[data-theme='newsprint'] .rp-tabs .pk-tab { padding-left: 4px; padding-right
   /* soft fade so sections slide "under" the layer list */
   mask-image: linear-gradient(180deg, transparent 0, #000 10px);
 }
+/* far from sight while a hand is at work (outOfSight.ts, which says how tall it is): not painted, in its place all the same. (Not `visibility`, which
+   gives every element in it a new style, there and back.) */
+.rp-props [data-away] { content-visibility: hidden; }
 
 /* ---------------------------------------------------------------- layer list */
 .lp .pk-panel-body { padding: 4px 6px 8px; }
