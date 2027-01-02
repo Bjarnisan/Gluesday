@@ -72,7 +72,7 @@ import { CLOSE_MM, layClose, nearClose, STRETCHES, TWO_WAYS_CLOSE } from '../../
 import { bendOver, lowUnder, paperOver, PRESSED_ON, RUBBED, RUBBED_BEND } from '../../craftbox/underPaper';
 import { isStuckDown } from '../../glue/stuckDown';
 import { handOf, laps, lieDown, oneWay, RUBBED_DOWN, steepest } from './lieDown';
-import { inRings, coveredBy, coversOf, heldUnder, pressedUnder, pressFlat, type Pressed } from './pressedUnder';
+import { inRings, coveredBy, coversOf, flattened, isStrip, RUBBED_FLAT, heldUnder, pressedUnder, pressFlat, type Pressed } from './pressedUnder';
 import { pressPomsSteps } from './pom';
 import { prisms, type Block } from './solids';
 import { burntLeft, exactlyOn, fireDistance } from './burntRim';
@@ -269,7 +269,9 @@ interface SheetSpec {
   /** Normals along a crease lean this much more than the mesh does (the soft light of the views one works in). */
   steep?: number;
   /** Height (mm) of a knocked corner, and in 3D paper of the bend a photo gives (pieces with layer.handV). */
-  handled?: (u: number, v: number) => number;
+  handled?: (u: number, v: number, keeps: number) => number;
+  /** (3D paper) How much of that bend, which `handled` has `keeps` of, is gone because others were glued over this sheet, 0..1 (pressedUnder.ts flattened). */
+  flat?: number;
   /** (photo) How much wider than paper of this kind it bends, for its own thickness. */
   thicker?: number;
   /** It rests on what lies this far beyond its edge too (torn ends of tape reach there), mm. */
@@ -937,7 +939,8 @@ export class SceneBuilder {
           // (and the snippets that hang at its cut: one that stood up held the sheet above it like a tent pole. In 3D paper, where one works, only those: each time something was put down
           // the sheets it lies on were laid anew, and all that lies on them)
           if (covers.length && piece && ((photo && spec.kind === 'paper') || spec.kind === 'flap') && rl.elevationMm + piece.elevationMm < RAISED_MM) pressSheet(spec, pressedUnder(covers, n, rl.built!.pieces.indexOf(piece), box, spec.rings.map((g) => g.map(([u, v]) => toWorld(spec.frame, u, v))), spec.stiffness, steepest(spec.stiffness, piece.paper.id)));
-          const named = (...near: string[]): string => [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...near, ...(held ? [held] : []), ...(spec.pressed ? [`pressed ${spec.pressed.x0} ${spec.pressed.y0} ${spec.pressed.w} ${groundName(spec.pressed.left)}`] : []), ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...land.special, ...(spec.out ? ['out'] : []), ...(spec.rims ? [spec.rims === 'stiff' ? 'stiff rims' : 'rims'] : []), ...(this.dented ? [this.dented.key] : []), ...(swell?.on(rl.layer.id) ? [swell.key] : []), ...(this.stuck && piece ? [`stuck ${piece.look.glue.type} ${handOf(piece)}`] : []), ...(piece ? (this.overStrand.get(piece) ?? []).map((p) => p.name) : [])].join('|'), keyOf = (): string => named(...underOf());
+          if (!photo && spec.kind === 'paper' && !spec.decal && covers.length && piece && rl.elevationMm + piece.elevationMm < RAISED_MM && isStuckDown(piece)) spec.flat = flattened(covers, n, rl.built!.pieces.indexOf(piece), box, () => spec.rings.map((g) => g.map(([u, v]) => toWorld(spec.frame, u, v))));
+          const named = (...near: string[]): string => [spec.outlineKey, F.a, F.b, F.c, F.d, F.e, F.f, raise, spec.thickness(100), cardThick, project.id, cardPaper.stiffness, W, H, this.lies, ...near, ...(held ? [held] : []), ...(spec.pressed ? [`pressed ${spec.pressed.x0} ${spec.pressed.y0} ${spec.pressed.w} ${groundName(spec.pressed.left)}`] : []), ...(spec.flat ? [`flat ${spec.flat}`] : []), ...(hairs ? [`hairs ${hairs}`] : []), ...(crease ? [crease.key, crease.creased(rl.layer)] : []), ...(photo ? [photo.key, ...(piece ? this.strips.map((s) => s.key) : [])] : []), ...land.special, ...(spec.out ? ['out'] : []), ...(spec.rims ? [spec.rims === 'stiff' ? 'stiff rims' : 'rims'] : []), ...(this.dented ? [this.dented.key] : []), ...(swell?.on(rl.layer.id) ? [swell.key] : []), ...(this.stuck && piece ? [`stuck ${piece.look.glue.type} ${handOf(piece)}`] : []), ...(piece ? (this.overStrand.get(piece) ?? []).map((p) => p.name) : [])].join('|'), keyOf = (): string => named(...underOf());
           let hit = this.meshes.get(spec.id);
           // (what it is called goes by all about it. A film knows that in its first step. One that was laid before must know whether it still lies there; a new one is laid meanwhile)
           const first = !!about && !hit && spec.kind !== 'film';
@@ -1519,20 +1522,24 @@ export class SceneBuilder {
     const stuck = this.stuck && spec.piece && spec.kind === 'paper' && !raised && !creased && !this.crease && !onStrand && isStuckDown(spec.piece);
     // (pressed down over the edge of another and stuck there it has no waves and no bow of its own left: it lay on nothing that asked for them)
     const over = stuck && laps(flat), calm = over ? 0 : 1;
+    // (3D paper: nor has one that others were glued over. With it each band of a rainbow lay on the humps of the one before, and the sixth stood 5 mm high)
+    const keeps = this.photo ? 1 : calm * (1 - (spec.flat ?? 0));
     const b = laid ? laid.b : stuck ? yield* this.inParts(lieDown(flat, spec.piece!, spec.stiffness, spec.spacing * 0.5)) : paper ? yield* this.inParts(this.photo!.lay(flat, paper)) : yield* this.inParts(drapeSteps(flat, creased ? CREASED_MM : raised ? 4000 : onStrand ? Math.min(pressed ? bendOver(0.35 * spec.stiffness) : bendOver(spec.stiffness), bendRadiusMm(spec.stiffness)) : bendRadiusMm(spec.stiffness) * (spec.life?.held && this.photo ? this.photo.over * (spec.thicker ?? 1) : 1), spec.spacing * 0.5, pressed ? 0.04 : undefined));
     if (over && paper) yield* this.inParts(oneWay(b, yield* this.inParts(this.photo!.lay(flat, { ...paper, rubbed: RUBBED_DOWN })), flat));
     if (bent && !same) for (let i = 0; i < bent.length; i++) b.z[i] += bent[i];
     const covered = raised ? null : spec.pressed, asLaid = covered ? b.z.slice() : null;
     yield* this.pause();
     // paper is never quite flat: a slow wave, and a hair of air under loosely glued parts
-    const wave = raised ? 0.05 : spec.wave + 0.45 * raise, waves = fbmAt(spec.waveSeed, spec.waveLength, 2);
+    const wave = raised ? 0.05 : keeps * spec.wave + 0.45 * raise, waves = fbmAt(spec.waveSeed, spec.waveLength, 2);
+    // (and the edges of a strip, all of which lies close to what was rubbed down on it: as in a photo)
+    const edges = !this.photo && spec.flat && !raised && isStrip(spec.rings) ? 1 - RUBBED_FLAT * spec.flat : 1;
     const lift = spec.lift ? new Float32Array(b.z.length) : null, held = spec.life?.held;
     for (let j = 0; j < b.h; j++) {
       if (j % 48 === 47) yield* this.pause();
       for (let i = 0; i < b.w; i++) {
         const u = U[j * b.w + i], v = V[j * b.w + i];
         const w = wave > 0 ? Math.max(0, 0.5 + 0.6 * waves(u, v)) : 0;
-        if (lift) lift[j * b.w + i] = spec.lift!(u, v);
+        if (lift) lift[j * b.w + i] = edges * spec.lift!(u, v);
         b.z[j * b.w + i] += wave * w * (held && !raised && w > 0 ? 1 - held(u, v) : 1) * (spec.free ? spec.free(u, v) : 1) + (raised ? raise : 0);
       }
     }
@@ -1574,7 +1581,7 @@ export class SceneBuilder {
     if (spec.handled && !raised && !this.crease) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
       if (i === 0 && j % 24 === 23) yield* this.pause();
       const k = j * b.w + i;
-      b.z[k] += spec.handled(U[k], V[k]) * (spec.piece ? loose(k) : 1);
+      b.z[k] += spec.handled(U[k], V[k], keeps) * (spec.piece ? loose(k) : 1);
     }
     yield* this.pause();
     if (covered) pressFlat(b, asLaid!, covered);
@@ -1914,7 +1921,7 @@ export class SceneBuilder {
     if (photo) yield* this.pause();
     // (3D paper: the bends a photo gives, for pieces made from now on)
     const bend = marked && !this.photo && !vinyl ? remembered(BEND, piece, `${mm}|${look.cut.skill}|${grain}`, () => LIFE.piece(piece, { mm, skill: look.cut.skill, grain, spacing }).bend) : undefined;
-    const handled = hurt || bend || corner ? (u: number, v: number) => (hurt?.up(u, v) ?? 0) + (bend?.(u, v) ?? 0) + (corner ? fieldAt(corner, 1, u / F.sx, -v / F.sy) : 0) : undefined;
+    const handled = hurt || bend || corner ? (u: number, v: number, keeps: number) => (hurt?.up(u, v) ?? 0) + (bend && keeps ? keeps * bend(u, v) : 0) + (corner ? fieldAt(corner, 1, u / F.sx, -v / F.sy) : 0) : undefined;
     let pads: Ring[] | undefined;
     if (foam) {
       // the glue map has each pad: the part under the paper in R, what sticks out in G
