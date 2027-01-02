@@ -558,7 +558,7 @@ Edit menu (and right-click on the card): *Crumple the card…*, *Smooth it more*
 
 ### What hands leave behind (`app/src/marks`, RND-240)
 
-- **What.** On a card made at a low skill: dried glue past an edge, crumbs and wiped smears of it; colour of dark paper on lighter paper beside it, on the
+- **What.** On a card made at a low skill: dried glue past an edge, crumbs and wiped smears of it, clear and glossy; colour of dark paper on lighter paper beside it, on the
   rim of a light piece and under the next finger; fingerprints at the card's edge; the pale core at the corners of a strongly coloured card. A few places a card.
 - **Who rules it** (`amount.ts`). Glue: each piece's glue mess. All else: the skill of keeping tidy times "Handling marks". None from Master paper artist up.
 - **How.** `plan.ts` chooses places from the built pieces, `paint.ts` paints each as a small picture (10 dots a mm), `layers.ts` keeps them as ink

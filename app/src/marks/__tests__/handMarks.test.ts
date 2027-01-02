@@ -15,7 +15,10 @@ import { buildScene3D } from '../../three/scene3d';
 import { cardDirt, dirtOf, glueMess, handsShow } from '../amount';
 import { withHands } from '../among';
 import { HandMarks } from '../layers';
-import { lightOf } from '../ground';
+import { inkFilm } from '../../raytrace/films';
+import { toSrgb } from '../../three/render/mixing';
+import { srgbToLinear } from '../../three/scene3d/linear';
+import { lightOf, offEdge } from '../ground';
 import { planMarks, type Mark } from '../plan';
 import { seen } from './seen';
 
@@ -86,18 +89,67 @@ describe('where', () => {
     for (const c of MARK_CARDS) expect(dirty(plans.get(`${c} weekend`)!).length, c).toBeLessThanOrEqual(5);
   });
 
-  // (the owner: "All of our looks too clean"; photos of the first round changed 1 to 2 % of a card, and before and after looked the same)
-  it('is seen from arm\'s length: about 8 % of a Daycare card, 5 % at Kindergarten, half a per cent at Weekend crafter', () => {
-    const mean = (skill: number): number => MARK_CARDS.reduce((n, c) => { const { p, layers, ppm } = made.get(`${c}${skill}`)!; return n + seen(p, layers, ppm, 400).share / MARK_CARDS.length; }, 0);
-    const [daycare, kindergarten, weekend] = [mean(0), mean(0.25), mean(0.5)];
-    expect(daycare).toBeGreaterThan(6.5);
-    expect(daycare).toBeLessThan(11);
-    expect(kindergarten).toBeGreaterThan(3.2);
-    expect(kindergarten).toBeLessThan(6);
-    expect(weekend).toBeGreaterThan(0.35);
-    expect(weekend).toBeLessThan(0.9);
-    for (const c of MARK_CARDS) { const at = [0, 0.25, 0.5].map((k) => { const { p, layers, ppm } = made.get(`${c}${k}`)!; return seen(p, layers, ppm, 400); }); expect(at[0].share, c).toBeGreaterThan(1.3 * at[1].share); expect(at[1].places, c).toBeGreaterThanOrEqual(3); expect(at[2].places, c).toBeLessThanOrEqual(5); }
+  it('Kindergarten has about half of what Daycare has, Weekend crafter next to nothing, and nowhere does it take over the card', () => {
+    const at = [0, 0.25, 0.5].map((skill) => MARK_CARDS.map((c) => { const { p, layers, ppm } = made.get(`${c}${skill}`)!; return seen(p, layers, ppm, 400).share; }));
+    const [daycare, kindergarten, weekend] = at.map((v) => v.reduce((a, b) => a + b / v.length, 0));
+    expect(kindergarten / daycare).toBeGreaterThan(0.25);
+    expect(kindergarten / daycare).toBeLessThan(0.7);
+    expect(weekend).toBeLessThan(0.4 * kindergarten);
+    // (of the card, by more than 12 of 255: with 9 % the eye went to the stains first)
+    expect(Math.max(...at.flat())).toBeLessThan(5);
   }, 60000);
+
+  // (photos of the second round: glue read as coffee, rubbed-off black as bristles)
+  it('dried glue keeps the colour of white paper: every channel within 6 %, and within 2 % of each other, drawn by any view', () => {
+    const PAPER = [0.97, 0.965, 0.955] as const, lin = PAPER.map(srgbToLinear) as unknown as [number, number, number], what = new Set<string>();
+    for (const m of [...all('daycare'), ...all('kindergarten')]) {
+      if (!['glue', 'puddle', 'wiped'].includes(m.what)) continue;
+      what.add(m.what);
+      const { rgba, map, w, h } = m.picture, flat = [0, 0, 0];
+      let n = 0;
+      for (let i = 0; i < rgba.length; i += 4) if (map[i + 1] > 60) { n++; for (let c = 0; c < 3; c++) flat[c] += (rgba[i + c] / 255 + (1 - rgba[i + 3] / 255) * PAPER[c]) / PAPER[c]; }
+      // (3D paper and photos: the same picture as a film in linear light. A dot's brightness there is that of its light)
+      const film = inkFilm({ piece: { key: 'm', width: w, height: h, albedo: { width: w, height: h, data: rgba }, ink: { multiply: false, map, gloss: true } }, opacity: 1, under: lin, toUv: [10 / w, 0, 0, 10 / h, 0, 0] } as never, true)!, lit = [0, 0, 0];
+      let k = 0;
+      for (let i = 0; i < film.tex.data.length; i += 4) if (film.skin!.data[i + 2] > 60) { k++; for (let c = 0; c < 3; c++) lit[c] += toSrgb(srgbToLinear(film.tex.data[i + c] / 255) + (1 - film.tex.data[i + 3] / 255) * lin[c]) / PAPER[c]; }
+      for (const mean of [flat.map((v) => v / n), lit.map((v) => v / k)]) {
+        for (const v of mean) expect(Math.abs(v - 1), m.what).toBeLessThan(0.06);
+        expect(Math.max(...mean) - Math.min(...mean), m.what).toBeLessThan(0.02);
+      }
+    }
+    expect([...what].sort()).toEqual(['glue', 'puddle', 'wiped']);
+  });
+
+  it('a puddle is left at Daycare only, and one on a card at most', () => {
+    for (const c of MARK_CARDS) expect(plans.get(`${c} daycare`)!.filter((m) => m.what === 'puddle').length, c).toBeLessThanOrEqual(1);
+    expect(all('daycare').some((m) => m.what === 'puddle')).toBe(true);
+    for (const n of ['kindergarten', 'weekend']) expect(all(n).filter((m) => m.what === 'puddle')).toEqual([]);
+  });
+
+  it('no dot of a rub, a smear or a print is more than 40 % darker than what it lies on', () => {
+    for (const n of ['daycare', 'kindergarten', 'weekend']) for (const m of all(n)) {
+      if (m.picture.kind !== 'rub') continue;
+      let least = 255;
+      for (let i = 0; i < m.picture.rgba.length; i += 4) least = Math.min(least, m.picture.rgba[i], m.picture.rgba[i + 1], m.picture.rgba[i + 2]);
+      expect(least / 255, m.what).toBeGreaterThanOrEqual(0.6);
+    }
+  });
+
+  it('a rub is soft on all sides: nowhere does it change by more than 6 % from one dot to the third beside it, but where the piece ends it', () => {
+    for (const m of all('daycare')) {
+      if (m.what !== 'rubbed') continue;
+      const { rgba, w, h, x, y } = m.picture;
+      let most = 0;
+      for (let j = 0; j < h - 3; j++) for (let i = 0; i < w - 3; i++) {
+        if (offEdge(m.host!, x + i / 10, y + j / 10) > -0.2) continue;
+        const a = rgba[4 * (j * w + i)], b = Math.abs(a - rgba[4 * (j * w + i + 3)]), c = Math.abs(a - rgba[4 * ((j + 3) * w + i)]);
+        if (offEdge(m.host!, x + (i + 3) / 10, y + j / 10) < -0.2) most = Math.max(most, b);
+        if (offEdge(m.host!, x + i / 10, y + (j + 3) / 10) < -0.2) most = Math.max(most, c);
+      }
+      expect(most / 255).toBeLessThan(0.06);
+    }
+  });
+
 
   it('colour comes off dark paper, never off light, and it only takes light away', () => {
     const rubbed = all('daycare').filter((m) => m.what === 'rubbed');
