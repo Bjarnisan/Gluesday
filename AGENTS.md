@@ -32,6 +32,7 @@ Card and program
 Paper and what lies on it
 - `build` pieces: print, watercolour, folds, workers. `cut` how a hand cuts and tears. `fonts` paper letters. `sheet` how paper lies.
 - `glue` glue, tape, hot glue. `glitter` glitter (`glitter/spots`: found bright spots). `sticker` clear film on paper.
+- `marks` what hands leave on a card: glue that shows, colour that rubs off, fingerprints, worn corners of the card (`RenderInput.hands`, not among the layers).
 - `craftbox` pins, thread, wool, gold, pipe cleaners (also as a handle), pom-poms. `holes` poked and punched. `burn` burnt. `crumple` crumpled and flattened.
 - `spill` cocoa and paint. `post` traces of the mail. `papermill` handmade paper. `drawing` a child's drawing cut out.
 - `mech` moving parts. `popup` pop-up cards. `snowflake`, `candle`, `envelope`, `advent`.

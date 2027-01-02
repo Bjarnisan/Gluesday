@@ -31,6 +31,8 @@ export const px = (mm: number): number => (mm * 300) / 25.4;
 const paint = cutFilm(new Uint8Array(64).fill(200), 4, 4)!;
 export const card = (): Project => {
   const p = createProject({ styleId: 'cutglue' });
+  // (whether hands left something on it is not known before its pieces are cut: needsHands.test.ts)
+  delete p.markedAs;
   p.canvas = { widthPx: Math.round(px(MM)), heightPx: Math.round(px(MM)), dpi: 300, presetId: 'custom' };
   return p;
 };

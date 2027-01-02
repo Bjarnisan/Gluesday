@@ -13,7 +13,7 @@ import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
 import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
-import { runInSteps, type StepJob } from '../util/stepRunner';
+import { runInSteps, SOON, type StepJob } from '../util/stepRunner';
 import { edgeSoon } from '../build/cardEdgeSoon';
 import { ownBuilt, ownLine, ownLineSteps, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
 import { settledInk } from '../build/settle';
@@ -36,7 +36,7 @@ import { exportSize, layoutOf, screenRect } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
 import { sameButPlace } from '../render/heldAbove';
 import { createGluePass } from '../glue/gluePass';
-import type { CandleInput, RenderInput, RenderLayer, LightInfo } from '../render/contracts';
+import type { CandleInput, HandMark, RenderInput, RenderLayer, LightInfo } from '../render/contracts';
 import type { Scene3D } from '../three/scene3d/types';
 import { FLAME_FPS, STEADY, flameAt, flameMoves, type Flame } from '../candle/flame';
 import { candleCode, loadCandle } from '../candle/load';
@@ -60,6 +60,9 @@ import { log } from '../diag/log';
 import { depositCache, isBadDeposit, onGlitterDecoded, startDecode, whenGlitterReady } from '../glitter/deposit/cache';
 import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBox } from './layerGeometry';
 import { tapeOutline, tapePose } from '../glue/tapePose';
+import { handsShow } from '../marks/amount';
+import { withHands } from '../marks/among';
+import type { HandMarks } from '../marks/layers';
 import { onPlanned, plannedOf, type Planned } from './planned';
 import { layerFootprints, layersOverlap, type Footprint } from './stacking';
 import { isWorkingView, workingView } from './workingView';
@@ -798,6 +801,9 @@ export class Engine {
     this.chip = null;
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = 0;
+    if (this.handsSoon) clearTimeout(this.handsSoon);
+    this.handsSoon = 0;
+    this.handsFor = '';
     if (this.lookTimer) clearTimeout(this.lookTimer);
     this.lookTimer = 0;
     this.unlistenPointers?.();
@@ -1490,6 +1496,13 @@ export class Engine {
       const marks = holed && this.builder.latest(holed.id);
       if (holed && marks) layers.push({ layer: holed, built: marks, baseHeightMm: base, elevationMm, layerMatrix: layerMatrix(holed, marks) });
     }
+    const hands = this.handsOn(project, layers, onScreen);
+    // (the Standard view compares and keeps layers: there they are some of them)
+    const all = this.mode === 'standard' && this.renderer && hands?.length ? withHands({ layers, hands }) : layers;
+    if (all !== layers) {
+      for (const w of windows) w.at = w.at < layers.length ? all.indexOf(layers[w.at]) : all.length;
+      layers.splice(0, layers.length, ...all);
+    }
     layers.push(...posted);
     const bgImage = project.background.imageAssetId && this.bgImage?.id === cardFaceKey(project) ? this.bgImage.bmp : null;
     // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
@@ -1502,7 +1515,7 @@ export class Engine {
     const lit = on && !behindView && !byLamp && !isWorkingView(project);
     const candle: CandleInput | undefined = lit || windows.length ? { lit, light, print: project.candle?.print === true, windows, behind } : undefined;
     if (behindView) return this.backOf({ project, style, layers, backgroundImage: null, candle, workSurface: this.matOnScreen() }, behind);
-    const card: RenderInput = { project, style, layers, backgroundImage: bgImage ?? cardSheetImage(project), underImage, workSurface: this.matOnScreen() };
+    const card: RenderInput = { project, style, layers, ...(hands?.length && all === layers ? { hands } : {}), backgroundImage: bgImage ?? cardSheetImage(project), underImage, workSurface: this.matOnScreen() };
     if (onScreen) card.shown = this.shownNow(project);
     return candle ? { ...card, candle } : card;
   }
@@ -2146,6 +2159,63 @@ export class Engine {
     return across > 0 && down > 0 ? across * down : 0;
   }
 
+  // ---- what hands left on it (src/marks): its program is fetched once the card is seen, and planned anew whenever the card has come to rest
+  private handsOf: typeof import('../marks/layers')['HandMarks'] | null = null;
+  private handsComing: Promise<void> | null = null;
+  /** The marks on the card on screen, and those of the last picture for a file or a photo: that may be of another card, or of another page. */
+  private hands: HandMarks | null = null;
+  private handsInFile = new Map<string, HandMarks>();
+  private handsSoon: ReturnType<typeof setTimeout> | 0 = 0;
+  /** The card as it lay when its marks were last asked for. */
+  private handsFor = '';
+
+  private loadHands(): Promise<void> {
+    return (this.handsComing ??= import('../marks/layers').then(({ HandMarks }) => {
+      this.handsOf = HandMarks;
+      if (this.renderer) this.requestRender();
+    }, () => void (this.handsComing = null)));
+  }
+
+  private handsOn(project: Project, layers: readonly RenderLayer[], onScreen: boolean): HandMark[] | undefined {
+    if (!handsShow(project)) return undefined;
+    if (!this.handsOf) {
+      if (!onScreen || this.lastResult) void this.loadHands();
+      return undefined;
+    }
+    const ppm = pxPerMm(project.canvas.dpi);
+    const hands = (this.hands ??= new this.handsOf());
+    const along = this.mode === 'standard';
+    // (in the hand nothing is planned anew)
+    if (onScreen && this.interacting) return hands.lying(layers, along);
+    const key = hands.keyOf(project, layers);
+    if (hands.key === key) return hands.lying(layers, along);
+    if (!onScreen) {
+      // (a folded card asks for all its pages, one after the other)
+      let of = this.handsInFile.get(key);
+      if (!of) {
+        (of = new this.handsOf()).plan(project, layers, ppm);
+        this.handsInFile.set(key, of);
+        if (this.handsInFile.size > 6) this.handsInFile.delete(this.handsInFile.keys().next().value!);
+      }
+      return of.lying(layers, along);
+    }
+    if (this.handsFor !== key) {
+      this.handsFor = key;
+      if (this.handsSoon) clearTimeout(this.handsSoon);
+      const go = (): void => {
+        this.handsSoon = 0;
+        if (this.interacting) return void (this.handsFor = ''); // (letting go draws again, and asks again)
+        // (not while the pieces are still being cut)
+        if (this.builder.getStatus().building) return void (this.handsSoon = setTimeout(go, 150));
+        // (in steps: the hand goes on; what it begins meanwhile makes a newer plan, which drops this one)
+        const now = [...layers];
+        void runInSteps(hands.inSteps(project, now, ppm), { key: 'hands', urgency: SOON }).done.then(() => this.requestRender());
+      };
+      this.handsSoon = setTimeout(go, 60);
+    }
+    return hands.lying(layers, along);
+  }
+
   /** Waits until all visible layers have a full (non-preview) build of the current project state. */
   async whenIdle(): Promise<void> {
     for (let guard = 0; guard < 100; guard++) {
@@ -2178,6 +2248,7 @@ export class Engine {
         if (blob) void startBake(id, blob);
       }
       if (p.crease) await whenCreasesReady();
+      if (handsShow(p)) await this.loadHands();
       if (this.ownPending.size) await Promise.all(this.ownPending);
       if (this.project === p) return;
     }

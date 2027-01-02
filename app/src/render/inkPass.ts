@@ -16,7 +16,7 @@ uniform sampler2D u_ink;
 uniform sampler2D u_map;
 uniform vec2 u_texSize;
 uniform vec3 u_light;     // towards the lamp, in texel axes
-uniform float u_pxPerMm, u_opacity, u_multiply;
+uniform float u_pxPerMm, u_opacity, u_multiply, u_gloss;
 void main() {
   vec2 uv = v_tex / u_texSize;
   vec4 ink = texture(u_ink, uv);
@@ -24,8 +24,8 @@ void main() {
     o = vec4(mix(vec3(1.0), ink.rgb, u_opacity), 1.0);
     return;
   }
-  if (ink.a < 0.004) discard;
   vec4 m = texture(u_map, uv);
+  if (ink.a < 0.004 && u_gloss * m.g < 0.02) discard;
   vec2 e = 1.0 / u_texSize;
   // map 1.0 = thickness 1.5 of a unit about 0.11 mm high, lit as if 0.26 mm
   vec2 g = vec2(texture(u_map, uv + vec2(e.x, 0.0)).r - texture(u_map, uv - vec2(e.x, 0.0)).r,
@@ -35,7 +35,7 @@ void main() {
   float shade = clamp(1.0 + (diff - 1.0) * 0.6, 0.66, 1.36);
   vec3 h = normalize(u_light + vec3(0.0, 0.0, 1.0));
   float spec = m.g * pow(max(dot(n, h), 0.0), 22.0) * 0.3;
-  o = vec4(ink.rgb * shade + spec * ink.a, ink.a) * u_opacity;
+  o = vec4(ink.rgb * shade + spec * mix(ink.a, 1.0, u_gloss), ink.a) * u_opacity;
 }`;
 
 interface Tex {
@@ -88,7 +88,8 @@ export class InkPass {
       .f('u_light', (lx * m[0] + ly * m[1]) / sx, (lx * m[3] + ly * m[4]) / sy, lz)
       .f('u_pxPerMm', pxPerMm / sx)
       .f('u_opacity', opacity)
-      .f('u_multiply', multiply ? 1 : 0);
+      .f('u_multiply', multiply ? 1 : 0)
+      .f('u_gloss', piece.ink!.gloss ? 1 : 0);
     this.kit.drawQuad();
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }

@@ -85,7 +85,9 @@ void main() {
 }`,
       }),
     };
-  const m = new THREE.MeshPhysicalMaterial({ ...NEARER, roughness: 0.9, specularIntensity: INK.shine });
+  const gloss = !!q.piece.ink!.gloss;
+  // (clear glue shines as much as it does, however little of it there is to see: its colour and its shine are laid on apart)
+  const m = new THREE.MeshPhysicalMaterial({ ...NEARER, roughness: 0.9, specularIntensity: gloss ? 1 : INK.shine, ...(gloss ? { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : {}) });
   // (the app lays ink on the lit card: it is a little lighter than paper of its colour would be)
   m.defines = { ...m.defines, GD_GAIN: INK.gain.toFixed(2), ...(moved ? { INK_XY: '' } : {}) };
   m.onBeforeCompile = (sh) => {
@@ -98,11 +100,13 @@ void main() {
       .replace('#include <color_fragment>', /* glsl */ `
 if (any(lessThan(vIk, vec2(0.0))) || any(greaterThan(vIk, vec2(1.0)))) discard;
 vec4 ikC = texture2D(ikInk, vIk);
-if (ikC.a < 0.004) discard;
-vec3 ikRgb = min(ikC.rgb / ikC.a, vec3(1.0));
+float ikShine = texture2D(ikMap, vIk).g;
+if (ikC.a < 0.004 ${gloss ? '&& ikShine < 0.02' : ''}) discard;
+vec3 ikRgb = min(ikC.rgb / max(ikC.a, 0.004), vec3(1.0));
 diffuseColor = gmOver(ikRgb, ikUnder, ikC.a * ikOp);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(${INK.rough[0]}, ${INK.rough[1]}, texture2D(ikMap, vIk).g);`)
+roughnessFactor = ${gloss ? INK.glossRough.toFixed(2) : `mix(${INK.rough[0]}, ${INK.rough[1]}, texture2D(ikMap, vIk).g)`};`)
+      .replace('#include <opaque_fragment>', gloss ? 'gl_FragColor = vec4(totalDiffuse * diffuseColor.a + totalSpecular * ikShine, diffuseColor.a);' : '#include <opaque_fragment>')
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
 {
   vec2 e = 1.0 / vec2(textureSize(ikMap, 0));
@@ -116,6 +120,6 @@ roughnessFactor = mix(${INK.rough[0]}, ${INK.rough[1]}, texture2D(ikMap, vIk).g)
   if (abs(det) > 1e-12) normal = normalize(normal - (r1 * dot(g, dFdx(vIk)) + r2 * dot(g, dFdy(vIk))) / det);
 }`);
   };
-  m.customProgramCacheKey = () => 'gluesday-ink-3';
+  m.customProgramCacheKey = () => (gloss ? 'gluesday-ink-gloss' : 'gluesday-ink-3');
   return { material: m, lit: true };
 }

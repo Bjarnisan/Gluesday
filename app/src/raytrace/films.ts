@@ -163,14 +163,15 @@ export function inkFilm(q: Ink3D, photo = false): RtFilm | null {
       for (let j = 0; j < 3; j++) ink[j] = Math.min(1, data[i + j] / data[i + 3]);
       A = overInLight(ink, under, q.under, (data[i + 3] / 255) * q.opacity, lin);
     }
-    if (A < 0.004) { if (skin) skinTexel(skin, i, 0, 0, 0, INK.rough[0] ** 2); continue; }
+    const gloss = piece.ink!.gloss && skin ? map[i + 1] / 255 : 0;
+    if (A < 0.004 && gloss < 0.02) { if (skin) skinTexel(skin, i, 0, 0, 0, INK.rough[0] ** 2); continue; }
     for (let j = 0; j < 3; j++) out[i + j] = Math.round(255 * Math.min(1, toSrgb(lin[j] * (felt ? 1 : INK.gain))));
     out[i + 3] = Math.round(255 * A);
     if (!skin) continue;
     const x = (i >> 2) % W, u = k * W * (high(x + 1 < W ? i + 4 : i) - high(x > 0 ? i - 4 : i));
     const v = k * H * (high(i + 4 * W < 4 * n ? i + 4 * W : i) - high(i >= 4 * W ? i - 4 * W : i));
     const gx = u * a + v * b, gy = u * c + v * d, l = Math.hypot(gx, gy, 1);
-    skinTexel(skin, i, -gx / l, gy / l, INK.shine * A, (INK.rough[0] + ((INK.rough[1] - INK.rough[0]) * map[i + 1]) / 255) ** 2);
+    skinTexel(skin, i, -gx / l, gy / l, piece.ink!.gloss ? INK.glossShine * gloss : INK.shine * A, piece.ink!.gloss ? INK.glossRough ** 2 : (INK.rough[0] + ((INK.rough[1] - INK.rough[0]) * map[i + 1]) / 255) ** 2);
   }
   const film = cutFilm(out, W, H, skin);
   inkFilms.set(piece, { key, film });

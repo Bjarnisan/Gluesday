@@ -5,6 +5,7 @@
  * In the text such a part stands between marks: slash-star ?foil star-slash ... slash-star ! star-slash. A mark names one need.
  */
 import { grips } from '../../build/marks/bite';
+import { handsShow } from '../../marks/amount';
 import { groupIndex } from '../../model/groups';
 import { resolveLook } from '../../model/look';
 import type { Project } from '../../model/types';
@@ -100,6 +101,8 @@ export function needsOfCard(p: Project, stands = false): Set<Need> {
       if (l.kind === 'text' && l.written) add(['clear', 'marks'], l.written.bite && grips(l.written.tool) ? ['grip'] : []);
     }
   }
+  // (what hands left on it: dried glue, colour that rubbed off)
+  if (handsShow(p)) add(['clear', 'marks']);
   if (p.mirroredAs && out.has('foil')) out.add('mirror');
   if (foil && p.foiledAs === 2) out.add('lain');
   return out;

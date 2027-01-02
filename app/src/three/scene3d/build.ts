@@ -952,6 +952,12 @@ export class SceneBuilder {
         if (own.length) inks.push(...inkOn(rl, piece, m, ppm, own, sheets.lastIndexOf(own[own.length - 1]) + 1));
       }
     }
+    // (marks of hands go onto the finished sheets: nothing was laid another way because of them)
+    for (const { host, place, rl } of input.hands ?? []) {
+      const piece = rl.built!.pieces[0], lies = sheets.findIndex((q) => q.layerId === host), own = host === null ? (place === 'on' ? sheets.slice(0, 1) : sheets) : place === 'on' ? sheets.filter((q) => q.layerId === host) : sheets.slice(0, Math.max(0, lies));
+      if ((host !== null && lies < 0) || !own.length) continue;
+      inks.push(...inkOn(rl, piece, mat3Mul(rl.layerMatrix, mat3Translate(piece.x, piece.y)), ppm, own, sheets.lastIndexOf(own[own.length - 1]) + 1));
+    }
     if (solids.some((s) => s.pom && (!s.stem || s.stem.flat))) yield* this.inParts(pressPomsSteps(sheets, solids, new Map(input.layers.map((l, i) => [l.layer.id, i]))));
     for (const s of solids) topMm = Math.max(topMm, highest(s.mesh.position));
     for (const map of [this.tris, this.meshes, this.plans] as Map<string, unknown>[]) for (const k of [...map.keys()]) if (!used.has(k)) map.delete(k);
