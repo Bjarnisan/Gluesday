@@ -16,7 +16,6 @@ import { useStore, type DialogId } from '../state/store';
 import { checkpoint, hasUnautosavedChanges, startAutosave } from './autosave';
 import { importPhotos, openProjectFile, saveProject, saveProjectAsInteractive } from './io';
 import { isImageFile, isProjectFile } from './photos';
-import { mountReferenceLibraryHost } from '../ui/references/ReferenceLibrary';
 import { installDevHooks } from './devHooks';
 import { installStyleFollow } from './styleFollow';
 import { installBreadcrumbs } from '../diag/breadcrumbs';
@@ -105,7 +104,6 @@ export function installProjectLifecycle(): void {
   startAutosave();
   installCheckpoints();
   void runStartupRecovery();
-  mountReferenceLibraryHost();
   window.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', onBeforeUnload);
   window.addEventListener('dragover', onDragOver);

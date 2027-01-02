@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   opening: vi.fn(),
   letGo: vi.fn(),
 }));
+// (a browser that has the drawing programs from before: project/onItsWay.ts)
+vi.mock('../../render/screenShown', async (real) => ({ ...(await real<object>()), programsKept: () => true }));
 vi.mock('../openAhead', () => ({ workAhead: mocks.ahead, openingNow: mocks.opening, letGo: mocks.letGo }));
 vi.mock('../io', () => ({
   cardForBuilding: (b: Uint8Array) => ({ bytes: b }),
@@ -123,6 +125,22 @@ describe('when it is asked', () => {
       await s.askAboutLastCard();
       expect(s.ask(), link).toBeNull();
     }
+  });
+
+  it('the empty card is not drawn before it: until it is painted, or it is known that it is not', async () => {
+    const first = async () => (await import('../onItsWay')).firstPictureWaits();
+    remember(SAVED);
+    let s = await start();
+    expect(await first()).toBe(true);
+    await s.askAboutLastCard();
+    expect(await first()).toBe(true); // (asked, and not yet painted: LastCardQuestion.tsx says when)
+    (await import('../onItsWay')).questionThere();
+    s = await start();
+    s.noLastCard();
+    expect(await first()).toBe(false);
+    kept.clear();
+    s = await start();
+    expect([s.waiting(), await first()]).toEqual([false, false]);
   });
 
   it('not when it is open in another window', async () => {
@@ -247,7 +265,11 @@ describe('after it is asked', () => {
   it('a card that does not open is asked about again', async () => {
     const s = await asked();
     mocks.load.mockRejectedValue(new Error('broken'));
-    await s.openLastCard();
+    const way = await import('../onItsWay');
+    const opening = s.openLastCard();
+    expect(way.onItsWay()).toBe(true);
+    await opening;
+    expect(way.onItsWay()).toBe(false);
     expect(s.ask()?.opening).toBe(false);
   });
 

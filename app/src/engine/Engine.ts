@@ -35,6 +35,7 @@ import { withFire, withHoles } from '../holes/drawn';
 import { exportSize, layoutOf, screenRect } from '../render/capture/caps';
 import { forFile } from '../render/edgeWarp';
 import { sameButPlace } from '../render/heldAbove';
+import { firstPictureWaits } from '../project/onItsWay';
 import { createGluePass } from '../glue/gluePass';
 import type { CandleInput, RenderInput, RenderLayer, LightInfo } from '../render/contracts';
 import type { Scene3D } from '../three/scene3d/types';
@@ -1850,6 +1851,8 @@ export class Engine {
     if (!this.renderer || !this.project || !this.canvas) return;
     // rendering now would compile the remaining shader programs synchronously (frozen UI)
     if (this.warming) return;
+    // (nor an empty card for somebody who has just asked for theirs: it took the page's time from that one)
+    if (!this.lastResult && !this.project.layers.length && this.opts.viewport !== false && firstPictureWaits()) return void setTimeout(() => this.requestRender(), 30);
     // (nor without the table that it lies on, or its own sheet: the picture before this one stays until that is there)
     const sheet = this.renderer.sheetFor?.(this.renderOn ? this.project : workingView(this.project), this.project.layers.length ? undefined : extraLayers(this.project), this.view.zoom * (window.devicePixelRatio || 1));
     if (sheet) return void sheet.then(() => this.requestRender());

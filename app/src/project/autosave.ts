@@ -41,6 +41,7 @@ import { cleanStoredBlob } from '../assets/cleanImage';
 import { getBlobRecord, getRecord, idbAvailable, openDb, writeBatch } from './idb';
 import { normalizeProject, referencedAssetIds } from './zip';
 import { handMoves, watchHand } from './hand';
+import { cardComes, openingEnded, questionComes } from './onItsWay';
 import { letGo, openingNow, workAhead } from './openAhead';
 import { canvasTooLarge, tooHeavy } from './limits';
 import { allLayers } from '../model/pages';
@@ -1060,6 +1061,7 @@ export async function offerRestoreNote(): Promise<boolean> {
 async function restoreNoteFlow(): Promise<{ restored: boolean; keptCurrent: boolean }> {
   const rec = await prepareRecovery();
   if (!rec) return { restored: false, keptCurrent: false };
+  questionComes();
   const choice = await showRestoreNote({ name: rec.project.name, savedAt: rec.savedAt, layers: rec.project.layers.length });
   log.info('autosave', `restore note answered: ${choice}`);
   if (choice === 'restore') {
@@ -1068,7 +1070,8 @@ async function restoreNoteFlow(): Promise<{ restored: boolean; keptCurrent: bool
       return { restored: false, keptCurrent: true };
     }
     openingNow();
-    return { restored: await restoreRecoveryNow(), keptCurrent: false };
+    cardComes(useStore.getState().project.id);
+    return { restored: await restoreRecoveryNow().finally(() => openingEnded(useStore.getState().project.id)), keptCurrent: false };
   }
   letGo();
   if (choice === 'discard') await discardRecovery();

@@ -13,6 +13,7 @@ import { aliveSessionIds, listSessions } from '../diag/session';
 import { useStore, type AppState } from '../state/store';
 import { cardForBuilding, fetchSavedCardBytes, listBackendProjectsDetailed, loadProjectFromBackend, pickAndOpenProjectFile, projectThumbnailUrl } from './io';
 import { forgetCard, lastCard, REOPEN_KEY, sameName, type LastCard } from './lastCard';
+import { cardComes, openingEnded, questionComes, questionThere } from './onItsWay';
 import { letGo, openingNow, workAhead } from './openAhead';
 
 /** Not known by then whether it may be asked: not asked at this start. Long, because a page that starts can stand still for seconds. */
@@ -59,12 +60,14 @@ const begun = (s: AppState): boolean => s.project !== first.project || s.loaded.
 function end(seen: boolean, answered = false): void {
   const { ask, waiting } = useLastCard.getState();
   if (!ask && !waiting) return;
+  questionThere();
   useLastCard.setState({ waiting: false, ask: null, answered });
   if (!ask?.opening) letGo();
   ask?.helper?.done(seen);
 }
 
 if (useLastCard.getState().waiting) {
+  questionComes();
   const off = useStore.subscribe((s) => {
     if (begun(s)) end(true);
   });
@@ -160,9 +163,11 @@ export async function openLastCard(): Promise<void> {
   const { name } = ask.card;
   useLastCard.setState({ ask: { ...ask, opening: true } });
   openingNow();
+  cardComes(useStore.getState().project.id);
   const bytes = await fetchSavedCardBytes(name, { timeoutMs: OPEN_WAIT_MS }).catch(() => undefined);
   if (!useLastCard.getState().ask?.opening) {
     log.info('app', `the last card “${name}” was not opened: something else was begun meanwhile`);
+    openingEnded(useStore.getState().project.id);
     return;
   }
   try {
@@ -172,6 +177,8 @@ export async function openLastCard(): Promise<void> {
     const now = useLastCard.getState().ask;
     if (now) useLastCard.setState({ ask: { ...now, opening: false } });
     await checkLastCard();
+  } finally {
+    openingEnded(useStore.getState().project.id);
   }
 }
 

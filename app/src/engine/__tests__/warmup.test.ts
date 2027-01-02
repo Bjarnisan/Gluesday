@@ -4,9 +4,13 @@
  * must render once more (otherwise the canvas keeps the frames drawn before the programs were ready).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createProject } from '../../model/factory';
 import { Engine, WARM_TIMEOUT_MS } from '../Engine';
 
 type Priv = { startWarmUp(r: unknown): void; warming: boolean; warmToken: number };
+
+// (a browser that has the drawing programs from before: project/onItsWay.ts)
+vi.mock('../../render/screenShown', async (real) => ({ ...(await real<object>()), programsKept: () => true }));
 
 describe('Engine warm-up', () => {
   let rafCalls = 0;
@@ -92,6 +96,30 @@ describe('Engine warm-up', () => {
     all.resolve();
     await vi.advanceTimersByTimeAsync(1);
     expect(whole).toBe(true);
+  });
+
+  it('the empty card is not drawn for somebody who has just asked for theirs, but after a moment it is', async () => {
+    const { cardComes, FIRST_PICTURE_MS, openingEnded } = await import('../../project/onItsWay');
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    const drawn: string[] = [], e = new Engine() as unknown as Priv & Record<string, unknown> & { frame(): void };
+    const empty = createProject();
+    // (as far as the question whether the sheet is there: that is asked of every picture that is to be drawn)
+    e.renderer = { sheetFor: (p: { id: string }) => (drawn.push(p.id), new Promise(() => {})), dispose() {} };
+    e.canvas = {};
+    e.project = empty;
+    cardComes(empty.id);
+    e.frame();
+    await vi.advanceTimersByTimeAsync(FIRST_PICTURE_MS / 2);
+    expect(drawn).toEqual([]);
+    await vi.advanceTimersByTimeAsync(FIRST_PICTURE_MS);
+    expect(drawn.length).toBeGreaterThan(0);
+    // once something stands there, each picture is drawn as it comes
+    cardComes(empty.id);
+    drawn.length = 0;
+    e.lastResult = {};
+    e.frame();
+    expect(drawn).toEqual([empty.id]);
+    openingEnded(empty.id);
   });
 
   it('drawing in software: a file has what waits for its turn begun, one who only wants to know does not; waiting is no fault', async () => {
