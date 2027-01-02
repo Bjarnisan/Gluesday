@@ -4,7 +4,7 @@
  * build: for a second start one that has been started exactly once, and has kept its frame.
  *
  *   node tests/perf/tocard.mjs --base http://127.0.0.1:8791,http://127.0.0.1:8792 [--start second|first|question|restore|open] [--press 5000] [--log] [--reps 5] [--demo] [--click] [--cpu 1]
- *                              [--as-card [--busy warm|cold] [--answer 2] [--pace 0]] [--exe <a Chromium in place of Edge>]
+ *                              [--card ordinary] [--late 120] [--as-card [--busy warm|cold] [--answer 2] [--pace 0]] [--exe <a Chromium in place of Edge>]
  *
  * Builds with the test switches (`npm run build:test`). --press: so many ms after "How do you want to start?" stands there "All the tools" is pressed.
  *
@@ -21,6 +21,10 @@
  * kept the programs; 'cold', it makes them. Rough costs by the length of a program, not measured ones: for which order is better, not for how long.
  * With a real card leave all of these out.
  *
+ * --card: which one restore opens (startcards.mjs: ordinary, flat, flat-knife, wrinkled, crowded). One of few pieces shows what a longer card hides behind the cutting of its pieces.
+ * --late: a program that is asked for after those of the start (a peel mark's) is ready only so many ms later; `waited` is how long the page stood still at a draw that could not wait for
+ * one. On a graphics card 0.12 s of a flat card's start were lost so, and nothing here told of it.
+ *
  * Moments in ms from the address, the middle and (least to most): question, press; kept (the first painting), app, link (the first program is handed
  * over), ask (the first question), few (what an empty card is drawn with is there: Renderer's BARE), ready (the engine says so: it may be drawn), card, every (all a start makes); asked: ms the
  * page stood still for answers until the card; stop: its longest stop until all is there; after: from the press to the card.
@@ -35,8 +39,9 @@ const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ?
 const BASES = String(opt('base', 'http://127.0.0.1:8766')).split(',').map((b) => b.replace(/\/$/, '')), START = opt('start', 'second'), CARD = START === 'restore' || START === 'open', REPS = +opt('reps', 5), CPU = +opt('cpu', 1), EXE = opt('exe', ''), PRESS = +opt('press', CARD ? 0 : 5000);
 const AS = has('as-card') ? { answer: +opt('answer', 0), pace: +opt('pace', 0), busy: opt('busy', '') } : null, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const KIND = opt('card', 'ordinary'), LATE = +opt('late', 0);
 const SAVED = START === 'open' ? readFileSync(new URL('../../src/project/__tests__/samples/1.0.0-demo.gluesday', import.meta.url)) : null;
-const PROBE = ([as, restore, yes, wait]) => {
+const PROBE = ([as, restore, yes, wait, late]) => {
   const T = (window.__T = { restore, log: [] }), m = (k) => (T[k] ??= performance.now()), G = WebGL2RenderingContext.prototype, READY = 0x91b1, due = new WeakMap();
   let free = 0;
   if (as) {
@@ -44,6 +49,15 @@ const PROBE = ([as, restore, yes, wait]) => {
     const par = G.getParameter, ext = G.getExtension;
     G.getParameter = function (x) { return x === 0x9246 ? 'ANGLE (a graphics card, Direct3D11 vs_5_0 ps_5_0, D3D11)' : par.call(this, x); };
     G.getExtension = function (x) { return /parallel_shader/.test(x) ? { COMPLETION_STATUS_KHR: READY } : ext.call(this, x); };
+  }
+  // (--late: the same text is ready in every canvas at once when it is, as from the browser's memory)
+  if (late) {
+    const { shaderSource: source, attachShader: attach, linkProgram: made, getProgramParameter: answer } = G, texts = new WeakMap(), name = new WeakMap(), when = new Map(), until = (p) => when.get(name.get(p)) ?? 0;
+    T.waited = 0;
+    G.shaderSource = function (s, t) { texts.set(s, t); return source.call(this, s, t); };
+    G.attachShader = function (p, s) { name.set(p, (name.get(p) ?? '') + texts.get(s)); return attach.call(this, p, s); };
+    G.linkProgram = function (p) { if (T.ask && !when.has(name.get(p))) when.set(name.get(p), performance.now() + late); if (until(p)) due.set(p, until(p)); return made.call(this, p); };
+    G.getProgramParameter = function (p, what) { const t = performance.now(); if (what !== READY && t < until(p)) { while (performance.now() < until(p)); T.waited += performance.now() - t; } return answer.call(this, p, what); };
   }
   // (what happens between the press and the card)
   const note = (what, t = performance.now()) => T.log.push([Math.round(t), what]);
@@ -134,7 +148,7 @@ const launch = async (dir) => {
     await p.route('**/api/projects', (r) => r.fulfill({ json: [{ name: 'Measured card', updatedAt: 1.7e12, size: SAVED.length }] }));
     await p.route('**/api/projects/**', (r) => r.fulfill({ body: SAVED, contentType: 'application/octet-stream' }));
   }
-  await p.addInitScript(PROBE, [AS, CARD, START === 'open' ? ['.vp-last button', 'open it'] : ['.pp-restore:not(.pp-alive) button', 'restore'], PRESS]);
+  await p.addInitScript(PROBE, [AS, CARD, START === 'open' ? ['.vp-last button', 'open it'] : ['.pp-restore:not(.pp-alive) button', 'restore'], PRESS, LATE]);
   return [c, p];
 };
 
@@ -149,7 +163,7 @@ try {
       await p.waitForFunction(() => localStorage.getItem('gluesday.frame') && window.__engine?.renderer?.warmTimes?.idle, null, { timeout: 180000, polling: 200 });
       await sleep(AS ? 8000 : 30000); // (only what is finished is kept for the next start)
     }
-    if (START === 'restore') await p.goto(`${b}/api/projects`), await p.evaluate(SEED, cardRecord('ordinary'));
+    if (START === 'restore') await p.goto(`${b}/api/projects`), await p.evaluate(SEED, cardRecord(KIND));
     if (START === 'open') await p.evaluate(() => localStorage.setItem('gluesday.lastCard', JSON.stringify({ kind: 'saved', name: 'Measured card', at: 1.7e12 })));
     await p.goto('about:blank');
     await sleep(1000);
@@ -180,6 +194,6 @@ try {
 } finally {
   for (const d of dirs.values()) gone(d), gone(`${d}-copy`);
 }
-console.log(`${START} start${has('demo') ? ', the sample card' : CARD ? '' : ', empty card'}${has('click') ? ', a menu pressed' : ''}${CARD ? `, a card of fourteen pieces, pressed after ${PRESS} ms` : ''}${AS ? AS.busy ? `, as with a graphics card, ${AS.busy}` : `, as with a graphics card: an answer takes ${AS.answer} ms, the programs are ready ${AS.pace} ms apart` : ''}${CPU > 1 ? `, page ${CPU} x slower` : ''}, ${REPS} by turns`);
-for (const [b, all] of rows) console.log(`${b}  ${['question', 'press', 'kept', 'app', 'link', 'ask', 'few', 'empty', 'opened', 'built', 'ready', 'asked', 'card', 'every', 'stop', 'after'].map((k) => { const v = all.map((r) => r[k]).filter(Number.isFinite).map(Math.round).sort((x, y) => x - y); return v.length ? `${k} ${v[v.length >> 1]} (${v[0]} to ${v.at(-1)})` : ''; }).filter(Boolean).join('   ')}\n    held longest by: ${all.map((r) => r.held?.[1] ?? '-').join(', ')}`);
+console.log(`${START} start${has('demo') ? ', the sample card' : CARD ? '' : ', empty card'}${has('click') ? ', a menu pressed' : ''}${CARD ? `, the card '${START === 'open' ? 'ordinary' : KIND}', pressed after ${PRESS} ms` : ''}${AS ? AS.busy ? `, as with a graphics card, ${AS.busy}` : `, as with a graphics card: an answer takes ${AS.answer} ms, the programs are ready ${AS.pace} ms apart` : ''}${CPU > 1 ? `, page ${CPU} x slower` : ''}, ${REPS} by turns`);
+for (const [b, all] of rows) console.log(`${b}  ${['question', 'press', 'kept', 'app', 'link', 'ask', 'few', 'empty', 'opened', 'built', 'ready', 'asked', 'card', 'every', 'stop', 'waited', 'after'].map((k) => { const v = all.map((r) => r[k]).filter(Number.isFinite).map(Math.round).sort((x, y) => x - y); return v.length ? `${k} ${v[v.length >> 1]} (${v[0]} to ${v.at(-1)})` : ''; }).filter(Boolean).join('   ')}\n    held longest by: ${all.map((r) => r.held?.[1] ?? '-').join(', ')}`);
 if (has('log')) for (const [b, all] of rows) { const r = all.at(-1); console.log(`\n${b}: from the press`); for (const [t, w] of r.log.filter(([t]) => t >= r.press - 5 && t <= r.card + 5).sort((x, y) => x[0] - y[0])) console.log(`  ${String(Math.round(t - r.press)).padStart(5)} ${w}`); }
