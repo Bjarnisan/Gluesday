@@ -26,7 +26,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs' | 'crackedAs' | 'measuredAs'> & Partial<Pick<Project, 'id' | 'finish'>>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs' | 'crackedAs' | 'rubbedAs' | 'measuredAs'> & Partial<Pick<Project, 'id' | 'finish'>>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -74,7 +74,7 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
     // (the cut side shows where the blades leaned, cut/lean.ts; and a worn piece has lost print at its corners and creases, build/rubbed.ts. Of the card's Handling only whether it was
     //  handled at all: how much must not build every piece anew while its slider is dragged)
     const rub: 1 | 2 = (project.finish?.handling ?? 0) > 0.01 ? 2 : 1;
-    look = { ...look, cut: { ...look.cut, leans: true }, ...(!layer.sticker && !look.paper.clearFilm ? { paper: { ...look.paper, rub, ...(project.crackedAs === 2 ? { splits: 1 as const } : {}) } } : {}) };
+    look = { ...look, cut: { ...look.cut, leans: true }, ...(!layer.sticker && !look.paper.clearFilm ? { paper: { ...look.paper, rub, ...(project.crackedAs === 2 ? { splits: 1 as const } : {}), ...(project.rubbedAs ? { edged: 1 as const } : {}) } } : {}) };
   }
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.tracedAs) look = { ...look, paper: { ...look.paper, remains: true } };

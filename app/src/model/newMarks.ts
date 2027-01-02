@@ -35,6 +35,9 @@ export const HELD_PAPER: 3 | 4 = 4;
 /** Print, writing and drawing that were on a sheet when it was crumpled, wrinkled or creased by hand are broken along those creases (Project.crackedAs, CUT-245);
  * 2: a glossy coat cracks white all over there, and a pressed fold breaks the print in a crisp line, no longer in a row of flakes (CUT-248). Off: 1 takes away only that, undefined both. */
 export const WORN_PRINT: 1 | 2 | undefined = 2;
+/** Print is rubbed off at the sharp corners of a piece and round the holes it had before it was glued (Project.rubbedAs, CUT-247); in place of the corners of PRINTED_CORE. Off: undefined, as long as
+ * the owner was not asked; on: 1. */
+export const RUBBED_CORNERS: 1 | undefined = undefined;
 /** Gift wrap with a print on it (ShapeLayer.usedV, PAP-078). Off: undefined. */
 export const USED_PRINT: 1 | undefined = 1;
 /** A shape cut from a newspaper or a magazine has its page on it (ShapeLayer.pageV, PAP-080). Off: undefined. */

@@ -156,6 +156,15 @@ describe('print that is gone', () => {
     return { d, gone };
   };
 
+  it('leaves the corners alone where another look of them is on (Project.rubbedAs, build/edgeWear.ts), and not the folds', () => {
+    const w = 400, h = 300, made = (edged: boolean, folds: boolean): Uint8ClampedArray => { const d = new Uint8ClampedArray(4 * w * h).fill(30); paintRubbed(d, w, h, 0, 0, { rings: [[[40, 40], [360, 40], [360, 260], [40, 260]]] as Ring[], creases: folds ? [{ a: [60, 150], b: [340, 150], strength: 0.5 }] : [] }, { mm: 10, much: 0.9, seed: 3, ridge: 3, core: [250, 249, 240], splits: true, edged }); return d; };
+    expect(made(false, false).some((v) => v > 30)).toBe(true);
+    expect(made(true, false).every((v) => v === 30)).toBe(true);
+    expect(made(true, true).some((v) => v > 30)).toBe(true);
+    const p = createProject(), l = createShapeLayer(p, 'rect', '#c33'), edged = (rubbedAs?: 1): 1 | undefined => resolveLook({ ...p, rubbedAs }, l).paper.edged;
+    expect([edged(1), edged()]).toEqual([1, undefined]);
+  });
+
   it('at corners only, a mm or two in, and more on a piece that is more worn; none on a new one', () => {
     const at = (much: number): number => { let sum = 0; for (let seed = 1; seed < 12; seed++) { const { gone } = sheet(much, seed); for (const [x, y] of [[5, 5], [53, 5], [5, 33], [53, 33]]) sum += gone(x, y, x + 2, y + 2); expect(gone(8.2, 5, 51.8, 35)).toBe(0); expect(gone(5, 8.2, 55, 31.8)).toBe(0); } return sum; };
     expect(at(0.9)).toBeGreaterThan(2 * at(0.3));

@@ -36,6 +36,7 @@ import { blankColour, overTheFold, PAGE_IDS } from '../model/pages';
 import { isPage } from '../model/usedPrint';
 import { colouredThrough, hasSkin } from '../model/paperSides';
 import { bladesLean, rimWander } from '../model/rimWander';
+import { edgeWearOf } from '../build/edgeWear';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { CraftLayer, ID, Layer, PieceLook, Project } from '../model/types';
 import type { Pokes } from '../model/pokes';
@@ -62,6 +63,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.fibredAs': true,
   'Project.measuredAs': true,
   'Project.crackedAs': true,
+  'Project.rubbedAs': true,
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Project.pokedAs': true,
@@ -159,6 +161,7 @@ export const MARKS: Record<string, true | string> = {
   'GlueParams.v': 'never saved: worked out from drawV',
   'PaperParams.rub': 'never saved: worked out from coreV',
   'PaperParams.splits': 'never saved: worked out from crackedAs',
+  'PaperParams.edged': 'never saved: worked out from rubbedAs',
   'CutParams.leans': 'never saved: worked out from coreV',
   'PaperParams.used': 'a choice of the person; words on a piece that was plain would be something nobody chose, so old gift wrap is told that it is plain',
   'PaperParams.homeInk': 'never saved: worked out from printedAs',
@@ -275,6 +278,7 @@ const SAY = {
   foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
   cracks: () => 'Print and writing break along the creases of crumpled paper.',
   coatCracks: () => 'The coat of glossy paper cracks in fine white lines along its creases.',
+  rubbed: () => 'Print is rubbed off at the corners of cut pieces.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
   woodWorn: () => 'The wooden table in photos of the card shows that it has been used for years.',
   hands: () => 'It shows that hands made it: a little dried glue, colour that rubbed off, fingerprints, worn corners.',
@@ -591,6 +595,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.crackedAs = NEW_CARD_MARKS.crackedAs;
       const sharp = (q: { wrinkle: number }): boolean => q.wrinkle > 0.35;
       if (d.crease || d.pinches || sharp(d.background.paper) || lists(was).some(({ layer }) => isPiece(layer) && !written(layer) && (layer.pinches || sharp(resolveLook(was, layer).paper)))) note(first ? 'coatCracks' : 'cracks', 'card');
+    }
+    if (NEW_CARD_MARKS.rubbedAs && d.rubbedAs !== NEW_CARD_MARKS.rubbedAs) {
+      d.rubbedAs = NEW_CARD_MARKS.rubbedAs;
+      // (a shape cut from white paper in one colour has no print either: pieceColour.ts asks its picture, here it is told all the same)
+      if (lists(was).some(({ layer }) => isPiece(layer) && !written(layer) && edgeWearOf(resolveLook(was, layer), 'sticker' in layer && !!layer.sticker, was.finish.handling ?? 0))) note('rubbed', 'card');
     }
     if (d.tracedAs !== NEW_CARD_MARKS.tracedAs) {
       d.tracedAs = NEW_CARD_MARKS.tracedAs;

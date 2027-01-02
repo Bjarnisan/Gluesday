@@ -2,6 +2,8 @@
  * Print and writing that were on the paper when it was creased (Project.crackedAs, CUT-245). Where a sheet was bent sharply its ink, toner or coating lets go in a thin, uneven
  * line, and what shows there is the paper; with every hand it went through a little dirt stays in that line.
  *
+ * And where a printed piece stands out and is touched, at its corners and round its holes, it is rubbed off as well (edgeWear.ts, Project.rubbedAs): a mark of its own, in the same step, so that where both meet the print goes once.
+ *
  * No pattern of its own: it asks the creases themselves. A crumpled card knows where it cracked (crumple/bake.ts `torn`), a wrinkled sheet breaks
  * along the sharpest folds of its relief (sheet/foldLines.ts), a crease made by hand has its line of broken fibres (sheet/pinch.ts).
  *
@@ -9,6 +11,8 @@
  * and none of them has to know of it. Runs in the page when something has come to rest; what it made is kept with what it was made from.
  */
 import { valueNoise2D } from '../geometry/noise';
+import { pointInRings } from '../geometry/polygon';
+import { hashSeed } from '../util/random';
 import { creaseMap } from '../crumple/maps';
 import { creaseView } from '../crumple/record';
 import { framingOf, pictureRect } from '../model/cardFraming';
@@ -16,6 +20,7 @@ import { cardPaperOf } from '../model/look';
 import { getPaperType } from '../model/papers';
 import { cardSides } from '../model/paperSides';
 import type { Pinch } from '../model/pinches';
+import type { Poke } from '../model/pokes';
 import type { Layer, PaperParams, PaperType, PrintModeId, Project, Transform } from '../model/types';
 import type { RenderLayer } from '../render/contracts';
 import { foldsReady } from '../render/foldsDraw';
@@ -29,6 +34,7 @@ import { coatNet } from '../sheet/coatNet';
 import { foldWear, type Box } from '../sheet/foldLines';
 import { hasFolds } from '../sheet/folds';
 import { pinchRidges, pinchShape } from '../sheet/pinch';
+import { edgeWear, edgeWearOf, NO_PRINT, type WornHole } from './edgeWear';
 import { pieceSides } from './pieceColour';
 import type { BuiltPiece } from './types';
 
@@ -138,8 +144,6 @@ export function together(all: readonly (Broken | null)[]): Broken | null {
   return !some.length ? null : some.length === 1 ? some[0] : (x, y) => some.reduce((n, f) => Math.max(n, f(x, y)), 0);
 }
 
-/** Papers whose face is no print, or whose face does not break so: metal and glitter have looks of their own, felt has no skin. */
-const NO_PRINT: ReadonlySet<string> = new Set(['foil', 'glitter', 'felt', 'greyboard', 'cardboard']);
 /** How a broken line looks on a paper: how much of the print goes, how even the bare line is, and how much dirt stays in it. The coat of a photo comes off clean, to a whiter sheet. */
 interface Line { gone: number; uneven: number; dirt: number; white: boolean }
 const lineOf = (paper: PaperType): Line =>
@@ -158,33 +162,33 @@ const CRACKED = 0.02, FAINT = 0.003;
 const RUBBED_ONLY = 0.25;
 
 /** Breaks the print of a picture. `core`: the paper under it, linear. `mm`: of a pixel. `rubbed`: how much of the paper one sees through the ink there (wrinkleBreaks). `split`: how much of a
- * dot is bare between two edges of a coat (coatSplits): then the alpha says where the coat still is. */
-export function breakPrint(data: Uint8ClampedArray, w: number, h: number, broken: (i: number, j: number) => number, core: readonly number[], line: Line, handling: number, mm: number, seed: number, rubbed?: ((i: number, j: number) => number) | null, split?: ((i: number, j: number) => number) | null): boolean {
+ * dot is bare between two edges of a coat (coatSplits): then the alpha says where the coat still is. `only`: nowhere else is anything (px, each once).
+ *  `has`: is there paper at a dot; without it, where the picture is. (Of a piece that was cut past the line the rim is no part of the picture, but printed all the same: it has no opacity there.) */
+export function breakPrint(data: Uint8ClampedArray, w: number, h: number, broken: (i: number, j: number) => number, core: readonly number[], line: Line, handling: number, mm: number, seed: number, rubbed?: ((i: number, j: number) => number) | null, split?: ((i: number, j: number) => number) | null, only?: readonly number[], has?: (k: number) => boolean): boolean {
   // (where the print is only rubbed the coat is still there, and shines)
   const coatLeft = (bare: number): number => 255 * (1 - clamp01((bare - RUBBED_ONLY) / (1 - RUBBED_ONLY)));
   const dirt = line.dirt * Math.min(DIRT_MOST, DIRT * (handling / USUAL));
   let any = false;
   const paper = core.map(srgb);
-  for (let j = 0, o = 0; j < h; j++)
-    for (let i = 0; i < w; i++, o += 4) {
-      const bare = split?.(i, j) ?? 0;
-      if (!data[o + 3]) { if (split) data[o + 3] = coatLeft(bare); continue; }
-      const b = broken(i, j), r = rubbed?.(i, j) ?? 0;
-      if (r >= FAINT) {
-        any = true;
-        // (a share of what one sees, as it was measured: between the two colours as they are on the screen)
-        for (let c = 0; c < 3; c++) data[o + c] += r * line.gone * Math.max(0, paper[c] - data[o + c]);
-      }
-      if (bare > 0) { any = true; for (let c = 0; c < 3; c++) data[o + c] += bare * line.gone * (paper[c] - data[o + c]); }
-      if (split) data[o + 3] = coatLeft(Math.max(bare, b < CRACKED ? 0 : b));
-      if (b < CRACKED) continue;
+  for (let n = 0, all = only ? only.length : w * h; n < all; n++) {
+    const k = only ? only[n] : n, o = 4 * k, i = k % w, j = (k - i) / w, bare = split?.(i, j) ?? 0;
+    if (has ? !has(k) : !data[o + 3]) { if (split) data[o + 3] = coatLeft(bare); continue; }
+    const b = broken(i, j), r = rubbed?.(i, j) ?? 0;
+    if (r >= FAINT) {
       any = true;
-      const x = i * mm, y = j * mm, tone = 1 + line.uneven * valueNoise2D(x * 9, y * 9, seed), grime = dirt * (0.55 + 0.9 * (0.5 + 0.5 * valueNoise2D(x * 0.8, y * 0.8, seed ^ 0x51))), gone = b * line.gone;
-      for (let c = 0; c < 3; c++) {
-        const own = LIN[data[o + c]], bare = Math.min(1, core[c] * tone);
-        data[o + c] = srgb((own + (Math.max(own, bare) - own) * gone) * (1 - Math.min(0.8, grime * GRIME[c]) * b));
-      }
+      // (a share of what one sees, as it was measured: between the two colours as they are on the screen)
+      for (let c = 0; c < 3; c++) data[o + c] += r * line.gone * Math.max(0, paper[c] - data[o + c]);
     }
+    if (bare > 0) { any = true; for (let c = 0; c < 3; c++) data[o + c] += bare * line.gone * (paper[c] - data[o + c]); }
+    if (split) data[o + 3] = coatLeft(Math.max(bare, b < CRACKED ? 0 : b));
+    if (b < CRACKED) continue;
+    any = true;
+    const x = i * mm, y = j * mm, tone = 1 + line.uneven * valueNoise2D(x * 9, y * 9, seed), grime = dirt * (0.55 + 0.9 * (0.5 + 0.5 * valueNoise2D(x * 0.8, y * 0.8, seed ^ 0x51))), gone = b * line.gone;
+    for (let c = 0; c < 3; c++) {
+      const own = LIN[data[o + c]], bare = Math.min(1, core[c] * tone);
+      data[o + c] = srgb((own + (Math.max(own, bare) - own) * gone) * (1 - Math.min(0.8, grime * GRIME[c]) * b));
+    }
+  }
   return any;
 }
 
@@ -195,15 +199,41 @@ const numberOf = (o: object): number => numbers.get(o) ?? (numbers.set(o, ++last
 /** (as the renderer's resolvePrintMode, without the renderer) */
 const printOf = ({ look, paper }: BuiltPiece): PrintModeId => (look.paper.printMode && look.paper.printMode !== 'auto' ? look.paper.printMode : paper.defaultPrint) as PrintModeId;
 
+/** How many sheets each push of a tool went through: holes with one number were made at once. */
+const pushes = new WeakMap<object, Map<number, number>>();
+/** The holes a piece had before it was glued down: no other sheet has them, and not the card. Made through all that lay there at once, a hole is as fresh as the card. */
+function ownHoles(p: Project, l: Layer): Poke[] {
+  const list = l.pokes?.list;
+  if (!list?.length) return [];
+  let many = pushes.get(p.layers);
+  if (!many) { many = new Map(); for (const { pokes } of p.layers) for (const n of new Set(pokes?.list.map((q) => q.n))) many.set(n, (many.get(n) ?? 0) + 1); pushes.set(p.layers, many); }
+  return list.filter((q) => (many.get(q.n) ?? 0) < 2 && !p.pokes?.list.some((c) => c.n === q.n));
+}
+/** ... and where they are in a piece: the ring of its outline round each. (One that broke out to the edge has none.) */
+function holesIn(p: BuiltPiece, holes: readonly Poke[], scale: number, k: number): WornHole[] {
+  return holes.flatMap((q) => {
+    const x = q.x * scale, y = q.y * scale, ring = p.rings.slice(1).find((r) => pointInRings(x, y, [r]) && r.every(([u, v]) => Math.hypot(u - x, v - y) * k < 2 * q.d + 2));
+    return ring ? [{ x: x - p.x, y: y - p.y, ring: ring.map(([u, v]): [number, number] => [(u - x) * k, (v - y) * k]), seed: q.n }] : [];
+  });
+}
+/** The wear of the piece that is being worked on (edgeWear.ts): one sheet for all of them, wiped before the next. */
+let sheetWear = new Float32Array(0), written: readonly number[] = [];
+function cleanSheet(size: number): Float32Array {
+  if (sheetWear.length < size) sheetWear = new Float32Array(size);
+  else for (const d of written) sheetWear[d] = 0;
+  written = [];
+  return sheetWear;
+}
 /** The same piece with its print broken along its creases. `keep`: a hand is moving something: what was made before will do. */
 export function wornPiece(project: Project, rl: RenderLayer, keep = false): RenderLayer {
   const { built, layer } = rl;
-  if (!project.crackedAs || !built || built.craft || !(layer.kind === 'image' || layer.kind === 'shape' || (layer.kind === 'text' && !layer.written))) return rl;
-  const { look } = built.pieces.find((p) => !p.ink) ?? {}, { crackedAs: _, crease } = project, had = worn.get(built);
+  if (!(project.crackedAs || project.rubbedAs) || !built || built.craft || !(layer.kind === 'image' || layer.kind === 'shape' || (layer.kind === 'text' && !layer.written))) return rl;
+  const first = built.pieces.find((p) => !p.ink), { look } = first ?? {}, crease = project.crackedAs ? project.crease : undefined, had = worn.get(built);
   if (!look || look.paper.clearFilm || look.paper.vinyl !== undefined || NO_PRINT.has(look.paper.type)) return rl;
-  const own = wearKey(look.paper.type, look.paper, layer.pinches, numberOf), all = crease ? crumpleKey(project, layer) : '';
-  if (!own && !all) return rl;
-  const key = `${own}|${all}|${project.finish.handling ?? 0}|${project.crackedAs}`;
+  const own = project.crackedAs ? wearKey(look.paper.type, look.paper, layer.pinches, numberOf) : '', all = crease ? crumpleKey(project, layer) : '';
+  const edges = project.rubbedAs ? edgeWearOf(look, 'sticker' in layer && !!layer.sticker, project.finish.handling ?? 0) : 0, holes = edges ? ownHoles(project, layer) : [];
+  if (!own && !all && !edges) return rl;
+  const key = `${own}|${all}|${own || all ? project.finish.handling ?? 0 : ''}|${project.crackedAs}|${edges ? `e${edges} ${holes.map((q) => q.n).join()}` : ''}`;
   if (had?.key === key || (keep && had)) return { ...rl, built: had.built };
   const perMm = project.canvas.dpi / 25.4, m = rl.layerMatrix, k = Math.sqrt(Math.abs(m[0] * m[4] - m[1] * m[3])) / perMm, scale = built.buildScale;
   let any = false;
@@ -213,13 +243,17 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
     if (sides.own) return p; // (one colour all through: nothing lies on it that could come off)
     const w = p.width, h = p.height, line = lineOf(p.paper), texel = mat3Mul(m, mat3Translate(p.x, p.y)), seed = p.seed >>> 0;
     // (a coat splits, and is rubbed beside that: sheet/coatCracks.ts)
-    const coat = project.crackedAs === 2 && isCoated(p.paper, p.look.paper), folds = coat ? null : wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, paperIn(p, k)), to = (x: number, y: number): [number, number] => [(x * scale - p.x) * k, (y * scale - p.y) * k];
+    const coat = project.crackedAs === 2 && isCoated(p.paper, p.look.paper), folds = coat || !project.crackedAs ? null : wrinkleBreaks(p.paper.id, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, paperIn(p, k)), to = (x: number, y: number): [number, number] => [(x * scale - p.x) * k, (y * scale - p.y) * k];
     const splits = coat ? coatSplits(p.paper, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, paperIn(p, k), layer.pinches?.list, to) : null;
     const pressed = coat || project.crackedAs !== 2 ? null : pressSplits(p.paper, p.look.paper, paperSpot(layer.id, p.key), w * k, h * k, layer.pinches?.list, to);
-    const here: Broken | null = coat || pressed ? null : pinchBreaks(layer.pinches?.list, to), fallen = crease ? crumpleBreaks(project, layer) : null;
+    const here: Broken | null = coat || pressed || !project.crackedAs ? null : pinchBreaks(layer.pinches?.list, to), fallen = crease ? crumpleBreaks(project, layer) : null;
     // (a fold pressed in card is open down to the core: the same white as at the cut edge and along the folds of a worn piece, build/rubbed.ts, with no dirt in it and no trace of the ink)
     const rubbed = (folds || pressed) && ((i: number, j: number): number => { const x = (i + 0.5) * k, y = (j + 0.5) * k; return Math.max(folds?.(x, y) ?? 0, ((pressed?.(x, y, k) ?? 0) * TO_THE_CORE) / line.gone); });
-    if (!folds && !pressed && !here && !fallen && !splits) return p;
+    const wear = edges ? edgeWear({ into: cleanSheet(w * h), w, h, mm: k, rings: p.rings.map((r) => r.map(([x, y]): [number, number] => [x - p.x, y - p.y])), fields: p.fields, pad: p.pad, holes: holesIn(p, holes, scale, k), much: edges, seed: hashSeed(p.seed, p.key), speckle: SPECKLE * p.paper.fiberScaleMm }) : null;
+    if (wear) written = wear.dots;
+    if (!folds && !pressed && !here && !fallen && !splits && !wear) return p;
+    // (the stronger of the two: a fold that runs out at a corner does not rub it twice)
+    const edge = wear && ((i: number, j: number): number => wear.at[Math.min(h - 1, Math.max(0, Math.round(j))) * w + Math.min(w - 1, Math.max(0, Math.round(i)))]), rubs = edge && rubbed ? (i: number, j: number): number => Math.max(edge(i, j), rubbed(i, j)) : (edge ?? rubbed), only = coat || folds || pressed || here || fallen ? undefined : wear?.dots;
     const core = line.white ? [0.95, 0.955, 0.96] : sides.core;
     const broken = (i: number, j: number): number => {
       const x = i + 0.5, y = j + 0.5;
@@ -228,12 +262,12 @@ export function wornPiece(project: Project, rl: RenderLayer, keep = false): Rend
     // (of a piece there may be more than one picture: without its painted light, and for 3D paper with that of a worn corner: types.ts)
     const on = (was: BuiltPiece['albedo']): BuiltPiece['albedo'] | null => {
       const d = new Uint8ClampedArray(was.data), kx = w / was.width, ky = h / was.height;
-      return breakPrint(d, was.width, was.height, kx === 1 && ky === 1 ? broken : (i2, j2) => broken((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5), core, line, project.finish.handling ?? 0, k * kx, seed, rubbed && ((i2, j2) => rubbed((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5)), coat ? (i2, j2) => splits?.((i2 + 0.5) * kx * k, (j2 + 0.5) * ky * k, kx * k) ?? 0 : null) ? { ...was, data: d } : null;
+      return breakPrint(d, was.width, was.height, kx === 1 && ky === 1 ? broken : (i2, j2) => broken((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5), core, line, project.finish.handling ?? 0, k * kx, seed, rubs && ((i2, j2) => rubs((i2 + 0.5) * kx - 0.5, (j2 + 0.5) * ky - 0.5)), coat ? (i2, j2) => splits?.((i2 + 0.5) * kx * k, (j2 + 0.5) * ky * k, kx * k) ?? 0 : null, kx === 1 && ky === 1 ? only : undefined, kx === 1 && ky === 1 ? (q) => p.fields[4 * q] > 0 : undefined) ? { ...was, data: d } : null;
     };
     const albedo = on(p.albedo);
     if (!albedo) return p;
     any = true;
-    const plain = p.plain && on(p.plain), soft = p.soft && on(p.soft), { whole } = p, was = whole && project.crackedAs === 2 && on(whole.albedo);
+    const plain = p.plain && on(p.plain), soft = p.soft && on(p.soft), { whole } = p, was = whole && (project.crackedAs === 2 || edges) && on(whole.albedo);
     // (3D paper and photos make newer holes themselves, in the piece as it was before: holes/whole.ts. With step 1 of crackedAs that one was not broken, and stays so)
     return { ...p, albedo, ...(plain ? { plain } : {}), ...(soft ? { soft } : {}), ...(coat ? { split: true as const } : {}), ...(was ? { whole: { ...whole!, albedo: was, ...(coat ? { split: true as const } : {}), version: `${whole!.version}|worn ${key}` } } : {}), version: `${p.version}|worn ${key}` };
   });

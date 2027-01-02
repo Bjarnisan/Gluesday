@@ -29,14 +29,14 @@ export function rubbedOff(paper: Pick<PaperParams, 'rub' | 'aging' | 'wrinkle'>,
 /** On a worn piece a fold was bent to and fro more often: it stands up more sharply, in every view. */
 export const wornFold = (strength: number, much: number): number => (much > 0 ? Math.max(strength, Math.min(0.75, strength * (1 + 1.8 * much))) : strength);
 
-export interface RubOptions { mm: number; /** 0..1, rubbedOff. */ much: number; seed: number; /** What its folds wander by (raytrace/shape/life.ts: hashSeed(seed, key, 'kept')). */ ridge: number; core: readonly [number, number, number]; /** PaperParams.splits: along a fold the print breaks in a line; before, it was a row of flakes. */ splits?: boolean }
+export interface RubOptions { mm: number; /** 0..1, rubbedOff. */ much: number; seed: number; /** What its folds wander by (raytrace/shape/life.ts: hashSeed(seed, key, 'kept')). */ ridge: number; core: readonly [number, number, number]; /** PaperParams.splits: along a fold the print breaks in a line; before, it was a row of flakes. */ splits?: boolean; /** PaperParams.edged: its corners are worn.ts's business. */ edged?: boolean }
 
 type Cut = Pick<CutResult, 'rings' | 'creases'>;
 type Paint = (data: Uint8ClampedArray, w: number, h: number, ox: number, oy: number, cut: Cut, o: RubOptions) => void;
 /** `data`: w x h px from ox, oy. Corners and folds know nothing of each other: another look of the corners takes the place of the first. */
 export const paintRubbed: Paint = (...on) => {
   if (!(on[6].much > 0)) return;
-  rubCorners(...on);
+  if (!on[6].edged) rubCorners(...on);
   rubFolds(...on);
 };
 

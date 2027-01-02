@@ -2293,6 +2293,19 @@ Which cutting tools exist and how their edges look, and how skill, scale, rotati
 - Evidence: third version, each laid beside a photo of a real crumpled glossy sheet by the reviewing session (its scale is not known). The first had too few cracks and in nests, the second as much white as the real one (12 % of the sheet clearly paler) but as even strokes, like straws; fineness counts for more than the share. Now at Wrinkles 80 %, on the finished picture at 20 px a mm: 7 % clearly paler, 1 % strongly; of its squares of 1/14 of its height 76 % have some, 23 % a good deal, 8 % are full (the real one 97, 50 and 20). Six sheets of 56 x 42 mm, clearly paler: none up to 50 %, 0.8 % at 60, 3.3 % at 70, 6.8 % at 80, 7.9 % at 100. The fifth of a sheet with most of it has more than 45 % of the white. A crease by hand is bare for 83 % of its length in a glossy coat, 30 % in card (judged, not measured on a real one). `sheet/coatCracks.ts`.
 - Open: Less white than on the photo, for the sake of fine lines: the picture of a piece has 12 dots a mm, and a hair of half a dot can only be half white there. Ray traced while one works shows the cracks with their gloss. Of a card that is itself a glossy print they are seen, but shine as the rest.
 
+**CUT-247 · Print is rubbed off at the sharp corners of a piece and round its holes** - *Partly met* (from the same real card: the printed tree with "white stuff on the corners", which the owner named as a sign that hands made it) · user
+
+- At about two sharp corners in three (up to some 100 degrees; from 116 none) the very tip is bare paper for 0.3 to 1 mm, with an uneven inner edge; from there the print is paler, 3 to 8 mm along the two edges and 1 to 3 mm into the sheet. Never all corners of a piece, and no two alike. Long edges have a faint hairline here and there.
+- Round a hole that was punched or poked before the piece was glued there is a pale ring of 0.3 to 1 mm, uneven, and missing on a third of the way round. A hole made through the card and all its sheets has none.
+- How much goes by the card's handling (Style) and by the hand: most at Daycare, a trace at Master and no bare tip, nothing at God-like. Only where there is print: gift wrap, printed pages, photos; not on paper dyed through, film, stickers, torn or burnt pieces, and never on writing or drawing.
+- **Standard, 3D paper and photos** alike: it is taken from the picture of the piece before any of them draws, in the same step as the creases (CUT-245), and where a fold runs out at a corner the stronger of the two counts, not both.
+- A mark of its own, `rubbedAs` (new cards, and old ones after "Update card"); `RUBBED_CORNERS` in `app/src/model/newMarks.ts` turns it off for what is made from then on, and leaves the creases as they are.
+- A white border of a print shows nothing at its corners: what lies bare there is as white as the border.
+- Time: 1.4 % more to build a card of 150 pieces of twelve papers at 300 dpi, 2.5 % where all 150 are printed.
+- Evidence: `build/edgeWear.ts`, `build/worn.ts`. Sample cards and pictures, as now and new, at Daycare, Weekend crafter and Master: on `cloud/rubbed-corners-pictures`.
+- Check: `build/__tests__/edgeWear.test.ts` (shares and lengths), `build/__tests__/worn.test.ts` (rubbed once where both meet).
+- Not met yet: not seen by the owner, nor on a graphics card.
+
 **CUT-234 · A wrinkled piece's cut edge runs in soft waves in Standard** — *Partly met* (owner: team/next-fold-shadow) · user
 
 - On a card made from now on, a wrinkled piece's edge goes in and out by less than 1 mm in Standard too.
