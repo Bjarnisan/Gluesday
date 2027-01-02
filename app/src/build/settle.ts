@@ -12,6 +12,7 @@ import type { PaperTypeId, Project } from '../model/types';
 import { hashSeed } from '../util/random';
 import { fill } from './inkMix';
 import { heldInk, roughOf, type Grip } from './marks/bite';
+import { LEVEL, takes } from './marks/dent';
 import { noise2 } from './marks/media';
 import { reliefOf } from './marks/relief';
 import type { BuiltPiece } from './types';
@@ -92,7 +93,7 @@ const TIP_MM: Record<Grip['tool'], number> = { crayon: 1.5, felt: 0.7, pencil: 0
 
 /** The writing where it runs over edges of sheets. `owner`: 0 the card, else the higher the later it was laid. */
 function stepped(g: Grip, owner: Uint8Array, w: number, h: number, mm: number, steps: readonly number[], seed: number): Grip {
-  const rgba = g.rgba.slice(), press = g.press.slice();
+  const rgba = g.rgba.slice(), press = g.press.slice(), dent = g.dent?.slice();
   const up = edges(owner, w, h, true, steps), low = edges(owner, w, h, false, steps), n1 = noise2(seed + 1), n2 = noise2(seed + 2), n3 = noise2(seed + 3), tip = TIP_MM[g.tool];
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -105,6 +106,7 @@ function stepped(g: Grip, owner: Uint8Array, w: number, h: number, mm: number, s
         for (let q = 0; q < 4; q++) rgba[i * 4 + q] = j < 0 ? 0 : g.rgba[j * 4 + q];
         const gap = Math.min(1.1, 0.75 * Math.sqrt(2 * tip * s)) * (0.45 + 1.1 * n3((x * mm) / 0.9, (y * mm) / 0.9)), t = Math.max(0, Math.min(1, (d - 0.55 * gap) / (0.6 * gap + 0.03)));
         press[i] = j < 0 ? 0 : g.press[j] * t * t * (3 - 2 * t);
+        if (dent) dent[i] = j < 0 ? LEVEL : LEVEL + (g.dent![j] - LEVEL) * t;
       } else if (low.far[i] * mm < 0.6 && press[i]) {
         // on the edge itself all the weight stands on a line
         const k = Math.exp(-(((low.far[i] * mm) / 0.22) ** 2));
@@ -112,7 +114,7 @@ function stepped(g: Grip, owner: Uint8Array, w: number, h: number, mm: number, s
         rgba[i * 4 + 3] = Math.min(255, rgba[i * 4 + 3] * (1 + 0.22 * k));
       }
     }
-  return { tool: g.tool, rgba, press };
+  return { ...g, rgba, press, ...(dent ? { dent } : {}) };
 }
 
 interface Settled {
@@ -166,12 +168,12 @@ function settle(project: Project, p: BuiltPiece, m: Mat3, hosts: Host[], pxPerMm
   const sheets = [card, ...hosts.slice(0, top).reverse()], mm = scaleOf(m) / pxPerMm;
   const own = p.ink!.grip!, grip = top ? stepped(own, owner, w, h, mm, sheets.map((s) => s.step), hashSeed(p.seed, 'edge')) : own;
   const on = sheets.map((s) => ({ rough: roughOf(s.paper), high: reliefOf(s), t: s.toMm }));
-  const at = { rough: 0, high: 0 };
+  const at = { rough: 0, high: 0 }, press = own.dent && sheets.map((s) => takes(own.pen!, s.paper));
   const ink = heldInk(grip, n, (i) => {
     const s = on[owner[i]], x = (i % w) + 0.5, y = Math.floor(i / w) + 0.5, t = s.t;
     at.rough = s.rough;
     at.high = s.high(t[0] * x + t[3] * y + t[6], t[1] * x + t[4] * y + t[7]);
     return at;
-  });
-  return { ...p, albedo: { width: w, height: h, data: ink.rgba }, version: `${p.version}|on${hashSeed(0, key).toString(36)}`, ink: { multiply: ink.multiply, map: ink.map, dry: ink.dry, grip } };
+  }, press && (top ? (i) => press[owner[i]] : press[0]));
+  return { ...p, albedo: { width: w, height: h, data: ink.rgba }, version: `${p.version}|on${hashSeed(0, key).toString(36)}`, ink: { multiply: ink.multiply, map: ink.map, dry: ink.dry, grip, ...(ink.dent ? { dent: true } : {}) } };
 }

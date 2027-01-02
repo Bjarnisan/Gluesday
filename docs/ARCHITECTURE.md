@@ -361,6 +361,8 @@ constant, `MAX_GROUP_DEPTH` in `model/groups.ts`; the model, the heal and the fu
   function on the main thread as a fallback (`build/inkClient.ts`, `inkRun.ts`).
 - **Keep.** A stroke is rendered once and kept, so a new stroke costs one stroke (`build/drawn.ts`). Ink goes with the
   piece it was drawn on. Seeded: a card redraws the same.
+- **Dent.** The groove a ballpoint or pencil presses (`build/marks/dent.ts`) is in the third and fourth channel of the ink's map, a
+  height in two bytes; every view shades the paper by it. What erases or parts ink must write it with `setHeight` (0 is a pit).
 - **Guard.** `build/__tests__/drawing.test.ts`, `inkMix.test.ts`, `build/marks/__tests__/hand.test.ts`,
   `fonts/handwriting/__tests__/write.test.ts`.
 

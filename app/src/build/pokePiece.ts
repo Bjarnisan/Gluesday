@@ -13,6 +13,7 @@ import type { Layer, PrintModeId } from '../model/types';
 import { pieceSides } from './pieceColour';
 import { grainOf, pictureOf, reachOf, shapeIn, sheetOf, stampPaper, tornRim } from '../holes/sheetOf';
 import type { HoleStamp } from '../holes/stamp';
+import { heightAt, setHeight } from './marks/dent';
 import type { BuiltPiece } from './types';
 import { finish } from '../util/steps';
 
@@ -93,7 +94,9 @@ function pokedPiece(p: BuiltPiece, layer: Layer, o: PokeOpts, spots: Spot[]): Bu
           if (open <= 0) continue;
           touched = true;
           albedo[at + 3] *= 1 - open;
+          const pressed = ink.dent ? heightAt(ink.map, k) : 0;
           for (let c = 0; c < 4; c++) ink.map[at + c] *= 1 - open;
+          if (ink.dent) setHeight(ink.map, k, pressed * (1 - open));
           continue;
         }
         // (the rim of a hole made just before is no edge any more where this one opens it)

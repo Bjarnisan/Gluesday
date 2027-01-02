@@ -379,6 +379,7 @@ export function* fromScene3DSteps(given: Scene3D, o: AdapterOptions): Generator<
     if (ink?.piece.ink!.dry && photo) material.grain = 1;
     // (it asks the bumps of the sheet it is on: matter/grip.ts)
     if (film.grip && faces.has(s.id)) material.grip = { on: faces.get(s.id)!, tool: film.grip, rough: roughOf(s.material.paper.id) };
+    if (film.dent) material.dent = true;
     if (!ink && s.layerId) Object.assign(material, { matter: tapeMatter(o.tape?.get(s.layerId), o.tapeReal?.has(s.layerId)), grain: o.tapeTurn?.get(s.layerId) });
     // (a tape takes its colour from its picture; here goes how opaque that must be for the strip to be there: meetClear in matter/clear.ts; any
     // other film is multiplied by its colour)

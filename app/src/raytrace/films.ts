@@ -4,6 +4,7 @@
  */
 import { FILM_CELLS, paintedTriangles } from './filmCells';
 import { FELT_FULL } from '../build/marks/bite';
+import { DENT, heightAt } from '../build/marks/dent';
 import type { GluePassApi } from '../render/contracts';
 import type { GLKit } from '../render/glkit';
 import { DecalPainter, type DecalSource } from '../three/render/decals';
@@ -12,7 +13,7 @@ import { INK } from '../three/render/markLook';
 import { overInLight, toSrgb } from '../three/render/mixing';
 import type { Ink3D, Scene3D } from '../three/scene3d';
 import type { RtTexture } from './scene';
-import { FLAT, skinTexel } from './skin';
+import { FLAT, GRAPHITE, pressedTexel, skinTexel } from './skin';
 
 /** A painted film: sRGB-encoded colour already multiplied by its opacity (alpha, linear). */
 export interface RtFilm {
@@ -21,6 +22,8 @@ export interface RtFilm {
   skin?: RtTexture;
   /** Writing whose paper is asked by the shader (matter/grip.ts): `tex` is what a full touch leaves, `skin` how hard the tip bore down there. */
   grip?: NonNullable<NonNullable<Ink3D['piece']['ink']>['grip']>['tool'];
+  /** Ink of a pen that pressed its sheet: the skin's second and third channels are the slope of the groove (skin.ts pressedTexel). */
+  dent?: true;
   /** The part of the sheet's uv the picture covers: x, y, width, height. Outside it there is nothing. */
   crop: [number, number, number, number];
   /** Which cells of an N x N grid over the whole uv have paint in or beside them. */
@@ -29,7 +32,7 @@ export interface RtFilm {
 export { FILM_CELLS, paintedTriangles };
 
 /** Cuts the picture to what is painted or mirrors. Null = nothing does. */
-export function cutFilm(data: Uint8Array, width: number, height: number, skin?: Uint8Array): RtFilm | null {
+export function cutFilm(data: Uint8Array, width: number, height: number, skin?: Uint8Array, there?: (i: number) => boolean): RtFilm | null {
   const px = new Uint32Array(data.buffer, data.byteOffset, width * height), sk = skin && new Uint32Array(skin.buffer, skin.byteOffset, width * height);
   const N = FILM_CELLS;
   const hit = new Uint8Array(N * N);
@@ -39,7 +42,7 @@ export function cutFilm(data: Uint8Array, width: number, height: number, skin?: 
     const row = Math.floor(((y + 0.5) * N) / height) * N;
     let any = false;
     for (let x = 0, i = y * width; x < width; x++, i++) {
-      if (px[i] === 0 && !skin?.[4 * i + 2]) continue;
+      if (px[i] === 0 && !(there ? there(i) : skin?.[4 * i + 2])) continue;
       any = true;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
@@ -97,6 +100,19 @@ export function flakeSkin(tex: RtTexture, mm: number): RtTexture {
   return skin;
 }
 
+/** The slope of a pen's groove (build/marks/dent.ts) at every dot of an ink, mm up per mm, canvas axes; and whether the sheet is pressed there. */
+function grooveOf(q: Ink3D): { at: (i: number) => [number, number]; there: (i: number) => boolean } {
+  const { width: W, height: H } = q.piece, { map } = q.piece.ink!, [a, b, c, d] = q.toUv, k = 0.5 * DENT.mm;
+  const z = (x: number, y: number): number => heightAt(map, Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x)));
+  return {
+    at: (i) => {
+      const x = i % W, y = Math.floor(i / W), u = k * W * (z(x + 1, y) - z(x - 1, y)), v = k * H * (z(x, y + 1) - z(x, y - 1));
+      return [u * a + v * b, -(u * c + v * d)];
+    },
+    there: (i) => heightAt(map, i) !== 0,
+  };
+}
+
 /**
  * Writing with a bite (build/marks/bite.ts) for a photo: the picture is what a full touch of the tip leaves on this sheet, the skin says in its first
  * channel how hard the tip bore down and in its last two how it mirrors. How much of it the bumps of the sheet let through is for the shader.
@@ -104,14 +120,17 @@ export function flakeSkin(tex: RtTexture, mm: number): RtTexture {
 function gripFilm(q: Ink3D, g: NonNullable<NonNullable<Ink3D['piece']['ink']>['grip']>): RtFilm | null {
   const { width: W, height: H } = q.piece, n = W * H, out = new Uint8Array(n * 4), skin = new Uint8Array(n * 4), under = q.under.map(toSrgb), lin = [0, 0, 0], ink = [0, 0, 0];
   const lead = g.tool === 'pencil', much = lead ? GRAPHITE.shine : 0.5 * INK.shine, alpha = Math.round(255 * (lead ? GRAPHITE.rough : 0.42) ** 2);
+  const groove = q.piece.ink!.dent ? grooveOf(q) : null;
   for (let i = 0; i < n; i++) {
-    if (!g.press[i]) continue;
     const o = i * 4;
+    if (groove) pressedTexel(skin, o, ...groove.at(i), g.press[i] / 255, lead ? GRAPHITE.rough ** 2 : 1);
+    if (!g.press[i]) continue;
     if (g.tool === 'felt') {
       const T = [0, 1, 2].map((j) => 1 + (Math.pow(g.rgba[o + j] / 255, (2.2 * g.rgba[o + 3]) / 255 / FELT_FULL) - 1) * q.opacity), rest = Math.min(...T);
       if (1 - rest < 0.004) continue;
       for (let j = 0; j < 3; j++) out[o + j] = Math.round(255 * Math.min(1, toSrgb(q.under[j] * (T[j] - rest))));
       out[o + 3] = Math.round(255 * (1 - rest));
+      if (groove) continue;
       skin[o] = Math.round(255 * toSrgb(g.press[i] / 255));
       skin[o + 3] = 255;
       continue;
@@ -121,15 +140,14 @@ function gripFilm(q: Ink3D, g: NonNullable<NonNullable<Ink3D['piece']['ink']>['g
     if (A < 0.004) continue;
     for (let j = 0; j < 3; j++) out[o + j] = Math.round(255 * Math.min(1, toSrgb(lin[j] * (lead ? 1 : INK.gain))));
     out[o + 3] = Math.round(255 * A);
+    if (groove) continue;
     skin[o] = Math.round(255 * toSrgb(g.press[i] / 255));
     skin[o + 2] = Math.round(255 * toSrgb(0.5 * much));
     skin[o + 3] = alpha;
   }
-  const film = cutFilm(out, W, H, skin);
-  return film && { ...film, grip: g.tool };
+  const film = cutFilm(out, W, H, skin, groove?.there);
+  return film && { ...film, grip: g.tool, ...(groove ? { dent: true as const } : {}) };
 }
-/** Graphite: grey flakes that lie flat and mirror a little. */
-const GRAPHITE = { shine: 1.7, rough: 0.6 } as const;
 
 const inkFilms = new WeakMap<object, { key: string; film: RtFilm | null }>();
 /**
@@ -153,6 +171,8 @@ export function inkFilm(q: Ink3D, photo = false): RtFilm | null {
   const [a, b, c, d] = q.toUv, k = (INK.heightMm * (piece.ink!.dry ? INK.dryHeight : 1) * 0.5) / 255, lin = [0, 0, 0], ink = [0, 0, 0];
   // (strokes saved before wax was thinned lie up to five times as high in the map: none of them stands above INK.dryTop)
   const top = piece.ink!.dry ? INK.dryTop * 255 : 255, high = (i: number): number => Math.min(map[i], top);
+  // (in a photo a pencil's groove turns the paper too, so its skin keeps that and not the next to nothing that graphite stands high)
+  const groove = photo && piece.ink!.dent && !felt ? grooveOf(q) : null;
   for (let i = 0; i < 4 * n; i += 4) {
     let A = 0;
     if (felt) {
@@ -163,16 +183,17 @@ export function inkFilm(q: Ink3D, photo = false): RtFilm | null {
       for (let j = 0; j < 3; j++) ink[j] = Math.min(1, data[i + j] / data[i + 3]);
       A = overInLight(ink, under, q.under, (data[i + 3] / 255) * q.opacity, lin);
     }
-    if (A < 0.004) { if (skin) skinTexel(skin, i, 0, 0, 0, INK.rough[0] ** 2); continue; }
+    if (groove) pressedTexel(skin!, i, ...groove.at(i >> 2), 0.5 * INK.shine * A, (INK.rough[0] + ((INK.rough[1] - INK.rough[0]) * map[i + 1]) / 255) ** 2);
+    if (A < 0.004) { if (skin && !groove) skinTexel(skin, i, 0, 0, 0, INK.rough[0] ** 2); continue; }
     for (let j = 0; j < 3; j++) out[i + j] = Math.round(255 * Math.min(1, toSrgb(lin[j] * (felt ? 1 : INK.gain))));
     out[i + 3] = Math.round(255 * A);
-    if (!skin) continue;
+    if (!skin || groove) continue;
     const x = (i >> 2) % W, u = k * W * (high(x + 1 < W ? i + 4 : i) - high(x > 0 ? i - 4 : i));
     const v = k * H * (high(i + 4 * W < 4 * n ? i + 4 * W : i) - high(i >= 4 * W ? i - 4 * W : i));
     const gx = u * a + v * b, gy = u * c + v * d, l = Math.hypot(gx, gy, 1);
     skinTexel(skin, i, -gx / l, gy / l, INK.shine * A, (INK.rough[0] + ((INK.rough[1] - INK.rough[0]) * map[i + 1]) / 255) ** 2);
   }
-  const film = cutFilm(out, W, H, skin);
+  const cut = cutFilm(out, W, H, skin, groove?.there), film = cut && groove ? { ...cut, dent: true as const } : cut;
   inkFilms.set(piece, { key, film });
   return film;
 }

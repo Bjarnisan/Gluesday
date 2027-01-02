@@ -4,7 +4,7 @@
  * own for (capitals, figures, signs, æ, ø, ß) it writes with the shapes all share, in its own lean and width. All drawn for this app, no font behind it.
  * Skill comes on top (flow.ts HAND): a small child prints, whatever hand it will have one day.
  */
-import { WRITTEN_BITE, WRITTEN_EDGE, WRITTEN_FLOW } from '../../model/newMarks';
+import { PEN_DENT, WRITTEN_BITE, WRITTEN_EDGE, WRITTEN_FLOW } from '../../model/newMarks';
 import type { HandId, Project } from '../../model/types';
 import { hashSeed, mulberry32 } from '../../util/random';
 
@@ -151,5 +151,5 @@ export function nextHand(p: Pick<Project, 'id' | 'layers'>): HandId {
   return handOfCard(p.id);
 }
 /** The marks of writing made now: the look of its lines, its shapes, how it takes hold of the paper, and whose hand it is. */
-export const newWriting = (p: Pick<Project, 'id' | 'layers'>) => ({ e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE, hand: nextHand(p) });
+export const newWriting = (p: Pick<Project, 'id' | 'layers'>) => ({ e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE, dent: PEN_DENT, hand: nextHand(p) });
 export const isHand = (v: unknown): v is HandId => v === 'plain' || HAND_IDS.includes(v as HandId);

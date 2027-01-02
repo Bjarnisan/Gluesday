@@ -272,6 +272,8 @@ export interface LayerBase {
   drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
+  /** Render only, with `reverse`, of writing: where its middle is on the page it was written on, canvas px. */
+  writtenAt?: [number, number];
   kind: LayerKind;
   name: string;
   visible: boolean;
@@ -439,7 +441,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1 | 2; bite?: 1; hand?: HandId };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1 | 2; bite?: 1; dent?: 1; hand?: HandId };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
   /**

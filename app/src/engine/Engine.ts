@@ -1444,6 +1444,8 @@ export class Engine {
       const rl: RenderLayer = { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: layerMatrix(layer, built) };
       if (layer.kind === 'craft') layers.push(rl);
       else if (built.seam) layers.push(seamLayer(rl));
+      // (and what was written there with a hard pen, on thin paper)
+      else if (layer.kind === 'text' && layer.written) layers.push(rl);
     }
     // pin holes (craftbox/pins.ts): those in the card lie under everything, a pierced piece shows its own on top
     const punct = punctureLayers(project);

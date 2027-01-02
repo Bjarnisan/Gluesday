@@ -404,7 +404,7 @@ export const RELIEF_FIT = /* wgsl */ `  {
 `;
 
 /** In main(), at the start of every stretch of the path. */
-export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; lens.skin = false; footAt = 1e3; skinHit = 0u; fair = 1.0; bed = vec4f(0.0); wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
+export const BODY_START = /* wgsl */ `      over.on = 0u; lens.on = false; lens.skin = false; footAt = 1e3; skinHit = 0u; fair = 1.0; bed = vec4f(0.0);/*?grip*/ pressedIn = vec2f(0.0);/*!*/ wr = hash(pixSeed ^ hash(sampleIx * 0x9e3779b9u + b * 0x51ed270bu));
       even = -1.0; if (b == 0u) { even = fract(f32(hash(pixSeed + 77u) >> 12u) / 1048576.0 + f32(sampleIx) * 0.618034); }
 `;
 
@@ -524,7 +524,9 @@ export const BODY_STEP = /* wgsl */ `
           }
         }
       }
-`;
+/*?grip*/      // (the paper in the groove of a pen: what of its light leaves here leaves a slope, and its shine too. The noise filter is told)
+      if (skinHit == 0u && paint.x < 0.0 && s.n.z > 0.3 && dot(pressedIn, pressedIn) > 1e-6) { let bent = normalize(s.n - vec3f(pressedIn, 0.0)); if (b == 0u) { sN += vec4f(bent - s.n, 0.0); } s.n = bent; s.nd = bent; }
+/*!*/`;
 /** In main(), before the next ray starts: light stopped between the fibres is scattered once more there. */
 export const BODY_BOUNCE = /* wgsl */ `      gleam = min(vec3f(1.0), gMirror / max(f, vec3f(1e-9))); gleamRoof = select(1.0, 0.1, skinHit == 2u); gleamWave = skinHit == 0u && s.m < 0.5; gleamPrint = skinHit == 0u && m.paper > 0.5 && m.extra.w > 0.0;
       if (!fibresLet(p, wi, ng)) {

@@ -9,6 +9,7 @@ import { isWatercolour } from '../../model/papers';
 import type { PaperType } from '../../model/types';
 import { hash01 } from '../../render/util';
 import { mulberry32 } from '../../util/random';
+import { intoMap, layDent, takes } from './dent';
 import { handStroke, noise1, type Sample } from './hand';
 import { toothSampler, type ToothSample } from './tooth';
 import type { Marks, MarkStroke } from './types';
@@ -628,6 +629,8 @@ export interface Ink {
   multiply: boolean;
   /** Crayon or coloured pencil: a dry film on the paper, with next to no thickness (a photo shows it so: raytrace/films.ts). */
   dry?: boolean;
+  /** The pen pressed its sheet: the map's third and fourth channel say how deep (dent.ts). */
+  dent?: true;
 }
 
 /** Strokes as a transparent layer of their own, to be laid over the card or a piece. One tool per call. */
@@ -673,8 +676,9 @@ export function renderInk(w: number, h: number, ox: number, oy: number, pxPerMm:
       rgba[i * 4 + 3] = a * 255;
     }
   }
-  const tool = strokes[0]?.tool;
-  return { rgba, map, multiply, ...(tool === 'crayon' || tool === 'pencil' ? { dry: true } : {}) };
+  const tool = strokes[0]?.tool, dent = layDent(w, h, ox, oy, pxPerMm, paper, strokes), press = dent ? takes(tool, paper.id) : 0;
+  if (dent) intoMap(map, dent, press);
+  return { rgba, map, multiply, ...(dent ? { dent: true as const } : {}), ...(tool === 'crayon' || tool === 'pencil' ? { dry: true } : {}) };
 }
 
 export function applyMarks(

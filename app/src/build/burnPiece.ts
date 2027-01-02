@@ -16,6 +16,7 @@ import { applyCrust, chromaOf, crustAt, type Crust } from '../burn/crust';
 import { ragAt } from '../burn/rag';
 import type { Sprite } from '../craftbox/canvas';
 import { finish } from '../util/steps';
+import { heightAt, setHeight } from './marks/dent';
 import type { BuiltPiece } from './types';
 import type { Vec2 } from '../model/types';
 
@@ -277,11 +278,13 @@ export interface ToBurn {
   glue: Uint8ClampedArray | null;
   /** Of ink: its relief. */
   ink: Uint8ClampedArray | null;
+  /** ... and the pen pressed the sheet (BuiltPiece.ink.dent). */
+  dent?: boolean;
   metallic: boolean;
   dyedThrough: boolean;
 }
 export const toBurn = (p: BuiltPiece): ToBurn => ({
-  x: p.x, y: p.y, width: p.width, height: p.height, pad: p.pad, albedo: p.albedo.data, fields: p.fields, glue: p.glue, ink: p.ink?.map ?? null, metallic: !!p.paper.metallic, dyedThrough: p.paper.dyedThrough,
+  x: p.x, y: p.y, width: p.width, height: p.height, pad: p.pad, albedo: p.albedo.data, fields: p.fields, glue: p.glue, ink: p.ink?.map ?? null, ...(p.ink?.dent ? { dent: true } : {}), metallic: !!p.paper.metallic, dyedThrough: p.paper.dyedThrough,
 });
 
 /** What fire made of it. */
@@ -344,7 +347,9 @@ export function* burnPartsSteps(p: ToBurn, o: BurnOpts, own = false): Generator<
         }
         if (gone > 0) {
           albedo[q + 3] *= 1 - gone;
+          const pressed = p.dent ? heightAt(ink, k) : 0;
           for (let c = 0; c < 4; c++) ink[q + c] *= 1 - gone;
+          if (p.dent) setHeight(ink, k, pressed * (1 - gone));
         }
         if (albedo[q + 3] > 20) paperLeft = true;
         colour(albedo, q, f, k, w, h, i, j, mx, my, false, o.pxPerMm, true);

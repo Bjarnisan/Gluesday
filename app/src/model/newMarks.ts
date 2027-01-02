@@ -39,6 +39,10 @@ export const WRITTEN_EDGE = 4 as const;
 export const WRITTEN_FLOW = 2 as const;
 /** Writing that takes hold of the sheet it is on: it catches on its bumps and breaks at its edge (build/marks/bite.ts, build/settle.ts). */
 export const WRITTEN_BITE = 1 as const;
+/** Writing and drawing that presses a groove into its sheet (build/marks/dent.ts). */
+export const PEN_DENT = 1 as const;
+/** The pens that do: a hard small tip. (Felt is soft, wax and paint lie on top.) */
+export const dents = (tool: string | undefined): boolean => tool === 'ballpoint' || tool === 'pencil';
 /** Poster paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). */
 export const PAINT_WAVE = 1 as const;
 /** A poked hole: the paper itself bent and torn (holes/form.ts). */

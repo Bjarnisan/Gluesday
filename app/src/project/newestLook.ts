@@ -108,10 +108,13 @@ export const MARKS: Record<string, true | string> = {
   'TextLayer.written.e': true,
   'TextLayer.written.flow': true,
   'TextLayer.written.bite': true,
+  'TextLayer.written.dent': true,
   'AdventSettings.written.e': true,
   'AdventSettings.written.flow': true,
   'AdventSettings.written.bite': true,
+  'AdventSettings.written.dent': true,
   'StoredStroke.e': true,
+  'StoredStroke.dent': true,
   'StoredStroke.wave': true,
   'Poke.f': true,
   'Poke.o': true,
@@ -391,10 +394,12 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     for (const k of l.written.strokes ?? []) {
       if (k.e !== N.WRITTEN_EDGE) (k.e = N.WRITTEN_EDGE), (newer = true);
       if (k.t === 'poster' && k.wave !== N.PAINT_WAVE) (k.wave = N.PAINT_WAVE), (newer = true);
+      if (N.dents(k.t) && k.dent !== N.PEN_DENT) (k.dent = N.PEN_DENT), (newer = true);
     }
     if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
     if (!l.written.strokes && l.written.flow !== N.WRITTEN_FLOW) (l.written.flow = N.WRITTEN_FLOW), (newer = true);
     if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) (l.written.bite = N.WRITTEN_BITE), (newer = true);
+    if (!l.written.strokes && l.written.dent !== N.PEN_DENT) { l.written.dent = N.PEN_DENT; if (N.dents(l.written.tool)) newer = true; }
     if (newer) note('pens');
   }
   if (l.fromDesk?.creased !== undefined && l.fromDesk.folds !== N.FROM_DESK_FOLDS) {
@@ -550,8 +555,8 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
     }
     const w = d.advent && (d.advent.written ??= {});
-    if (w && (w.e !== N.WRITTEN_EDGE || w.flow !== N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE)) {
-      Object.assign(w, { e: N.WRITTEN_EDGE, flow: N.WRITTEN_FLOW, bite: N.WRITTEN_BITE });
+    if (w && (w.e !== N.WRITTEN_EDGE || w.flow !== N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE || w.dent !== N.PEN_DENT)) {
+      Object.assign(w, { e: N.WRITTEN_EDGE, flow: N.WRITTEN_FLOW, bite: N.WRITTEN_BITE, dent: N.PEN_DENT });
       note('pens', 'advent');
     }
     if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
