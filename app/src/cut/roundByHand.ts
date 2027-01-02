@@ -9,6 +9,9 @@
  *   end      where the cut comes round to its beginning it has missed it by a mm: it lies further out and comes in aslant
  *   lean     more paper is left on one side of the piece than on the other
  *
+ * That is Daycare. At Kindergarten the same hand makes short snips, hardly bent, with a small blunt corner after each, ten to twelve round a circle of 44 mm, and keeps close to the
+ * line: as on three real circles cut by a child (__tests__/roundMeasure.ts). From one to the other, and on to Weekend crafter, it goes over little by little.
+ *
  * Straight sides between drawn corners keep their straight snips and the marks where those meet (cut/clumsyJoins.ts), and a piece that has nothing else is cut as
  * before, to the last bit. (Above Kindergarten a piece with both is left to cut/steered.ts.) What the blades do by mistake (a cut that runs on past a turn, a nick with a slit) happens at the turns, as often as there.
  */
@@ -37,25 +40,27 @@ export interface RoundOptions {
 }
 
 type Spans = readonly (readonly [number, number])[];
-/** All tables: at Daycare, at Kindergarten, and where Weekend crafter begins. How long a sweep may be (mm), how much of the curve it follows, and how far it may be off in its middle (mm). */
-const LONG_MM = [44, 52, 24], FOLLOW: Spans = [[0.25, 0.75], [0.35, 0.8], [0.3, 0.9]], BEHIND_MM = [2.3, 1.8, 1];
+/** All tables: at Daycare, at Kindergarten, and where Weekend crafter begins. How long a sweep (at Kindergarten: a snip) may be (mm), how much of the curve it follows, and how far it may be off in its middle (mm). */
+const LONG_MM = [44, 14.5, 24], FOLLOW: Spans = [[0.25, 0.75], [0.3, 0.55], [0.3, 0.9]], BEHIND_MM = [2.3, 1.3, 1];
 /** How much of a turn one sweep makes, degrees: of very uneven size. */
-const SWEEP_DEG = [34, 118] as const;
+const SWEEP_DEG: Spans = [[34, 118], [23, 34], [34, 118]];
 /** A flat: how long (mm), and at most so much of a turn. */
-const FLAT_MM = [6, 13] as const, FLAT_DEG = 42;
+const FLAT_MM = [6, 13] as const, FLAT_DEG = 42, FLAT_P = [1, 0, 0.6];
 /** How far off the line a turn lies (mm, one standard deviation), and how long it is (mm): most are soft, some not. */
-const OFF_MM = [0.65, 0.48, 0.25], TURN_MM = [2.2, 5.5] as const, SOFT = [0.72, 0.72, 0.3], HARD_MM = 0.6;
+const OFF_MM = [0.65, 0.13, 0.25], TURN_MM: Spans = [[2.2, 5.5], [0.5, 1.1], [2.2, 5.5]], SOFT = [0.72, 0.4, 0.3], HARD_MM = 0.6;
 /** More paper on one side than on the other (mm), and the unsteadiness within a sweep (mm). */
-const LEAN_MM = [2.4, 1.8, 0.6], UNSTEADY_MM = [0.18, 0.12, 0.08];
+const LEAN_MM = [2.4, 0.8, 0.6], UNSTEADY_MM = [0.18, 0.12, 0.08];
 /** How far the end of the cut misses its beginning (mm), and the angle at which it comes in (degrees). */
-const MISS_MM: Spans = [[0.8, 1.8], [0.65, 1.3], [0.15, 0.45]], COMES_IN = [34, 46] as const;
+const MISS_MM: Spans = [[0.8, 1.8], [0.1, 0.35], [0.15, 0.45]], COMES_IN = [34, 46] as const;
 /** At a turn: how often the cut runs on past it, and how often it goes into the paper; how far; and the line between two such marks (mm). */
-const PAST_P = [0.16, 0.13, 0.05], NICK_P = [0.1, 0.08, 0.02], PAST_MM: Spans = [[1.5, 4], [1.2, 3.2], [0.6, 1.6]], NICK_MM: Spans = [[0.4, 1], [0.3, 0.8], [0.15, 0.4]], SLIT_MM: Spans = [[1, 4], [0.8, 3], [0.4, 1.2]], APART_MM = 16;
+const PAST_P = [0.16, 0.03, 0.05], NICK_P = [0.1, 0.02, 0.02], PAST_MM: Spans = [[1.5, 4], [1.2, 3.2], [0.6, 1.6]], NICK_MM: Spans = [[0.4, 1], [0.3, 0.8], [0.15, 0.4]], SLIT_MM: Spans = [[1, 4], [0.8, 3], [0.4, 1.2]], APART_MM = 16;
 
 /** Straight snips on straight sides: as cut/handSnips.ts. */
 const SNIP_TOL_MM = [1.3, 1, 1], SNIP_LONG_MM = [16, 18, 18];
 /** The facets and pixel steps of the line that comes in are evened out over this length (mm). */
 const EVEN_MM = 2.4;
+/** ... and at Kindergarten, where short snips follow the line closely, what the first hand wavered as well, over this length; but not where that takes it further from the line than this (mm): a tight bend. */
+const CALM_MM = [0, 7, 0], TIGHT_MM = 1.3;
 /** Smaller things are snipped as before: a hole, a piece (mm across). */
 const LEAST_HOLE_MM = 14, LEAST_MM = 8;
 /** A drawn side that stands off its chord by less than this share of its length, or less than this (mm), is a straight one. */
@@ -138,7 +143,12 @@ export function turnedByHand(ring: Ring, o: RoundOptions): Ring | 'steer' | null
   }
   // (a bow, a crown: more corners than curves, and so near to each other that they would be taken for one another)
   if (near > 2 && n * STEP_MM < CROWDED_MM * near) return null;
-  const pts = evened(raw, sharp, mm, EVEN_MM), corners = sharp.includes(1), start = corners ? sharp.indexOf(1) : Math.floor(rng.float() * n);
+  const pts = evened(raw, sharp, mm, EVEN_MM), calm = by(CALM_MM);
+  if (calm > EVEN_MM) {
+    const wide = evened(raw, sharp, mm, calm);
+    for (let i = 0; i < n; i++) { const dx = wide[i][0] - pts[i][0], dy = wide[i][1] - pts[i][1], k = 1 / (1 + (Math.hypot(dx, dy) / (TIGHT_MM * mm)) ** 4); pts[i] = [pts[i][0] + k * dx, pts[i][1] + k * dy]; }
+  }
+  const corners = sharp.includes(1), start = corners ? sharp.indexOf(1) : Math.floor(rng.float() * n);
   const P = (i: number): Vec2 => pts[(start + i) % n], isSharp = (i: number): boolean => !!sharp[(start + i) % n];
 
   // ---- along the line from `start`: its length, how much it has turned (either way), and the direction out of the paper
@@ -185,7 +195,7 @@ export function turnedByHand(ring: Ring, o: RoundOptions): Ring | 'steer' | null
     for (let i = 0; i < n; i++) pts[(start + i) % n] = moved[i];
   }
 
-  const flats = [rng.range(0.04, 0.5) * around, rng.chance(0.55) ? rng.range(0.5, 0.94) * around : Infinity];
+  const own = new Rng(hashSeed(o.seed, 'flats')), flats = [rng.range(0.04, 0.5) * around, rng.chance(0.55) ? rng.range(0.5, 0.94) * around : Infinity].filter(() => own.chance(by(FLAT_P)));
   const snips: Snip[] = [];
   let since = Infinity;
   for (const side of sides) {
@@ -199,7 +209,7 @@ export function turnedByHand(ring: Ring, o: RoundOptions): Ring | 'steer' | null
     for (let i = side.i; i < side.j; ) {
       const flat = arc[i] >= flats[0];
       if (flat) flats.shift();
-      const turn = (flat ? FLAT_DEG : rng.range(...SWEEP_DEG)) * DEG, most = flat ? rng.range(...FLAT_MM) * mm : by(LONG_MM) * mm * rng.range(0.45, 1.2);
+      const turn = (flat ? FLAT_DEG : size(SWEEP_DEG)) * DEG, most = flat ? rng.range(...FLAT_MM) * mm : by(LONG_MM) * mm * rng.range(0.45, 1.2);
       const follow = flat ? rng.range(0, 0.12) : size(FOLLOW), behind = Math.min(by(BEHIND_MM) * mm, 0.28 * wide) * rng.range(0.7, 1.25), least = Math.min(5 * mm, 0.14 * across);
       let j = i + 1;
       while (j < side.j) {
@@ -238,7 +248,7 @@ export function turnedByHand(ring: Ring, o: RoundOptions): Ring | 'steer' | null
     else if (snips.length > from) (snips[from].cornerA = isSharp(side.i)), (snips[snips.length - 1].cornerB = isSharp(side.j));
   }
 
-  const own = new Rng(hashSeed(o.seed, 'clumsy-joins')), edge = level > 1 ? snips.map((s) => s.a) : joinSnips(snips, { mm, level, rng: own, slits: o.slits }), made = noSteps(edge, { mm, rng: own, drawn: o.drawn });
+  const joins = new Rng(hashSeed(o.seed, 'clumsy-joins')), edge = level > 1 ? snips.map((s) => s.a) : joinSnips(snips, { mm, level, rng: joins, slits: o.slits }), made = noSteps(edge, { mm, rng: joins, drawn: o.drawn });
   const clean = removeSelfIntersections(made, 200);
   return clean.length >= 3 && signedArea(clean) < 0 === hole ? clean : ring;
 
@@ -272,7 +282,7 @@ export function turnedByHand(ring: Ring, o: RoundOptions): Ring | 'steer' | null
       const a = rest[q], b = rest[(q + 1) % m], J = a[a.length - 1], room = Math.min(lengths[q], lengths[(q + 1) % m]);
       since += lengths[q];
       const near = (l: Ring, k: number): Vec2 => l[Math.min(l.length - 1, Math.max(0, k))], p = near(a, a.length - 4), r = near(b, 3), dIn = unit(J[0] - p[0], J[1] - p[1]), dOut = unit(r[0] - J[0], r[1] - J[1]), turn = dIn[0] * dOut[1] - dIn[1] * dOut[0];
-      const roll = rng.float(), past = Math.min(size(PAST_MM) * mm, 0.16 * room), deep = Math.min(size(NICK_MM) * mm, 0.05 * room), slit = Math.min(size(SLIT_MM) * mm, 0.3 * room), soft = (rng.chance(by(SOFT)) ? rng.range(...TURN_MM) : HARD_MM) * mm, w = Math.min(soft, 0.33 * room);
+      const roll = rng.float(), past = Math.min(size(PAST_MM) * mm, 0.16 * room), deep = Math.min(size(NICK_MM) * mm, 0.05 * room), slit = Math.min(size(SLIT_MM) * mm, 0.3 * room), soft = (rng.chance(by(SOFT)) ? size(TURN_MM) : HARD_MM) * mm, w = Math.min(soft, 0.33 * room);
       const free = since > APART_MM * mm && room > 6 * mm;
       if (free && turn > 0.12 && roll < by(PAST_P)) {
         // the blades closed once more the way they were going, and the sheet was turned late: the next sweep comes back from there

@@ -11,6 +11,7 @@ import type { ShapeLayer, Vec2 } from '../../model/types';
 import type { CutResult } from '../../build/types';
 import { normalizeProject } from '../../project/zip';
 import { circleRing, MM, source, starRing } from './fixtures';
+import { measureRound, REAL, type Measured } from './roundMeasure';
 
 const p = createProject(), SEEDS = Array.from({ length: 12 }, (_, k) => 100 + 37 * k), DEG = 180 / Math.PI;
 function cut(outline: Ring[], skill: number, drawV: ShapeLayer['drawV'], seed: number): CutResult {
@@ -50,7 +51,8 @@ describe('a circle of 44 mm', () => {
     expect(twelve.uneven).toBeLessThan(0.05);
   });
 
-  it.each([0, 0.25])('ladder %s: a few turns at uneven places and bent sides between them, where pieces made before were polygons', (skill) => {
+  it('Daycare: a few turns at uneven places and bent sides between them, where pieces made before were polygons', () => {
+    const skill = 0;
     const now = of(skill, 13).map(look), was = of(skill, 12).map(look);
     expect(mean(was.map((q) => q.straight))).toBeGreaterThan(0.7);
     expect(mean(now.map((q) => q.straight))).toBeLessThan(0.42);
@@ -58,24 +60,43 @@ describe('a circle of 44 mm', () => {
     expect(mean(now.map((q) => q.uneven))).toBeGreaterThan(1.3 * mean(was.map((q) => q.uneven)));
   });
 
-  it('it is no circle either: flat places, tighter turns, off the line and further off on one side', () => {
-    for (const skill of [0, 0.25]) {
-      const rings = of(skill, 13), far = (r: Ring): number[] => r.map((q) => Math.hypot(q[0], q[1]) / MM - 22);
-      for (const r of rings) expect(Math.max(...far(r)) - Math.min(...far(r))).toBeGreaterThan(1.2);
-      expect(mean(rings.map((r) => Math.max(...turning(r))))).toBeGreaterThan(18);
-      expect(mean(rings.map((r) => look(r).straight))).toBeGreaterThan(0.24);
-      expect(mean(rings.map((r) => look(r).corners))).toBeGreaterThan(2.5);
-    }
+  it('... and no circle either: flat places, tighter turns, off the line and further off on one side', () => {
+    const rings = of(0, 13), far = (r: Ring): number[] => r.map((q) => Math.hypot(q[0], q[1]) / MM - 22);
+    for (const r of rings) expect(Math.max(...far(r)) - Math.min(...far(r))).toBeGreaterThan(1.2);
+    expect(mean(rings.map((r) => Math.max(...turning(r))))).toBeGreaterThan(18);
+    expect(mean(rings.map((r) => look(r).straight))).toBeGreaterThan(0.24);
+    expect(mean(rings.map((r) => look(r).corners))).toBeGreaterThan(2.5);
   });
 
-  it('what this hand does to a true circle: more paper on one side, sweeps of very uneven length, and an end that misses the beginning', () => {
-    const ring = round(44), by = SEEDS.map((seed) => turnedByHand(ring, { pxPerMm: MM, ladder: 0.25, seed, slits: [], drawn: () => [], line: [ring] }) as Ring);
+  it('Kindergarten: short snips with small blunt corners, as on three real circles cut by a child', () => {
+    const middle = (v: readonly number[]): number => v.slice().sort((a, b) => a - b)[v.length >> 1], KEYS = ['straight', 'over12', 'over20', 'off', 'shape'] as const, all = new Map<string, Measured[]>(), said: string[] = [`real: ${KEYS.map((k) => `${k} ${REAL[k].join(', ')}`).join('; ')}`];
+    for (const [name, skill] of [['Daycare', 0], ['Kindergarten', 0.25]] as const) for (const v of [12, 13] as const) {
+      const m = Array.from({ length: 40 }, (_, i) => measureRound(cut([round(44)], skill, v, 100 + 37 * i).rings[0]));
+      all.set(`${name} ${v}`, m);
+      said.push(`${name} ${v === 12 ? 'before' : 'now'}: ${KEYS.map((k) => `${k} ${middle(m.map((q) => q[k])).toFixed(k === 'shape' ? 2 : 1)} (${Math.min(...m.map((q) => q[k])).toFixed(2)} to ${Math.max(...m.map((q) => q[k])).toFixed(2)})`).join('; ')}`);
+    }
+    console.log(said.join('\n'));
+    expect(measureRound(round(44)).straight).toBeCloseTo(17, 0);
+    const now = all.get('Kindergarten 13')!, was = all.get('Kindergarten 12')!;
+    expect(middle(now.map((q) => q.straight))).toBeGreaterThan(24);
+    expect(middle(now.map((q) => q.straight))).toBeLessThan(32);
+    expect(middle(now.map((q) => q.over12))).toBeGreaterThanOrEqual(8);
+    expect(middle(now.map((q) => q.over12))).toBeLessThanOrEqual(13);
+    for (const q of now) { expect(q.over20).toBeLessThanOrEqual(3); expect(q.off).toBeLessThan(4.5); expect(Math.abs(q.shape - 1)).toBeLessThan(0.1); }
+    expect(middle(was.map((q) => q.over20))).toBeGreaterThan(8);
+  }, 120_000);
+
+  it('from Daycare to Kindergarten and on to Weekend crafter it goes over little by little', () => {
+    const at = [0, 0.06, 0.12, 0.19, 0.25, 0.31, 0.38, 0.44, 0.49].map((skill) => { const m = Array.from({ length: 24 }, (_, i) => measureRound(cut([round(44)], skill, 13, 100 + 37 * i).rings[0])); return { straight: mean(m.map((q) => q.straight)), over12: mean(m.map((q) => q.over12)), off: mean(m.map((q) => q.off)) }; });
+    for (const [i, a] of at.entries()) if (i) for (const [k, most] of [['straight', 4.5], ['over12', 2.6], ['off', 0.9]] as const) expect(Math.abs(a[k] - at[i - 1][k]), `${k} ${i}: ${at.map((q) => q[k].toFixed(1)).join(' ')}`).toBeLessThan(most);
+  }, 120_000);
+
+  it('what Daycare does to a true circle: more paper on one side, and sweeps of very uneven length', () => {
+    const ring = round(44), by = SEEDS.map((seed) => turnedByHand(ring, { pxPerMm: MM, ladder: 0, seed, slits: [], drawn: () => [], line: [ring] }) as Ring);
     // (how far the middle of the piece has gone from the middle of what was drawn)
     expect(mean(by.map((r) => { const q = resample(r, MM, true); return Math.hypot(mean(q.map((v) => v[0])), mean(q.map((v) => v[1]))) / MM; }))).toBeGreaterThan(0.6);
     // (from one turn to the next: the longest way is several times the shortest)
     expect(mean(by.map((r) => { const t = turning(r), at = t.flatMap((v, i) => (v > 9 && v >= Math.max(...t.slice(Math.max(0, i - 12), i + 13)) ? [i] : [])), g = at.slice(1).map((a, k) => a - at[k]); return Math.max(...g) / Math.min(...g); }))).toBeGreaterThan(2.5);
-    // (a step: the edge turns against its own bend)
-    expect(by.filter((r) => Math.min(...turning(r)) < -11).length).toBeGreaterThan(9);
   });
 
   it('the better the hand, the nearer to the line; whole, and the same every time', () => {
