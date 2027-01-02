@@ -12380,6 +12380,11 @@ Said on the review page about our 16 cards of the two blind tests.
 - Check: from the photo on without a mouse: select a thing, take a part away, keep it, select another, cut both out.
 - Evidence: 1 Jan, `tests/ui/matkeys.mjs` at 1280 x 720 and 1024 x 700 (pretend AI, headless Chromium), `ui/ai/mat/keyMark.test.ts`. Left out: drawing with the lasso and dragging a box. Not tried: a real screen reader.
 
+**UI-136 · The box round a piece is away while a knob in its properties is pulled** — *Met* (owner, 2 Jan: "Yes, hide it while I pull") · user
+
+- The box and its handles go at the second step of a pull and come back when the hand lets go, as while the piece itself is dragged; the thin line along the piece stays. A click on the strip and the keys hide nothing.
+- Evidence: `ui/kit/pulled.ts`, `ui/viewport/Overlay.tsx`; `viewport/__tests__/carried.test.tsx`.
+
 **NFR-159 · Selecting in a photo is quick without an NVIDIA card** — *Met* · user
 
 - Such a computer uses small selection models (SAM 2.1 tiny, BiRefNet lite); one with an NVIDIA card keeps the large ones and the same shapes. The start asks before it fetches the small ones and names the size of what is missing.

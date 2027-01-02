@@ -21,6 +21,7 @@ import './thumbFx.css';
 import { setClosing, useExit } from './useExit';
 import { useAnew } from './anew';
 import { useOwnValue } from './ownValue';
+import { gripped, stepped } from './pulled';
 import { DialogHostContext } from './useDialogHost';
 import { thumbFxOf, thumbFxProps, type ThumbFxKey } from './thumbFx';
 import { chipRadius, paperVars } from './paperCraft';
@@ -548,7 +549,10 @@ export function Slider(props: {
           disabled={props.disabled}
           aria-label={props.ariaLabel ?? (textOf(props.label) || undefined)}
           aria-valuetext={props.valueText?.(value) ?? spokenValue(fmt(value))}
-          onChange={(e) => tell(parseFloat(e.target.value), e.target, props.onChange)}
+          onChange={(e) => {
+            stepped();
+            tell(parseFloat(e.target.value), e.target, props.onChange);
+          }}
           onKeyDown={(e) => {
             if (e.altKey || e.ctrlKey || e.metaKey) return;
             const v = keyboardSliderValue(e.key, e.shiftKey, value, props.min, props.max, props.step ?? span / 100, props.defaultValue);
@@ -564,7 +568,8 @@ export function Slider(props: {
                 }
               : undefined
           }
-          onPointerDown={() => {
+          onPointerDown={(e) => {
+            gripped(e.currentTarget);
             drag.current = beginDrag();
             props.onGesture?.(true);
           }}

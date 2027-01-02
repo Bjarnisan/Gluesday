@@ -16,6 +16,7 @@ import type { SnapGuide } from './snap';
 import { canHold, Spot, STILL_MS, wholePx } from './Spot';
 import { edgeHandles } from './stretch';
 import { cursorVar } from '../craft/cursors';
+import { usePulled } from '../kit/pulled';
 import { frameMemberIds, groupTag, handlesLocked, hoverIdsFor, memberOutlineIds, sideHandlesAllowed, singlePickedGroup } from './groupCanvas';
 
 export type Preview =
@@ -256,6 +257,7 @@ export const Still = () => <rect className="vp-still" width="100%" height="100%"
 
 function OverlayImpl(props: OverlayProps) {
   const { project, selection, hoverId, zoom, panX, panY, preview } = props;
+  const pulled = usePulled();
   const S = (p: Vec2): Vec2 => [p[0] * zoom + panX, p[1] * zoom + panY];
   const byId = new Map(project.layers.map((l) => [l.id, l]));
   // what a piece is on the card goes through its groups: a piece in a hidden group is not drawn, one in a locked group is locked
@@ -355,7 +357,7 @@ function OverlayImpl(props: OverlayProps) {
   }
 
   let handles: ReactNode = null;
-  const frame = props.showHandles ? selectionFrame(project, selection) : null;
+  const frame = props.showHandles && !pulled ? selectionFrame(project, selection) : null;
   if (frame) {
     // a group in the pick: the handles are locked only when nothing in it can move (locked pieces stay behind); else as ever
     const locked = handlesLocked(project, selection);
