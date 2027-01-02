@@ -7,18 +7,26 @@ Two sample cards, each **before** (step 1 of the mark `crackedAs`, as on `cloud/
 | `coat-cracks-*.gluesday` | Photo print at Wrinkles 80 %, gift wrap at 80 %, a photo print with two creases made by hand, a photo print at 60 %, glossy card at 80 % |
 | `pressed-folds-*.gluesday` | Printed card with one fold, with two that cross, a letter folded up, a glossy photo with two folds, and card that a child creased |
 
-| Wrinkles | Share of the sheet that is white |
-|---|---|
-| none, and 30 % | 0 |
-| 60 % | 0.31 % (0.20 to 0.41) |
-| 80 % | 1.16 % |
-| 100 % | 1.36 % (1.12 to 1.70) |
+**Second version** (2107c52b). The first had too few cracks, in nests, curled like worms, and pressed folds with hooks beside them.
 
-The cracks are 0.045 to 0.23 mm wide, half of them about 0.07 or less. A pressed fold is bare for 26 % of its length when little used, 31 % in the middle, 39 % when worn.
+| A glossy photo print | Photo of a real one (reviewer's numbers) | Ours at Wrinkles 80 %, picture 2, against the same print without cracks |
+|---|---|---|
+| Squares of 1/14 of the height with some crack | 97 % | 94 % |
+| with a good deal (a tenth of the square and more) | 50 % | 51 % |
+| full (a fifth and more) | 20 % | 19 % |
+| Clearly paler than the print | 12 % | 11.7 % |
+| Strongly white | 6 % | 3.5 % |
 
-Pictures 1 to 5 are Standard and 3D paper, 6 is a photo; all without a graphics card.
+Where "some", "a good deal" and "full" begin was not given: the limits (1, 10 and 20 % of the square) are mine. Paler: a fifth of the way from the ink to white, strongly: 55 %. Where
+the light shines off the print, or the print is pale itself, nothing was counted.
 
-**Worth a photo on a graphics card:** the gift wrap and the glossy card (only the photo print was photographed here), and the folded letter.
+Mean of six sheets by Wrinkles, paler: none at 30 %, 2 % at 50, 6 % at 60, 13 % at 80, 13.5 % at 100.
+
+A crease by hand is bare for 83 % of its length on glossy paper, 30 % on card.
+
+Strongly white is still less than on the real one. The picture of a piece has 12 dots a mm, which softens the finest lines; wider lines would bring it up, but the wish was finer ones.
+
+**Worth a photo on a graphics card:** all of `coat-cracks-after`. This version was not photographed here; pictures 1 to 5 are Standard and 3D paper, without a graphics card.
 
 ## For the owner
 
