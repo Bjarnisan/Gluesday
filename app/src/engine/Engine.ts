@@ -1589,7 +1589,7 @@ export class Engine {
   private ownWaits = false;
   private ownName(project: Project, rl: RenderLayer): string {
     const l = rl.layer;
-    return `${cardOutline(project)?.key}|${project.crossedAs ? 'fold|' : ''}${l.seed}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+    return `${cardOutline(project)?.key}|${project.crossedAs === 2 ? 'fold|' : ''}${l.seed}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
   }
   /** The tearing of a layer beside the page: its line in steps, its pieces in a worker. Null: it is there, or has to be made here. */
   private ownSoon(project: Project, rl: RenderLayer, mk: string): Promise<void> | null {
@@ -1730,7 +1730,7 @@ export class Engine {
   private ownTape(project: Project, rl: RenderLayer, onScreen: boolean, torn: boolean): RenderLayer {
     const l = rl.layer;
     if (l.kind !== 'tape') return rl;
-    const mk = `${torn && cardOutline(project)?.key}|${project.crossedAs ? 'fold|' : ''}${l.seed}|${l.tape}|${l.lengthMm}|${l.widthMm}|${l.laid?.skill}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
+    const mk = `${torn && cardOutline(project)?.key}|${project.crossedAs === 2 ? 'fold|' : ''}${l.seed}|${l.tape}|${l.lengthMm}|${l.widthMm}|${l.laid?.skill}|${l.overEdge}|${project.background.overEdge}|${Array.from(rl.layerMatrix).map((v) => v.toFixed(3)).join(',')}`;
     let hit = this.tapeCache.get(l);
     if (hit?.mk !== mk) {
       if (onScreen && torn) {

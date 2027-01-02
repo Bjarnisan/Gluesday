@@ -89,9 +89,9 @@ it('near the fold it is one smooth piece: no step, and card spans the corner whe
 });
 
 it('new cards have the mark, an old one gets it by Update card, and is told of it only when something lies there', () => {
-  expect(createProject({}).crossedAs).toBe(1);
+  expect(createProject({}).crossedAs).toBe(2);
   const old = card('side', 'inside-right', false);
-  expect(toNewestLook(old).crossedAs).toBe(1);
+  expect(toNewestLook(old).crossedAs).toBe(2);
   expect(overTheFold(old)).toBe(true);
   expect(overTheFold({ ...old, layers: [] })).toBe(false);
   expect(bridgeMm(old, old.layers[2])).toBeGreaterThan(2 * bridgeMm(old, old.layers[1]));

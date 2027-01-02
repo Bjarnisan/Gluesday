@@ -34,7 +34,7 @@ everything lies tight round it, and nothing bridges.
 - On the inside, within `bridge` mm to either side of the crease, a point lies on a round curve that leaves the one page and meets the other along them, at its own height over that curve.
 - Paper and tape keep what lies past the fold, as far as the other leaf reaches; at the other edges they are trimmed as before. They lie on top of what is on that leaf.
 
-- A card with a shape, or a torn or burnt edge: what goes over ends at the edge of the other leaf. Both leaves are one shape (`cut/hinge.ts` bothLeaves), and along the fold runs no edge.
+- A card with a shape, or a torn or burnt edge (`crossedAs` 2; with 1, which cards made on 1 and 2 January have, paper is cut off at the fold there): what goes over ends at the edge of the other leaf. Both leaves are one shape (`cut/hinge.ts` bothLeaves), and along the fold runs no edge.
 
 ## Pages one by one: Standard and printing
 

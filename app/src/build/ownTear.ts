@@ -85,10 +85,10 @@ export function ownBuilt(line: OwnLine, built: BuiltLayer, torn: readonly BuiltP
 const wide = new WeakMap<CardOutline, { at: string; away: Distance }>();
 /**
  * How far inside the card's torn edge a spot is, canvas px, for what lies on it. The line of the card runs along its fold as well, but there is no edge there: on a card with
- * Project.crossedAs it goes by the line of both leaves (on one from before, pieces near the fold are torn there too).
+ * Project.crossedAs 2 it goes by the line of both leaves (on one from before, pieces near the fold are torn there too).
  */
 function* edgeOf(project: Project, o: CardOutline): Generator<void, (x: number, y: number) => number> {
-  const leaf = project.crossedAs ? leafOf(project) : null, { widthPx: W, heightPx: H } = project.canvas, ppm = o.pxPerMm;
+  const leaf = project.crossedAs === 2 ? leafOf(project) : null, { widthPx: W, heightPx: H } = project.canvas, ppm = o.pxPerMm;
   if (!leaf) { const at = cardEdgeAt(o); return (x, y) => at(0, x, y); }
   const at = JSON.stringify(leaf);
   let w = wide.get(o);
@@ -239,7 +239,7 @@ export function tapeTear(project: Project, layer: TapeLayer, m: Mat3): { torn: O
   if (lo > 3 + TAPE_PAD_MM || hi < -TAPE_PAD_MM) return null;
   if (!how) return 'whole';
   const keep = marchingSquares(f, w, h, 0, { ox: x0, oy: y0, cell: c, minVertices: 4 });
-  return { torn: { x0, y0, cell: c, w, h, f, keep, key: `tape:${o.key}:${project.crossedAs ? 'fold:' : ''}${Array.from(m).map((v) => v.toFixed(3)).join(',')}:${A}:${layer.seed}:${layer.tape}` } };
+  return { torn: { x0, y0, cell: c, w, h, f, keep, key: `tape:${o.key}:${project.crossedAs === 2 ? 'fold:' : ''}${Array.from(m).map((v) => v.toFixed(3)).join(',')}:${A}:${layer.seed}:${layer.tape}` } };
 }
 
 /** The tape's line at a canvas point, mm, + where it stays (between the grid's points). */

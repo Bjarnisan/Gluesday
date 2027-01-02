@@ -62,6 +62,8 @@ describe('on the page beside it', () => {
     const a = strip(p0, 'side', 'front', 'a'), near = strip(p0, 'side', 'front', 'b', 50, 40), hidden = { ...strip(p0, 'side', 'front', 'c'), visible: false }, text = { ...createShapeLayer(p0, 'rect'), id: 'd', kind: 'text', text: 'Hello', written: {}, sizeMm: 30, letterSpacing: 0, lineSpacing: 1, transform: a.transform } as unknown as Layer;
     const p = switchPage(put(p0, 'front', [a, near, hidden, text]), 'back');
     expect(overLayers(p).map((l) => l.id)).toEqual(['a']);
+    // (with either step of the mark: 3D paper and photos of such a card showed the piece whole already)
+    for (const crossedAs of [1, 2] as const) expect(overLayers({ ...p, crossedAs })).toHaveLength(1);
     expect(overLayers({ ...p, crossedAs: undefined })).toEqual([]);
     expect(flatPage({ ...p, crossedAs: undefined }, 'back')).toEqual(pageProject({ ...p, crossedAs: undefined }, 'back'));
   });

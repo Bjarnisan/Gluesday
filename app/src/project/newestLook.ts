@@ -24,7 +24,7 @@ import { finishingOf } from '../raytrace/photo/finish';
 import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
-import { blankColour, overTheFold, PAGE_IDS } from '../model/pages';
+import { blankColour, endsAtFold, overTheFold, PAGE_IDS } from '../model/pages';
 import { hasSkin } from '../model/paperSides';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
@@ -222,6 +222,7 @@ const SAY = {
   curl: () => 'Standing up, the two sides of the card bend a little.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
   overFold: () => 'What lies over the fold bends with the card.',
+  overLeaf: () => 'Paper that lies over the fold goes on to the edge of the other leaf.',
   foldCreases: () => 'In 3D paper the creases of a crumpled card run right up to its fold and over it.',
   snips: () => 'The cuts of the decorative scissors round the card go on from each other.',
   creases: (n: number) => s(n, 'A crease goes on beyond the fold of the card.', '# creases go on beyond the fold of the card.'),
@@ -522,8 +523,10 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       if (d.opening && d.crease) note('foldCreases', 'card');
     }
     if (d.crossedAs !== NEW_CARD_MARKS.crossedAs) {
+      const had = d.crossedAs;
       d.crossedAs = NEW_CARD_MARKS.crossedAs;
-      if (d.opening && overTheFold(was)) note('overFold', 'card');
+      if (d.opening && !had && overTheFold(was)) note('overFold', 'card');
+      else if (d.opening && had && endsAtFold(was)) note('overLeaf', 'card');
     }
     for (const q of [d.pinches, ...Object.values(d.opening?.parked ?? {}).map((c) => c.pinches)])
       for (const one of q?.list ?? []) if (one.kind === 'crease' && one.across !== N.CREASE_ACROSS) {
