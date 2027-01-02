@@ -3,8 +3,12 @@
  * A message that takes a while is pencilled in first: `useSketch` holds its strokes until the ink is there.
  */
 import { create } from 'zustand';
-import { runInk, type InkJob, type InkResult } from './inkRun';
+import { laterCode } from '../util/later';
+import type { InkJob, InkResult } from './inkRun';
 import { givePaperData, type PaperData } from './marks/tooth';
+
+const onPage = laterCode(() => import('./inkRun'));
+const runInk = async (job: InkJob): Promise<InkResult> => (await onPage()).runInk(job);
 
 export interface Sketch {
   color: string;

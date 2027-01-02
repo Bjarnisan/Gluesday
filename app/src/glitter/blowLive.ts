@@ -4,9 +4,13 @@
  * milliseconds. Either way the result is the same bytes: a pure function of the job (sim2/liveRun.ts).
  */
 import type { SimOutcome } from './simPort';
-import { LiveRun, type LiveFrame, type LiveJob } from './sim2/liveRun';
+import type { LiveFrame, LiveJob } from './sim2/liveRun';
+import { laterCode } from '../util/later';
 
 export type { LiveFrame, LiveJob } from './sim2/liveRun';
+
+/** The run, for when there is no worker, or it has failed. */
+const onPage = laterCode(() => import('./sim2/liveRun'));
 
 export interface LiveHooks {
   /** The run is set up: how long the breath lasts (ms). */
@@ -79,7 +83,7 @@ const pause = (): Promise<void> =>
 
 /** The run on the page itself, at most `sliceMs` at a time. */
 async function inline(job: LiveJob, hooks: LiveHooks, isQuiet: () => boolean, sliceMs = 8): Promise<SimOutcome[]> {
-  const live = new LiveRun(job);
+  const { LiveRun } = await onPage(), live = new LiveRun(job);
   hooks.onStart?.(live.breathMs, live.setupMs);
   const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
   let t0 = now();

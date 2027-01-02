@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { MATERIAL_FLOATS, traceWgsl } from '../shaders';
-import { SMOOTHED_SLOPE, smoothedOf, smoothedTexels, turned } from '../smoothed';
+import { SMOOTHED_SLOPE, smoothedOf, smoothedPicture, smoothedTexels, turned } from '../smoothed';
 
 describe('paper that was crumpled and smoothed out again', () => {
   it('flat paper has nothing of it', () => {
     expect(smoothedOf(undefined, [0, 0, 100, 100], 1)).toBeUndefined();
     expect(smoothedOf(0, [0, 0, 100, 100], 1)).toBeUndefined();
+  });
+  it('until the picture has come the sheet is flat, in every place', () => {
+    const px = smoothedPicture();
+    expect(px.length).toBe(1024 * 1024 * 4);
+    expect(px.every((v, i) => v === ((i & 3) < 2 ? 128 : 0))).toBe(true);
   });
   it('every sheet is cut out of the large one, wherever it lies on the table', () => {
     for (let seed = 1; seed < 60; seed++) {

@@ -5,6 +5,7 @@ import { envelopePlayer } from './envelopePlugin.ts';
 import { mechPage } from './mechPlugin.ts';
 import { adventPage } from './adventPlugin.ts';
 import { shaderTexts } from './glslPlugin.ts';
+import { START_FILES, startAhead } from './firstPlugin.ts';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -56,7 +57,7 @@ const BACKEND = `http://127.0.0.1:${/^\d{1,5}$/.test(process.env.CCC_PORT ?? '')
 // Python AI/project backend on 127.0.0.1:8765. Production: `npm run build` emits dist/,
 // which the backend serves directly.
 export default defineConfig(({ mode }) => ({
-  plugins: [shaderTexts(), react(), craftCursorCss(), envelopePlayer(), mechPage(), adventPage()],
+  plugins: [shaderTexts(), react(), craftCursorCss(), envelopePlayer(), mechPage(), adventPage(), startAhead()],
   define: {
     __GLUESDAY_BUILD__: JSON.stringify(buildInfo()),
   },
@@ -81,7 +82,9 @@ export default defineConfig(({ mode }) => ({
     target: 'es2022',
     sourcemap: true,
     chunkSizeWarningLimit: 4000,
+    modulePreload: { polyfill: false }, // (every browser with es2022 and WebGL2 knows it, and the stand-in would run at each start)
     rollupOptions: {
+      output: { codeSplitting: START_FILES },
       // the test pages belong to the test build only (`npm run build:test`, src/testSwitches.ts)
       input: {
         main: resolve(__dirname, 'index.html'),

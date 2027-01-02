@@ -62,8 +62,10 @@ function bySkill(s: number, row: readonly [number, number, number, number, numbe
   return lerp(row[i], row[i + 1], t - i);
 }
 
-/** Blurred step (0..1) -> distance to the outline in units of the blur's sigma. */
-const DIST = (() => {
+/** Blurred step (0..1) -> distance to the outline in units of the blur's sigma. Worked out when something is painted, not at every start. */
+let distances: Float32Array | null = null;
+const distTable = (): Float32Array => {
+  if (distances) return distances;
   const N = 1024, t = new Float32Array(N + 2);
   const cdf = (x: number): number => {
     const z = Math.abs(x) / Math.SQRT2, u = 1 / (1 + 0.3275911 * z);
@@ -79,8 +81,8 @@ const DIST = (() => {
     }
     t[i] = (a + b) / 2;
   }
-  return t;
-})();
+  return (distances = t);
+};
 
 /** The plan grid: q cells per mm. */
 class Grid {
@@ -1085,6 +1087,7 @@ export function paintPicture(job: PaintJob): void {
     }
     return a;
   });
+  const DIST = distTable();
   const maxX = gw - 1.001, maxY = gh - 1.001;
   // a line is drawn in a dark brown-grey, by a sure hand in the colour of the shape it runs over
   const ink = new Float32Array([1.04, 1.0, 0.84]), inkOf = grade > 0 ? new Float32Array(n * 4) : null;

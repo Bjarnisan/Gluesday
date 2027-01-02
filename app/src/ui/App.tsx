@@ -14,7 +14,6 @@ import { StatusBar } from './menus/StatusBar';
 import { Toolbar } from './panels/Toolbar';
 import { RightPanel } from './panels/RightPanel';
 import { Viewport } from './viewport/Viewport';
-import { ReferenceLibraryDialog } from './references/ReferenceLibrary';
 import { RegionBoundary } from './diag/RegionBoundary';
 import { useProjectLifecycle } from '../project/lifecycle';
 import { startPaintSubjects } from '../ai/paintSubject';
@@ -34,6 +33,7 @@ const OpenProjectDialog = later(() => import('./project/OpenProjectDialog').then
 const ExportDialog = later(() => import('./dialogs/ExportDialog').then((m) => m.ExportDialog));
 const CuttingMat = later(() => import('./ai/CuttingMat').then((m) => m.CuttingMat));
 const GenerateDialog = later(() => import('./ai/GenerateDialog').then((m) => m.GenerateDialog));
+const ReferenceLibraryDialog = later(() => import('./references/ReferenceLibrary').then((m) => m.ReferenceLibraryDialog));
 const AboutDialog = later(() => import('./dialogs/AboutDialog').then((m) => m.AboutDialog));
 
 // DEV crash tests (__gluesdayDiag.crash('render' | 'region')): the probe is loaded lazily from
@@ -53,7 +53,7 @@ const AdventDialog = lazy(() => import('../advent/ui/AdventDialog'));
 // the toy theatre (theatre/): nothing of it is loaded until a show is asked for
 const ShowDialog = lazy(() => import('../theatre/ui/ShowDialog'));
 /** (where it is the first thing to show, main.tsx has it there before React begins) */
-export const QuickApp = later(() => import('../quick/QuickApp').then((m) => m.QuickApp), true);
+export const QuickApp = later(() => import('../quick/QuickApp').then((m) => m.QuickApp), 'asked');
 
 /** Save/open shortcuts, autosave, drag-and-drop import, style-follow for lettering. */
 function ProjectLifecycle() {

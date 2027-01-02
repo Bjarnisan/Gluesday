@@ -38,6 +38,10 @@ describe('pane active guard', () => {
     expect(rightSrc).toMatch(/if \(s\.finishing\) rest \|\|= window\.setTimeout\(begin, WARM_AFTER_PIECES_MS\);\s+else begin\(\);/);
     expect(rightSrc).toMatch(/mounted\.has\(id\) \|\| id === tab \?/);
   });
+  it('wiring: and none while a card that was asked for is on its way (project/onItsWay.ts)', () => {
+    expect(rightSrc).toMatch(/if \(onItsWay\(\)\) return void \(late = window\.setTimeout\(schedule, 50\)\);/);
+    expect(rightSrc.match(/window\.clearTimeout\(late\)/g)).toHaveLength(1);
+  });
   it('demo chunk is loaded lazily by both call sites', () => {
     for (const src of [emptySrc, vpSrc]) {
       expect(src).not.toMatch(/import \{[^}]*loadDemoProject[^}]*\} from/);

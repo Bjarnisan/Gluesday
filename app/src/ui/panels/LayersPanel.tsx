@@ -7,7 +7,8 @@
  */
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ContextMenu, type ContextMenuState } from '../viewport/ContextMenu';
+import type { ContextMenuState } from '../viewport/ContextMenu';
+import { ContextMenu } from '../viewport/ContextMenuLater';
 import { piecesOf, ungroupTargets } from '../../model/groups';
 import { isBehind, isWindow } from '../../model/candle';
 import type { ID, Layer } from '../../model/types';

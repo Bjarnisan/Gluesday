@@ -90,9 +90,9 @@ export function styleCaptureFor(styleId: string, s: number): CaptureSettings {
  * NEW cards only (createProject, applyStyle with an untouched camera, "Camera to style"): each style's capture at
  * its own skill. Built at load from STYLE_CAPTURE_SPEC.
  */
-export const STYLE_CAPTURE: Record<StyleId, CaptureSettings> = Object.fromEntries(
+export const STYLE_CAPTURE: Record<StyleId, CaptureSettings> = /* @__PURE__ */ (() => Object.fromEntries(
   STYLE_IDS.map((id) => [id, styleCaptureFor(id, STYLE_SKILL[id])]),
-) as Record<StyleId, CaptureSettings>;
+) as Record<StyleId, CaptureSettings>)(); // (pure: the program asks styleCaptureFor, and is built without this table)
 
 /** [RV2] Style lookups by the project's string id; unknown ids fall back to the default style, as getStyle() does. */
 export function legacyStyleFinish(styleId: string): LegacyFinish {
