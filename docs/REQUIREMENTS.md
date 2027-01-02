@@ -6642,7 +6642,16 @@ Cut-out lettering: 6 to 12 cut-out font styles, a colour per letter, and Wonkine
 - Only writing and pencil strokes made from now on (`written.dent`, `StoredStroke.dent`); older ones are drawn as they were until Update card.
 - How: laid in the ink's own worker and kept in the third and fourth channel of the ink's map (a height in two bytes: in one, so gentle a slope came in steps), so no view has a picture or a pass more. Standard shades the ink's own rectangle by it, 3D paper lamp by lamp with the shadows, a photo turns the paper under the ink. A message of seven lines takes 198 ms to draw in place of 156 (slow computer, one core; in the worker, not in the page), a pencil stroke of two metres 269 in place of 233.
 - Check: `build/marks/__tests__/dent.test.ts`, `render/__tests__/penDent.test.ts` (each view), `project/__tests__/penDentFile.test.ts`.
-- Evidence: `app/src/build/marks/dent.ts`, `app/src/render/inkPass.ts`, `app/src/three/render/inks.ts`, `app/src/raytrace/matter/clear.ts`, `body.ts`. Missing: the live ray traced view has none; a pencil drawing that runs over sheets of several papers is pressed everywhere as in the one under its middle (writing asks each sheet). On a folded card the writing does not yet show from behind as faint ridges: the back of a page is a sheet of its own in every view and would have to be told of the ink on the other side.
+- Evidence: `app/src/build/marks/dent.ts`, `app/src/render/inkPass.ts`, `app/src/three/render/inks.ts`, `app/src/raytrace/matter/clear.ts`, `body.ts`. Missing: the live ray traced view has none; a pencil drawing that runs over sheets of several papers is pressed everywhere as in the one under its middle (writing asks each sheet).
+
+**TXT-23 · Writing on thin paper is felt and faintly seen on the page behind** — *Partly met* (a question to the owner; photos still to be seen on a graphics card) · from the dent of a pen (TXT-22), asked for 2 Jan
+
+- On a folded card of thin paper a ballpoint line or a pencil stroke stands up on the other side of its leaf, mirrored, as a faint ridge, and through printer paper a little of the ink is seen. Construction paper shows only a hint of the ridge and no ink. Card stock, watercolour paper, boards and foil: nothing.
+- How much is an estimate by how thick the sheet is (`model/throughSheet.ts`): nothing from 0.27 mm on, at most 0.6 of the depth of the groove and 12 % of the ink at 0.1 mm.
+- Only writing with a dent, so older cards stay as they are; not what was written on a piece glued to the page, and no felt pen.
+- How: the road the back of a seam goes (`craftbox/backSide.ts`): layers that are in no file, mirrored and laid under the page's own things; their heights are turned over (`build/marks/throughSheet.ts`). The writing is laid out once more in the worker when the page behind is opened.
+- Check: `craftbox/__tests__/writtenThrough.test.ts`.
+- Missing: felt pen that bleeds through thin paper; a flat card's back, which is not shown anywhere.
 
 **TXT-19 · Draw by hand** — *Met* (owner: team/crayon) · user
 
