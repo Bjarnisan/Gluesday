@@ -12990,7 +12990,7 @@ Said on the review page about our 16 cards of the two blind tests.
   - Of that the page's own work is 1.6 to 3.0 s in the cloud container with programs that cost nothing (flat card); all else is waiting for programs. What is left now is the stand-in for the scissors, which is asked for first of all.
   - The price: everything is there up to 7 s later than before after such a start (17 to 19 s instead of 14 on a flat card), once in a browser. Tape and glue taken in hand meanwhile are begun at once.
   - At rest no value of 2.3 million differs from main (flat, wrinkled, sample card; new browser and second start; software drawing).
-  - Only a graphics card can say: the seconds themselves, how many programs its driver makes at once, and whether the second canvas is held up there as often. `tests/perf/start.mjs --card flat,wrinkled,flat-knife,ordinary,empty --starts cold,second`, by turns with main.
+  - Only a graphics card can say: the seconds themselves, how many programs its driver makes at once, and whether the second canvas is held up there as often. `tests/perf/start.mjs --card flat,wrinkled,flat-knife,ordinary,empty --starts cold,second`, and `tests/perf/droppedfile.mjs --base <main>,<this> --after 1500,3500`, by turns with main.
 - What a first start is made of (31 Dec, `tests/perf/firstparts.mjs`: a new browser profile each, middle of 5, cloud container with 4 processors, nothing drawn on the card, as that is the graphics card's; the making of programs is there only as far as software does it before drawing). Of the page's thread, ms until the card is seen and its share:
 
   | | empty card, before | now | sample card, before | now |
