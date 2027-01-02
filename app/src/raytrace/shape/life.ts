@@ -229,7 +229,9 @@ export const LIFE: PhotoShape = {
     if (!(wear > 0.05) || project.crease) return null;
     const seed = hashSeed(project.id, 'kept'), dents = yield* keptBy(seed, W, H, { thicknessMm: thick, wear, card: true, skipCorner: bentCorner(project.id) }), key = `${seed}|${W}|${H}|${thick}|${wear}`;
     yield;
-    if (!slow || slow.key !== key) {
+    // (held on to here: while this waits another card may take the one place)
+    let mine = slow?.key === key ? slow : null;
+    if (!mine) {
       const g = makeGrid(-2, -H - 2, W + 2, 2, 0, SLOW_STEP);
       const patch = fbmAt(seed ^ 0x51, PATCH_MM, 2), faces = SLOW.map(([mm, high]) => ({ high, at: fbmAt(seed ^ mm, mm, 2) }));
       for (let j = 0, k = 0; j < g.h; j++) for (let i = 0; i < g.w; i++, k++) {
@@ -238,10 +240,10 @@ export const LIFE: PhotoShape = {
       }
       yield* gathered(g, thick, seed);
       for (let k = 0; k < g.z.length; k++) g.z[k] *= Math.min(1.2, wear) / DEEP;
-      slow = { key, z: g };
+      mine = slow = { key, z: g };
     }
     yield;
-    const { z } = slow!, by = smoothed((x, y) => sampleGrid(z, x, y), -2, -H - 2, W + 2, 2, 0.5 * SLOW_STEP);
+    const { z } = mine, by = smoothed((x, y) => sampleGrid(z, x, y), -2, -H - 2, W + 2, 2, 0.5 * SLOW_STEP);
     return { key, z: dents?.z ?? (() => 0), slow: by, near: dents?.near ?? (() => false), mm: 0.3, creases: dents?.creases ?? null };
   },
   folds: foldsOf,
