@@ -4,6 +4,8 @@
  * stored, drawn and compiled exactly as before the key existed.
  */
 import type { FoldKind, PageId } from '../model/pages';
+import { getPaperType } from '../model/papers';
+import { hasSkin } from '../model/paperSides';
 import type { ID, Layer, Project, Transform } from '../model/types';
 
 export const CREASE_VERSION = 1;
@@ -130,3 +132,7 @@ export function creaseView(c: CardCrease, page: PageId | undefined, fold: FoldKi
   const a = page ?? 'front', b = c.page ?? 'front';
   return { fx: (down(a) && !tall(a)) !== (down(b) && !tall(b)), fy: tall(a) !== tall(b), up: down(a) === down(b) ? 1 : -1 };
 }
+
+/** The crumpled card's own cracks (render/creaseDraw.ts, raytrace/shape/creases.ts) need not be drawn where print broke: that is in the pictures already. Still for a card that is
+ *  one coloured skin (a magazine page, gift wrap): it has no picture to break. */
+export const inPictures = (p: Project): boolean => !!p.crackedAs && (!!p.background.imageAssetId || !hasSkin(getPaperType(p.background.paper.type)));

@@ -15,7 +15,7 @@ import { InProcessWorker } from './fakeWorker';
 
 beforeAll(async () => {
   const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as { readFileSync(p: string): Uint8Array };
-  setFontBytesLoader(async (url) => { const b = fs.readFileSync(url.startsWith('/@fs') ? url.slice(4) : `.${url}`); return b.slice().buffer as ArrayBuffer; });
+  setFontBytesLoader(async (url) => { const b = fs.readFileSync(url.startsWith('/@fs') ? url.slice(4) : `.${url}`); return new Uint8Array(b).buffer as ArrayBuffer; /* (a copy: what readFileSync gives may be a part of a larger buffer, and its own slice is no copy) */ });
   await pageReady();
 });
 

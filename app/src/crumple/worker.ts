@@ -52,7 +52,7 @@ self_.onmessage = ({ data: job }) => {
   else {
     try {
       const map = bakeSheet(decodeSheet(job.bytes));
-      self_.postMessage({ map }, map.rim ? [map.data.buffer, map.rim.data.buffer] : [map.data.buffer]);
+      self_.postMessage({ map }, [map.data, map.torn?.data, map.rim?.data].flatMap((v) => (v ? [v.buffer] : [])));
     } catch (e) {
       self_.postMessage({ error: String(e) });
     }

@@ -60,6 +60,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.mirroredAs': true,
   'Project.fibredAs': true,
   'Project.measuredAs': true,
+  'Project.crackedAs': true,
   'Project.tracedAs': true,
   'Project.foiledAs': true,
   'Project.leggedAs': true,
@@ -265,6 +266,7 @@ const SAY = {
   flecks: () => 'In photos the pale flecks of bright yellow and orange paper are as plain as on real sheets.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
   foilGoes: () => 'The creases of foil go with the piece in photos of the card, and its cut edge is bent there as in 3D paper.',
+  cracks: () => 'Print and writing break along the creases of crumpled paper.',
   wood: () => 'The wooden table in photos of the card has a more natural grain.',
   woodWorn: () => 'The wooden table in photos of the card shows that it has been used for years.',
   hands: () => 'It shows that hands made it: a little dried glue, colour that rubbed off, fingerprints, worn corners.',
@@ -569,6 +571,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       if (newest >= 4 && used.some(([id, colour]) => dyedOf(colour ? hexLinear(colour) : [0.9, 0.9, 0.9], id))) note('strong', 'card');
       // (a card of grey board keeps its colour in itself: the board's own goes along, a chosen one stays)
       if (!before && g.paper.type === 'greyboard' && !g.paper.tint && g.color === getPaperType('greyboard').baseColor) g.color = MEASURED_GREY_BOARD;
+    }
+    if (NEW_CARD_MARKS.crackedAs && d.crackedAs !== NEW_CARD_MARKS.crackedAs) {
+      d.crackedAs = NEW_CARD_MARKS.crackedAs;
+      const sharp = (q: { wrinkle: number }): boolean => q.wrinkle > 0.35;
+      if (d.crease || d.pinches || sharp(d.background.paper) || lists(was).some(({ layer }) => isPiece(layer) && !written(layer) && (layer.pinches || sharp(resolveLook(was, layer).paper)))) note('cracks', 'card');
     }
     if (d.tracedAs !== NEW_CARD_MARKS.tracedAs) {
       d.tracedAs = NEW_CARD_MARKS.tracedAs;

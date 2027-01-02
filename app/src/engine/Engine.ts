@@ -9,6 +9,7 @@
  *    While warming no frames are rendered (a render would force a blocking compile).
  */
 import { cardFace, cardFaceKey } from '../build/cardInk';
+import { wornFace, wornPiece } from '../build/worn';
 import { cardSheetImage } from '../papermill/maps';
 import type { GlueLayer, Layer, Project, TapeLayer } from '../model/types';
 import type { BuiltLayer } from '../build/types';
@@ -1032,7 +1033,7 @@ export class Engine {
       await this.edgesReady(this.renderOn ? p : workingView(p));
       const input = this.renderInput(this.renderOn ? p : workingView(p));
       const id = p.background.imageAssetId;
-      return { ...input, backgroundImage: id ? await cardFace(p).catch(() => null) : cardSheetImage(p) };
+      return { ...input, backgroundImage: id ? await cardFace(p).then((face) => wornFace(p, face), () => null) : cardSheetImage(p) };
     }));
   }
 
@@ -1502,6 +1503,8 @@ export class Engine {
       }
       if (built && torn) rl = this.ownEdge(project, rl, onScreen);
       else if (layer.kind === 'tape' && (torn || layer.pokes || layer.burn)) rl = this.ownTape(project, rl, onScreen, torn);
+      // (its print broke where it was creased)
+      rl = wornPiece(project, rl, onScreen && this.interacting);
       // (writing takes hold of the very sheets under it: their bumps, their edges)
       if (layer.kind === 'text' && layer.written && built) rl = settledInk(project, rl, layers, onScreen && this.interacting, {
         of: (id) => { const q = project.layers.find((l) => l.id === id), made = q && this.builder.latest(id); return made ? { layer: q, built: made } : null; },
@@ -1525,7 +1528,7 @@ export class Engine {
       layers.splice(0, layers.length, ...all);
     }
     layers.push(...posted);
-    const bgImage = project.background.imageAssetId && this.bgImage?.id === cardFaceKey(project) ? this.bgImage.bmp : null;
+    const bgImage = project.background.imageAssetId && this.bgImage?.id === cardFaceKey(project) ? wornFace(project, this.bgImage.bmp) : null;
     // a hole through a folded card: the page behind shows (burn/underPage.ts, loaded only then)
     let underImage: ImageBitmap | null = null;
     if (project.opening && project.burn) {

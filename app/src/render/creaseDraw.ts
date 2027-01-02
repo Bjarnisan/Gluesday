@@ -8,7 +8,7 @@
  */
 import { NO_CRACK_MM, type CreaseMap } from '../crumple/bake';
 import { creaseMap, startBake } from '../crumple/maps';
-import { creaseView, type CardCrease } from '../crumple/record';
+import { creaseView, inPictures, type CardCrease } from '../crumple/record';
 import { getAssetBlob } from '../assets/assetStore';
 import { charTexture } from '../burn/charTex';
 import { layerScaleXY } from '../engine/layerGeometry';
@@ -18,7 +18,7 @@ import { mat3Invert, mat3Mul, mat3Rotate, mat3Scale, mat3Translate, type GLKit, 
 import { CREASE_FS, CREASE_VS } from './shaders/crease';
 import { hexToRgb } from './util';
 
-const place = (t: Transform): Mat3 => {
+export const place = (t: Transform): Mat3 => {
   const [sx, sy] = layerScaleXY(t);
   return mat3Mul(mat3Mul(mat3Translate(t.x, t.y), mat3Rotate(t.rotation)), mat3Scale(t.flipX ? -sx : sx, sy));
 };
@@ -265,10 +265,14 @@ export class CreasePass {
       gl.blendFunc(gl.DST_COLOR, gl.ZERO);
       p.f('u_pass', 0);
       kit.drawQuad();
-      gl.blendEquation(gl.MAX);
       const [r, g, b] = hexToRgb(cardSides(f.project.background).core).map((v) => v ** 2.2);
-      p.f('u_pass', 1).f('u_core', r, g, b);
-      kit.drawQuad();
+      p.f('u_core', r, g, b);
+      // (print that broke is in the pictures of what it is on: build/worn.ts)
+      if (!inPictures(f.project)) {
+        gl.blendEquation(gl.MAX);
+        p.f('u_pass', 1);
+        kit.drawQuad();
+      }
       if (this.tex!.pale) {
         gl.blendEquation(gl.FUNC_ADD);
         gl.blendFunc(gl.ONE, gl.ONE);

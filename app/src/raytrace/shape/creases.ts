@@ -9,7 +9,7 @@ import { CHIPS, FAINT_MM, nearBits } from '../../crumple/cracks';
 import { NO_CRACK_MM, paleMm, type CreaseMap } from '../../crumple/bake';
 import { creaseHeights, texelsUnder } from '../../crumple/heights';
 import { creaseMap } from '../../crumple/maps';
-import { creaseView } from '../../crumple/record';
+import { creaseView, inPictures } from '../../crumple/record';
 import { getPaperType } from '../../model/papers';
 import type { Project } from '../../model/types';
 import { toSrgb } from '../../three/render/mixing';
@@ -137,14 +137,16 @@ export function moreOpened(c: readonly number[]): number {
 /** Where the print broke, over the whole card, or paper of one colour was bent as sharply: white times coverage, and coverage, to be multiplied by `brokenColour`.
  *  Null: nowhere. */
 const cracked = new WeakMap<CreaseMap, { width: number; height: number; data: Uint8Array } | null>();
-export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy: boolean): Generator<void, { width: number; height: number; data: Uint8Array } | null> {
-  const m = maps[maps.length - 1], known = m && cracked.get(m);
+/** ... and of cards whose print breaks in their pictures (build/worn.ts): only the paler lines of coloured paper. */
+const paled = new WeakMap<CreaseMap, { width: number; height: number; data: Uint8Array } | null>();
+export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy: boolean, pale = false): Generator<void, { width: number; height: number; data: Uint8Array } | null> {
+  const m = maps[maps.length - 1], kept = pale ? paled : cracked, known = m && kept.get(m);
   if (known !== undefined) return known;
   if (!m) return null;
   const fine = Math.min(2, 3000 / Math.max(m.width, m.height)), w = Math.round(m.width * fine), h = Math.round(m.height * fine), mm = W / w, soft = Math.max(FAINT_MM, 0.6 * mm), data = new Uint8Array(4 * w * h);
   // (how near a crack is, and whether it is only a paler line: drawn from the bits themselves, a hair would not outlive the coarser map)
   const near = new Float64Array(w * h).fill(9), own = new Uint8Array(w * h), H = h * mm;
-  for (const { bits } of maps) if (bits) for (const kind of [1, 2]) {
+  for (const { bits } of maps) if (bits) for (const kind of pale ? [2] : [1, 2]) {
     yield;
     const some = (function* () { for (let i = 0; i < bits.length; i += 7) if (bits[i + 6] === kind) yield [fx ? W - bits[i] : bits[i], fy ? H - bits[i + 1] : bits[i + 1], bits[i + 2], fx ? W - bits[i + 3] : bits[i + 3], fy ? H - bits[i + 4] : bits[i + 4], bits[i + 5]] as const; })();
     nearBits(some, w, h, 1 / mm, 1 / mm, (k, d) => { if (d < near[k]) (near[k] = d), (own[k] = kind - 1); }, NEAR_MM);
@@ -158,7 +160,7 @@ export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy
       for (const q of old) {
         const u = ((fx ? w - 1 - x : x) + 0.5) / w, v = ((fy ? h - 1 - y : y) + 0.5) / h, a = Math.min(q.width - 1.001, Math.max(0, u * q.width - 0.5)), b = Math.min(q.height - 1.001, Math.max(0, v * q.height - 0.5)), i = Math.floor(a), j = Math.floor(b), o = 4 * (j * q.width + i) + 3, r = 4 * q.width, s = a - i, t = b - j;
         const e = (q.data[o] * (1 - s) + q.data[o + 4] * s) * (1 - t) + (q.data[o + r] * (1 - s) + q.data[o + r + 4] * s) * t, to = Math.min(e, paleMm(e));
-        if (to < near[k]) (near[k] = to), (own[k] = e > to ? 1 : 0);
+        if (to < near[k] && (e > to || !pale)) (near[k] = to), (own[k] = e > to ? 1 : 0);
       }
       let d = near[k];
       if (d > NEAR_MM) continue;
@@ -174,7 +176,7 @@ export function* cracksOf(maps: readonly CreaseMap[], W: number, fx: boolean, fy
     }
   }
   const out = any ? { width: w, height: h, data } : null;
-  cracked.set(m, out);
+  kept.set(m, out);
   return out;
 }
 
@@ -190,7 +192,7 @@ export function* foldsOf(p: Project): Generator<void, Folds | null> {
   if (!heights) return null;
   const { fx, fy } = p.crease ? creaseView(p.crease, p.opening?.open, p.opening?.fold) : { fx: false, fy: false };
   const all = [...sharp.values()];
-  const cracks = yield* cracksOf(all.map((q) => q.map), W, fx, fy);
+  const cracks = yield* cracksOf(all.map((q) => q.map), W, fx, fy, inPictures(p));
   const whole: FoldPart = { W, H, fx, fy, maps: all.map(({ map: m, folds }) => ({ width: m.width, height: m.height, i0: 0, j0: 0, w: m.width, h: m.height, on: folds })) };
   const { part } = heights;
   return {
