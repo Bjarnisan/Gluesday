@@ -191,6 +191,8 @@ export interface BuiltPiece {
     over?: readonly { id: string; m: readonly number[] }[];
     /** ... and where it lies already, as build/settle.ts says it (bedOf). */
     laid?: string;
+    /** What is done to this ink later (a fire, a hole, cocoa) is done to its grip too (marks/gripParts.ts). */
+    goes?: true;
   };
 }
 

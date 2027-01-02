@@ -26,6 +26,7 @@ import { normalizeAdjust } from '../color/adjust';
 import { printBorderMm } from '../build/printBorder';
 import { wrapGrainAngle } from '../model/grain';
 import { canBeSticker, normalizeSticker } from '../model/sticker';
+import { USED_PRINTS } from '../model/usedPrint';
 import { normalizeAdvent } from '../model/advent';
 import { isHand } from '../fonts/handwriting/hands';
 import { normalizeCandle, sanitizeCandleFields } from '../model/candle';
@@ -452,14 +453,14 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     else delete glue.pressing;
   }
   // the mark of the hand that writes now (flow.ts): any other value is dropped (= written as before)
-  if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1 && l.written.flow !== 2) delete l.written.flow;
+  if (isObj(l.written) && l.written.flow !== undefined && l.written.flow !== 1 && l.written.flow !== 2 && l.written.flow !== 3) delete l.written.flow;
   // (and of writing that takes hold of its sheet: absent = drawn as before, the same on every sheet)
-  if (isObj(l.written) && l.written.bite !== undefined && l.written.bite !== 1) delete l.written.bite;
+  if (isObj(l.written) && l.written.bite !== undefined && l.written.bite !== 1 && l.written.bite !== 2) delete l.written.bite;
   // (and each stroke of a drawing)
   if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.bite !== undefined && s.bite !== 1) delete s.bite;
   // (and of a pen that presses its sheet, on writing and on each stroke of a drawing: absent = colour only)
-  if (isObj(l.written) && l.written.dent !== undefined && l.written.dent !== 1) delete l.written.dent;
-  if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.dent !== undefined && s.dent !== 1) delete s.dent;
+  if (isObj(l.written) && l.written.dent !== undefined && l.written.dent !== 1 && l.written.dent !== 2) delete l.written.dent;
+  if (isObj(l.written) && Array.isArray(l.written.strokes)) for (const s of l.written.strokes) if (isObj(s) && s.dent !== undefined && s.dent !== 1 && s.dent !== 2) delete s.dent;
   // (whose handwriting: one this version does not know is written as the one there was before)
   if (isObj(l.written) && l.written.hand !== undefined && !isHand(l.written.hand)) delete l.written.hand;
   // (the mark of paint that waves its sheet, on a hand-drawn stroke: any other value is dropped (= painted before: flat))
@@ -475,7 +476,7 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     else delete l.fontFit;
   }
   if (l.charV !== undefined && !(layer.kind === 'tape' && l.charV === 1)) delete l.charV;
-  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8 && l.drawV !== 9 && l.drawV !== 10 && l.drawV !== 11) delete l.drawV;
+  if (l.drawV !== undefined && l.drawV !== 2 && l.drawV !== 3 && l.drawV !== 4 && l.drawV !== 5 && l.drawV !== 6 && l.drawV !== 7 && l.drawV !== 8 && l.drawV !== 9 && l.drawV !== 10 && l.drawV !== 11 && l.drawV !== 12) delete l.drawV;
   if (glue && glue.pressingV !== undefined && glue.pressingV !== 2) delete glue.pressingV;
   if (glue && glue.sewV !== undefined && glue.sewV !== 2) delete glue.sewV;
   if (glue && glue.holeV !== undefined && glue.holeV !== 2) delete glue.holeV;
@@ -489,6 +490,9 @@ export function sanitizeLayerOptionals(layer: Layer): void {
     if (typeof v === 'number' && Number.isFinite(v)) paper.inkBleed = Math.min(1, Math.max(0, v));
     else delete paper.inkBleed;
   }
+  // (what gift wrap has printed on it: one this version does not know is the usual one again; and the mark of shapes that have one by themselves)
+  if (paper && paper.used !== undefined && !(USED_PRINTS as readonly unknown[]).includes(paper.used)) delete paper.used;
+  if (l.usedV !== undefined && !(layer.kind === 'shape' && l.usedV === 1)) delete l.usedV;
   // the hand that laid a tape strip or squeezed a glue smear (skill ladder value): a bad value is dropped (= the project's default)
   if (l.laid !== undefined) {
     const v = l.laid;
@@ -618,7 +622,7 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   delete p.fibredAs;
   if (json.fibredAs === 1) p.fibredAs = 1;
   delete p.measuredAs;
-  if (json.measuredAs === 1 || json.measuredAs === 2 || json.measuredAs === 3) p.measuredAs = json.measuredAs;
+  if (json.measuredAs === 1 || json.measuredAs === 2 || json.measuredAs === 3 || json.measuredAs === 4) p.measuredAs = json.measuredAs;
   delete p.tracedAs;
   if (json.tracedAs === 1) p.tracedAs = 1;
   delete p.foiledAs;
@@ -629,6 +633,8 @@ export function normalizeProject(json: unknown, warnings: string[] = [], read?: 
   if (json.creasedAs === 1) p.creasedAs = 1;
   delete p.crossedAs;
   if (json.crossedAs === 1) p.crossedAs = 1;
+  delete p.liesAs;
+  if (json.liesAs === 1) p.liesAs = 1;
   delete p.snippedAs;
   if (json.snippedAs === 1) p.snippedAs = 1;
   delete p.woodAs;

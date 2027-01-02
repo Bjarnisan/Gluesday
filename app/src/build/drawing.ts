@@ -2,7 +2,7 @@
  * How a drawing is stored in the project: per stroke a tool, a colour, a tip width and the path as whole tenths of a
  * millimetre, each point as the step from the one before (small numbers, small files). Versioned.
  */
-import { bites, dents, PAINT_WAVE, PEN_DENT, WRITTEN_BITE, WRITTEN_EDGE } from '../model/newMarks';
+import { bites, dents, DRAWN_BITE, PAINT_WAVE, PEN_DENT, WRITTEN_EDGE } from '../model/newMarks';
 import type { MarkStroke, MarkTool } from './marks/types';
 
 export interface StoredStroke {
@@ -22,7 +22,7 @@ export interface StoredStroke {
   /** 1: brush paint that wets its sheet, so that thin paper waves (spill/paintRelief.ts). Absent = painted before that: it stays flat. */
   wave?: 1;
   /** 1: the tip pressed a groove into its sheet (marks/dent.ts). Absent = drawn before that. */
-  dent?: 1;
+  dent?: 1 | 2;
   /** 1: it takes hold of the sheets it is on, like writing (marks/bite.ts, build/settle.ts). Absent = drawn before that. */
   bite?: 1;
   /**
@@ -45,7 +45,7 @@ export function packStroke(tool: MarkTool, color: string, widthMm: number, point
     lx = ix;
     ly = iy;
   });
-  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: WRITTEN_EDGE, ...(tool === 'poster' ? { wave: PAINT_WAVE } : {}), ...(dents(tool) ? { dent: PEN_DENT } : {}), ...(bites(tool) ? { bite: WRITTEN_BITE } : {}) };
+  return { t: tool, c: color, w: Math.round(widthMm * 10), p, ...(f.length ? { f } : {}), k: Math.round(skill * 100), s: seed, e: WRITTEN_EDGE, ...(tool === 'poster' ? { wave: PAINT_WAVE } : {}), ...(PEN_DENT && dents(tool) ? { dent: PEN_DENT } : {}), ...(bites(tool) ? { bite: DRAWN_BITE } : {}) };
 }
 
 export function unpackStroke(s: StoredStroke): MarkStroke {

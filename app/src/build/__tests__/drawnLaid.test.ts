@@ -126,4 +126,20 @@ describe('what was done to a drawing', () => {
     const blue = (q: BuiltPiece): number => { let a = 0, b = 0; for (let k = 0; k < q.width * q.height * 4; k += 4) (a += q.albedo.data[k + 3]), (b += q.albedo.data[k + 2]); return b / a; };
     expect(blue(moved(cocoa))).toBeLessThan(0.9 * blue(plain[0]));
   });
+  it('drawn over a hole that was there it has none in it, on the card; on a piece over that hole it has', async () => {
+    const at = { ...HOLE.list[0], x: 45 * mm, y: 25 * mm }, holed = { pokes: { v: 1, list: [at] } } as Partial<Project>, stroke = { ...over('crayon', 0), s: 77 }; // (one that no other test has drawn)
+    const p = card([{ ...stroke, on: undefined }], {}, 'over'), [plain] = await laid(p), q = { ...p, ...holed };
+    for (const on of [false, true]) {
+      const [now] = shown(q as Project, on);
+      expect(colour(now, 9, 11)).toBeLessThan(0.05 * colour(plain, 9, 11));
+      expect(colour(now, 0, 4)).toBe(colour(plain, 0, 4));
+      expect(shown(q as Project, on)[0]).toBe(now);
+    }
+    expect(shown(p)[0].albedo.data).toEqual(plain.albedo.data);
+    // (a hole elsewhere is none of its business)
+    expect(shown({ ...p, pokes: { v: 1, list: [{ ...at, y: 6 * mm }] } } as Project)[0]).toBe(plain);
+    // over the sheet: the hole in the card is under it
+    const r = card([stroke], {}, 'on sheet'), was = await laid(r), now = shown({ ...r, pokes: { v: 1, list: [{ ...at, x: 25 * mm }] } } as Project), part = (x: BuiltPiece[]) => x.find((k) => k.ink!.on)!;
+    expect(part(now).albedo.data).toEqual(part(was).albedo.data);
+  });
 });

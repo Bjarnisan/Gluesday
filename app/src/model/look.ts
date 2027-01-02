@@ -1,9 +1,11 @@
+import { hasUsedPrint, USED_WRINKLE, USUAL_PRINT } from './usedPrint';
 import type { Layer, LookOverrides, PieceLook, Project, ProjectStyle } from './types';
 import { applyMaterials } from './materials';
 import { MEASURED_GREY_BOARD } from './measuredPaper';
 import { getStyle } from './styles';
 import { applyPieceDefaults, followsPieceDefaults } from './pieceDefaults';
 import { applyTaskLevels, handSkill } from './tasks';
+import { hashSeed } from '../util/random';
 
 function mergeLook(base: PieceLook, o: LookOverrides | undefined): PieceLook {
   if (!o) return base;
@@ -24,7 +26,7 @@ function stripUndef<T extends object>(o: T | undefined): Partial<T> {
 }
 
 /** The slice of a Project that decides a piece's look (callers pass the whole project so every field flows). */
-export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs' | 'measuredAs'>;
+export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'sheets' | 'burnedAs' | 'foldedAs' | 'easedAs' | 'printedAs' | 'tracedAs' | 'measuredAs'> & Partial<Pick<Project, 'id'>>;
 
 /**
  * Effective look of a layer. THE ORDER OF THE STEPS (one place; a later step wins; the maker mixer adds its step
@@ -40,7 +42,7 @@ export type LookProjectInput = Pick<Project, 'styleId' | 'pieceDefaults' | 'shee
  * then the seed rule. Lettering takes a font suggestion between 3 and 4 in the builder and in the panel
  * (fonts/common.ts withDefaults, ui/panels/layerOps.ts effectiveLook), never over a field step 3 set.
  */
-export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt' | 'drawV'> & { sticker?: unknown }, style?: ProjectStyle): PieceLook {
+export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind' | 'look' | 'seed' | 'gluedAt' | 'drawV'> & { sticker?: unknown; usedV?: 1; fill?: unknown }, style?: ProjectStyle): PieceLook {
   const s = style ?? getStyle(project.styleId);
   let look = mergeLook(s.look, s.lookByKind?.[layer.kind]); // 1, 2
   const styleSkill = look.cut.skill;
@@ -56,13 +58,17 @@ export function resolveLook(project: LookProjectInput, layer: Pick<Layer, 'kind'
   if (project.burnedAs && look.cut.tool === 'burned') look = { ...look, cut: { ...look.cut, eaten: true, ...(project.burnedAs >= 3 ? { held: true as const } : {}) } };
   // (3 is 2 with what hangs by a hair coming off a scissors cut, 4 is 3 cut as a real hand cuts)
   const d = layer.drawV ?? 0;
-  if (d >= 2) look = { ...look, cut: { ...look.cut, v: 2, ...(d >= 3 ? { tagsFall: true as const } : {}), ...(d >= 4 ? { handCut: true as const } : {}), ...(d >= 5 ? { lips: true as const } : {}), ...(d >= 7 ? { steered: true as const, unevenRim: true as const } : {}), ...(d >= 9 ? { smallRound: true as const } : {}), ...(d >= 10 ? { snipJoins: d >= 11 ? (2 as const) : (true as const) } : {}) }, glue: { ...look.glue, v: d >= 8 ? 3 : 2 } };
+  if (d >= 2) look = { ...look, cut: { ...look.cut, v: 2, ...(d >= 3 ? { tagsFall: true as const } : {}), ...(d >= 4 ? { handCut: true as const } : {}), ...(d >= 5 ? { lips: true as const } : {}), ...(d >= 7 ? { steered: true as const, unevenRim: true as const } : {}), ...(d >= 9 ? { smallRound: true as const } : {}), ...(d >= 10 ? { snipJoins: d >= 11 ? (2 as const) : (true as const) } : {}), ...(d >= 12 ? { clumsyJoins: true as const } : {}) }, glue: { ...look.glue, v: d >= 8 ? 3 : 2 } };
   // (5: what a clumsy hand's cut shows lies where paper would have it: cut/lips.ts, cut/templateLine.ts)
   if (d >= 5) look = { ...look, paper: { ...look.paper, template: true } };
-  // (6 is 5 shaded with the grain it is cut with: build/oneGrain.ts; 7 is 6 with curves cut by a hand that steers, cut/steered.ts, and a rim that comes and goes, model/rimWander.ts; 8 is 7 with the glue stick put on by a hand, glue/stickHand.ts; 9 is 8 with small rounds cut round, cut/smallRound.ts; 10 is 9 with patterned scissors whose joins show, cut/snipJoins.ts; 11 is 10 with the blades set in again in the last tooth, cut/seatedJoins.ts)
+  // (6 is 5 shaded with the grain it is cut with: build/oneGrain.ts; 7 is 6 with curves cut by a hand that steers, cut/steered.ts, and a rim that comes and goes, model/rimWander.ts; 8 is 7 with the glue stick put on by a hand, glue/stickHand.ts; 9 is 8 with small rounds cut round, cut/smallRound.ts; 10 is 9 with patterned scissors whose joins show, cut/snipJoins.ts; 11 is 10 with the blades set in again in the last tooth, cut/seatedJoins.ts; 12 is 11 with a clumsy hand's snips that meet as scissors can make them, cut/clumsyJoins.ts)
   if (d >= 6) look = { ...look, paper: { ...look.paper, oneGrain: true } };
   // (11 is 10 with patterned scissors whose cuts go on from each other, cut/seatedJoins.ts, and with threads of hot glue drawn out of the melt, glue/strings/)
   if (d >= 11 && follows && look.glue.type === 'hot-glue') look = { ...look, glue: { ...look.glue, threadV: 1 } };
+  // (gift wrap was round something before this: words, and a few creases, where nothing else was chosen)
+  if (layer.usedV && hasUsedPrint(look.paper.type) && look.paper.used === undefined) look = { ...look, paper: { ...look.paper, used: USUAL_PRINT, ...(layer.look.paper?.wrinkle === undefined ? { wrinkle: Math.max(USED_WRINKLE, look.paper.wrinkle) } : {}) } };
+  if (look.paper.used === 'plain' || (look.paper.used && !hasUsedPrint(look.paper.type))) { const { used: _none, ...paper } = look.paper; look = { ...look, paper }; }
+  if (look.paper.used) look = { ...look, paper: { ...look.paper, usedRoll: hashSeed(project.id ?? '', look.paper.used, JSON.stringify(layer.fill ?? null), 'roll') } };
   if (project.foldedAs) look = { ...look, paper: { ...look.paper, folds: project.foldedAs } };
   if (project.tracedAs) look = { ...look, paper: { ...look.paper, remains: true } };
   if (project.printedAs) look = { ...look, paper: { ...look.paper, homeInk: true } };

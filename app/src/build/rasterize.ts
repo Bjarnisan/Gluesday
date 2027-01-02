@@ -37,6 +37,7 @@ import { rasterizeInside, boxBlur } from '../geometry/raster';
 import { propagateClosestPoints } from '../geometry/edt';
 import { fbm2D } from '../geometry/noise';
 import { hashSeed } from '../util/random';
+import { paintUsedSheet } from './usedSheet';
 import { drewRound, paintRemains, paintTemplateLine } from '../cut/templateLine';
 import { hash01 } from '../render/util';
 import { paperSpot } from '../render/paperGrainAngle';
@@ -867,6 +868,7 @@ function buildAlbedo(src: PieceSource, paper: PaperType, w: number, h: number, o
   const data = base ?? drawFillBase(src, paper, w, h, ox, oy);
   // handmade paper: a coloured fill becomes the sheet itself; a picture or print lies on it
   if (look.paper.sheet && pxPerMm) sheetAlbedo(look.paper.sheet, data, w, h, ox, oy, pxPerMm, sheetSeed(src), src.fill.kind === 'color');
+  if (pxPerMm && look.paper.used && src.fill.kind === 'color' && !look.paper.sheet) paintUsedSheet(data, w, h, ox, oy, pxPerMm, { kind: look.paper.used, seed: hashSeed(sheetSeed(src), src.key), roll: look.paper.usedRoll ?? 0, through: look.paper.showThrough ?? paper.showThrough });
   if (pxPerMm) templateLine(src, paper, data, w, h, ox, oy, pxPerMm, rings);
   if (pxPerMm && typeof OffscreenCanvas !== 'undefined') {
     if (src.fill.kind === 'image' && look.paper.homeInk && !look.paper.clearFilm && printsDull(paper.id, look.paper.printMode)) applyHomeInk(data);

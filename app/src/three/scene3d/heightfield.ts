@@ -145,7 +145,7 @@ function raise(t: Float32Array, o: number, q: number, n: number): void {
  * The largest within `r` of each number, along rows and then along columns. First the largest of 2, of 4, of 8 from each on, each made of two of those
  * before; two of the last cover all there is to see. (Beyond the border there is nothing: `t` has `r` places more on each side.)
  */
-function maxFilter(a: Float32Array, w: number, h: number, r: number): void {
+export function maxFilter(a: Float32Array, w: number, h: number, r: number): void {
   const wide = w + 2 * r, high = h + 2 * r, see = 2 * r + 1, line = new Float32Array(wide), t = new Float32Array(w * high).fill(-Infinity);
   let long = 1;
   while (2 * long <= see) long *= 2;

@@ -11,7 +11,7 @@ import type { BuiltPiece } from '../../types';
 import { finish } from '../../../util/steps';
 import { runInk, type WriteJob } from '../../inkRun';
 import { writeJob } from '../../written';
-import { DENT, LEVEL, TIPS, givesOf, heightAt, layDent, softnessOf } from '../dent';
+import { DENT, LEVEL, TIPS, givesOf, heightAt, intoMap, layDent, softnessOf, takes } from '../dent';
 import type { MarkStroke, MarkTool } from '../types';
 
 // (the paper's tooth comes from a canvas: here a fixed pattern stands in, and sheets that stand half high all over)
@@ -44,7 +44,7 @@ describe('the groove of a pen', () => {
     for (const tool of ['felt', 'crayon', 'poster'] as const) expect(runInk(job(tool, 'construction')).dent, tool).toBeUndefined();
     for (const tool of ['felt', 'crayon', 'poster', 'pencil', 'ballpoint'] as const) expect(dents(tool), tool).toBe(tool in TIPS);
   });
-  /** Height across one long straight line, steps of 1/16384 of a full groove, by mm from its middle. */
+  /** Height across one long straight line, steps of 1/12288 of a full groove, by mm from its middle. */
   const across = (paper: PaperTypeId, strokes = [line('ballpoint')]): ((mm: number) => number) => { const w = 120, h = 72, d = layDent(w, h, 0, -36, K, getPaperType(paper), strokes)!; return (mm) => d[Math.round(36 - 0.5 + mm * K) * w + 60] - LEVEL; };
   it('the groove is 0.3 to 0.6 mm wide, and the sheet gives for more than half a mm beside it', () => {
     for (const paper of ['construction', 'printer', 'cardstock'] as const) {
@@ -70,10 +70,23 @@ describe('the groove of a pen', () => {
   it('printer paper has a faint raised lip in its sink, soft paper hardly any, and none that would draw an outline', () => {
     /** How far the sheet at the lip stands above a straight way down from the sink into the groove. */
     const lip = (paper: PaperTypeId): number => across(paper)(0.37) - across(paper)(0.55);
-    expect(lip('printer')).toBeGreaterThan(lip('construction') + 300);
+    expect(lip('printer')).toBeGreaterThan(lip('construction') + 220);
     for (const { id } of PAPER_TYPES) expect(softnessOf(id)[1], id).toBeLessThanOrEqual(0.12);
     // (never above the sheet as it was)
     expect(Math.max(...heights(runInk(job('ballpoint', 'printer'))))).toBeLessThan(0.002);
+  });
+  it('where many heavy lines meet it is a hollow all the same: no dot of it jumps up, and none is cut off flat', () => {
+    const star = Array.from({ length: 9 }, (_, i) => line('ballpoint', { seed: i + 1, points: [[5 - 1.2 * Math.cos(i), 3 - 1.2 * Math.sin(i), 1], [5, 3, 1], [5 + 1.2 * Math.cos(i), 3 + 1.2 * Math.sin(i), 1]] }));
+    for (const paper of ['construction', 'printer'] as const) {
+      const d = layDent(120, 72, 0, 0, K, getPaperType(paper), star)!, map = new Uint8ClampedArray(120 * 72 * 4);
+      expect(Math.max(...d) - LEVEL, paper).toBeLessThan(1500);
+      intoMap(map, d, takes('ballpoint', paper));
+      const z = Array.from(d, (_, i) => heightAt(map, i));
+      expect(Math.min(...z), paper).toBeGreaterThan(-DENT.rest);
+      expect(Math.max(...z), paper).toBeLessThan(10);
+      // (and its other side, as high as it is deep, fits too)
+      expect(-Math.min(...z) * 0.62, paper).toBeLessThan(95);
+    }
   });
   it('follows the weight of the hand, and is deeper where the line begins and ends', () => {
     const at = (p: number, x: number): number => { const d = layDent(132, 24, 0, -12, K, getPaperType('construction'), [line('ballpoint', { points: [[0, 0, p], [5, 0, p], [11, 0, p]] })])!; return LEVEL - d[12 * 132 + x]; };
@@ -92,6 +105,8 @@ describe('the groove of a pen', () => {
   it('every paper says what it takes; glitter and felt take nothing', () => {
     for (const { id } of PAPER_TYPES) { const [soft, rim] = softnessOf(id); expect(soft >= 0 && soft <= 1 && rim >= 0 && rim <= 0.12, id).toBe(true); }
     expect(softnessOf('glitter')[0] + softnessOf('felt')[0]).toBe(0);
+    // (card stock with ribs or a weave is card stock to a pen)
+    for (const id of ['cardstock-ribbed', 'cardstock-canvas'] as const) expect(softnessOf(id)).toEqual(softnessOf('cardstock'));
   });
 });
 
@@ -107,7 +122,7 @@ describe('old and new', () => {
   });
   it('a pencil line drawn now is pressed, a felt-tip one is not marked', () => {
     const points = [[0, 0], [5, 1], [10, 0]];
-    expect(packStroke('pencil', '#444444', 0.9, points, 0.7, 1).dent).toBe(1);
+    expect(packStroke('pencil', '#444444', 0.9, points, 0.7, 1).dent).toBe(2);
     expect('dent' in packStroke('felt', '#444444', 1.4, points, 0.7, 1)).toBe(false);
     const ink = runInk({ stroke: packStroke('pencil', '#444444', 0.9, points, 0.7, 1), pxPerMm: K, paper: 'construction', seed: 1 });
     expect(Math.min(...heights(ink))).toBeLessThan(-0.01);

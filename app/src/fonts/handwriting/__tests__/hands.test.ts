@@ -92,9 +92,9 @@ describe('a card', () => {
   it('keeps the hand when it is saved, and lets go of one it does not know', () => {
     const p = createProject();
     p.layers = [written(p, 'hurried'), written(p, 'nobody' as HandId), written(p)];
-    // (and the mark of a pen that takes hold of its sheet: only the one there is)
-    p.layers.push({ ...written(p), written: { v: 1, tool: 'felt', bite: 2 as 1 } });
+    // (and the mark of a pen that takes hold of its sheet: only those there are)
+    for (const bite of [2, 3]) p.layers.push({ ...written(p), written: { v: 1, tool: 'felt', bite: bite as 1 } });
     const back = unpackProject(packProject(p, [])).project.layers.map((l) => (l.kind === 'text' ? [l.written?.hand, l.written?.bite] : []));
-    expect(back).toEqual([['hurried', 1], [undefined, 1], [undefined, 1], [undefined, undefined]]);
+    expect(back).toEqual([['hurried', 1], [undefined, 1], [undefined, 1], [undefined, 2], [undefined, undefined]]);
   });
 });

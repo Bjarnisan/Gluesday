@@ -16,7 +16,7 @@ import { LayerBuilder, isBuiltLayer, isPieceLayer } from '../build/builder';
 import { runInSteps, type StepJob } from '../util/stepRunner';
 import { edgeSoon } from '../build/cardEdgeSoon';
 import { ownBuilt, ownLine, ownLineSteps, tapeTear, type OwnEdge, type OwnLine } from '../build/ownTear';
-import { settledInk } from '../build/settle';
+import { riddenInk, settledInk } from '../build/settle';
 import { tapeHoles } from '../build/tapeHoles';
 import { keptPieces } from '../build/keptPiece';
 import { getPiecePool } from '../build/worker/pool';
@@ -62,7 +62,8 @@ import { glueLocalBox, hitGlueStrokes, layerScaleXY, strokeOutline, type LocalBo
 import { layerMatrix } from './layerMatrix';
 import { tapeOutline, tapePose } from '../glue/tapePose';
 import { onPlanned, plannedOf, type Planned } from './planned';
-import { layerFootprints, layersOverlap, type Footprint } from './stacking';
+import { layerFootprints, layersOverlap, restsOn, type Footprint, type Placed } from './stacking';
+import { isStuckDown } from '../glue/stuckDown';
 import { isWorkingView, workingView } from './workingView';
 import { DEFAULT_RENDER_MODE, renderModeDef, type Availability, type EngineRenderer, type ExportQuality, type OrbitShot, type RenderModeId, type RenderModeModule, type RenderModeStatus, type RenderProgress, type ScenePose } from './renderModes';
 import { onGpuDeviceLost, gpuAlive, redoIfLost, watchGpu } from '../gpu/loss';
@@ -100,6 +101,8 @@ function charredUnder(p: Project): Project {
   return burn === p.burn ? p : { ...p, burn };
 }
 
+/** A piece that much over what it lies on is held up there, and does not come down beside it (three/scene3d/build.ts RAISED_MM). */
+const STANDS_MM = 1;
 /** Effective elevation (mm) of a layer above what it rests on. */
 export function effectiveElevationMm(project: Project, layer: Layer): number {
   const style = getStyle(project.styleId);
@@ -1427,7 +1430,7 @@ export class Engine {
     if (onScreen && this.shapes && this.inHand.size) project = wholeInHand(project, this.inHand);
     const style = getStyle(project.styleId);
     const layers: RenderLayer[] = [];
-    const placed: { fp: Footprint[]; box: Box; top: number }[] = [];
+    const placed: Placed[] = [], lies = project.liesAs === 1, over = (a: Footprint[], b: Footprint[]): boolean => this.overlapping(a, b);
     const gi = groupIndex(project);
     const windows: CandleInput['windows'] = [];
     const behind: RenderLayer[] = [];
@@ -1438,6 +1441,8 @@ export class Engine {
       const rl: RenderLayer = { layer, built, baseHeightMm: 0, elevationMm: 0, layerMatrix: layerMatrix(layer, built) };
       if (layer.kind === 'craft') layers.push(rl);
       else if (built.seam) layers.push(seamLayer(rl));
+      // (and what was written there with a hard pen, on thin paper)
+      else if (layer.kind === 'text' && layer.written) layers.push(rl);
     }
     // pin holes (craftbox/pins.ts): those in the card lie under everything, a pierced piece shows its own on top
     const punct = punctureLayers(project);
@@ -1466,7 +1471,8 @@ export class Engine {
       const box = built && !built.craft ? worldBox(built, m) : null;
       const fp = built && !built.craft ? this.footprints(built, m) : null;
       let base = 0;
-      if (box && fp)
+      if (box && fp && lies) base = restsOn(placed.filter((b) => overlaps(b.box, box) && this.overlapping(fp, b.fp)), over);
+      else if (box && fp)
         for (const b of placed) {
           if (b.top <= base || !overlaps(b.box, box)) continue;
           if (Engine.debugFlags.boxStacking || this.overlapping(fp, b.fp)) base = b.top;
@@ -1474,7 +1480,7 @@ export class Engine {
       const elevationMm = effectiveElevationMm(project, layer);
       if (box && fp && built) {
         const thick = Math.max(0, ...built.pieces.map((p) => p.paper.thicknessMm + p.elevationMm));
-        placed.push({ fp, box, top: base + elevationMm + thick });
+        placed.push({ fp, box, top: base + elevationMm + thick, adds: elevationMm + thick, level: elevationMm >= STANDS_MM || !built.pieces.every(isStuckDown) });
       }
       let rl: RenderLayer = { layer, built, baseHeightMm: base, elevationMm, layerMatrix: m };
       if (layer.kind === 'craft' && layer.craft === 'post') {
@@ -1489,6 +1495,8 @@ export class Engine {
         thick: (l) => effectiveElevationMm(project, l),
         ...(onScreen ? { more: () => this.requestRender() } : {}),
       });
+      // (a drawing from before that, on card with ribs or a weave pressed in, rides on them)
+      if (layer.kind === 'text' && layer.written?.strokes && built) rl = riddenInk(project, rl, layers, onScreen && this.interacting);
       if (project.crease?.letters && built) layers.push(...this.looseLetters(project, rl));
       else layers.push(rl);
       if (built?.seam) layers.push(seamLayer(rl));

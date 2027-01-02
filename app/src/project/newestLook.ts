@@ -6,6 +6,9 @@
  *
  * Opening a card never runs this.
  */
+import { snipsClumsily } from '../cut/steered';
+import { CHILD_TO } from '../fonts/handwriting/child';
+import { ladderToResearch } from '../model/skill';
 import { produce, type Draft } from 'immer';
 import { printsDull } from '../build/homeInk';
 import { TAPE_LAID_VERSION, tapeLaid } from '../glue/tapeSkill';
@@ -17,7 +20,8 @@ import { NEW_CARD_MARKS, NEW_PIECE_MARKS } from '../model/factory';
 import { layoutOf } from '../render/capture/caps';
 import { cardPaperOf, resolveLook } from '../model/look';
 import { groupIndex } from '../model/groups';
-import { MEASURED_GREY_BOARD } from '../model/measuredPaper';
+import { dyedOf, MEASURED_GREY_BOARD } from '../model/measuredPaper';
+import { hexLinear } from '../three/scene3d/linear';
 import * as N from '../model/newMarks';
 import { getPaperType } from '../model/papers';
 import { finishingOf } from '../raytrace/photo/finish';
@@ -25,6 +29,7 @@ import { dustStrength } from '../raytrace/matter/dust';
 import { needsOfCard } from '../raytrace/photo/needs';
 import { DEFAULT_STICKER } from '../model/sticker';
 import { blankColour, overTheFold, PAGE_IDS } from '../model/pages';
+import { hasUsedPrint } from '../model/usedPrint';
 import { hasSkin } from '../model/paperSides';
 import { isCutFoil } from '../sheet/foilEdge';
 import type { ID, Layer, PieceLook, Project } from '../model/types';
@@ -55,6 +60,7 @@ export const MARKS: Record<string, true | string> = {
   'Project.foiledAs': true,
   'Project.leggedAs': true,
   'Project.crossedAs': true,
+  'Project.liesAs': true,
   'Project.creasedAs': true,
   'Project.snippedAs': true,
   'Project.woodAs': true,
@@ -69,6 +75,7 @@ export const MARKS: Record<string, true | string> = {
   'LayerBase.drawV': true,
   'LayerBase.handV': true,
   'TextLayer.clipV': true,
+  'ShapeLayer.usedV': true,
   'StickerAttr.v': true,
   'GlueParams.pressingV': true,
   'GlueParams.sewV': true,
@@ -132,9 +139,11 @@ export const MARKS: Record<string, true | string> = {
   'CutParams.unevenRim': 'never saved: worked out from drawV',
   'CutParams.smallRound': 'never saved: worked out from drawV',
   'CutParams.snipJoins': 'never saved: worked out from drawV',
+  'CutParams.clumsyJoins': 'never saved: worked out from drawV',
   'CutParams.eaten': 'never saved: worked out from burnedAs',
   'CutParams.held': 'never saved: worked out from burnedAs',
   'GlueParams.v': 'never saved: worked out from drawV',
+  'PaperParams.used': 'a choice of the person; words on a piece that was plain would be something nobody chose, so old gift wrap is told that it is plain',
   'PaperParams.homeInk': 'never saved: worked out from printedAs',
   'PaperParams.template': 'never saved: worked out from drawV',
   'PaperParams.remains': 'never saved: worked out from tracedAs',
@@ -223,6 +232,7 @@ const SAY = {
   dust: () => 'Photos of the card show a trace of dust, as real paper does.',
   pageDust: () => 'In photos every page of the card has dust of its own.',
   curl: () => 'Standing up, the two sides of the card bend a little.',
+  lies: () => 'Glued pieces that lap over each other lie down on the card beside the lap.',
   legs: () => 'Standing up, the card stands firmly on both its legs.',
   overFold: () => 'What lies over the fold bends with the card.',
   foldCreases: () => 'In 3D paper the creases of a crumpled card run right up to its fold and over it.',
@@ -237,6 +247,7 @@ const SAY = {
   pencil: () => 'Of pencil lines only short traces are left at the cut.',
   fibres: () => 'The loose fibres of coloured paper are fainter and more uneven, as on real sheets.',
   sheets: () => 'Coloured paper and grey board look as real sheets do.',
+  strong: () => 'In photos strongly coloured card and paper is a little darker and less even, as real sheets are, and has no bright threads strewn over it.',
   strays: () => 'Coloured paper that is not blue has no stray orange fibres in photos.',
   flecks: () => 'In photos the pale flecks of bright yellow and orange paper are as plain as on real sheets.',
   foilEdge: () => 'The cut edge of foil is as thin and as crinkled as the foil.',
@@ -310,11 +321,18 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
       if (isPiece(l) && !written(l)) note('cut');
     }
   }
-  if (isPiece(l) && l.drawV !== NEW_PIECE_MARKS.drawV) {
-    // (from drawV 10 on only patterned scissors cut another way, cut/seatedJoins.ts, and the threads of hot glue are others)
-    const look = resolveLook(d as Project, l as Layer), shows = l.drawV !== 10 || ['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue';
+  if (isPiece(l) && (l.drawV ?? 0) < NEW_PIECE_MARKS.drawV) {
+    // (from drawV 10 on only patterned scissors cut another way, cut/seatedJoins.ts, and the threads of hot glue are others; from 11 on only the scissors of a hand up to Kindergarten, cut/clumsyJoins.ts)
+    const look = resolveLook(d as Project, l as Layer), was = l.drawV ?? 0;
+    const shows = was < 10 || (was === 10 && (['pinking', 'deckle'].includes(look.cut.tool) || look.glue.type === 'hot-glue')) || (snipsClumsily(look.cut) && l.kind !== 'text');
     l.drawV = NEW_PIECE_MARKS.drawV;
     if (shows && !written(l)) note('cut');
+  }
+  if (l.kind === 'shape' && NEW_PIECE_MARKS.usedV && l.usedV !== NEW_PIECE_MARKS.usedV) {
+    // (nothing to be seen: gift wrap that was plain stays so)
+    const { paper } = resolveLook(d as Project, l as Layer);
+    if (hasUsedPrint(paper.type) && paper.used === undefined) l.look.paper = { ...l.look.paper, used: 'plain' };
+    l.usedV = NEW_PIECE_MARKS.usedV;
   }
   if (l.kind === 'text' && l.clipV !== NEW_PIECE_MARKS.clipV) {
     l.clipV = NEW_PIECE_MARKS.clipV;
@@ -393,13 +411,21 @@ function newPiece(d: Draft<Project>, l: Draft<Layer>, on: boolean, say: Note): v
     for (const k of l.written.strokes ?? []) {
       if (k.e !== N.WRITTEN_EDGE) (k.e = N.WRITTEN_EDGE), (newer = true);
       if (k.t === 'poster' && k.wave !== N.PAINT_WAVE) (k.wave = N.PAINT_WAVE), (newer = true);
-      if (N.dents(k.t) && k.dent !== N.PEN_DENT) (k.dent = N.PEN_DENT), (newer = true);
-      if (N.bites(k.t) && k.bite !== N.WRITTEN_BITE) (k.bite = N.WRITTEN_BITE), (newer = true);
+      if (N.PEN_DENT && N.dents(k.t) && (k.dent ?? 0) < N.PEN_DENT) (k.dent = N.PEN_DENT), (newer = true);
+      if (N.bites(k.t) && k.bite !== N.DRAWN_BITE) (k.bite = N.DRAWN_BITE), (newer = true);
     }
     if (!l.written.strokes && l.written.e !== N.WRITTEN_EDGE) (l.written.e = N.WRITTEN_EDGE), (newer = true);
-    if (!l.written.strokes && l.written.flow !== N.WRITTEN_FLOW) (l.written.flow = N.WRITTEN_FLOW), (newer = true);
-    if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) (l.written.bite = N.WRITTEN_BITE), (newer = true);
-    if (!l.written.strokes && l.written.dent !== N.PEN_DENT) { l.written.dent = N.PEN_DENT; if (N.dents(l.written.tool)) newer = true; }
+    if (!l.written.strokes && (l.written.flow ?? 0) < N.WRITTEN_FLOW) {
+      // (from 2 to 3 only a child writes another way)
+      if (l.written.flow !== 2 || ladderToResearch(resolveLook(d as Project, l as Layer).cut.skill) < ladderToResearch(CHILD_TO)) newer = true;
+      l.written.flow = N.WRITTEN_FLOW;
+    }
+    if (!l.written.strokes && l.written.bite !== N.WRITTEN_BITE) {
+      // (from 1 to 2 only what was burnt, punched or stained looks another way, and what lies over a hole in the card)
+      if (!l.written.bite || l.burn || l.pokes || l.spill || [d, ...Object.values(d.opening?.parked ?? {})].some((q) => q.burn || q.pokes)) newer = true;
+      l.written.bite = N.WRITTEN_BITE;
+    }
+    if (N.PEN_DENT && !l.written.strokes && (l.written.dent ?? 0) < N.PEN_DENT) { l.written.dent = N.PEN_DENT; if (N.dents(l.written.tool)) newer = true; }
     if (newer) note('pens');
   }
   if (l.fromDesk?.creased !== undefined && l.fromDesk.folds !== N.FROM_DESK_FOLDS) {
@@ -497,15 +523,17 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.fibredAs = NEW_CARD_MARKS.fibredAs;
       note('fibres', 'card');
     }
-    if (d.measuredAs !== NEW_CARD_MARKS.measuredAs) {
+    if ((d.measuredAs ?? 0) < NEW_CARD_MARKS.measuredAs) {
       // (2 and 3: only what becomes of coloured paper)
-      const before = d.measuredAs, measured = (id: string): boolean => id === 'construction' || (!before && id === 'greyboard');
+      const before: number | undefined = d.measuredAs, newest: number = NEW_CARD_MARKS.measuredAs, measured = (id: string): boolean => id === 'construction' || (!before && id === 'greyboard');
       d.measuredAs = NEW_CARD_MARKS.measuredAs;
       const g = d.background;
-      if (measured(g.paper.type) || lists(was).some(({ layer }) => isPiece(layer) && measured(resolveLook(was, layer).paper.type))) {
+      const used = [[g.paper.type, g.color], ...lists(was).flatMap(({ layer }) => (isPiece(layer) ? [[resolveLook(was, layer).paper.type, layer.kind === 'shape' && layer.fill.kind === 'color' ? layer.fill.color : layer.kind === 'text' ? layer.palette[0] : undefined]] : []))] as [string, string | undefined][];
+      if (before !== 3 && used.some(([id]) => measured(id))) {
         if (!before) note('sheets', 'card');
         else { if (before === 1) note('strays', 'card'); note('flecks', 'card'); }
       }
+      if (newest >= 4 && used.some(([id, colour]) => dyedOf(colour ? hexLinear(colour) : [0.9, 0.9, 0.9], id))) note('strong', 'card');
       // (a card of grey board keeps its colour in itself: the board's own goes along, a chosen one stays)
       if (!before && g.paper.type === 'greyboard' && !g.paper.tint && g.color === getPaperType('greyboard').baseColor) g.color = MEASURED_GREY_BOARD;
     }
@@ -521,6 +549,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
     if (d.snippedAs !== NEW_CARD_MARKS.snippedAs) {
       d.snippedAs = NEW_CARD_MARKS.snippedAs;
       if (d.background.shape && snipped(cardEdgeTool(d as Project)) && makerSkill(d as Project) < 1) note('snips', 'card');
+    }
+    if (NEW_CARD_MARKS.liesAs && d.liesAs !== NEW_CARD_MARKS.liesAs) {
+      d.liesAs = NEW_CARD_MARKS.liesAs;
+      // (one piece alone lies as it did)
+      if (lists(d as Project).some((list, _, all) => isPiece(list.layer) && all.some((o) => o.layer !== list.layer && isPiece(o.layer)))) note('lies', 'card');
     }
     if (d.creasedAs !== NEW_CARD_MARKS.creasedAs) {
       d.creasedAs = NEW_CARD_MARKS.creasedAs;
@@ -553,9 +586,11 @@ function walk(was: Project): { project: Project; look: OlderLook } {
       d.foiledAs = NEW_CARD_MARKS.foiledAs;
     }
     const w = d.advent && (d.advent.written ??= {});
-    if (w && (w.e !== N.WRITTEN_EDGE || w.flow !== N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE || w.dent !== N.PEN_DENT)) {
-      Object.assign(w, { e: N.WRITTEN_EDGE, flow: N.WRITTEN_FLOW, bite: N.WRITTEN_BITE, dent: N.PEN_DENT });
-      note('pens', 'advent');
+    if (w && (w.e !== N.WRITTEN_EDGE || (w.flow ?? 0) < N.WRITTEN_FLOW || w.bite !== N.WRITTEN_BITE || (w.dent ?? 0) < N.PEN_DENT)) {
+      // (nothing was burnt or punched in a slip: nothing to be seen of a bite from 1 to 2)
+      const seen = w.e !== N.WRITTEN_EDGE || (w.flow ?? 0) < N.WRITTEN_FLOW || !w.bite || (w.dent ?? 0) < N.PEN_DENT;
+      Object.assign(w, { e: N.WRITTEN_EDGE, flow: w.flow === 3 ? 3 : N.WRITTEN_FLOW, bite: N.WRITTEN_BITE, ...((w.dent ?? 0) < N.PEN_DENT ? { dent: N.PEN_DENT as 1 | 2 } : {}) });
+      if (seen) note('pens', 'advent');
     }
     if (d.woodAs !== NEW_CARD_MARKS.woodAs) {
       if (['wood', 'dark-wood', 'cutting-mat'].includes(d.background.surface)) note(d.woodAs ? 'woodWorn' : 'wood', 'card');

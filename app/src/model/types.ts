@@ -40,6 +40,8 @@ export type CutToolId =
 
 export type PaperTypeId =
   | 'cardstock'
+  | 'cardstock-ribbed' // card stock with fine ribs pressed into it, and
+  | 'cardstock-canvas' // with a weave: surfaces of card stock, papers.ts CARDSTOCKS
   | 'construction'
   | 'printer'
   | 'glossy-photo'
@@ -121,6 +123,8 @@ export interface CutParams {
   lips?: true;
   /** Never stored: from drawV 7. From Weekend crafter up scissors follow a curve in long arcs, with few and pointed marks of a new grip (cut/steered.ts). */
   steered?: true;
+  /** Never stored: from drawV 12. Up to Kindergarten two snips of scissors meet as a hand can make them meet: no steps and tabs (cut/clumsyJoins.ts). */
+  clumsyJoins?: true;
   /** Never stored: from drawV 7. The pale cut side is wide here and gone there (model/rimWander.ts), and a light letter cut out of dark print is cut at the letter. */
   unevenRim?: true;
   /** Never stored: from drawV 9. From Weekend crafter up a round piece of a few mm is a round, not a polygon (cut/smallRound.ts). */
@@ -145,6 +149,10 @@ export interface PaperParams {
   wrinkle: number;
   /** The wrinkles are folds of a sheet that was really crumpled (sheet/folds.ts). Absent = as they were drawn before there were folds. */
   folds?: 1 | 2;
+  /** Gift wrap: what was printed on the sheet before. Absent = nothing, as before there was this (a new shape of gift wrap has words: ShapeLayer.usedV). */
+  used?: import('./usedPrint').UsedPrint;
+  /** Never stored: which roll it was cut from, put here when the look is resolved (model/look.ts): all of a card's gift wrap of one colour and print is from one. */
+  usedRoll?: number;
   /** 0..1 yellowing, fading and wear. */
   aging: number;
   /** Overrides of the paper type's physical constants (undefined = use paper type). */
@@ -269,9 +277,11 @@ export interface LayerBase {
   /** Version mark of how a piece is made and drawn: set on pieces made from now on; absent = as in 1.0.0 (look.cut.v, look.glue.v). */
   /** Version mark of how a piece was handled (photo and 3D paper): a knocked corner now and then, and in 3D paper the bends a photo gives. Absent = neither. 1: corners drawn by the 3D views only (three/scene3d/corners.ts). 2: worn corners in every view (build/cornerPiece.ts). 3: a knocked one of them is pressed blunt, not broken off. */
   handV?: 1 | 2 | 3;
-  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+  drawV?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
   /** Render only (craftbox/backSide.ts): the reverse of a sewn thing, seen from the page behind. Never saved. */
   reverse?: true;
+  /** Render only, with `reverse`, of writing: where its middle is on the page it was written on, canvas px. */
+  writtenAt?: [number, number];
   kind: LayerKind;
   name: string;
   visible: boolean;
@@ -439,7 +449,7 @@ export interface TextLayer extends LayerBase {
   /** Optional backing behind each letter. 'font' = whatever the font prefers. */
   backing: 'font' | 'none' | 'chip' | 'outline';
   /** Written by hand instead of cut from paper (fonts/handwriting). Absent = cut-out letters. v: version seam. */
-  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1 | 2; bite?: 1; dent?: 1; hand?: HandId };
+  written?: { v: 1; tool: import('../build/marks/types').MarkTool; strokes?: import('../build/drawing').StoredStroke[]; e?: 2 | 3 | 4; flow?: 1 | 2 | 3; bite?: 1 | 2; dent?: 1 | 2; hand?: HandId };
   /** Colour of backing chips/outlines (null = font decides / per-letter random). */
   backingColor: RGB | null;
   /**
@@ -477,6 +487,8 @@ export interface ShapeLayer extends LayerBase {
   /** Die-cut sticker (model/sticker.ts). Absent = not a sticker. */
   sticker?: StickerAttr;
   shape: ShapeKind;
+  /** Version mark: cut from gift wrap it has that paper's print, and is crumpled a little, unless chosen otherwise (model/look.ts). Absent = plain, as before. */
+  usedV?: 1;
   /** A snowflake the user folded and snipped (shape 'snowflake'): the cuts, and which of the pieces this is. */
   snow?: SnowPiece;
   /** Layer-local px polygon for shape 'polygon' (freehand lasso cuts). */
@@ -1333,7 +1345,7 @@ export interface Project {
   /** A card made since: the loose fibres one sees on its coloured paper are mostly of the sheet's own colour, half sunk in, of many lengths and unevenly strewn; some sheets have hardly any, smooth card none (model/pulp.ts looseOf, PAP-076). Absent = as before. */
   fibredAs?: 1;
   /** Coloured paper and grey board as measured on real sheets (model/measuredPaper.ts, PAP-077): grain, flecks, the board's colour. 2: only blue sheets have stray orange fibres. 3: and the flecks of bright sheets are as plain as measured. */
-  measuredAs?: 1 | 2 | 3;
+  measuredAs?: 1 | 2 | 3 | 4;
   /** A card made since: of the pencil line round a template only short remains are left, running into the cut and out of it, in every view (cut/templateLine.ts, CUT-239). Absent = as before. */
   tracedAs?: 1;
   /** A card made since the creases of its foil run out over the cut edge, and no thickness and no white core shows there (sheet/foilEdge.ts, RND-231). 2: in a photo they belong to the piece and go with it, and its edge has the same bends there as in 3D paper (1: to the place on the table). Absent = as before. */
@@ -1348,6 +1360,8 @@ export interface Project {
   creasedAs?: 1;
   /** A folded card made since: what reaches over the fold on an inside page or the back goes on over the other leaf, with a round bend as stiff as it is (ui/pages/card3d/book.ts, docs/research/OVER_FOLD.md). Absent = craft things ran straight on through that leaf, and paper was cut off at the fold. */
   crossedAs?: 1;
+  /** A card made since its glued pieces lie on what is under them spot by spot: on a lap at the lap, and down on the card beside it, in every view (three/scene3d/lieDown.ts, engine/stacking.ts). Absent = in a photo a narrow piece stayed level with the highest thing it touched, and Standard lifted it as a whole. */
+  liesAs?: 1;
   /** The edge of a card with a shape, cut with pinking or deckle scissors: the blades are set in again in the last tooth, as on pieces (cut/seatedJoins.ts). Absent = as before. */
   snippedAs?: 1;
   /** A card made since, in photos, its wooden table is boards cut from a log: grain that runs on, fine pores, no drawn rings (raytrace/photo/boards.ts, RND-232). 1: the table is as new. 2: its surface is worn by years of use (photo/used.ts). Absent = as before. */

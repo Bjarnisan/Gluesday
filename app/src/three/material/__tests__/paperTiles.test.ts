@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { PAPER_TYPES, SHELF_PAPERS, WATERCOLOURS, getPaperSurface, getPaperType, isWatercolour, shelfPaperOf } from '../../../model/papers';
+import { PAPER_BEND } from '../../../model/paperBend';
+import { PAPER_GRAIN } from '../../../model/grain';
+import { natureOf, sheetColour } from '../../../model/pulp';
+import type { PaperTypeId } from '../../../model/types';
+import { CARDSTOCKS, EMBOSS_MM, EMBOSS_SPREADS, surfacesOf, PAPER_TYPES, SHELF_PAPERS, WATERCOLOURS, getPaperSurface, getPaperType, isWatercolour, shelfPaperOf } from '../../../model/papers';
 import { addFringe, fringeOf } from '../../scene3d/fringe';
 import { triangulateSteps } from '../../scene3d/triangulate';
 import type { Mesh3D } from '../../scene3d/types';
-import { drawnOnce, formTile, paperTile, standardTile, tileTone } from '../paperTiles';
+import { drawnOnce, formTile, paperTile, standardTile, tileTone, embossSlope, standardTileScale } from '../paperTiles';
 
 const OWN = ['washi', 'crepe', 'recycled', 'greyboard', 'kraft', 'laid', 'linen', 'felt'] as const;
+/** ... and card stock with a pattern pressed into it: nothing but height. */
+const PRESSED = ['cardstock-ribbed', 'cardstock-canvas'] as const;
 
 describe('papers with a tile of their own', () => {
   it('are the eight with strands, ridges, flecks, shives, lines, a weave or a mat', () => {
-    expect(PAPER_TYPES.filter((p) => paperTile(p.id)).map((p) => p.id).sort()).toEqual([...OWN].sort());
+    expect(PAPER_TYPES.filter((p) => paperTile(p.id)).map((p) => p.id).sort()).toEqual([...OWN, ...PRESSED].sort());
   });
   it.each(OWN)('%s: height has mean 0 and SD 1, the strands stay between 0 and 1', (id) => {
     const t = paperTile(id)!;
@@ -97,6 +103,66 @@ describe('ruled papers', () => {
       }
       expect(edge / n, id).toBeLessThan(inside / n + 0.05);
     }
+  });
+});
+
+describe('card stock with a surface', () => {
+  const rms = (id: 'cardstock-ribbed' | 'cardstock-canvas', way?: 'x' | 'y'): number => {
+    const { h, n, mm } = paperTile(id)!, m = n - 1, k = n / mm / 2;
+    let s = 0;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) s += (way === 'y' ? 0 : ((h[y * n + ((x + 1) & m)] - h[y * n + ((x - 1) & m)]) * k) ** 2) + (way === 'x' ? 0 : ((h[((y + 1) & m) * n + x] - h[((y - 1) & m) * n + x]) * k) ** 2);
+    return Math.sqrt(s / (n * n));
+  };
+  it('is height and no print: nothing paler or darker, and the sheet keeps its colour', () => {
+    for (const id of PRESSED) {
+      const t = paperTile(id)!;
+      expect(t.pale.some((v) => v > 0) || t.dark.some((v) => v > 0), id).toBe(false);
+      expect(t.single).toBe(true);
+      expect(Math.abs(t.h.reduce((a, b) => a + b, 0) / t.h.length)).toBeLessThan(0.01);
+      expect(getPaperSurface(id).toothAlbedo).toBeLessThan(0.3 * getPaperSurface('cardstock').toothAlbedo);
+    }
+  });
+  it('is one depth in all views: the slope of 3D paper and photos is that of the tile pressed as deep as Standard draws it', () => {
+    for (const id of PRESSED) {
+      const p = getPaperType(id), spread = (getPaperSurface(id).bump[0] * p.fiberScaleMm * (0.5 + p.roughness)) / 6;
+      expect(spread).toBeCloseTo(EMBOSS_MM[id]! / EMBOSS_SPREADS, 6);
+      expect(Math.abs(embossSlope(id)! / (rms(id) * spread) - 1), id).toBeLessThan(0.06);
+    }
+    expect(embossSlope('linen')).toBeUndefined();
+  });
+  it('is as wide in Standard, and to the writing on it, as in 3D paper; every other paper keeps its size to the last digit', () => {
+    for (const id of PRESSED) expect(standardTileScale(id) * 48).toBeCloseTo(paperTile(id)!.mm, 9);
+    for (const p of PAPER_TYPES) if (p.id !== PRESSED[0] && p.id !== PRESSED[1]) expect(standardTileScale(p.id), p.id).toBe(p.fiberScaleMm);
+  });
+  it('ribs run one way, 0.6 to 1 mm apart, no two alike; canvas goes both ways, 0.5 to 0.8 mm', () => {
+    expect(rms('cardstock-ribbed', 'y')).toBeGreaterThan(3 * rms('cardstock-ribbed', 'x'));
+    expect(rms('cardstock-canvas', 'y') / rms('cardstock-canvas', 'x')).toBeGreaterThan(0.75);
+    expect(rms('cardstock-canvas', 'y') / rms('cardstock-canvas', 'x')).toBeLessThan(1.35);
+    /** Distances between the hollows along a line across, mm, of the mean over a strip 3 mm wide. */
+    const gaps = (id: 'cardstock-ribbed' | 'cardstock-canvas'): number[] => {
+      const { h, n, mm } = paperTile(id)!, px = n / mm, wide = Math.round((id === 'cardstock-ribbed' ? 3 : 12) * px), v = Array.from({ length: n }, (_, y) => { let s = 0; for (let j = -2; j <= 2; j++) for (let x = 0; x < wide; x++) s += h[((y + j + n) % n) * n + x]; return s; });
+      const low = v.flatMap((a, y) => (v.slice(Math.max(0, y - 4), y + 5).every((b) => b >= a) ? [y] : []));
+      return low.slice(1).map((y, i) => (y - low[i]) / px);
+    };
+    for (const [id, from, to] of [['cardstock-ribbed', 0.6, 1], ['cardstock-canvas', 0.5, 0.8]] as const) {
+      const g = gaps(id).sort((a, b) => a - b), mid = g[g.length >> 1];
+      expect(mid, id).toBeGreaterThan(from);
+      expect(mid, id).toBeLessThan(to);
+      expect(g[Math.floor(0.9 * g.length)] / g[Math.floor(0.1 * g.length)], id).toBeGreaterThan(1.2);
+    }
+  });
+  it('is card stock in everything else: one paper in the list, the same sheet, edge, bend and colour', () => {
+    expect(CARDSTOCKS.map((c) => c.label)).toEqual(['Smooth', 'Ribbed', 'Canvas']);
+    const of = (id: PaperTypeId) => { const { id: _i, description: _d, ...rest } = getPaperType(id); return rest; };
+    for (const id of PRESSED) {
+      expect(shelfPaperOf(id)).toBe('cardstock');
+      expect(of(id)).toEqual(of('cardstock'));
+      expect(PAPER_GRAIN[id]).toEqual(PAPER_GRAIN.cardstock);
+      expect(PAPER_BEND[id]).toEqual(PAPER_BEND.cardstock);
+      expect(natureOf('a card', id, [0.4, 0.1, 0.1])).toEqual(natureOf('a card', 'cardstock', [0.4, 0.1, 0.1]));
+      expect(sheetColour('a card', id, '#b3272d', 0.3)).toBe(sheetColour('a card', 'cardstock', '#b3272d', 0.3));
+    }
+    expect(surfacesOf('kraft')).toBeNull();
   });
 });
 

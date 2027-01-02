@@ -151,5 +151,5 @@ export function nextHand(p: Pick<Project, 'id' | 'layers'>): HandId {
   return handOfCard(p.id);
 }
 /** The marks of writing made now: the look of its lines, its shapes, how it takes hold of the paper, and whose hand it is. */
-export const newWriting = (p: Pick<Project, 'id' | 'layers'>) => ({ e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE, dent: PEN_DENT, hand: nextHand(p) });
+export const newWriting = (p: Pick<Project, 'id' | 'layers'>) => ({ e: WRITTEN_EDGE, flow: WRITTEN_FLOW, bite: WRITTEN_BITE, ...(PEN_DENT ? { dent: PEN_DENT } : {}), hand: nextHand(p) });
 export const isHand = (v: unknown): v is HandId => v === 'plain' || HAND_IDS.includes(v as HandId);

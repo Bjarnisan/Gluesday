@@ -144,7 +144,7 @@ export const MATTER: Record<PaperId, PaperMatter> = {
 };
 
 const PAPERS: Partial<Record<string, PaperId>> = {
-  construction: 'woolly', felt: 'felted', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'pressed', 'watercolor-rough': 'rough', watercolor: 'coldpress', handmade: 'cotton', parchment: 'cotton',
+  construction: 'woolly', felt: 'felted', printer: 'plain', tissue: 'plain', crepe: 'plain', cardstock: 'card', 'cardstock-ribbed': 'card', 'cardstock-canvas': 'card', washi: 'silky', recycled: 'mixed', laid: 'plain', linen: 'card', greyboard: 'mixed', 'watercolor-smooth': 'pressed', 'watercolor-rough': 'rough', watercolor: 'coldpress', handmade: 'cotton', parchment: 'cotton',
   kraft: 'pulp', cardboard: 'pulp', newspaper: 'pulp', 'glossy-photo': 'coated', 'matte-photo': 'coated', magazine: 'coated', wrapping: 'coated', vellum: 'coated',
 };
 /** Of a sheet of this paper type. Undefined: not paper to the eye (foil, glitter). A cut edge and a bare back are always paper. */
@@ -157,7 +157,7 @@ export function matterOf(paper: string, side: 'front' | 'back' | 'wall'): PaperI
 /** How much denser a sheet is where its strands or flecks lie (three/material/index.ts STRAND_BLOCKS says the same as light held back). */
 const DENSER: Partial<Record<string, number>> = { washi: 1.3, recycled: 0.7, laid: 0.35 };
 
-/** Measured flecks: per cm2, paler, darker, and the share of the paler in whole hundredths with the orange share after the point. */
+/** Measured flecks: per cm2, paler, darker (and over the point, on a card with measuredAs 4, 1 + the thousandths it is uneven by), and the share of the paler in whole hundredths with the orange share after the point. */
 const FLECK_FLOATS = 4;
 /** Floats per material in the photo shader's own table (body.ts Matter). */
 export const MATTER_FLOATS = 12 + NATURE_FLOATS + AGE_FLOATS + FLECK_FLOATS + 4 + CREASE_FLOATS;
@@ -194,7 +194,7 @@ export function matterRows(materials: readonly RtMaterial[], layers: readonly Pa
     out.set([1, depth, free, layers.indexOf(q.mat), wall ? 0 : q.relief * (nature?.grain ?? 1), q.dye * (nature?.dye ?? 1) ** 0.5, q.gloss * (1 - 0.3 * sheen), q.f0 * (1 + 0.35 * sheen) + (m.sheen ?? 0) * Math.max(0, DARK_F0 - q.f0), m.paper?.seed ?? 0, wall ? 1 : 0, MATS[q.mat].sd, DENSER[m.paper?.own ?? ''] ?? 0, ...natureRow(nature, m.paper?.marks, white, wall ? undefined : [q.felt[0] * Math.sqrt(nature?.grain ?? 0.5) * feltOf(m.paper?.seed ?? 0, q.smooth) * (m.paper?.own ? 0.6 : 1) * (dyed ? DYED_FELT : 1), q.felt[1] * (nature?.size ?? 1), q.smooth ? 1 : q.round ? -2 : q.pebble ? -1 : 0, felted ? 2 : dyed ? 1 : 0])], k * MATTER_FLOATS);
     if (m.age) (out[k * MATTER_FLOATS + 13] = m.age.much), out.set(m.age.at, k * MATTER_FLOATS + 12 + NATURE_FLOATS);
     const f = m.paper?.flecks;
-    if (f) out.set([f.perCm2, f.paler + (f.full ? 1 : 0), f.darker, Math.round(100 * f.share) + Math.min(0.99, f.orange)], k * MATTER_FLOATS + 12 + NATURE_FLOATS + AGE_FLOATS);
+    if (f) out.set([f.perCm2, f.paler + (f.full ? 1 : 0), f.darker + (f.lumps === undefined ? 0 : 1 + Math.round(1000 * f.lumps)), Math.round(100 * f.share) + Math.min(0.99, f.orange)], k * MATTER_FLOATS + 12 + NATURE_FLOATS + AGE_FLOATS);
   });
   return out;
 }
@@ -205,7 +205,7 @@ const DARK_F0 = 0.06;
 /** Light spreads inside the sheet and evens its clouds out by itself, but here they lie on real relief: a little weaker than in 3D paper is as much as Standard shows (measured: 1 to 2 % over 3 to 8 mm). */
 const CLOUDS = 0.8;
 /** Of a paper with a structure of its own, how much of its relief shows (a photo's lamp is harder than 3D paper's: washi looked like bark). */
-const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5, linen: 0.5, laid: 0.75, felt: 0.8 };
+const OWN_RELIEF: Partial<Record<string, number>> = { washi: 0.5, linen: 0.5, laid: 0.75, felt: 0.8, 'cardstock-ribbed': 0.4, 'cardstock-canvas': 0.4 };
 /** A material in photo quality: what the fibre mat shows in truth is not painted on top as well. */
 export function photoMaterial(m: RtMaterial): RtMaterial {
   if (!m.matter || !m.paper) return m;

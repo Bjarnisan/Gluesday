@@ -35,6 +35,7 @@ import { safetyNet } from './net';
 import { knifeCutPiece, slipCalm } from './knife';
 import { snipSmallHoles } from './snipHoles';
 import { offSquareRing } from './offSquare';
+import { cornersOf } from './clumsyJoins';
 import { straightSnips } from './handSnips';
 import { STEER_FROM, steeredSnips } from './steered';
 import { cutSmallRounds } from './smallRound';
@@ -244,7 +245,12 @@ export function cutPiece(src: PieceSource, pxPerMm: number): CutResult {
     const close = cut.marginFill === 'subject' && ladder >= 0.5;
     // (from drawV 7 a hand above Kindergarten steers along a curve: cut/steered.ts)
     const snips = cut.steered && ladder > STEER_FROM ? steeredSnips : straightSnips;
-    res.rings = res.rings.map((r, i) => snips(r, { pxPerMm, ladder, seed: hashSeed(seed, i), close }));
+    // (from drawV 12 a hand up to Kindergarten leaves no steps that scissors cannot cut, and its slits begin where the edge ended up: cut/clumsyJoins.ts)
+    const clumsy = !!cut.clumsyJoins && snips === straightSnips;
+    let corners: number[] | undefined;
+    const joins = clumsy ? { slits: res.slits, drawn: () => (corners ??= cornersOf(lineRings, pxPerMm)) } : undefined;
+    res.rings = res.rings.map((r, i) => snips(r, { pxPerMm, ladder, seed: hashSeed(seed, i), close, ...(joins ? { joins } : {}) }));
+    if (clumsy) settleSlits(res);
   }
   if (tool === 'scissors' || tool === 'pinking' || tool === 'deckle') handlingCreases(res, ctx);
   if (tool === 'scissors' && cut.v === 2 && !src.lettering) snipSmallHoles(res, lineRings, src.outline, pxPerMm, seed, ladder);

@@ -15,6 +15,8 @@ import { at, LONG_MM, TOL_MM, type SnipStraightOptions } from './handSnips';
 
 /** Below and at this ladder value the hand does not steer (Daycare, Kindergarten); from STEADY on it does so all the way. */
 export const STEER_FROM = 0.25;
+/** Scissors in a hand that does not: pieces from drawV 12 have other marks where its snips meet (cut/clumsyJoins.ts). */
+export const snipsClumsily = (cut: { tool: string; skill: number }): boolean => cut.tool === 'scissors' && cut.skill <= STEER_FROM;
 const STEADY = 0.5;
 /** At Daycare, Kindergarten, Weekend crafter, Master paper artist, God-like: how often a snip on a curve runs flat... */
 const FLAT_P = [0.5, 0.5, 0.5, 0.17, 0];

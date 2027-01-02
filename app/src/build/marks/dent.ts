@@ -8,6 +8,7 @@
  * channel of the ink's map (the high and the low byte of a height), so that no view needs a picture or a pass more: render/inkPass.ts,
  * three/render/inks.ts, and a photo turns the paper itself by it (raytrace/films.ts, matter/clear.ts).
  */
+import { stockOf } from '../../model/papers';
 import type { PaperType, PaperTypeId } from '../../model/types';
 import { mulberry32 } from '../../util/random';
 import { handStroke, noise1, type Sample } from './hand';
@@ -15,10 +16,10 @@ import { corners } from './media';
 import type { MarkStroke, MarkTool } from './types';
 
 /** In the map: third channel + fourth / 255 = `rest` is the sheet as it was, one step of the third is so many mm (down below it, up above it). */
-export const DENT = { rest: 160, mm: 0.0011 } as const;
+export const DENT = { rest: 160, mm: 0.0013 } as const;
 /** In what `layDent` gives: the sheet as it was, and so many steps are 1, the depth of a full line in the softest paper. */
 export const LEVEL = 32768;
-const ONE = 16384;
+const ONE = 12288; // (a groove where many lines meet, 1.2, in the deepest sink, about 0.95, is still within what the number holds)
 
 /** How deep, mm, in the softest paper at full weight, and half the width of the groove, mm. Felt is soft, wax and paint lie on top: none. */
 export const TIPS: Partial<Record<MarkTool, { deep: number; half: number }>> = {
@@ -37,7 +38,7 @@ const SHEETS: Partial<Record<PaperTypeId, readonly [number, number]>> = {
   // (flakes in hard glue, and a cloth that springs back)
   glitter: [0, 0], felt: [0, 0],
 };
-export const softnessOf = (paper: PaperTypeId): readonly [number, number] => SHEETS[paper] ?? [0.5, 0.1];
+export const softnessOf = (paper: PaperTypeId): readonly [number, number] => SHEETS[stockOf(paper)] ?? [0.5, 0.1];
 
 /** Depth of the groove (1 in its middle) and height of the lip, by the square of the distance from the line in shares of LIP[1]: no root and no cosine per dot. */
 const STEPS = 512;
@@ -104,7 +105,7 @@ export function layDent(w: number, h: number, ox: number, oy: number, pxPerMm: n
           if (d2 >= R2) continue;
           const at = (d2 * k2) | 0, k = y * w + x, weight = (wa + dw * t) * ONE, d = weight * groove[at];
           // (the deepest counts; a line that runs through a lip presses it flat)
-          if (d > 250) { if (LEVEL - d < out[k]) out[k] = LEVEL - d; } else if (out[k] >= LEVEL) { const e = LEVEL + weight * rim * lip[at]; if (e > out[k]) out[k] = e; }
+          if (d > 190) { if (LEVEL - d < out[k]) out[k] = LEVEL - d; } else if (out[k] >= LEVEL) { const e = LEVEL + weight * rim * lip[at]; if (e > out[k]) out[k] = e; }
         }
       }
     }
