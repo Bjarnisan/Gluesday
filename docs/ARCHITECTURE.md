@@ -866,7 +866,9 @@ threads (`KHR_parallel_shader_compile`), completion is polled and never waited f
 per tick as there is time for). It begins before React puts the page together (`main.tsx`, `engine/early.ts`). What a card with nothing
 on it is drawn with (`BARE`, and `render-piece-blank`) is handed over first, and that card waits for nothing else (`standIns.ts` `bareCard`). Until the warm-up ends the engine's status is "warming" and no frame is rendered (a render would force a
 blocking compile); after 90 s (`WARM_TIMEOUT_MS` in `engine/Engine.ts`) it renders anyway and redraws once the
-warm-up settles. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
+warm-up settles. **In a browser that has not made these programs yet** (`render/madeBefore.ts`: a note tied to their
+texts, so an update counts as new) table, tape and glue that the card is not drawn with are handed over once its picture is out, or at once
+when a card, a tool or a file wants them (`render/programSteps.ts`, `BESIDE`); at every later start all go in one go. **Drawing in software** (`gpu/software.ts`: no graphics card) only what every card needs and the piece
 programs are handed over at once; table, tape and glue follow one at a time with a rest between, once the picture is out and
 nothing has gone on for 3 s (`render/programSteps.ts`), or at once if somebody waits (a card that has them, the tool in hand, a
 file). There the tiny first draw (`prime`) is left out where the browser makes a program anew for its real draw. What is asked
